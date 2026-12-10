@@ -31,15 +31,14 @@ Steps, in order:
      else the run stops, since the test result is not for what would be pushed.
   6. Recheck the base and merge the checked PR head through GitHub under the repository's rules. Only the approved
      private bcorey85/agent-evals clone uses a non-force update; local file remotes retain the direct path.
-     Restart checks if a base change is detected, up to three attempts total. With non-strict CI, GitHub can merge
-     the tested head into a base updated after the final check without a retry. If GitHub cannot confirm a PR merge,
+     Restart checks on detected base changes, up to three attempts total. Non-strict CI can still let GitHub merge
+     the tested head into a base updated after the final check. If GitHub cannot confirm a PR merge,
      return 1 without cleanup or pulling the main checkout even if publication succeeded.
   7. `git -C <main> pull --no-rebase --ff-only` runs and its exit code is the exit code of this run.
 Every stop in steps 0 to 6 prints the state, then `rerun: <command>` on its own line. A failure in step 7 prints
 none.
 Exit 0 prints one summary line, then the output of the pull. Bad arguments print this text to stderr and
 exit 2."""
-
 import argparse
 import contextlib
 import os
@@ -98,7 +97,6 @@ class GithubRunStopError(LandError):
 
 class LaneState(NamedTuple):
     """The commit and branch that the test result (the suite, the receipt or the GitHub run) vouched for."""
-
     head: str
     branch: str
 
@@ -162,16 +160,12 @@ def merge_base_into_lane(lane, base_ref, remote_base):
     listed = land_git(lane, "diff", "--name-only", "--diff-filter=U", "-z", check=False)
     conflicted = [name for name in listed.stdout.split("\0") if name]
     if not conflicted:
-        raise LandError(
-            f"merging {remote_base} into {lane} failed without a conflict: "
-            f"{merged.stderr.strip() or merged.stdout.strip()}; nothing was aborted; "
-            f"inspect with `git -C {shlex.quote(lane)} status`"
-        )
+        raise LandError(f"merging {remote_base} into {lane} failed without a conflict: "
+                        f"{merged.stderr.strip() or merged.stdout.strip()}; nothing was aborted; "
+                        f"inspect with `git -C {shlex.quote(lane)} status`")
     land_git(lane, "merge", "--abort")
-    raise LandError(
-        f"merging {remote_base} conflicts in {', '.join(conflicted)}; merge aborted; "
-        f"merge {remote_base} in {lane} by hand"
-    )
+    raise LandError(f"merging {remote_base} conflicts in {', '.join(conflicted)}; merge aborted; "
+                    f"merge {remote_base} in {lane} by hand")
 
 
 def remote_base_ref(remote_base):
@@ -195,23 +189,15 @@ def run_suite(lane):
     log_handle, log_name = tempfile.mkstemp(prefix="land-lane-suite-", suffix=".log")
     command, use_shell = memory_cap_scope.shell_popen_args(SUITE_COMMAND)
     with os.fdopen(log_handle, "w") as log_file:
-        finished = subprocess.run(
-            command,
-            shell=use_shell,
-            cwd=lane,
-            stdout=log_file,
-            stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL,
-            check=False,
-        )
+        finished = subprocess.run(command, shell=use_shell, cwd=lane, stdout=log_file, stderr=subprocess.STDOUT,
+                                  stdin=subprocess.DEVNULL, check=False)
     if finished.returncode == 0:
         pathlib.Path(log_name).unlink()
         return
     log_lines = pathlib.Path(log_name).read_text(errors="replace").splitlines()
     print("\n".join(log_lines[-LOG_TAIL_LINES:]))
-    raise LandError(
-        f"the suite failed (exit {finished.returncode}); nothing was pushed; fix it in {lane} (log {log_name})"
-    )
+    raise LandError(f"the suite failed (exit {finished.returncode}); nothing was pushed; "
+                    f"fix it in {lane} (log {log_name})")
 
 
 def test_or_skip(lane, remote_base):
@@ -293,18 +279,15 @@ def stop_if_lane_moved(lane, vouched):
     changes behind during the suite or the GitHub run means the push would send untested work."""
     now = read_lane_state(lane)
     if now != vouched:
-        raise LandError(
-            f"{lane} moved during the suite or the GitHub run (was {vouched.head[:12]} on "
-            f"{vouched.branch or 'a detached HEAD'}, now {now.head[:12]} on "
-            f"{now.branch or 'a detached HEAD'}); nothing was pushed to the base branch; "
-            "commit that work and rerun"
-        )
+        raise LandError(f"{lane} moved during the suite or the GitHub run (was {vouched.head[:12]} on "
+                        f"{vouched.branch or 'a detached HEAD'}, now {now.head[:12]} on "
+                        f"{now.branch or 'a detached HEAD'}); nothing was pushed to the base branch; "
+                        "commit that work and rerun")
     stop_on_dirty_lane(lane)
 
 
 class LandedPass(NamedTuple):
     """The landing outcome, the commit that landed on the base, and the PR URL, if any."""
-
     outcome: str
     commit: str
     pr: str = ""
@@ -328,17 +311,8 @@ def stop_on_tracked_plan_files(lane, base_ref):
     )
 
 
-def land_once(
-    lane,
-    main,
-    remote,
-    base,
-    check_pass=None,
-    before_push=None,
-    push_guard=None,
-    test_source=GITHUB_RUN,
-    on_pr_publish=None,
-):
+def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None,
+              test_source=GITHUB_RUN, on_pr_publish=None):
     """One pass of steps 0 to 6; the LandedPass. `check_pass(lane, remote_base, vouched)` runs between the merge
     and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller.
     `push_guard`, when given, returns a context manager held across the post-test checks and push; `before_push` runs
@@ -436,14 +410,8 @@ def publish_pr(lane, remote, base, checked_base, state, expected, outcome, test_
         except github_run.GithubRunError as error:
             raise LandError(str(error)) from error
     _, pr = lookup_landing_pr(lane, remote, base, state)
-    if (
-        not pr
-        or pr["url"] != url
-        or pr["headRefOid"] != state.head
-        or pr["state"] != "OPEN"
-        or pr["claim"] != expected["claim"]
-        or pr["target"] != expected["target"]
-    ):
+    if (not pr or pr["url"] != url or pr["headRefOid"] != state.head or pr["state"] != "OPEN"
+            or pr["claim"] != expected["claim"] or pr["target"] != expected["target"]):
         raise LandError(f"{url} changed since testing started; no base update attempted")
     stop_if_lane_moved(lane, state)
     commit = publish_checked_pr(lane, remote, base, checked_base, state, pr)
@@ -452,9 +420,8 @@ def publish_pr(lane, remote, base, checked_base, state, expected, outcome, test_
     try:
         _, pr = lookup_landing_pr(lane, remote, base, state)
     except LandError as error:
-        raise LandError(
-            f"published tested {state.head[:12]} to {remote}/{base}; cannot confirm {url}: {error}"
-        ) from error
+        raise LandError(f"published tested {state.head[:12]} to {remote}/{base}; "
+                        f"cannot confirm {url}: {error}") from error
     same_pr = pr if pr and pr["url"] == url and pr["headRefOid"] == state.head else None
     landed = complete_pr_landing(lane, remote, state, same_pr, outcome)
     if not landed:
@@ -505,32 +472,14 @@ def hold_land_lock(main):
         raise LandError(str(error)) from error
 
 
-def land(
-    lane,
-    main,
-    remote,
-    base,
-    check_pass=None,
-    before_push=None,
-    push_guard=None,
-    test_source=GITHUB_RUN,
-    on_pr_publish=None,
-):
+def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None, test_source=GITHUB_RUN,
+         on_pr_publish=None):
     """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
     with hold_land_lock(main):
         for _attempt in range(MAX_ATTEMPTS):
             try:
-                return land_once(
-                    lane,
-                    main,
-                    remote,
-                    base,
-                    check_pass,
-                    before_push=before_push,
-                    push_guard=push_guard,
-                    test_source=test_source,
-                    on_pr_publish=on_pr_publish,
-                )
+                return land_once(lane, main, remote, base, check_pass, before_push=before_push,
+                                 push_guard=push_guard, test_source=test_source, on_pr_publish=on_pr_publish)
             except PushRejectedError as rejected:
                 last_cause = str(rejected)
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
@@ -542,9 +491,7 @@ def pull_checkout(checkout, pull_arguments=LANE_PULL):
     sys.stdout.flush()
     has_upstream = subprocess.run(
         ["git", "-C", str(checkout), "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-        capture_output=True,
-        text=True,
-        check=False,
+        capture_output=True, text=True, check=False,
     )
     if has_upstream.returncode != 0:
         return 0

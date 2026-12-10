@@ -22,6 +22,9 @@ import git_discipline_gate
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR")
                       or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
 
+DIRECT_EDIT = "This is a direct-edit repo.\n"
+DESTRUCTIVE_DENIED = "[git-discipline-gate] "
+
 
 class GateCaseBase(unittest.TestCase):
     """The helpers that run the gate. It holds no test, so a subclass does not rerun another subclass's tests."""

@@ -15,7 +15,7 @@ queue: "363"
 
 ## Change
 
-Reject malformed or undefined rule IDs, require M, S, and N rules to carry the matching level, and apply the per-reviewer nit limit. Give a reviewer one chance to correct an invalid reply before refusing to record the round.
+Reject malformed or undefined rule IDs, require M, S, and N rules to carry the matching level, and apply the nit limit to advisories with known reviewer attribution. If finding-payload validation rejects a reply, give the reviewer one chance to correct it before refusing to record the round.
 
 ## Evidence
 

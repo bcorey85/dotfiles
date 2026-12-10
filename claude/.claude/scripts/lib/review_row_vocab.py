@@ -5,6 +5,7 @@ Owner of the review-row vocabulary. Import it; never list these values again.
   review_row_vocab.py check KEY=VALUE ...   exit 0 when every value is valid, else 1 with one stderr line per bad field
 """
 
+import functools
 import pathlib
 import re
 import sys
@@ -24,16 +25,23 @@ FINDING_CLASSES = (
 PACKS_DIR = pathlib.Path(__file__).resolve().parents[2] / "skills" / "_shared" / "severity-packs"
 CORE_SOURCE = "core"
 RULE_SOURCES = (CORE_SOURCE, *sorted(pack.stem for pack in PACKS_DIR.glob("*.md")))
+RULE_ID_PATTERN = "^(" + "|".join(RULE_SOURCES) + r"):(M[1-9][0-9]*|S[1-9][0-9]*|N)$"
+RULE_ID_FORM = "<source>:M<n>, <source>:S<n> or <source>:N"
+RULE_LEVELS = {"M": MUST_FIX, "S": SHOULD_FIX, "N": NIT}
 
 
+@functools.cache
 def defined_rules(source):
     path = PACKS_DIR.parent / "severity-core.md" if source == CORE_SOURCE else PACKS_DIR / f"{source}.md"
-    pattern = rf"^- ({re.escape(source)}:(?:[MS][1-9][0-9]*|N)) "
+    pattern = rf"^- ({re.escape(source)}:\S+) "
     return re.findall(pattern, path.read_text(encoding="utf-8"), re.MULTILINE)
 
 
-RULE_IDS = set().union(*(defined_rules(source) for source in RULE_SOURCES))
-RULE_ID_PATTERN = "^(" + "|".join(sorted(RULE_IDS)) + ")$"
+def defined_rule_level(rule_id):
+    match = re.fullmatch(RULE_ID_PATTERN, rule_id) if isinstance(rule_id, str) else None
+    if not match or rule_id not in defined_rules(match[1]):
+        return None
+    return RULE_LEVELS[match[2][0]]
 
 
 LANES = ("eng-spec", "code", "verify", "stage", "test-audit", "none")
@@ -60,9 +68,10 @@ def field_problem(key, value):
             return None
         return f"{key} {value!r} is not one of {', '.join(allowed)}"
     if key == RULE_ID_KEY:
-        if isinstance(value, str) and value in RULE_IDS:
+        if isinstance(value, str) and re.fullmatch(RULE_ID_PATTERN, value):
             return None
-        return f"{key} {value!r} is not a defined rule ID"
+        sources = ", ".join(RULE_SOURCES)
+        return f"{key} {value!r} is not of the form {RULE_ID_FORM}, with <source> one of {sources}"
     return f"{key} is not a field with a checked vocabulary ({LEVEL_KEY}, {RULE_ID_KEY}, {CLASS_KEY})"
 
 

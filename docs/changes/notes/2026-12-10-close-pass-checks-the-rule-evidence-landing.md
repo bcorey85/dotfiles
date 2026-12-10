@@ -17,6 +17,8 @@ queue: "359"
 
 `claude/.claude/skills/close-branch/SKILL.md` runs the committed branch change-note check before dispatching reviewers. `claude/.claude/scripts/code/phase_change_file.py` resolves the branch range with `claude/.claude/scripts/lib/review_credit.py`, calls the landing check directly, and prints the paths with missing evidence. The existing no-argument phase check still checks the worktree for a change note.
 
+The shared check in `claude/.claude/scripts/tools/merge_gate.py` rejects malformed evidence values without a traceback.
+
 ## Evidence
 
 incident

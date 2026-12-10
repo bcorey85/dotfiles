@@ -163,7 +163,7 @@ def run_tool(argv, cwd, stdin=None, env=None):
 
 
 def read_diff(lane, base_ref, head):
-    """The raw diff entries between <remote>/<base> and the commit to push."""
+    """Return the raw diff entries between `base_ref` and `head`."""
     raw = land_lane.land_git(lane, "diff", "--raw", "-z", "--no-abbrev", "--no-renames", base_ref, head).stdout
     try:
         return git_raw_diff.raw_entries(raw)
@@ -310,7 +310,9 @@ def note_has_rule_meter_evidence(note):
     verdicts = VERDICT_PATTERN.findall(result)
     if len(ratios) < 2 and len(verdicts) < 2:
         return False
-    evidence = meta.get("evidence") or []
+    evidence = meta.get("evidence", [])
+    if not isinstance(evidence, list):
+        return False
     evidence_names_meter = any(isinstance(item, str) and METER_WORD_PATTERN.search(item) for item in evidence)
     names_both_arms = bool(ARM_ON_PATTERN.search(result) and ARM_OFF_PATTERN.search(result))
     return evidence_names_meter or names_both_arms

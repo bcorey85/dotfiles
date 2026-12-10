@@ -31,7 +31,22 @@ def lane_git(lane, *args, check=True):
 def github_repo(remote_url):
     matched = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
                            r"([\w.-]+/[\w.-]+?)(?:\.git)?/?", remote_url, re.IGNORECASE)
-    return f"github.com/{matched[1]}" if matched else None
+    if matched:
+        return f"github.com/{matched[1]}"
+    aliased = re.fullmatch(r"(?:git@|ssh://git@)([\w.-]+)[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?", remote_url)
+    if not aliased or ssh_hostname(aliased[1]) != "github.com":
+        return None
+    return f"github.com/{aliased[2]}"
+
+
+def ssh_hostname(alias):
+    """The real host an SSH config alias such as github.com-personal points to."""
+    result = script_utils.run_or_raise(["ssh", "-G", alias], LanePRError, timeout=10)
+    for line in result.stdout.splitlines():
+        key, _, value = line.partition(" ")
+        if key == "hostname":
+            return value.strip().lower()
+    return None
 
 
 def github(lane, repo, *args):

@@ -224,6 +224,30 @@ class CodeLaunchGateTest(unittest.TestCase):
             with self.subTest(label):
                 self.assert_passes(self.run_hook(args))
 
+    def test_a_pathless_resume_cannot_overlap_a_running_fork_in_its_checkout(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.plan.parent.rename(self.root / "renamed-plans")
+        self.assert_denies(self.run_hook("resume go on", cwd=str(self.root)), FORK_ID)
+        other = self.root / "other"
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        self.assert_passes(self.run_hook("resume go on", cwd=str(other)))
+        self.write_fork(FORK_ID, [fork_tool_use(), fork_end_turn()])
+        self.assert_passes(self.run_hook("resume go on", cwd=str(self.root)))
+
+    def test_pathless_resume_respects_a_live_fork_on_a_legacy_linked_worktree_plan(self):
+        main = self.root / "main"
+        linked = self.root / "linked"
+        subprocess.run(["git", "init", "-q", str(main)], check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit",
+                        "-qm", "base", "--allow-empty"], cwd=main, check=True)
+        subprocess.run(["git", "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True)
+        git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=linked, text=True)
+        plan = pathlib.Path(git_dir.strip()) / "claude-plans" / "spec.md"
+        plan.parent.mkdir()
+        plan.write_text("plan")
+        self.write_main([launch_record("c1", str(plan), str(linked)), result_record("c1", FORK_ID)])
+        self.assert_denies(self.run_hook("resume go on", cwd=str(linked)), FORK_ID)
+
     def test_another_skill_or_a_subagents_call_passes(self):
         with self.subTest("review"):
             event_input = {"skill": "review", "args": str(self.plan)}

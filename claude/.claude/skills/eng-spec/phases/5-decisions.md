@@ -1,8 +1,7 @@
 # Phase 5: Design resolution — one recommendation list, drill-downs on request, logged as it lands
 
-## Open the ledger first (mechanical — no thinking, no asking)
+## Open the ledger first
 
-**Do this before the first design question leaves your mouth.**
 
 11. **`Write` `03-decisions.md`** (append, if the walkthrough created it) into
     the task directory, from the architect briefs — every decision point and open
@@ -25,7 +24,7 @@
 
     ## Direction & Constraints
 
-    <!-- NOT-a-decision context: user constraints, ruled-out directions, corrected ticket premises. Compaction's first casualties, captured nowhere else. -->
+    <!-- NOT-a-decision context: user constraints, ruled-out directions, corrected ticket premises. -->
     ```
 
     Items are ADD-ONLY: a decision that surfaces mid-conversation gets appended to
@@ -48,6 +47,7 @@
 
     - Never batch decisions into a table.
     - No real alternative = constraint: record it under `## Direction & Constraints`.
+    - A ruled word is logged as a word ruling (`_shared/plan-format.md`).
     - A rejection that only narrows scope needs the user's explicit sign-off.
     - A choice that leaves credentials or data alive past the user's removal intent: state it in security terms, and it needs the user's explicit sign-off.
 

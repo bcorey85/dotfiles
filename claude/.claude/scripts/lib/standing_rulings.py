@@ -10,6 +10,7 @@ A standing ruling is one line in the plan's `## Plan Deviations` section or in `
 The reader does not check who wrote it or who owns the criterion. `covers` is `rewords` or `owner-lines`. A cut or a
 narrowing is never covered. The paraphrase holds no quote mark: a standing ruling never stores the user's words."""
 import re
+from typing import NamedTuple
 
 import plan_format
 import plan_impact
@@ -25,16 +26,22 @@ STANDING_RULING_LINE = re.compile(
     rf"covers: (?P<covers>{COVERS_REWORDS}|{COVERS_OWNER_LINES})\s*\.?\s*$")
 
 
+def lines_starting(lines, start, indexes=None):
+    """(1-based number, line) of each of the 0-based `indexes` of `lines` (all of them by default) that the compiled
+    regex `start` matches."""
+    found = []
+    for index in range(len(lines)) if indexes is None else indexes:
+        if start.match(lines[index]):
+            found.append((index + 1, lines[index]))
+    return found
+
+
 def standing_rulings_in(lines, name, indexes=None):
     """The standing rulings among the 0-based `indexes` of `lines` (all of them by default) of the file `name`, as
     [{who, at, summary, covers}]. A line that starts `Standing ruling` and does not match the form raises
     PlanFormatError (`name:line:`)."""
     rulings = []
-    for index in range(len(lines)) if indexes is None else indexes:
-        line = lines[index]
-        number = index + 1
-        if not STANDING_RULING_START.match(line):
-            continue
+    for number, line in lines_starting(lines, STANDING_RULING_START, indexes):
         match = STANDING_RULING_LINE.match(line)
         if match is None:
             raise plan_format.PlanFormatError(
@@ -44,17 +51,34 @@ def standing_rulings_in(lines, name, indexes=None):
     return rulings
 
 
+class RulingSource(NamedTuple):
+    """One file a ruling is read from: its `name`, its `lines`, and the 0-based `indexes` that hold rulings (None: all
+    of the lines)."""
+    name: str
+    lines: list
+    indexes: list | None
+
+
+def ruling_sources(plan_path):
+    """The places a plan holds rulings, as RulingSource: the `## Plan Deviations` section of the plan at `plan_path`,
+    then `03-decisions.md` beside it. A file that is missing is left out."""
+    sources = []
+    if plan_path.is_file():
+        lines = plan_path.read_text().splitlines()
+        section = script_utils.heading_section_indexes(lines, plan_format.DEVIATIONS_HEADING)
+        sources.append(RulingSource(str(plan_path), lines, section))
+    decisions_path = plan_path.with_name(plan_format.DECISION_LOG_NAME)
+    if decisions_path.is_file():
+        sources.append(RulingSource(str(decisions_path), decisions_path.read_text().splitlines(), None))
+    return sources
+
+
 def standing_rulings(plan_path):
     """The standing rulings of the plan at `plan_path`: those in its `## Plan Deviations` section, then those in
     `03-decisions.md` beside it. A file that is missing has none."""
     rulings = []
-    if plan_path.is_file():
-        lines = plan_path.read_text().splitlines()
-        section = script_utils.heading_section_indexes(lines, plan_format.DEVIATIONS_HEADING)
-        rulings += standing_rulings_in(lines, str(plan_path), section)
-    decisions_path = plan_path.with_name(plan_format.DECISION_LOG_NAME)
-    if decisions_path.is_file():
-        rulings += standing_rulings_in(decisions_path.read_text().splitlines(), str(decisions_path))
+    for source in ruling_sources(plan_path):
+        rulings += standing_rulings_in(source.lines, source.name, source.indexes)
     return rulings
 
 

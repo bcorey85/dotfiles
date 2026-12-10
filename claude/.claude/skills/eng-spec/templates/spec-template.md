@@ -40,6 +40,13 @@ One paragraph on what this accomplishes.
 
 <!-- The architect's counter-primed approaches, one line each (approach + ruling-out failure mode). Whole-feature approaches, not within-decision options. If fewer than three, say how many. -->
 
+## Domain Language
+
+<!-- Skip when the repo tracks no glossary. One row per concept the ticket touches, from the glossary and ticket; no concept touched: `None: <reason>`. -->
+
+| Word | Retired words | Word in output | Contract-bound keys |
+| ---- | ------------- | -------------- | ------------------- |
+
 ## Constraints
 
 <!-- Fixed-before-design non-negotiables: platform limits, existing contracts. A "decision" with no real alternative belongs HERE.

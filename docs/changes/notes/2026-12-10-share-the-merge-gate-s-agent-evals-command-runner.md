@@ -15,7 +15,7 @@ queue: "330"
 
 ## Change
 
-`claude/.claude/scripts/lib/script_utils.py` runs the three agent-evals commands used by the merge gate. `claude/.claude/scripts/lib/merge_gate_paths.py` names its settings file directly when reporting malformed hooks.
+`claude/.claude/scripts/lib/script_utils.py` runs the three agent-evals commands used by the merge gate. `claude/.claude/scripts/lib/merge_gate_paths.py` names its settings file directly when reporting malformed hooks, and documents the shared error for any failure to determine protected paths from a revision.
 
 ## Evidence
 

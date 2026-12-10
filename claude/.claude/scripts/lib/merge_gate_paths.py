@@ -2,6 +2,7 @@
 landing scripts including merge_gate.py and push_branch.py, settings.json itself, the PreToolUse hooks that
 settings.json registers, every file under the git hook and CI workflow folders, new ones included, and the files
 they name, read from a committed revision) and of the rule-prose pattern. Every other path lands."""
+
 import json
 import re
 
@@ -32,7 +33,7 @@ MODIFIED = "M"
 
 
 class MergeGatePathsError(Exception):
-    """A committed file the protected set is read from cannot be read; the message names `<revision>:<file>`."""
+    """The protected paths could not be determined from the committed revision."""
 
 
 def revision_text(repo, revision, path):

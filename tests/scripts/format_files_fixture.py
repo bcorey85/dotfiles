@@ -77,3 +77,6 @@ echo "$@" >> {calls}
 shift
 for f in "$@"; do echo '# formatted' >> "$f"; done
 """
+
+
+HOOKS_PREFIX = "repos:\n  - repo: r\n    hooks:\n"

@@ -9,7 +9,7 @@ kind: "fix"
 components: ["skill/review"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_format_files_lint.py::LintProblemsTest::test_an_unfixable_violation_in_a_test_file_comes_back_with_the_linter_output"
+test: "tests/scripts/test_format_files.py::LintProblemsTest::test_an_unfixable_violation_in_a_test_file_comes_back_with_the_linter_output"
 asked: ""
 proof: []
 unmeasured: ""

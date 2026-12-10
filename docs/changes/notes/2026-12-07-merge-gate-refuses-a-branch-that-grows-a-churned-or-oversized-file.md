@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/merge-gate", "script/concentration"]
 evidence: ["tests", "user rule"]
 watches: []
-test: "tests/scripts/test_merge_gate.py::MergeGateTest::test_growing_a_file_over_the_line_limit_opens_a_collapse_issue_and_refuses"
+test: "tests/scripts/test_merge_gate_checks.py::MergeGateChecksTest::test_growing_a_file_over_the_line_limit_opens_a_collapse_issue_and_refuses"
 asked: ""
 proof: []
 unmeasured: ""
@@ -26,7 +26,7 @@ impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 
 ## Evidence
 
-`test_merge_gate.py` covers a file grown over the limit and a file with five fix commits each refusing, a shrunk file landing, a hotfix lane landing with the collapse issue still opened, and an unreachable queue refusing.
+`test_merge_gate_checks.py` covers a file grown over the limit and a file with five fix commits each refusing, a shrunk file landing, a hotfix lane landing with the collapse issue still opened, and an unreachable queue refusing.
 
 ## Result
 

@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-worktree", "rule/orchestration"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrWorktreeTest::test_a_fork_from_a_linked_worktree_starts_the_forked_session_on_the_prompt_file"
+test: "tests/scripts/test_herdr_worktree_lane_start.py::HerdrWorktreeLaneStartTest::test_a_fork_from_a_linked_worktree_starts_the_forked_session_on_the_prompt_file"
 asked: ""
 proof: []
 unmeasured: ""

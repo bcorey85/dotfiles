@@ -5,7 +5,9 @@
                                          file) does not hold; exit 1 when any, else 0. --final also fails a spec whose
                                          criteria file was never written. A folder with no plan file exits 1 naming
                                          the expected plan-file names. Each new unit's Reuse Map search is rerun
-                                         (lib/reuse_searches.py).
+                                         (lib/reuse_searches.py). In a repo that tracks a glossary, a `spec.md` with no
+                                         `## Domain Language` section fails, and so does a word ruling line (decision
+                                         log or Plan Deviations) that does not parse (lib/domain_language.py).
   plan_check.py owner <plan>             print who owns the criteria of the ticket beside the plan (a plan file or a
                                          plan folder) as JSON (owner, ticket, source, rule); with no ticket beside it,
                                          `plan` when the plan is an existing `plan.md` whose folder holds
@@ -20,6 +22,7 @@ import sys
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("code", "lib", "review")]
+import domain_language
 import expected_red
 import full_check
 import plan_format
@@ -57,6 +60,17 @@ def spec_ac_rows(plan_path):
     return plan_format.spec_ac_failures(plan_path, rewords_ruled)
 
 
+def domain_language_rows(plan_lines, plan_path):
+    """The failure rows of the spec's `## Domain Language` section and of the plan's word rulings; [] in a repo that
+    tracks no glossary."""
+    rows = []
+    section_failure = domain_language.contract_section_failure(plan_lines, plan_path)
+    if section_failure:
+        rows.append(section_failure)
+    rows += domain_language.word_ruling_failures(plan_path)
+    return rows
+
+
 def check_plan(plan_lines, plan, plan_path, final):
     # Print each way the plan does not hold; True when any is a failure (warnings print but do not fail).
     for row in plan_format.plan_failure_rows(plan, plan_path):
@@ -74,11 +88,14 @@ def check_plan(plan_lines, plan, plan_path, final):
     search_failures = reuse_searches.search_failures(plan_lines, plan_path, repo_dir)
     for row in search_failures:
         print(row)
+    domain_rows = domain_language_rows(plan_lines, plan_path)
+    for row in domain_rows:
+        print(row)
     criteria_failure = None
     if final:
         criteria_failure = print_failure(plan_format.missing_criteria_failure(pathlib.Path(plan_path)))
     return bool(plan["failures"] or manual_failure or verification_failure or red_failure or ac_failures
-                or search_failures or criteria_failure)
+                or search_failures or domain_rows or criteria_failure)
 
 
 def print_owner(path_args):

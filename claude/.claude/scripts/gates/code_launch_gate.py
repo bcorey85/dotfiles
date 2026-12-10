@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """PreToolUse hook on Skill: deny overlapping `code` runs from this session.
 
-Check a named plan against prior launches on that plan. A pathless resume checks named plans in the current
-checkout instead. The same-session fork refusal names the running fork's agent id and says how to message or
-replace it. A subagent's call is exempt.
+Refuse a launch when another session holds the target checkout (the plan's checkout, else the launch checkout),
+or when this session's fork still runs on the named plan. A pathless resume checks forks on named plans in the
+current checkout instead; any other launch without a plan path skips only the running-fork check. The fork
+refusal names the running fork's agent id and says how to message or replace it. A subagent's call is exempt.
 
 Fail-open: any error exits 0 with no decision and names the gate on stderr, because a false deny blocks a launch.
 """
@@ -70,13 +71,15 @@ def second_launch_reason(event):
     if not is_code_skill(tool_input.get("skill")):
         return None
     cwd = event.get("cwd")
-    repo = script_utils.repo_root(cwd) if cwd else None
+    launch = parse_launch_args(tool_input.get("args"), cwd)
+    plan = launch.plan
+    repo = repo_root_for_plan(plan) if plan and os.path.isfile(plan) else None
+    if repo is None and cwd:
+        repo = script_utils.repo_root(cwd)
     if repo is not None:
         holder_reason = checkout_holder_refusal(repo, event.get("session_id"), "code_launch_gate")
         if holder_reason:
             return holder_reason
-    launch = parse_launch_args(tool_input.get("args"), cwd)
-    plan = launch.plan
     checkout = None
     if plan is None:
         if not launch.resume or launch.explicit_checkout or repo is None:

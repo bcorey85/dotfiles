@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-worktree"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrWorktreeTest::test_a_fork_with_both_helpers_missing_names_both_and_the_stow_command_for_the_real_checkout"
+test: "tests/scripts/test_herdr_worktree_lane_start.py::HerdrWorktreeLaneStartTest::test_a_fork_with_both_helpers_missing_names_both_and_the_stow_command_for_the_real_checkout"
 asked: ""
 proof: []
 unmeasured: ""

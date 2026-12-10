@@ -1,12 +1,13 @@
-"""A repo's notes paths: the Markdown files a commit ships without review, and that the tree a review credits leaves
+"""A repo's notes paths: the files a commit ships without review, and that the tree a review credits leaves
 out, so a plan ticked after the review keeps the review credit.
 
-A notes path is a Markdown file under the repo's top-level docs/ folder, or a Markdown file at a path listed in the
-repo's `.claude/notes-paths` (one entry per line: a `/` ending is a folder prefix, else an exact file; blank lines and
-`#` lines are skipped). The list is read from a commit (HEAD, or for notes_only_push.py the commit the push updates), so
-an edit that is only staged or in the working tree grants nothing. An entry must be a normalized repo-root-relative
-literal.
+A notes path is a Markdown file under the repo's top-level docs/ folder, or a Markdown or `.sealed.txt` file at a path
+listed in the repo's `.claude/notes-paths`. The `.sealed.txt` suffix is for sealed registrations, not ordinary text.
+The list takes one entry per line: a `/` ending is a folder prefix, else an exact file; blank lines and `#` lines are
+skipped. The list is read from a commit, so an edit that is only staged or in the working tree grants nothing.
+An entry must be a normalized repo-root-relative literal.
 """
+
 import sys
 
 import path_list
@@ -14,6 +15,7 @@ import script_utils
 
 DOCS_FOLDER = "docs/"
 NOTES_SUFFIX = ".md"
+DECLARED_NOTES_SUFFIXES = (NOTES_SUFFIX, ".sealed.txt")
 NOTES_PATHS_FILE = ".claude/notes-paths"
 # The list grammar is path_list's; these names are its aliases under the notes-list names.
 EXPANDING_CHARS = path_list.EXPANDING_CHARS
@@ -70,12 +72,10 @@ def reported_notes_list(top, label, timeout=None):
 
 
 def is_notes_path(path, declared_paths):
-    """True when the repo-root-relative path is Markdown under docs/ or at a path one of the entries names."""
-    if not path.endswith(NOTES_SUFFIX):
-        return False
-    if path.startswith(DOCS_FOLDER):
+    """Markdown under docs/, or a supported notes suffix at a path one of the entries names."""
+    if path.startswith(DOCS_FOLDER) and path.endswith(NOTES_SUFFIX):
         return True
-    return any(matches_notes_entry(path, entry) for entry in declared_paths)
+    return path.endswith(DECLARED_NOTES_SUFFIXES) and any(matches_notes_entry(path, entry) for entry in declared_paths)
 
 
 def exclude_pathspecs(declared_paths):
@@ -83,7 +83,8 @@ def exclude_pathspecs(declared_paths):
     specs = [f":(exclude,glob){DOCS_FOLDER}**/*{NOTES_SUFFIX}"]
     for entry in declared_paths:
         if entry.endswith("/"):
-            specs.append(f":(exclude,glob){entry}**/*{NOTES_SUFFIX}")
-        elif entry.endswith(NOTES_SUFFIX):
-            specs.append(f":(exclude,literal){entry}")
+            specs.extend(f":(exclude,glob){entry}**/*{suffix}" for suffix in DECLARED_NOTES_SUFFIXES)
+        elif entry.endswith(DECLARED_NOTES_SUFFIXES):
+            # A one-character class forces a full filename match rather than a recursive literal.
+            specs.append(f":(exclude,glob){entry[:-1]}[{entry[-1]}]")
     return specs

@@ -1,13 +1,15 @@
 """Usage: land_lane.py <lane worktree> [--base master] [--remote origin] [--local-tests]
        land_lane.py --help
 
-Lands a lane branch on <remote>/<base> in one run. <main> is the main checkout of the lane's repo, read from the
+Lands a lane without a PR, or verifies an existing PR merge and attempts cleanup. <main> is read from the
 lane's git common dir. The test workflow is read from the lane (script-tests.yml, else suite.yml). A push that starts
 no workflow run (agent-evals runs suite.yml only for bin/**, ruff.toml and the workflow file) gets a workflow_dispatch
 run after 120 seconds with none, and the land waits for that run: nothing lands untested.
 Steps, in order:
   0. A lane with uncommitted changes, tracked or untracked (ignored files excepted), stops the run.
   1. <main> must have <base> checked out (a detached HEAD or another branch stops the run).
+     An open PR stops here. A confirmed merge at the checked-out head skips the direct-push checks and attempts
+     branch cleanup before updating the main checkout.
   2. `git fetch <remote>` in the lane.
   3. Preflight: a file that <main> has changed (staged, unstaged, deleted, renamed, or untracked) and that the pull
      into <main> brings in, read against <main>'s own HEAD (the lane HEAD and <remote>/<base>, so commits <main> has
@@ -25,9 +27,7 @@ Steps, in order:
   5. The main-on-<base> check and the preflight run again, since <main> may have changed during the wait for the test
      result. The lane must still be clean, on the same branch and at the same commit as after the merge in step 4;
      else the run stops, since the test result is not for what would be pushed.
-  6. A lane without a PR retains the direct push; if the base moves, retry up to three times. A PR lane never
-     pushes to the base or merges automatically. A confirmed merge at the checked-out head takes the cleanup
-     path before steps 1 to 6 and deletes the remote lane branch only if it still points to that head.
+  6. A lane without a PR retains the direct push; if the base moves, retry up to three times.
   7. `git -C <main> pull --no-rebase --ff-only` runs and its exit code is the exit code of this run.
 Every stop in steps 0 to 6 prints the state, then `rerun: <command>` on its own line. A failure in step 7 prints
 none.
@@ -349,8 +349,8 @@ def resume_pr_landing(lane, remote, base, state):
                         "left the PR open and did not push to the base")
     if not pr["mergeCommit"] or pr["headRefOid"] != state.head:
         raise LandError(f"{pr['url']} is merged but does not match the checked-out lane head")
-    lane_pr.cleanup_branch(lane, remote, pr["url"], state.branch, state.head)
-    return LandedPass("already merged", pr["mergeCommit"]["oid"], pr["url"])
+    cleanup = lane_pr.cleanup_branch(lane, remote, state.branch, state.head)
+    return LandedPass(f"already merged; {cleanup}", pr["mergeCommit"]["oid"], pr["url"])
 
 
 def landing_summary(landed, remote, base):

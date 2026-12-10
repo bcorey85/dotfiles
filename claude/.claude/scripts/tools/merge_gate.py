@@ -1,7 +1,9 @@
 """Usage: merge_gate.py <lane worktree> [--base master] [--remote origin] [--local-tests]
        merge_gate.py --help
 
-Lands a lane branch on <remote>/<base> with no user step when every check passes. The gate checkout is the top of the
+Lands a lane without a PR when every check passes. An open PR stops the run; after GitHub confirms a merge, rerun
+the command to attempt remote branch cleanup and update the main checkout.
+The gate checkout is the top of the
 repo that holds this script; <main> is the main checkout of the lane's repo, read from the lane's git common dir.
 Steps, in order:
   1. The script's repo must not be a linked worktree, and no file the gate runs (this file, every module it imports
@@ -597,16 +599,18 @@ def hold_gate_lock():
         raise land_lane.LandError(str(error)) from error
 
 
-def finish_landing(landed, main, args):
+def finish_landing(landed, main, args, *, record=True):
     """Print the summary of a pushed pass, record the gate merge and pull the main checkout; the exit code."""
     landing = land_lane.landing_summary(landed, args.remote, args.base)
     try:
         with merge_gate_state.hold_lock():
-            merge_gate_state.record_merge(landed.commit, args.base, main)
+            if record:
+                merge_gate_state.record_merge(landed.commit, args.base, main)
             say(landing)
             pull_code = land_lane.pull_main(str(main))
     except file_lock.LockTimeoutError as error:
-        merge_gate_state.record_merge(landed.commit, args.base, main)
+        if record:
+            merge_gate_state.record_merge(landed.commit, args.base, main)
         say(landing)
         say(str(error))
         pull_code = 1
@@ -643,7 +647,7 @@ def land_with_checks(lane, args):
         state = land_lane.read_lane_state(lane)
         resumed = land_lane.resume_pr_landing(lane, args.remote, args.base, state)
         if resumed is not None:
-            return finish_landing(resumed, main, args)
+            return finish_landing(resumed, main, args, record=False)
         pull_lane(lane)
         credited_head = land_lane.land_git_text(lane, "rev-parse", "HEAD")
         credit = read_branch_credit(lane)

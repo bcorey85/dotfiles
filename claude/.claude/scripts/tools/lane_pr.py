@@ -24,8 +24,8 @@ def lane_git(lane, *args, check=True):
 
 def github_repo(remote_url):
     matched = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
-                           r"([\w.-]+/[\w.-]+?)(?:\.git)?/?", remote_url)
-    return matched[1] if matched else None
+                           r"([\w.-]+/[\w.-]+?)(?:\.git)?/?", remote_url, re.IGNORECASE)
+    return f"github.com/{matched[1]}" if matched else None
 
 
 def github(lane, repo, *args):
@@ -57,10 +57,13 @@ def publish_start(lane, remote, base, branch, issue):
     github_run.push_lane_branch(lane, remote, branch, head)
 
 
-def open_pr(lane, remote, repo, base, branch, issue, title, expected):
+def check_claim_branch(lane, base, branch):
     current = lane_git(lane, "branch", "--show-current").stdout.strip()
     if not current or current == base or current != branch:
         raise LanePRError(f"check out the lane branch {branch!r}, not the base or detached HEAD, in {lane}")
+
+
+def open_pr(lane, remote, repo, base, branch, issue, title, expected):
     matches = prs_for_branch(lane, repo, branch)
     if len(matches) > 1 or (matches and (matches[0]["state"] != "OPEN" or matches[0]["baseRefName"] != base)):
         raise LanePRError("use a fresh lane branch; this branch belongs to a closed, retargeted or ambiguous PR")
@@ -87,9 +90,9 @@ def landing_pr(lane, remote, base, branch, head):
     remote_url = verified_remote_url(lane, remote)
     repo = github_repo(remote_url)
     if not repo:
-        if remote_url.startswith(("/", "./", "../", "file://")):
-            return None, None
-        raise LanePRError(f"cannot verify a landing PR for remote {remote}; expected a GitHub repository")
+        if "github.com" in remote_url.lower():
+            raise LanePRError(f"{remote} is a GitHub remote with an unsupported URL format")
+        return None, None
     if not branch or branch == base:
         raise LanePRError(f"check out the PR branch, not {base} or detached HEAD")
     prs = prs_for_branch(lane, repo, branch)
@@ -113,11 +116,13 @@ def verified_remote_url(lane, remote):
         raise LanePRError(f"{remote} does not have a single push destination matching its fetch repository")
     return url
 
-def cleanup_branch(lane, remote, url, branch, head):
+
+def cleanup_branch(lane, remote, branch, head):
     try:
         delete_remote_branch(lane, remote, branch, head)
     except LanePRError as error:
-        print(f"{url} merged; remote branch cleanup failed: {error}", file=sys.stderr)
+        return f"remote branch cleanup failed: {error}"
+    return "remote branch removed or already absent"
 
 
 def delete_remote_branch(lane, remote, branch, head):
@@ -141,6 +146,8 @@ def main():
     parser.add_argument("title")
     parser.add_argument("--remote", default="origin")
     parser.add_argument("--base")
+    parser.add_argument("--identify", action="store_true", help="show the lane identity without opening a PR")
+    parser.add_argument("--expect-lane", help="reserved lane identity already recorded on the issue")
     parser.add_argument("--expect", help="PR URL already recorded on the issue")
     args = parser.parse_args()
     try:
@@ -149,6 +156,13 @@ def main():
             raise LanePRError(f"{args.remote} is not a supported GitHub remote")
         base = args.base or github_run.gh_call(args.lane, "repo", "view", repo, "--json", "defaultBranchRef",
                                                "--jq", ".defaultBranchRef.name").stdout.strip()
+        check_claim_branch(args.lane, base, args.branch)
+        identity = json.dumps([repo, base, args.branch])
+        if args.identify:
+            print(identity)
+            return
+        if args.expect_lane and args.expect_lane != identity:
+            raise LanePRError(f"issue is already reserved for {args.expect_lane}; use that lane checkout")
         print(open_pr(args.lane, args.remote, repo, base, args.branch, args.issue, args.title, args.expect))
     except (LanePRError, github_run.GithubRunError) as error:
         parser.exit(1, f"lane_pr: {error}\n")

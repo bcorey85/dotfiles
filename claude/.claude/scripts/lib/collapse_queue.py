@@ -4,7 +4,6 @@ under, and the collapse issue of a file, opened or updated through `gh_queue.py`
 Every failure to reach the queue is a QueueError that names the step, so the gate refuses and never lets a file grow
 unrecorded."""
 import os
-import sys
 
 import ci_run
 import script_utils
@@ -17,7 +16,6 @@ ISSUE_LIMIT = 500
 ISSUE_FIELDS = "number,title,labels,comments,body"
 READ_TIMEOUT_SECONDS = 60
 WRITE_TIMEOUT_SECONDS = 120
-GH_QUEUE_RELATIVE = ("bin", "gh_queue.py")
 
 
 class QueueError(Exception):
@@ -69,17 +67,14 @@ def collapse_issue_for(issues, file_path):
 
 
 def run_gh_queue(lane, arguments):
-    gh_queue = script_utils.agent_evals_dir().joinpath(*GH_QUEUE_RELATIVE)
-    if not gh_queue.is_file():
-        raise QueueError(f"{gh_queue} is missing, so the collapse issue cannot be written")
-    argv = [sys.executable, str(gh_queue), "--repo", queue_repo(), *arguments]
+    step = f"gh_queue.py {arguments[0]}"
     try:
-        finished = script_utils.run_or_raise(argv, QueueError, cwd=lane, timeout=WRITE_TIMEOUT_SECONDS)
-    except QueueError as error:
-        raise QueueError(f"gh_queue.py {arguments[0]} did not run: {error}") from error
+        finished = script_utils.run_agent_evals("gh_queue.py", ["--repo", queue_repo(), *arguments],
+                                               QueueError, lane, WRITE_TIMEOUT_SECONDS)
+    except (FileNotFoundError, QueueError) as error:
+        raise QueueError(f"{step} did not run: {error}") from error
     if finished.returncode != 0:
-        detail = script_utils.one_line((finished.stderr or finished.stdout).strip())
-        raise QueueError(f"gh_queue.py {arguments[0]} exited {finished.returncode}: {detail}")
+        raise QueueError(script_utils.failed_run_message(step, finished))
     return finished.stdout.strip()
 
 

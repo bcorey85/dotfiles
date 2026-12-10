@@ -164,7 +164,8 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
         try:
             return review_core.validate_finding_payload(reply, reviewer=role)
         except ValueError as error:
-            prompt += f"\n\nCorrect the previous findings response: {error}. Return the complete findings list."
+            if isinstance(reply, dict) and isinstance(reply.get("findings"), list):
+                prompt += f"\n\nCorrect the previous findings response: {error}. Return the complete findings list."
     raise RuntimeError(f"{role} returned two invalid replies; round {action['round']} not recorded")
 
 

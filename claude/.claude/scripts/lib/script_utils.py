@@ -104,7 +104,6 @@ from script_state_io import (
     is_api_error_record,
     is_executable_file_inside,
     is_git_ignored,
-    items_missing_by_key,
     json_object_problem,
     largest_entries,
     last_api_error,

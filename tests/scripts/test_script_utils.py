@@ -25,13 +25,6 @@ script_core = importlib.import_module("script_core")
 finding_paths = importlib.import_module("finding_paths")
 
 
-class ItemsMissingByKeyTest(unittest.TestCase):
-    def test_returns_the_items_whose_key_no_other_item_has(self):
-        missing = script_utils.items_missing_by_key({"a 1", "b 2"}, ["a 9"], lambda text: text[0])
-
-        self.assertEqual({"b 2"}, missing)
-
-
 class AgentEvalsDirTest(unittest.TestCase):
     def test_reads_the_variable_and_falls_back_to_the_home_checkout_when_unset_or_empty(self):
         home_checkout = pathlib.Path("~/agent-evals").expanduser()

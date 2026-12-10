@@ -9,6 +9,8 @@ from shell_command import parse_piped_commands
 # `N passed` (pytest, vitest, jest, playwright, cargo), `N passing` (mocha), `N pass` (bun).
 PASSED_TESTS = re.compile(r"([1-9]\d*) pass(?:ed|ing)?\b")
 GO_PACKAGE_OK = re.compile(r"^ok[ \t]+\S+\t(?:[\d.]+s|\(cached\)).*$", re.MULTILINE)
+VITEST_COUNTS = re.compile(r"^[ \t]*Tests[ \t]+(no tests|\d+ \w+(?: \| \d+ \w+)*)(?: \(\d+\))?[ \t]*$",
+                          re.MULTILINE)
 MAX_RUNNER_SUMMARIES = 5
 # The mark node --test's spec reporter prints in front of a summary line.
 INFO_MARK = "\N{INFORMATION SOURCE}"
@@ -17,7 +19,6 @@ INFO_MARK = "\N{INFORMATION SOURCE}"
 SUMMARY_LINES = (
     re.compile(r"^=+ .*\b\d+ (?:passed|failed|errors?)\b.* in [\d.:]+s.*=+$", re.MULTILINE),
     re.compile(r"^\d+ (?:passed|failed|errors?)\b.* in [\d.:]+s\b.*$", re.MULTILINE),
-    re.compile(r"^[ \t]*Tests {2,}[1-9]\d* (?:passed|failed).*$", re.MULTILINE),
     re.compile(r"^Tests:\s.*\btotal\b.*$", re.MULTILINE),
     re.compile(r"^[ \t]*[1-9]\d* passing\b.*$", re.MULTILINE),
     re.compile(r"^test result: (?:FAILED\. |\w+\. (?=[1-9]))\d+ passed.*$", re.MULTILINE),
@@ -39,6 +40,16 @@ UNITTEST_SUMMARY = re.compile(
 # A command substitution `$(...)` or backticks: its runner's output goes into the outer command, not into its report.
 SUBSTITUTION = re.compile(r"\$\([^)]*\)|`[^`]*`")
 GO_NO_TESTS = "[no tests to run]"
+
+
+def vitest_test_counts(output):
+    """The last Vitest Tests summary, without the total, or empty if none was printed."""
+    summaries = list(vitest_summaries(strip_ansi(output)))
+    return summaries[-1].group(1) if summaries else ""
+
+
+def vitest_summaries(plain):
+    return VITEST_COUNTS.finditer(plain)
 
 
 def passed_test_count(output):
@@ -64,6 +75,9 @@ def runner_summaries(output, limit=MAX_RUNNER_SUMMARIES):
     for pattern in SUMMARY_LINES:
         found += [(match.start(), match.group(0).strip(" =\t")) for match in pattern.finditer(plain)]
 
+    for match in vitest_summaries(plain):
+        if re.search(r"\b[1-9]\d* (?:passed|failed)\b", match.group(1)):
+            found.append((match.start(), match.group(0).strip()))
     for match in UNITTEST_SUMMARY.finditer(plain):
         found.append((match.start(), f"{match.group(1)}: {match.group(3)}"))
 

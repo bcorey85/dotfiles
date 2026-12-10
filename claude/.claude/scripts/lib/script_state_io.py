@@ -680,9 +680,3 @@ def is_executable_file_inside(root_directory, relative_path):
         return False
 
     return given.is_file() and os.access(given, os.X_OK)
-
-
-def items_missing_by_key(items, others, key):
-    """The items whose `key` no item of `others` has."""
-    other_keys = {key(other) for other in others}
-    return {item for item in items if key(item) not in other_keys}

@@ -1,6 +1,6 @@
 ---
 name: test-audit
-description: The cross-phase test gate: culls test spam and sweeps weak or absent assertions against the plan at branch scope; routes findings to /fix, reports its receipt line. `review [be|fe|fs|branch] [focus]` instead reviews a test suite for coverage gaps, weak assertions and stale tests. `cull-all <test paths>` judges every test in those paths, not only the branch's, and lists cuts for the user. Use for "test audit", "review the tests", "test suite health", "coverage check", "cull the branch's tests".
+description: 'The cross-phase test gate: culls test spam and sweeps weak or absent assertions against the plan at branch scope; routes findings to /fix, reports its receipt line. `review [be|fe|fs|branch] [focus]` instead reviews a test suite for coverage gaps, weak assertions and stale tests. `cull-all <test paths>` judges every test in those paths, not only the branch''s, and lists cuts for the user. Use for "test audit", "review the tests", "test suite health", "coverage check", "cull the branch''s tests".'
 allowed-tools: [Bash, Read, Glob, Grep, Agent, Skill]
 ---
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""PreToolUse hook on Skill: deny a `code` launch on a plan whose code fork from this session still runs.
+"""PreToolUse hook on Skill: deny overlapping `code` runs from this session.
 
-A second run on one plan works beside the first on the same files. The deny names the running fork's agent id and
-says how to message or replace it. It denies every time while the fork runs. A subagent's call is exempt, and so is
-a launch whose args do not start (after `resume` and `+` words) with a `.md` path.
+Check a named plan against prior launches on that plan. A pathless resume checks named plans in the current
+checkout instead. The deny names the running fork's agent id and says how to message or replace it. A subagent's
+call is exempt.
 
 Fail-open: any error exits 0 with no decision and names the gate on stderr, because a false deny blocks a launch.
 """
@@ -15,7 +15,7 @@ _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import script_utils
-from code_fork_runs import code_forks, fork_is_running, is_code_skill, plan_path
+from code_fork_runs import RESUME_WORD, code_forks, fork_is_running, is_code_skill, plan_path
 from session_registry import checkout_holder_refusal, process_start_epoch
 
 DENY_TEXT = ("code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with "
@@ -25,15 +25,17 @@ DENY_TEXT = ("code-fork {ids} from this session still runs on {plan}. Send it th
              "id yet, rerun it once it names one), then TaskStop the fork, then launch.")
 
 
-def running_forks(event, plan):
-    """The agent ids of this session's code forks on `plan` whose transcript shows them running."""
+def running_forks(event, plan, checkout):
+    """This session's live code forks on `plan`, or on named plans in `checkout` for a pathless resume."""
     process_start = process_start_epoch(event.get("session_id"))
     if process_start is None:
         return []
     session_transcript = event["transcript_path"]
     running = []
     for agent_id, fork_plan in code_forks(session_transcript):
-        if fork_plan != plan:
+        if plan is not None and fork_plan != plan:
+            continue
+        if plan is None and script_utils.work_tree_top(fork_plan) != checkout:
             continue
         fork_transcript = script_utils.subagent_transcript_path(session_transcript, agent_id)
         if fork_is_running(fork_transcript, process_start):
@@ -56,13 +58,19 @@ def second_launch_reason(event):
         holder_reason = checkout_holder_refusal(repo, event.get("session_id"), "code_launch_gate")
         if holder_reason:
             return holder_reason
-    plan = plan_path(tool_input.get("args"), cwd)
+    args = tool_input.get("args")
+    plan = plan_path(args, cwd)
+    checkout = None
     if plan is None:
-        return None
-    ids = running_forks(event, plan)
+        words = args.split() if isinstance(args, str) else []
+        first_word = next((word for word in words if not word.startswith("+")), None)
+        if first_word != RESUME_WORD or repo is None:
+            return None
+        checkout = str(repo.resolve())
+    ids = running_forks(event, plan, checkout)
     if not ids:
         return None
-    return DENY_TEXT.format(ids=", ".join(ids), plan=plan)
+    return DENY_TEXT.format(ids=", ".join(ids), plan=plan or checkout)
 
 
 def main():

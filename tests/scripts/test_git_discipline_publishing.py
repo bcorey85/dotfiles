@@ -16,7 +16,6 @@ sys.path.insert(0, str(toolkit_paths.REVIEW_DIR))
 import git_discipline_gate
 import review_credit
 
-PUSH_UNREVIEWED_REMINDER = git_discipline_gate.PUSH_UNREVIEWED_REMINDER
 PUSH_STALE_REMINDER = git_discipline_gate.PUSH_STALE_REMINDER
 NOT_JUDGED_PUSH_REMINDER = git_discipline_gate.NOT_JUDGED_PUSH_REMINDER
 REMINDER_START = "[git-discipline-gate] reminder, the call still runs: "
@@ -108,7 +107,7 @@ class PushReviewedTreeTest(GateCaseBase):
         self.reviewed_then_merged_with_advanced_base()
         self.write("app.py", "print('hand edit')\n")
         self.commit("hand edit")
-        self.assert_reminded("git push -u origin HEAD", REMINDER_START, cwd=self.repo)
+        self.assert_reminded("git push -u origin HEAD", PUSH_STALE_REMINDER, cwd=self.repo)
 
     def test_push_passes_when_only_notes_changed_after_the_review(self):
         self.review_then_commit()

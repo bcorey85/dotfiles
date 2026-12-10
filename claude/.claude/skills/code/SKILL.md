@@ -72,7 +72,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    Before the dispatch, from the repo root:
 
    - Make `<run folder>` with `mkdir -p`. On a fresh run (not a resume), run `python3 ~/.claude/scripts/code/coder_gate.py clear`.
-   - Record the phase base: run `python3 ~/.claude/scripts/code/phase_start.py`, with `--new-run` for the first phase of a fresh run and no flag for every other start. On a non-zero exit, STOP with its output. Write the sha it prints to `<run folder>/phase-base`, except on a resume that goes on with the phase that stopped, which keeps the phase base already there.
+   - Record the phase base: run `python3 ~/.claude/scripts/code/phase_start.py`, with `--new-run` for the first phase of a fresh run, `--resume` for a resume that goes on with the phase that stopped, and no flag for every other start. On a non-zero exit, STOP with its output. Write the sha it prints to `<run folder>/phase-base`.
    - Set the hand-back gate: run `python3 ~/.claude/scripts/code/gate_commands.py <plan> <N>` (skip with no plan file). When it prints commands, run `python3 ~/.claude/scripts/code/coder_gate.py set <each command, quoted>`. On a non-zero exit from either, STOP with its output.
    - Find the phase's line range: `rg -n '^## ' <plan>`.
 
@@ -136,7 +136,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    e. **Route its result.**
       - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.
       - A blocker, a failing check, or an open finding → STOP: the phase does not end; name each reason and the open findings.
-      - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>` and go to the phase end.
+      - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, with a plan file, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>`; with none, skip the tick. Then go to the phase end.
 
    With two parallel coders, run a-c for each before d.
 

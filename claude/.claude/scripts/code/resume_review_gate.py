@@ -31,10 +31,10 @@ class ResumeRecordError(ValueError):
 RESUME_FILE = "resume.json"
 RESUME_KEYS = ("repo", "head", "tree", "at", "denied")
 SHOWN_PATHS = 5
-REVIEW_STATE_FILE = "review-core-state.json"
+REVIEW_STATE_FILES = ("review-core-state.json", "review-loop.md")
 DENY_TEXT = ("[fork-write-scope] this /code resume changed source since phase_start.py --resume ({count} path(s): "
-             "{shown}), and no review loop ran on it. Run step 5 (review_driver.py ... --base <phase base>, "
-             "the sha phase_start.py printed) before the stop; write the stop again only when the run ends before "
+             "{shown}), and no review loop ran on it. Run step 4's review loop (_shared/review-loop.md, base "
+             "<run folder>/phase-base) before the stop; write the stop again only when the run ends before "
              "review.")
 
 
@@ -98,9 +98,10 @@ def resume_deny_reason(stop_path):
         return None
 
     record = read_resume(resume_file)
-    state_file = run_folder / REVIEW_STATE_FILE
-    if state_file.is_file() and state_file.stat().st_mtime >= record["at"]:
-        return None
+    for name in REVIEW_STATE_FILES:
+        state_file = run_folder / name
+        if state_file.is_file() and state_file.stat().st_mtime >= record["at"]:
+            return None
     if record["denied"]:
         return None
 

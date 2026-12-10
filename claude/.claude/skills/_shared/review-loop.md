@@ -112,7 +112,20 @@ same three), with its reviewer, `file:line`, level and rule id.
 
 ## Step 5: fix, then verify
 
-When any `fix` is open, dispatch ONE `coder` for all of them. Its prompt:
+When any `fix` is open, first save the work tree, staged, unstaged and untracked files included, as a tree id. Run
+these three commands, one per Bash call, and keep the id the last one prints as `<pre-pass tree>`:
+
+```
+GIT_INDEX_FILE='<run folder>/pass.index' git -C '<repo>' read-tree HEAD
+GIT_INDEX_FILE='<run folder>/pass.index' git -C '<repo>' add -A
+GIT_INDEX_FILE='<run folder>/pass.index' git -C '<repo>' write-tree
+```
+
+After the pass, run them again for `<after-pass tree>`. The pass's files are `git -C '<repo>' diff --name-only <pre-pass tree> <after-pass
+tree>`. To put a file back: `git -C '<repo>' restore --source=<pre-pass tree> --worktree -- '<file>'`, or, for a file
+the pre-pass tree lacks, delete it.
+
+Then dispatch ONE `coder` for all the open fixes. Its prompt:
 
 ```
 Repo root: <repo>
@@ -150,12 +163,11 @@ Then verify, in this order:
 1. **Format.** Run the repo's formatter on the changed files when it has one (`npx prettier --write <files>` when
    prettier is in its `node_modules/.bin` or config; `eslint --fix` when configured; `ruff format` when configured).
    Skip `docs/plans/` and prompt markdown.
-2. **Strays.** A file the pass changed that sits outside the round's files and that no issue names: put it back with
-   `git -C <repo> restore --source=<the tree before the pass> -- <file>` after you save its diff to
-   `<run folder>/round<r>-stray-put-back.diff`.
+2. **Strays.** A file the pass changed that sits outside the round's files and that no issue names: put it back from
+   `<pre-pass tree>` after you save its diff to `<run folder>/round<r>-stray-put-back.diff`.
 3. **Guards.** When the pass removed a non-test line that opens or ends a transaction or takes a lock (`transaction(`,
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
-   put the whole pass back and end the loop: reason `fix_removed_guard`. When the passes together removed half or more
+   put every file of the pass back from `<pre-pass tree>` and end the loop: reason `fix_removed_guard`. When the passes together removed half or more
    of the lines the change added, end the loop: reason `fix_gutted_change`.
 4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
    <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
@@ -220,12 +232,10 @@ A row the writer refuses: fix that row and rerun only it. No lane: write no row.
 
 ## The result
 
-Record review credit when the loop ends `action: done` with no blocker and no open finding, its reason is
-`no_actionable_findings`, `all_asks_rejected`, `all_fixes_skipped` or `max_rounds_reached`, and the last full check ran on
-the final tree with a result that starts `passed` or reads `not run (CI)` or `not run (skipped by the suites-on-GitHub
-setting)`: run `python3 ~/.claude/scripts/lib/review_credit.py record <repo> --base <base> --by
-"${CLAUDE_CODE_SESSION_ID:-review-loop}"`. `credit` is `recorded` when it prints `"recorded": true`, else the reason
-no credit was recorded.
+When the loop ends `action: done` with no blocker and no open finding, run `python3
+~/.claude/scripts/review/loop_credit.py record '<repo>' --base <base> --reason <reason>`, plus `--criteria-run` in
+`branch-exit` scope with criteria. It checks the full-check receipt and CI for the final tree and records the credit.
+`credit` is the value of the `credit` key it prints. Any other ending: `credit` is why the loop stopped.
 
 End with one block the caller routes on:
 

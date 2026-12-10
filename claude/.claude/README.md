@@ -82,8 +82,8 @@ With the suites-on-GitHub setting on, a lone plain `git push` to `origin` of a l
 ### 4. Closing phase — after the last `/code` phase
 
 `/close-branch` runs the whole closing pass once: scripts, two report-only reviewers on the branch diff, one coder
-that fixes their blocking findings, then `review_driver.py` over the whole branch (review rounds, full check, credit
-and plan-verifier verdicts), then the recap sheet.
+that fixes their blocking findings, then the review loop in `skills/_shared/review-loop.md` over the whole branch
+(review rounds, full check, credit and plan-verifier verdicts), then the recap sheet.
 
 Read the residue queue, stage it, then `/commit`.
 

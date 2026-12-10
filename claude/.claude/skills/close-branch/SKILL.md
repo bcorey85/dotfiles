@@ -1,18 +1,18 @@
 ---
 name: close-branch
-description: The one closing phase. Scripts first, then two report-only reviewers in parallel (structure, test intent), one coder that fixes their blocking findings only (non-blocking items defer to one follow-up item), then review_driver over the whole branch (review and fix rounds, full check, review credit, and plan-verifier verdicts), then the recap sheet. Use for "close the branch", "/close-branch", and the plan's Close pass. Hands back a read queue; the staging of semantic files, the commit and the PR stay the user's.
+description: The one closing phase. Scripts first, then two report-only reviewers in parallel (structure, test intent), one coder that fixes their blocking findings only (non-blocking items defer to one follow-up item), then the review loop over the whole branch (review and fix rounds, full check, review credit, and plan-verifier verdicts), then the recap sheet. Use for "close the branch", "/close-branch", and the plan's Close pass. Hands back a read queue; the staging of semantic files, the commit and the PR stay the user's.
 allowed-tools: [Bash, Read, Glob, Grep, Agent, AskUserQuestion, Skill]
 ---
 
 # Close branch
 
-One pass over the finished branch: two reviewers read the same tree at once, one coder fixes their blocking findings, and `review_driver.py` reviews the whole branch, runs the full check, credits the tree and has plan-verifier check the criteria. Reviewers never edit. You never edit code or tests yourself.
+One pass over the finished branch: two reviewers read the same tree at once, one coder fixes their blocking findings, and the review loop reviews the whole branch, runs the full check, credits the tree and has plan-verifier check the criteria. Reviewers never edit. You never edit code or tests yourself.
 
 ## Step 1: scripts first
 
 When the task dir has a `00-ticket.md`, first refetch the ticket per `~/.claude/skills/_shared/jira-ticket.md` and rewrite that file's `## Comments` section from it. When the task dir holds `prior-work.md`, run `/escape prod`.
 
-Run from the repo root:
+Run from the repo root. If the caller supplied `base=<ref>`, append `--base <ref>` to this command:
 
 ```bash
 python3 ~/.claude/skills/refactor/scripts/refactor_flow.py branch-prep
@@ -30,7 +30,7 @@ plus two branch hygiene checks on `<base>...HEAD`: (a) grep branch-touched doc f
 
 The ticket's ACs are always in scope, plan or no plan. Never check them yourself in place of plan-verifier.
 
-For a ticket-only run with no task dir: GitHub issues go to `python3 ~/.claude/scripts/tools/queue_ticket.py <issue>...`, each issue as its url or `owner/name#n`; any other ticket is fetched per `~/.claude/skills/_shared/jira-ticket.md` into `00-ticket.md` in the folder `bash ~/.claude/scripts/tools/resolve-task-dir.sh --branch-home` prints. That folder is the task dir, and `--criteria ''` finds it. When `queue_ticket.py` says the issues hold no criteria, do the step it names before Step 2.
+For a ticket-only run with no task dir: GitHub issues go to `python3 ~/.claude/scripts/tools/queue_ticket.py <issue>...`, each issue as its url or `owner/name#n`; any other ticket is fetched per `~/.claude/skills/_shared/jira-ticket.md` into `00-ticket.md` in the folder `bash ~/.claude/scripts/tools/resolve-task-dir.sh --branch-home` prints. That folder is the task dir and the loop's `<criteria>`. When `queue_ticket.py` says the issues hold no criteria, do the step it names before Step 2.
 
 ## Step 2: two reviewers in parallel
 
@@ -52,23 +52,16 @@ An `ask` that cuts or changes a ticket AC goes to the user, not to the coder. Ot
 
 Dispatch `coder` ONCE with the blocking list (split into two sequential `coder` dispatches only when the blocking list exceeds **12 items** or spans **>8 files**). Each coder runs the tests for the files it changed. With no blocking items, skip the coder.
 
-## Step 4: review_driver over the whole branch
+## Step 4: the review loop over the whole branch
 
-Run, with the ticket, task dir or plan from `## Arguments` below as `<criteria>`, and `--plan <plan>` when a plan exists:
+Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>`, `<scope>` `branch-exit`, the plan when one exists, and the ticket, task dir or plan from `## Arguments` below as `<criteria>`. Its lane is `verify`. Use `<run folder>/close-review-loop.md` (`git rev-parse --path-format=absolute --git-path code-phase`) as its `<state>`. Make no repo edit until it ends. Then read its result block and act:
 
-```bash
-python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo <repo> --base <base> --state <scratchpad>/close-review-state.json --full-check --rule-asks --lane verify --scope branch-exit --criteria <criteria> [--plan <plan>] > <scratchpad>/close-review-result.json 2> <scratchpad>/close-review-driver.log
-```
-
-Make no repo edit until it exits. Then read the result JSON and act:
-
-- Exit 2 with no result JSON: read `close-review-driver.log`: for several matches, ask the user which and rerun with the answer; for the ticket-only steps, do them and rerun. With empty Arguments, pass `--criteria ''`.
-- `action: ask`: put each ask to the user, record the ruling in the plan's decision log (`03-decisions.md` or `## Plan Deviations`), run `python3 ~/.claude/scripts/review/review_core.py rule …` for it, and rerun the same command with `--resume`.
+- `action: ask`: put each ask to the user, record the ruling in the plan's decision log (`03-decisions.md` or `## Plan Deviations`), apply it in the loop's state, and go on at the loop's Step 6.
+- A blocker, a failing check or an open finding: an open item; put its text under Open items.
 - `credit` other than `recorded`: an open item; put its text under Open items.
-- `criteria.error`: an open item; put its text under Open items.
-- `criteria.result` of `NA`: not a pass; surface it to the user.
-- `criteria.deferred`: list each row in the recap.
-- `criteria.gaps`: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` to each gap row, and `"level"` and `"rule_id"` (graded by `~/.claude/skills/_shared/severity-core.md`) when the verifier set none, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/fix` (or `/code` for net-new work) and rerun `/close-branch` after.
+- `criteria` of `NA`: not a pass; surface it to the user.
+- `criteria` deferred rows: list each row in the recap.
+- `criteria` gaps: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` to each gap row, and `"level"` and `"rule_id"` (graded by `~/.claude/skills/_shared/severity-core.md`) when the verifier set none, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/fix` (or `/code` for net-new work) and rerun `/close-branch` after.
 
 ## Step 5: log the smell review
 
@@ -102,12 +95,12 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 <one paragraph: what this branch does, from the spec>
 
 ### Change map                    (from git diff --stat)
-### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; the driver's rounds, check, credit and criteria result; deferred close-pass rows)
+### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; the loop's rounds, check, credit and criteria result; deferred close-pass rows)
 ### Criteria changes              (each sign-off line rg printed: the criterion, what changed, who signed, when)
 ### Concentration                 (largest module and branch counts, and the Diff split line)
 ### Deferred findings             (deferred_findings.py's line as printed, or each row triaged fixed / stale / carried)
 ### Companion branches            (<repo>@<branch> — <PR url, or "no PR", or "not pushed">; or "none")
-### Smoke-test checklist          (criteria.checklist from the driver result, every human-only item with concrete steps)
+### Smoke-test checklist          (the loop's criteria checklist, every human-only item with concrete steps)
 ### Open items                    (asks, one consolidated follow-up item for deferred non-blocking findings, Step 7's status line when it is not `adr: done`)
 ### Still unstaged                (from stage.mjs, blast-radius order)
 

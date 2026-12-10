@@ -22,12 +22,12 @@ census
 
 ## Result
 
-The regression advances the remote base while the review PID is live. Before the fix the gate merged and pushed; after it, the gate returns without moving either the lane HEAD or remote master.
+The gate regression advances the lane upstream, then records a live review PID before invoking the gate. The standalone landing regression advances the remote base before recording the PID. Both commands refuse to land and leave the reviewed HEAD and remote master unchanged.
 
 ## Watch
 
-Covered by the CLI regression; no separate telemetry watch.
+Covered by the CLI regressions; no separate telemetry watch.
 
 ## Back-out
 
-Revert the landing checks and their regression together.
+Revert the landing checks and their regressions together.

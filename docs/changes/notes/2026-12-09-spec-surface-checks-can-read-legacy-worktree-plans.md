@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/spec-surfaces"]
 evidence: ["reproduction"]
 watches: []
-test: ""
+test: "tests/scripts/test_spec_surfaces.py::SpecSurfacesTest::test_census_reads_the_checkout_that_owns_the_task"
 queue: "321"
 ---
 

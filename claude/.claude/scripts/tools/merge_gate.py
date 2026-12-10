@@ -1,9 +1,10 @@
 """Usage: merge_gate.py <lane worktree> [--base master] [--remote origin] [--local-tests]
        merge_gate.py --help
 
-Lands a lane without a PR when every check passes. An open PR stops the run; after GitHub confirms a merge, rerun
-the command to attempt remote branch cleanup and update the main checkout.
-The PR check precedes the lane pull, credit checks, and direct-landing steps below.
+Lands a lane when every check passes. A GitHub issue PR uses the repository's approved path for the tested head
+and is confirmed merged before branch cleanup. If confirmation is unavailable after publication,
+exit 1 without cleanup or pulling main. Rerun after GitHub confirms the merge; an already-merged PR skips the
+lane pull and credit checks.
 The gate checkout is the top of the
 repo that holds this script; <main> is the main checkout of the lane's repo, read from the lane's git common dir.
 Steps, in order:
@@ -661,13 +662,14 @@ def land_with_checks(lane, args):
         checks = static_checks(credit, credited_head, gate_checkout)
         test_source = land_lane.test_source_for(args.local_tests)
         landed = land_lane.land(lane, str(main), args.remote, args.base, check_pass=checks,
-                                before_push=stop_if_paused, push_guard=hold_gate_lock, test_source=test_source)
+                                before_push=stop_if_paused, push_guard=hold_gate_lock, test_source=test_source,
+                                on_pr_publish=lambda commit: merge_gate_state.record_merge(commit, args.base, main))
     except NothingToLandError as nothing:
         say(str(nothing))
         return EXIT_LANDED
     except land_lane.LandError as stop:
         return print_stop(stop, lane, main, args)
-    return finish_landing(landed, main, args)
+    return finish_landing(landed, main, args, record=not landed.pr)
 
 
 def main(argv):

@@ -25,6 +25,8 @@ Applies kit B (`~/dev/evals/noscripts/kits/B.diff`, pin 6803d2d1) to /code, /rev
 - /code step 3 records the phase base with `code/phase_start.py` (checkout-holder refusal, start record, resume record) in place of `git rev-parse HEAD`, and step 4 runs `code/phase_change_file.py` before the tick, as `code_phase.py` did.
 - Stale script names in `agents/plan-verifier.md`, `_shared/plan-format.md`, `_shared/closing-phases.md` and `scripts/CLAUDE.md` now name the prose loop.
 
+Deletes `tests/scripts/test_review_driver.py::test_review_skill_runs_the_driver_with_its_flags_and_maps_base`: its only subject was the /review line that called `review_driver.py`, which this change removes (ruled by agent-evals-5c, 2026-12-09).
+
 /fix still runs `review_driver.py` through `code_wait.py review`; it is outside this change.
 
 ## Evidence

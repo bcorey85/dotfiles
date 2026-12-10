@@ -2,11 +2,11 @@
 
 Usage: criteria_dry_run.py <spec.md> [--repo DIR] [--skip N ...] [--timeout SECONDS]
 
-The commands share one wall-time budget (`--timeout`, 540 seconds by default). After it expires each remaining
-command gets a `BROKEN` line without an `rc=` and a flag explaining that it did not run.
+The commands share one wall-time budget (`--timeout`, 540 seconds by default). After it expires, each otherwise
+runnable command gets a `BROKEN` line and a flag explaining that it did not run.
 
-Prints one `CHECK <phase>.<n> <verdict> rc=<code> <command>` line per command, in plan order, plus a `  FLAG` line
-under it for each problem the exit code cannot show:
+Prints one `CHECK` line per item in plan order. Only checks submitted to the runner include `rc=<code>` after the
+verdict. A `  FLAG` line under the check reports each problem the exit code cannot show:
 - a filtered test run that exits 0 while reporting no passed test is RED (the test is not written yet);
 - a `pgrep -f` pattern that matches the shell running the check always finds that shell;
 - a count criterion whose stated number differs from the number the plan's own code blocks give;
@@ -204,7 +204,7 @@ def report_result(label, line, command, code_lines, code, output):
     if mismatch:
         flags.append(f"count criterion says {mismatch[0]} but the plan's own code blocks give {mismatch[1]}")
     if verdict == "BROKEN":
-        flags.append(f"cannot run: {output[-200:]}")
+        flags.append(f"runner reported: {output[-200:]}")
     for flag_text in flags:
         print(f"  FLAG {flag_text}")
     return verdict != "RED" or bool(flags)

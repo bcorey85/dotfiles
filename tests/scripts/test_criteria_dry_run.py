@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import pathlib
+import select
 import stat
 import subprocess
 import sys
@@ -100,18 +101,43 @@ class DryRunBudgetTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         repo = pathlib.Path(temp.name)
         plan = repo / "plan.md"
-        (repo / "slow.sh").write_text("sleep 10\n")
-        plan.write_text("# Plan\n\n## Phase 1: Verify\n\n#### Automated Verification:\n\n"
-                        "- [ ] `test -e plan.md` exits 0\n"
-                        "- [ ] `sh ./slow.sh` exits 0\n"
-                        "- [ ] `touch should-not-run` exits 0\n")
-        finished = subprocess.run([sys.executable, str(SCRIPT), str(plan), "--repo", temp.name, "--timeout", "1"],
-                                  capture_output=True, text=True, timeout=10)
-        self.assertIn("CHECK 1.1 GREEN rc=0", finished.stdout)
-        self.assertIn("CHECK 1.2 BROKEN rc=", finished.stdout)
-        self.assertIn("CHECK 1.3 BROKEN touch should-not-run", finished.stdout)
+        (repo / "first.sh").write_text("sleep 2\n")
+        (repo / "second.sh").write_text(f'exec "{sys.executable}" ./slow.py\n')
+        (repo / "slow.py").write_text(
+            "import subprocess, time\n"
+            "helper = subprocess.Popen(['sleep', '12'], start_new_session=True)\n"
+            "print('started helper', flush=True)\n"
+            "time.sleep(3)\n"
+            "helper.terminate()\n"
+            "helper.wait()\n"
+        )
+        plan.write_text(
+            "# Plan\n\n## Phase 1: Verify\n\n#### Automated Verification:\n\n"
+            "- [ ] `sh ./first.sh` exits 0\n"
+            "- [ ] `sh ./second.sh` exits 0\n"
+            "- [ ] `touch should-not-run` exits 0\n"
+        )
+        env = os.environ.copy()
+        env.pop("PYTHONUNBUFFERED", None)
+        with subprocess.Popen(
+            [sys.executable, str(SCRIPT), str(plan), "--repo", temp.name, "--timeout", "4"],
+            stdout=subprocess.PIPE,
+            text=True,
+            env=env,
+        ) as process:
+            try:
+                assert process.stdout is not None
+                ready, _, _ = select.select([process.stdout], [], [], 3.75)
+                self.assertTrue(ready, "first verdict was not flushed before the deadline")
+                self.assertIn("CHECK 1.1 GREEN rc=0", process.stdout.readline())
+                report, _ = process.communicate(timeout=5)
+            finally:
+                process.kill()
+        self.assertIn("CHECK 1.2 BROKEN rc=124 ", report)
+        self.assertIn("started helper", report)
+        self.assertRegex(report, r"CHECK 1\.3 BROKEN touch should-not-run\n  FLAG [^\n]*budget[^\n]*did not run")
         self.assertFalse((repo / "should-not-run").exists())
-        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(process.returncode, 1)
 
 
 SEARCH_PLAN = """# Plan

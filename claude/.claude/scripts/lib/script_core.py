@@ -374,8 +374,8 @@ ProcessResult = namedtuple("ProcessResult", ["code", "stdout", "stderr"])
 def run_process(command, cwd, stdin=None, timeout=None, env=None, on_start=None):
     """Run a command (a list, or a string for the shell) in cwd and return (exit code, stdout, stderr), both as text.
     A byte that is not UTF-8 decodes as U+FFFD. `env`, when given, is the command's whole environment. When the
-    command does not finish in `timeout` seconds, kill its whole process group, so a shell command that started a
-    server cannot keep the pipes open, and return (None, stdout, stderr) with what it printed. `on_start`, when
+    command does not finish in `timeout` seconds, kill its process group, drain its pipes for at most one more
+    second, and return (None, stdout, stderr) with the output captured so far. `on_start`, when
     given, is called with the process pid once it runs, so a caller can track the process group it leads."""
     stdin_pipe = subprocess.PIPE if stdin is not None else None
     process = subprocess.Popen(command, cwd=cwd, env=env, stdin=stdin_pipe,
@@ -385,9 +385,18 @@ def run_process(command, cwd, stdin=None, timeout=None, env=None, on_start=None)
         on_start(process.pid)
     try:
         stdout, stderr = process.communicate(stdin, timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as error:
         os.killpg(process.pid, signal.SIGKILL)
-        stdout, stderr = process.communicate()
+        try:
+            stdout, stderr = process.communicate(timeout=min(error.timeout, 1))
+        except subprocess.TimeoutExpired as drain:
+            stdout = (drain.stdout or b"").decode(process.stdout.encoding, errors="replace")
+            stderr = (drain.stderr or b"").decode(process.stderr.encoding, errors="replace")
+            process.stdout.close()
+            process.stderr.close()
+            if process.stdin is not None:
+                process.stdin.close()
+            process.wait()
         return ProcessResult(None, stdout, stderr)
     return ProcessResult(process.returncode, stdout, stderr)
 

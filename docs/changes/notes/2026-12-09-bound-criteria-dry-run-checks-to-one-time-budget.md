@@ -14,7 +14,7 @@ test: "tests/scripts/test_criteria_dry_run.py::DryRunBudgetTest.test_a_slow_chec
 
 ## Change
 
-`criteria_dry_run.py` flushes each verdict and applies one time budget across the run. It reports a timed-out command and flags unstarted commands as broken without giving them an exit code. The default leaves one minute before the 600-second caller limit.
+`criteria_dry_run.py` flushes each verdict and applies one time budget across checks. The default check budget is 540 seconds, 60 seconds below the caller limit; setup and plan parsing happen before the budget starts.
 
 ## Evidence
 
@@ -22,7 +22,7 @@ focused regression
 
 ## Result
 
-On the old command a check after a timeout still ran; now the dry run reports that it did not run, and preserves the earlier successful check and the timeout verdict.
+Once timeout cleanup returns, the dry run prints the timed-out check’s verdict. It marks each remaining otherwise runnable command `BROKEN` without an exit code and flags that the command did not run.
 
 ## Watch
 

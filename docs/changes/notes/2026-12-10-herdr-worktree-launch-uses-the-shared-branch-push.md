@@ -15,7 +15,7 @@ queue: "417"
 
 ## Change
 
-`scripts/.local/bin/herdr-worktree` uses `push_branch.py --no-pull` for the initial push so an already open pane cannot have its checkout changed by an integrate step. Review reminders are printed; a push failure still leaves the lane running and names the shared retry command.
+`scripts/.local/bin/herdr-worktree` uses `push_branch.py --no-pull` for the initial push so an already open pane cannot have its checkout changed by an integrate step. Review reminders are printed; a push failure still leaves the lane running and names the same no-pull retry command.
 
 ## Evidence
 

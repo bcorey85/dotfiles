@@ -378,7 +378,7 @@ echo '{CREATED_WORKSPACE}'""")
         finished = self.run_herdr_worktree(self.main_checkout, "fix/new-thing")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertIn(f"run python3 {PUSH_BRANCH_CLI} {self.root / 'repo-new-thing'}", finished.stderr)
+        self.assertIn(f"run python3 {PUSH_BRANCH_CLI} {self.root / 'repo-new-thing'} --no-pull", finished.stderr)
 
     def test_a_branch_with_a_shell_character_is_quoted_in_the_push_and_install_hints(self):
         self.stub_installers(npm_status=1)

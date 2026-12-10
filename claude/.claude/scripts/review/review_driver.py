@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin dual-harness shell over review_core.py for Claude Code and Antigravity (agy); harness_call.py makes each call.
+"""Headless review loop over review_core.py for Claude Code, Antigravity and Pi; harness_call.py makes each call.
 
 This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
 """
@@ -155,6 +155,11 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
     """The reviewer's findings list. A reply with no findings list is retried once, then fails the step: a prose
     reply never counts as a clean review."""
     prompt = review_loop_plan.role_review_prompt(role, action, repo, agents_dir=opts.get("agents_dir"))
+    if harness == "pi":
+        # Read-only Pi reviewers cannot shell out to git. Supply the base-to-worktree diff.
+        diff = subprocess.run(["git", "diff", "--no-ext-diff", "--no-textconv", action["base_commit"], "--"],
+                              cwd=repo, check=True, capture_output=True, text=True, errors="replace")
+        prompt += f"\nTracked diff:\n{diff.stdout}"
     agent = review_loop_plan.base_role(role)
     for _attempt in range(2):
         reply = invoke_harness(
@@ -440,7 +445,7 @@ def verifier_harness_reply(harness, repo, prompt, opts):
         repo,
         prompt,
         schema_json=json.dumps(verifier_rows.VERDICT_SCHEMA),
-        model=opts.get("review_model") or script_utils.frontmatter_value(role_text, "model"),
+        model=opts.get("model") or opts.get("review_model") or script_utils.frontmatter_value(role_text, "model"),
         effort=opts.get("effort"),
         tools=harness_call.load_role_tools(opts.get("agents_dir"), "plan-verifier"),
         skip_permissions=opts.get("skip_permissions", False),
@@ -577,7 +582,7 @@ def record_driver_pid(repo):
     script_utils.write_text_atomically(folder / code_wait.PID_FILE, f"{os.getpid()}\n")
 
 
-def main(argv=None):
+def parse_args(argv):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--harness", required=True, choices=sorted(harness_call.HARNESS_PROTECTED_FILES))
     parser.add_argument("--repo", default=".")
@@ -646,12 +651,19 @@ def main(argv=None):
     )
     parser.add_argument("--scope", default=None, choices=review_row_vocab.SCOPES, help="the scope of the rows")
     args = parser.parse_args(argv)
+    if args.harness == "pi" and not args.model:
+        parser.error("--harness pi requires --model (for example openai-codex/gpt-6.2-astra)")
     if (args.lane is None) != (args.scope is None):
         parser.error("--lane and --scope go together: give both or neither")
     if args.max_rounds < review_core.MIN_ROUNDS:
         parser.error(f"--max-rounds must be at least {review_core.MIN_ROUNDS}")
     if args.ci_gate and not args.full_check:
         parser.error("--ci-gate needs --full-check")
+    return args
+
+
+def main(argv=None):
+    args = parse_args(argv)
     repo = os.path.abspath(args.repo)
     state_path = os.path.abspath(args.state)
     record_driver_pid(repo)

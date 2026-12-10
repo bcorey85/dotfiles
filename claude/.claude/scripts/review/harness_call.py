@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""One headless harness call of the review loop, Claude Code or Antigravity (agy), and the agent role file it runs
-with.
+"""One headless review-loop call and its role file. Pi reads the prompt on stdin and returns text.
 
-Both harnesses share the same headless interface:
+Claude Code and Antigravity share this interface:
   <claude|agy> -p <prompt> --output-format json [--json-schema <schema>] [--model <model>] [--effort <effort>]
 claude alone also takes [--tools <names>] and [--append-system-prompt <text>].
 claude runs lean: no MCP servers and no skills.
@@ -21,6 +20,7 @@ import script_utils
 HARNESS_PROTECTED_FILES = {
     "claude": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json"),
     "agy": ("AGENTS.md", "GEMINI.md"),
+    "pi": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json"),
 }
 
 HARNESS_REVIEW_FLAGS = {
@@ -64,6 +64,26 @@ def preloaded_skills(agents_dir, role):
     return script_utils.preloaded_skills_prompt(role, claude_home=claude_home)
 
 
+def invoke_pi(repo, prompt, schema_json, model, effort, read_only, system_append, timeout, tools):
+    """Run Pi in print mode. A structured reply must parse before the loop can use it."""
+    cmd = ["pi", "-p", "--mode", "text", "--no-session", "--model", model]
+    allowed = ["read", "grep", "find", "ls"]
+    if not read_only:
+        names = set(tools.split(",")) if tools else {"Bash", "Edit", "Write"}
+        allowed.extend(name.lower() for name in ("Bash", "Edit", "Write") if name in names)
+    cmd += ["--tools", ",".join(allowed)]
+    if effort:
+        cmd += ["--thinking", effort]
+    if system_append:
+        cmd += ["--append-system-prompt", system_append]
+    if schema_json:
+        prompt += f"\nReturn only a JSON object matching this schema:\n{schema_json}"
+    proc = subprocess.run(cmd, input=prompt, cwd=repo, capture_output=True, text=True, timeout=timeout)
+    if proc.returncode:
+        raise RuntimeError(f"pi failed (rc={proc.returncode}): {proc.stderr.strip()}")
+    return json.loads(proc.stdout) if schema_json else proc.stdout.strip()
+
+
 def invoke_harness(
     harness,
     repo,
@@ -77,6 +97,8 @@ def invoke_harness(
     system_append="",
     timeout=None,
 ):
+    if harness == "pi":
+        return invoke_pi(repo, prompt, schema_json, model, effort, read_only, system_append, timeout, tools)
     if system_append and harness != "claude":
         prompt = f"{system_append}\n\n---\n\n{prompt}"
     cmd = [harness, "-p", prompt, "--output-format", "json", *HARNESS_LEAN_FLAGS.get(harness, ())]

@@ -18,7 +18,6 @@
     "npm:pi-lens",
     "npm:pi-powerline-footer",
     "npm:@piex-dev/hashline",
-    "npm:@piex-dev/lsp",
     "npm:pi-compact-tools",
     "npm:@cheetahbyte/pi-hooks@0.3.0"
   ],

@@ -3,25 +3,10 @@ name: script-tests
 on:
   workflow_dispatch:
   push:
+    # Strict branch protection needs this check on every new branch head,
+    # including a base refresh that has no file changes.
     branches-ignore:
       - master
-    paths:
-      - "claude/.claude/**"
-      - "docs/**"
-      - ".githooks/**"
-      - "install/check-script-links"
-      - "opencode/.config/opencode/agents/**"
-      - "scripts/.local/bin/**"
-      - "scripts/.local/lib/**"
-      - "zsh/.zshrc"
-      - "zsh/.zshenv"
-      - "ripgrep/.config/ripgrep/config"
-      - "systemd/.config/systemd/user/**"
-      - "tests/**"
-      - "ruff.toml"
-      - "pyrightconfig.json"
-      - ".prettierignore"
-      - ".github/workflows/script-tests.yml"
 
 permissions:
   contents: read

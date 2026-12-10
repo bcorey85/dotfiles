@@ -33,6 +33,5 @@
     "{\"source\":\"npm:pi-spark\",\"scope\":\"user\"}": "1.1.0",
     "{\"source\":\"npm:pi-compact-tools\",\"scope\":\"user\"}": "0.18.0"
   },
-  "workingVibe": "on",
-  "deviceId": "d51020a7-ff6c-40ce-8e97-3ca0b5ae5f70"
+  "workingVibe": "on"
 }

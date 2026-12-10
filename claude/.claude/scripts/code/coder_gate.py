@@ -27,8 +27,8 @@
                                   after it (fork_review.py), or a close pass its coders ticked with no /close-branch
                                   call in the run or with a counted criteria box open (fork_close_pass.py), and reads
                                   no gate file.
-  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses a coder's whole-package check, and a coder's
-                                  redirect, heredoc or tee that writes a file inside the work tree
+  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses detected Bash writes into the work tree by a
+                                  coder or code fork. Only a coder is subject to the whole-package check.
 
 A command may hold {files}, or {files:.ts,.tsx} to keep only those suffixes, and {tests} or {tests:.ts,.tsx} to keep
 only test-named files; {jest-tests} also keeps the script files under __tests__/, which jest runs. At every hand-back
@@ -37,8 +37,8 @@ directory of a leading `cd <dir> &&` or of a package manager's folder flag (`pnp
 `yarn --cwd`), else the repo root. A command whose list is empty is skipped, never passed or
 failed.
 
-set and bash-hook refuse a command that runs a whole test suite, lints a whole package or runs a build, also when
-a make target or a docker exec or run call runs it (make is read from the Makefile text; a NAME=value argument, a
+set and a coder's bash-hook refuse whole test suites, whole-package lint or builds, including through a make target
+or a docker exec or run call (make is read from the Makefile text; a NAME=value argument, a
 missing Makefile or a missing target lets the call through, and make -n, -q, -t or -h runs no recipe line except one
 marked `+` or one that names `$(MAKE)`, which is not judged). The gate runs at every hand-back and a coder runs its
 checks after every edit, and the review loop runs the full check command once, at its end.
@@ -825,7 +825,8 @@ def run_hook():
 
 def run_bash_hook():
     event = json.load(sys.stdin)
-    if event.get("agent_type") != "coder":
+    agent_type = event.get("agent_type")
+    if agent_type not in ("coder", FORK_AGENT_TYPE):
         return
 
     command = str((event.get("tool_input") or {}).get("command", ""))
@@ -834,7 +835,12 @@ def run_bash_hook():
     written_paths = repo_file_writes(command, cwd)
     if written_paths:
         log_bash_deny(cwd, "shell-write-deny")
-        hook_input.emit_decision("deny", SHELL_WRITE_REASON.format(paths=", ".join(written_paths)))
+        paths = ", ".join(written_paths)
+        reason = (f"The code-fork cannot write {paths}. Dispatch a coder and run review before ticking the phase."
+                  if agent_type == FORK_AGENT_TYPE else SHELL_WRITE_REASON.format(paths=paths))
+        hook_input.emit_decision("deny", reason)
+        return
+    if agent_type == FORK_AGENT_TYPE:
         return
 
     reason = whole_package_reason(command, cwd)

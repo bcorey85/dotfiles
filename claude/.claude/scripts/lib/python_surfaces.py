@@ -15,8 +15,8 @@ from typing import NamedTuple
 import finding_paths
 import python_calls
 import script_utils
+from source_paths import is_test_path
 
-SKIPPED_PATH = re.compile(r"(^|/)(migrations|tests?)/|(^|/)(test_[^/]*|tests|conftest)\.py$")
 MODELS_PATH = re.compile(r"(^|/)models(\.py$|/)")
 GENERIC_TOKENS = ("ContentType", "content_type", "model_type", "GenericForeignKey", "get_for_model")
 ENDPOINT_BASE = re.compile(r"(View|ViewSet|API|Api)$")
@@ -105,7 +105,8 @@ class PythonIndex:
         if listing is None:
             raise script_utils.GitCallError(f"`git ls-files` failed in {self.root}")
         for path in listing.split("\0"):
-            if not path or SKIPPED_PATH.search(path):
+            folders, _, name = path.rpartition("/")
+            if not path or "migrations" in folders.split("/") or name == "conftest.py" or is_test_path(path):
                 continue
             self._read(path)
         self.by_name = {}

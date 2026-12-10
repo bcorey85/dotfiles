@@ -570,18 +570,31 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None):
     return commands
 
 
-def plan_gate_commands(repo_dir, plan, phase, env=None):
+def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
     # Returns (commands, has_section): the gate commands of one plan phase, or of the whole plan when it has no entry
     # for the phase, and whether the plan has that entry. With no plan (`-`) there are no files to read, so there are
     # no commands.
     if plan == NO_PLAN:
-        return [], False
+        return derive_gate_commands_for(repo_dir, paths or (), [], env), False
 
     plan_lines = (repo_dir / plan).read_text().splitlines()
     section = plan_format.phase_text(plan_lines, phase)
     has_section = section is not None
     phase_section = section if has_section else "\n".join(plan_lines)
-    return derive_gate_commands(repo_dir, phase_section, env), has_section
+    if paths is None:
+        return derive_gate_commands(repo_dir, phase_section, env), has_section
+    return derive_gate_commands_for(repo_dir, paths, listed_commands(repo_dir, phase_section), env), has_section
+
+
+def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
+    """Derive test and lint commands for the actual diff, without running a whole check."""
+    from coder_gate import fill_files
+
+    paths = script_utils.changed_files(repo_dir, base)
+    commands, _ = plan_gate_commands(repo_dir, plan, phase, env, paths=paths)
+    commands = filter(None, (fill_files(command, str(repo_dir), base=base) for command in commands))
+    return [command for command in commands if not check_scope.runs_whole_check(command, str(repo_dir))]
+
 
 
 def main(argv):

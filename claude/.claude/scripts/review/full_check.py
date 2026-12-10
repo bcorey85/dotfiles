@@ -304,7 +304,7 @@ def standing_gate(repo, ci_run, log, setting_on):
 
 
 def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
-        source=None, ci_run="", skipped=False, setting_skipped=False, setting_on=False):
+        source=None, ci_run="", skipped=False, setting_skipped=False, setting_on=False, targeted=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
     lib/ci_run.py asks GitHub about the named run, the receipt row is satisfied only when the run is green on the
     reviewed head and the work tree equals HEAD apart from the log and the notes paths, and the result is
@@ -335,7 +335,7 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     details = {**empty_details(), "tree": None, "ci_gate": gate is not None}
     in_ci = gate is not None or full_suite_runs_in_ci(repo)
     run_id = None
-    if receipt:
+    if receipt and not targeted:
         # Only the receipt rows read the resolution; a bare run needs no discovery.
         whole = resolved_check(repo, base)
         # A CI-gated or skipped run starts no command, so the started row names none.
@@ -351,7 +351,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
                                                   ci_gate=gate is not None)
         return result, tail, details
 
-    early = pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, setting_skipped)
+    early = None if targeted else pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped,
+                                                  setting_skipped)
     if early is not None:
         early_result, satisfied, is_skipped, skipped_by = early
         lint_output = ""
@@ -380,7 +381,8 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     if exit_code == 0:
         # An exit 0 satisfies the receipt unless the runner's summary reports failures (a swallowed red suite). No
         # summary at all leaves the verdict to the exit code.
-        result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), in_ci)
+        lint_only = targeted and not check_scope.runs_tests(check_command)
+        result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), in_ci or lint_only)
         return finish(result, result_tail, 0, satisfied=result != FAILED_EXIT_ZERO)
 
     result, failure_lines = failed_run_result(repo, base or DEFAULT_DIFF_BASE, exit_code, output, tail)
@@ -558,10 +560,10 @@ def checked_tree_fingerprint(repo, log):
         return None
 
 
-def print_result(result, details, left_out, tree=None, command=None):
+def print_result(result, details, left_out, tree=None, command=None, *, label="full check"):
     """The result lines: the result, the tree the check covered, the command run, each Expected red entry left out,
     the summary and the files the check touched."""
-    print(f"full check: {result}")
+    print(f"{label}: {result}")
     if tree:
         print(f"tree: {tree}")
     print(f"command: {command or 'none'}")
@@ -580,6 +582,31 @@ def print_result(result, details, left_out, tree=None, command=None):
         print("created by the check: " + ", ".join(details["created"]))
 
 
+def run_targeted(args, parser):
+    """Run only commands derived for changed paths and never write a full-check receipt."""
+    import gate_commands
+
+    repo = pathlib.Path(args.repo).resolve()
+    base = script_utils.git_output(repo, "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}")
+    if not base:
+        parser.error("--targeted requires --base to name a commit")
+    try:
+        env = gate_env.repo_check_env(repo, args.plan)
+        commands = gate_commands.changed_gate_commands(repo, base, args.plan or gate_commands.NO_PLAN, args.phase, env)
+    except OSError as error:
+        parser.error(str(error))
+    if not commands:
+        print("targeted check: not run (no changed-path test or lint command resolved)")
+        return 0
+    command = " && ".join(f"( {step} )" for step in commands)
+    result, tail, details = run(repo, command, args.log, args.timeout, env=env, base=base, targeted=True)
+    print_result(result, details, (), command=command, label="targeted check")
+    if is_failure(result) or is_unverified(result) or is_setup_fault_result(result):
+        print(tail)
+        return 1
+    return 0
+
+
 def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("repo")
@@ -588,6 +615,7 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     parser.add_argument("--base", default=None)
     parser.add_argument("--plan")
     parser.add_argument("--phase")
+    parser.add_argument("--targeted", action="store_true", help="run changed-path checks without full-check credit")
     ci_gate_help = ("a CI run the user ruled is the test gate; no command runs while the gate stands (with the "
                     "suites-on-GitHub setting on, a green run behind the tree runs as with no --ci-gate)")
     parser.add_argument("--ci-gate", default="", help=ci_gate_help)
@@ -597,6 +625,10 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
         parser.error(f"--log name {pathlib.Path(args.log).name!r} holds an unfilled placeholder (`...`, `<` or `>`)")
     if bool(args.plan) != bool(args.phase):
         parser.error("--plan and --phase go together")
+    if args.targeted:
+        if args.ci_gate or separator < len(argv):
+            parser.error("--targeted does not take a CI gate or a handed command")
+        return run_targeted(args, parser)
 
     declared = configured_check_command(args.repo, args.base)
     command_words = argv[separator + 1:]

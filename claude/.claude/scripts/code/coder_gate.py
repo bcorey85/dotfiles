@@ -434,13 +434,13 @@ def command_directory(command, repo_root):
     return repo_root
 
 
-def fill_files(command, repo_root):
+def fill_files(command, repo_root, *, base="HEAD"):
     # Returns the command with each {files}, {tests} or {jest-tests} filled, or None when a placeholder keeps no file.
     if not FILES_PLACEHOLDER.search(command):
         return command
 
     directory = command_directory(command, repo_root)
-    changed_file_list = changed_files(directory)
+    changed_file_list = changed_files(directory, base)
 
     filled_command = command
     for match in FILES_PLACEHOLDER.finditer(command):

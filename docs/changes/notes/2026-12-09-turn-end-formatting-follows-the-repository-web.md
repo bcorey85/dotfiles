@@ -14,7 +14,11 @@ test: "tests/scripts/test_format_changed.py::test_biome_repo_uses_its_own_format
 
 ## Change
 
-Use the nearest formatter configuration for changed web files. A Biome config selects Biome, an oxfmt or Prettier config selects that formatter, and an installed binary alone does not opt the repo into formatting. Skip a missing Biome executable rather than falling back to Prettier.
+Use the nearest recognized formatter configuration for changed web files, preferring Biome, oxfmt, then Prettier when configs coexist in one directory. An installed binary alone does not opt the repo into formatting, and a missing Biome executable does not trigger a fallback.
+
+If a nested `package.yaml` is the only candidate config in its directory, skip formatting rather than apply an ancestor's formatter. The hook does not parse YAML package manifests.
+
+Linter selection and the review loop's formatter selection are unchanged.
 
 ## Evidence
 

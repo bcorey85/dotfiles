@@ -10,12 +10,13 @@ components: ["skill/code"]
 evidence: ["command replay"]
 watches: []
 asked: "2026-12-10: A word ruling the user gives during /code lands in the plan as a fixed line that checks can read."
+proof: ["2026-12-10 lane run: plan_edit.py deviation with a word-ruling line in a scratch glossary repo appended it under Plan Deviations, and plan_check.py read it with no ruling row"]
 unmeasured: "The /code line is a prose rule the meter cannot grade."
 ---
 
 ## Change
 
-`skills/code/SKILL.md` gains one line: a user word ruling is logged with `plan_edit.py deviation <plan> "<word-ruling line>"`, in the form `_shared/plan-format.md` names. `plan_check.py` then reads the line under `## Plan Deviations`.
+`claude/.claude/skills/code/SKILL.md` gains one line: a user word ruling is logged with `plan_edit.py deviation <plan> "<word-ruling line>"`, in the form `_shared/plan-format.md` names. `plan_check.py` then reads the line under `## Plan Deviations`.
 
 ## Evidence
 

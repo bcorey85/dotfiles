@@ -109,10 +109,10 @@ from check_output import (
     tail_with_failing_tests,
 )
 from check_scope import names_django_test_run, scanned_command
+from coder_gate_commands import retry_stale_vitest
 from repo_file_writes import repo_file_writes
 from script_utils import changed_files
 from source_paths import is_runnable_test_file
-from test_run_output import passed_test_count
 
 USAGE = "usage: coder_gate.py set [--env NAME=value]... <command>... | summary | clear | finish | hook | bash-hook"
 MAX_DENIES = 3
@@ -491,10 +491,7 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
     # (exit code, output, the timeout the last run used) of the command. A run that collided on a shared test
     # database waits and runs once more, in what the budget has left; when no time is left, or the retry collides
     # too, the collided output stands and sort_failures reads it as a setup fault.
-    # Inside the shared capped slice where the machine has one; run_process takes a list as an argv, a string as shell.
-    popen_command, _ = memory_cap_scope.shell_popen_args(command)
-    code, stdout, stderr = script_utils.run_process(popen_command, repo_root, env=environment, timeout=command_timeout)
-    output = stdout + stderr
+    code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, command_timeout)
     seconds_left = float("inf")
     if budget_seconds is not None:
         seconds_left = budget_seconds - (time.monotonic() - started)
@@ -504,34 +501,8 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
 
     collision_retry.wait_out_collision()
     retry_timeout = min(COMMAND_TIMEOUT_SECONDS, retry_seconds)
-    # A fresh argv: each capped run names a scope unit of its own, and the first run's unit stays loaded when it failed.
-    retry_command, _ = memory_cap_scope.shell_popen_args(command)
-    code, stdout, stderr = script_utils.run_process(retry_command, repo_root, env=environment, timeout=retry_timeout)
-    return code, stdout + stderr, retry_timeout
-
-
-VITEST_RUN = re.compile(r"(?P<run>(?:(?:npm exec --|pnpm exec|yarn run|npx) )?vitest run)(?= |$)"
-                        r"[\w./:=,@%+ '\"\t-]*\Z")
-
-
-def _retry_stale_vitest(command, repo_root, environment, timeout, code, output):
-    # A simple, direct invocation can receive a runner flag without changing a repo's script contract.
-    match = VITEST_RUN.fullmatch(command)
-    if (timeout is None or code != 1 or not match or "fsModuleCache" in command
-            or shell_command.closed_segment_words(command) is None or "Cannot find module" not in output
-            or not re.search(r"(?m)^\s*Tests\s+no tests\s*$", strip_ansi(output))):
-        return code, output
-
-    end = match.end("run")
-    retry = command[:end] + " --experimental.fsModuleCache=false" + command[end:]
-    retry_argv, _ = memory_cap_scope.shell_popen_args(retry)
-    retry_code, stdout, stderr = script_utils.run_process(retry_argv, repo_root, env=environment, timeout=timeout)
-    retry_output = stdout + stderr
-    if (passed_test_count(retry_output)
-            and check_output.check_verdict(command, retry_code, retry_output) == check_output.PASSED):
-        return retry_code, retry_output
-    # Older Vitest may reject the flag. A failed retry never replaces the original failure or grants credit.
-    return code, output
+    code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, retry_timeout)
+    return code, output, retry_timeout
 
 
 def run_commands(gate, budget_seconds=None):
@@ -554,7 +525,7 @@ def run_commands(gate, budget_seconds=None):
 
         code, output, used_timeout = _run_retrying_collision(filled_command, gate["repoRoot"], environment,
                                                              command_timeout, budget_seconds, started)
-        code, output = _retry_stale_vitest(filled_command, gate["repoRoot"], environment,
+        code, output = retry_stale_vitest(filled_command, gate["repoRoot"], environment,
                                           _timeout_within_budget(budget_seconds, started), code, output)
         verdict = check_output.check_verdict(command, code, output)
         if verdict == check_output.NOT_RUN:

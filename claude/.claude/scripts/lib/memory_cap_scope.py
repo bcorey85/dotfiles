@@ -123,6 +123,15 @@ def shell_popen_args(command):
     return capped_shell_argv(systemd_run_path(), command), False
 
 
+def run_capped_command(command, cwd, env, timeout):
+    import script_utils
+
+    # Each attempt needs a fresh scope unit, even when retrying the same command.
+    argv, _ = shell_popen_args(command)
+    code, stdout, stderr = script_utils.run_process(argv, cwd, env=env, timeout=timeout)
+    return code, stdout + stderr
+
+
 def runs_test_script(words):
     """True when the step runs tests/run.sh, directly or through a shell."""
     script_word = run_script_word(words)

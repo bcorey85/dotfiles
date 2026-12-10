@@ -9,12 +9,12 @@ kind: "fix"
 components: ["script/coder-gate"]
 evidence: ["census"]
 watches: []
-test: "tests/scripts/test_coder_gate_vitest.py::VitestHandbackTest.test_a_warmed_module_move_does_not_block_handback"
+test: "tests/scripts/test_coder_gate_commands.py::VitestHandbackTest.test_finish_retries_a_missing_module_with_the_original_target"
 ---
 
 ## Change
 
-The coder gate retries a simple `vitest run` once with filesystem module caching disabled if a missing import stopped the run before any tests. It keeps the original failure unless the retry actually passes tests. It does not rewrite project test scripts, compound commands or explicit cache arguments.
+The coder gate retries a direct `vitest run` once with filesystem module caching disabled if a missing import stopped the run before any tests. It keeps the original failure unless the retry passes and Vitest’s `Tests` summary reports a passed test. It leaves project scripts (including `yarn run vitest`), compound commands and runs with an explicit filesystem module cache option unchanged.
 
 ## Evidence
 

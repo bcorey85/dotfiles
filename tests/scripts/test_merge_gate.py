@@ -156,6 +156,23 @@ class MergeGateTest(MergeGateFixture):
         self.assertEqual(self.origin_master(), self.lane_head())
         self.assertTrue((self.main / "tests/scripts/elsewhere.txt").exists())
 
+    def record_active_review(self):
+        git_dir = pathlib.Path(git(self.lane, "rev-parse", "--absolute-git-dir"))
+        write(git_dir, "code-phase/pid", f"{os.getpid()}\n")
+
+    def test_an_active_review_keeps_the_lane_at_its_reviewed_head(self):
+        self.ready_lane()
+        head = self.lane_head()
+        self.advance_lane_upstream()
+        before = self.origin_master()
+        self.record_active_review()
+
+        finished = self.run_gate()
+
+        self.assertEqual(self.lane_head(), head)
+        self.assert_nothing_landed(finished, 1, before)
+        self.assertFalse(self.gh.calls())
+
     def test_the_lane_branch_is_on_origin_before_master_moves(self):
         self.ready_lane()
         head = self.lane_head()
@@ -328,8 +345,7 @@ class MergeGateTest(MergeGateFixture):
         self.assertIn(str((self.main / GATE_RELATIVE).resolve()), rerun)
         self.assertNotIn(str((self.lane / GATE_RELATIVE).resolve()), rerun)
 
-    def test_an_unreviewed_commit_on_the_lane_upstream_is_pulled_and_fails_verify_branch(self):
-        self.ready_lane()
+    def advance_lane_upstream(self):
         git(self.lane, "push", "-q", "-u", "origin", "lane")
         other = self.tmp / "other"
         git(self.tmp, "clone", "-q", "-b", "lane", str(self.remote), str(other))
@@ -337,6 +353,10 @@ class MergeGateTest(MergeGateFixture):
         git(other, "add", "-A")
         git(other, "commit", "-qm", "unreviewed")
         git(other, "push", "-q", "origin", "lane")
+
+    def test_an_unreviewed_commit_on_the_lane_upstream_is_pulled_and_fails_verify_branch(self):
+        self.ready_lane()
+        self.advance_lane_upstream()
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)

@@ -22,7 +22,7 @@ census
 
 ## Result
 
-One scratch-index implementation includes untracked files without touching the user's index. The logger keeps its existing output and row fields.
+One scratch-index implementation includes untracked files without touching the user's index. The logger keeps its existing ID output on stdout and its row fields.
 
 ## Watch
 

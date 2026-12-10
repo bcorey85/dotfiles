@@ -1,7 +1,9 @@
 """The working-tree state of a git repo before and after a command, and the report of what the command changed: a
 tracked file it rewrote and a file it created are named, and both stay as they are; restore_deleted puts back the
 clean tracked files it deleted. Any repo, any command."""
+
 import hashlib
+import json
 import os
 import pathlib
 import shutil
@@ -26,8 +28,7 @@ def status_entries(root, strict=False):
     """({path: two-letter status}, {new path: old path} of each rename or copy) of every dirty or untracked file,
     paths relative to the work tree root. A failed `git status` reads as no dirty file, or raises GitCallError with
     `strict`."""
-    output = git_output(root, "status", "--porcelain", "-z", "--find-renames",
-                         "--untracked-files=all")
+    output = git_output(root, "status", "--porcelain", "-z", "--find-renames", "--untracked-files=all")
     if output is None and strict:
         raise GitCallError(f"`git status` failed in {root}")
     output = output or ""
@@ -94,7 +95,7 @@ def working_tree_changes(root):
 
     printed_lines = []
     for start in range(0, len(existing), HASH_CHUNK_SIZE):
-        printed = git_output(root, "hash-object", "--", *existing[start:start + HASH_CHUNK_SIZE])
+        printed = git_output(root, "hash-object", "--", *existing[start : start + HASH_CHUNK_SIZE])
         if printed is None:
             raise RuntimeError(f"`git hash-object` failed in {root} for the dirty files")
 
@@ -105,8 +106,7 @@ def working_tree_changes(root):
     for path, code in codes.items():
         added, deleted = counts.get(path, (0, 0))
         is_new = code == UNTRACKED or "A" in code
-        changes[path] = {"code": code, "hash": blob_hashes.get(path), "added": added, "deleted": deleted,
-                         "new": is_new}
+        changes[path] = {"code": code, "hash": blob_hashes.get(path), "added": added, "deleted": deleted, "new": is_new}
     return changes
 
 
@@ -116,19 +116,23 @@ class WorkTreeTreeError(RuntimeError):
 
 def work_tree_tree(repo):
     """The tree object id of the work tree as it stands: tracked edits and untracked files included, gitignored files
-    left out. Built in a scratch index seeded from a copy of the real index, so the real index is never written."""
+    left out. If Git cannot resolve the index path, raise WorkTreeTreeError. Otherwise, copy the index if it exists
+    or start with an empty scratch index. The real index is never written."""
     root = repo_root(repo)
     if root is None:
         raise WorkTreeTreeError(f"{repo} is not inside a git work tree")
 
-    real_index = git_path(root, "index")
+    real_index = git_path(repo, "index")
+    if real_index is None:
+        raise WorkTreeTreeError(f"`git rev-parse --git-path index` failed in {repo}")
+
     with tempfile.TemporaryDirectory(prefix="work-tree-tree-") as scratch_folder:
         scratch_index = pathlib.Path(scratch_folder) / "index"
-        if real_index is not None and real_index.is_file():
+        if real_index.is_file():
             shutil.copyfile(real_index, scratch_index)
         scratch_env = {**os.environ, "GIT_INDEX_FILE": str(scratch_index)}
-        run_or_raise(["git", "add", "-A"], WorkTreeTreeError, cwd=root, check=True, env=scratch_env)
-        written = run_or_raise(["git", "write-tree"], WorkTreeTreeError, cwd=root, check=True, env=scratch_env)
+        run_or_raise(["git", "add", "-A"], WorkTreeTreeError, cwd=repo, check=True, env=scratch_env)
+        written = run_or_raise(["git", "write-tree"], WorkTreeTreeError, cwd=repo, check=True, env=scratch_env)
         return written.stdout.strip()
 
 
@@ -184,6 +188,6 @@ def restore_deleted(before):
 
 if __name__ == "__main__":
     try:
-        print(work_tree_tree(pathlib.Path.cwd()))
+        print(json.dumps(work_tree_tree(pathlib.Path.cwd())))
     except (WorkTreeTreeError, OSError) as error:
         raise SystemExit(str(error)) from error

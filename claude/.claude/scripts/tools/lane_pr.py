@@ -40,9 +40,8 @@ def parse_pr_json(raw):
         raise LanePRError("GitHub returned invalid PR JSON") from error
 
 
-def prs_for_branch(lane, repo, base, branch, state):
-    raw = github(lane, repo, "pr", "list", "--head", branch, "--base", base,
-                 "--state", state, "--json", PR_FIELDS)
+def prs_for_branch(lane, repo, branch):
+    raw = github(lane, repo, "pr", "list", "--head", branch, "--state", "all", "--json", PR_FIELDS)
     return [pr for pr in parse_pr_json(raw) if not pr["isCrossRepository"]]
 
 
@@ -63,9 +62,9 @@ def open_pr(lane, remote, repo, base, branch, issue, title, expected):
     current = lane_git(lane, "branch", "--show-current").stdout.strip()
     if not current or current == base or current != branch:
         raise LanePRError(f"check out the lane branch {branch!r}, not the base or detached HEAD, in {lane}")
-    matches = prs_for_branch(lane, repo, base, branch, "all")
-    if len(matches) > 1 or (matches and matches[0]["state"] != "OPEN"):
-        raise LanePRError("use a fresh lane branch; this branch has a closed or ambiguous PR history")
+    matches = prs_for_branch(lane, repo, branch)
+    if len(matches) > 1 or (matches and (matches[0]["state"] != "OPEN" or matches[0]["baseRefName"] != base)):
+        raise LanePRError("use a fresh lane branch; this branch belongs to a closed, retargeted or ambiguous PR")
     existing = matches[0] if matches else None
     if expected and (not existing or existing["url"] != expected):
         raise LanePRError(f"the issue is already bound to {expected}; use its branch, repository and base")
@@ -86,7 +85,7 @@ def reuse_pr(lane, repo, pr, link):
 
 
 def landing_pr(lane, remote, base, branch, head):
-    remote_url = str(github_run.remote_repo(lane, remote))
+    remote_url = verified_remote_url(lane, remote)
     repo = github_repo(remote_url)
     if not repo:
         if remote_url.startswith(("/", "./", "../", "file://")):
@@ -94,16 +93,24 @@ def landing_pr(lane, remote, base, branch, head):
         raise LanePRError(f"cannot verify a landing PR for remote {remote}; expected a GitHub repository")
     if not branch or branch == base:
         raise LanePRError(f"check out the PR branch, not {base} or detached HEAD")
-    prs = prs_for_branch(lane, repo, base, branch, "all")
+    prs = prs_for_branch(lane, repo, branch)
     pr = next((item for item in prs if item["state"] == "OPEN"), None)
     if len(prs) > 1:
         raise LanePRError(f"multiple PRs in {repo} for {branch} into {base}; refusing to choose one")
     if not pr:
         pr = next((item for item in prs if item["state"] == "MERGED" and item["headRefOid"] == head), None)
-    if not pr or pr["isDraft"]:
+    if not pr or pr["isDraft"] or pr["baseRefName"] != base:
         raise LanePRError(f"no regular PR in {repo} for {branch} into {base}; open or reclaim the issue PR")
     return repo, pr
 
+
+def verified_remote_url(lane, remote):
+    url = str(github_run.remote_repo(lane, remote))
+    targets = lane_git(lane, "remote", "get-url", "--push", "--all", remote).stdout.splitlines()
+    repo = github_repo(url)
+    if len(targets) != 1 or (targets[0] != url and (not repo or github_repo(targets[0]) != repo)):
+        raise LanePRError(f"{remote} does not have a single push destination matching its fetch repository")
+    return url
 
 def require_strict_base(lane, repo, base):
     endpoint = f"repos/{repo}/branches/{quote(base, safe='')}/protection"
@@ -123,6 +130,10 @@ def require_strict_base(lane, repo, base):
 def merge_pr(lane, remote, repo, url, branch, head, base):
     require_strict_base(lane, repo, base)
     number = url.rsplit("/", 1)[-1]
+    current = parse_pr_json(github(lane, repo, "pr", "view", number, "--json", PR_FIELDS))
+    details = (current["url"], current["baseRefName"], current["headRefName"], current["headRefOid"], current["state"])
+    if details != (url, base, branch, head, "OPEN") or current["isDraft"] or current["isCrossRepository"]:
+        raise LanePRError(f"{url} changed since checks started; no merge attempted")
     raw = github_run.gh_call(lane, "api", "--method", "PUT", f"repos/{repo}/pulls/{number}/merge",
                              "-f", f"sha={head}", "-f", "merge_method=merge").stdout
     result = parse_pr_json(raw)
@@ -163,7 +174,7 @@ def main():
     parser.add_argument("--expect", help="PR URL already recorded on the issue")
     args = parser.parse_args()
     try:
-        repo = github_repo(github_run.remote_repo(args.lane, args.remote))
+        repo = github_repo(verified_remote_url(args.lane, args.remote))
         if not repo:
             raise LanePRError(f"{args.remote} is not a supported GitHub remote")
         base = args.base or github_run.gh_call(args.lane, "repo", "view", repo, "--json", "defaultBranchRef",

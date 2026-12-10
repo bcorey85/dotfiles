@@ -613,7 +613,8 @@ def finish_landing(landed, main, args):
     if pull_code == 0:
         return EXIT_LANDED
     quoted_command = shlex.join(["git", "-C", str(main), *land_lane.MAIN_PULL])
-    say(f"main checkout pull failed after landing: {quoted_command}")
+    label = f"{args.base} landed" if landed.pr else f"{args.base} pushed"
+    say(f"{label} {landed.commit[:7]}; main checkout pull failed: {quoted_command}")
     return EXIT_PULL_FAILED
 
 
@@ -637,6 +638,7 @@ def land_with_checks(lane, args):
         stop_if_paused()
         gate_checkout = trusted_gate_checkout()
         lane, main = lane_top_and_main(lane)
+        land_lane.stop_unless_main_has_base(main, args.base)
         land_lane.stop_on_dirty_lane(lane)
         state = land_lane.read_lane_state(lane)
         _, pr = land_lane.read_landing_pr(lane, args.remote, args.base, state)

@@ -16,7 +16,7 @@ asked: "2026-12-09: Preserve a regular pull request for issue work from claim th
 
 The queue claim opens or reuses a regular PR in the lane repository. GitHub lanes must have a regular PR to land. After GitHub confirms the merge, landing attempts to delete the remote lane branch only if it still points to the merged head. A cleanup failure is reported separately.
 
-The base must enforce up-to-date required status checks without an administrator bypass. GitHub pins the checked PR head; branch protection rejects a merge against a newer base.
+Landing checks that the current PR still targets the intended base and retries on detected base movement. It refuses a fresh merge unless strict required status checks and administrator enforcement are verifiable. The merge API pins the head, not the base or the target branch. An already-merged PR at the checked-out head resumes cleanup without repeating checks.
 
 ## Evidence
 

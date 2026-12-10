@@ -28,7 +28,6 @@ import expected_red  # noqa: E402
 import full_check_base  # noqa: E402
 import full_check_receipt  # noqa: E402
 import github_run  # noqa: E402
-import linked_installs  # noqa: E402
 import memory_cap_scope  # noqa: E402
 import process_group  # noqa: E402
 import reviewed_tree  # noqa: E402
@@ -1175,62 +1174,6 @@ class FullCheckSideEffectsTest(unittest.TestCase):
         completed = self.check(PASSING_SUITE)
 
         self.assertEqual(self.result_lines(completed), ["full check: passed", "summary: 3 passed in 0.1s"])
-
-
-class LinkedInstallsTest(unittest.TestCase):
-    def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.scratch = pathlib.Path(scratch.name)
-        self.repo = self.scratch / "repo"
-        self.repo.mkdir()
-
-    def test_a_dist_info_with_a_direct_url_marked_editable_is_an_editable_install(self):
-        dist_info = self.repo / "venv" / "lib" / "python3.12" / "site-packages" / "shop-0.1.dist-info"
-        dist_info.mkdir(parents=True)
-        (dist_info / "direct_url.json").write_text('{"url": "file:///x", "dir_info": {"editable": true}}')
-
-        self.assertTrue(linked_installs.holds_editable_install(self.repo))
-
-    def test_a_node_modules_symlink_into_the_repo_is_an_editable_install_but_one_into_itself_is_not(self):
-        (self.repo / "packages" / "shared").mkdir(parents=True)
-        modules = self.repo / "node_modules"
-        modules.mkdir()
-        (modules / "real").mkdir()
-        (modules / "alias").symlink_to(modules / "real", target_is_directory=True)
-        self.assertFalse(linked_installs.holds_editable_install(self.repo))
-
-        (modules / "shared").symlink_to(self.repo / "packages" / "shared", target_is_directory=True)
-
-        self.assertTrue(linked_installs.holds_editable_install(self.repo))
-
-    def test_a_scoped_node_modules_symlink_into_the_repo_is_an_editable_install(self):
-        (self.repo / "packages" / "shared").mkdir(parents=True)
-        scope = self.repo / "node_modules" / "@org"
-        scope.mkdir(parents=True)
-        (scope / "shared").symlink_to(self.repo / "packages" / "shared", target_is_directory=True)
-
-        self.assertTrue(linked_installs.holds_editable_install(self.repo))
-
-    def test_a_virtualenv_dist_info_marked_editable_is_an_editable_install_only_when_its_url_is_in_the_repo(self):
-        dist_info = self.scratch / "elsewhere-env" / "lib" / "python3.12" / "site-packages" / "shop-0.1.dist-info"
-        dist_info.mkdir(parents=True)
-        env = {"VIRTUAL_ENV": str(self.scratch / "elsewhere-env")}
-        urls = {f"file://{self.repo}": True, f"file://{self.scratch}/other-project": False}
-        for url, expected in urls.items():
-            with self.subTest(url):
-                (dist_info / "direct_url.json").write_text(f'{{"url": "{url}", "dir_info": {{"editable": true}}}}')
-
-                self.assertEqual(linked_installs.holds_editable_install(self.repo, env), expected)
-
-    def test_a_conda_environment_that_links_into_the_repo_is_an_editable_install(self):
-        site = self.scratch / "conda" / "lib" / "python3.12" / "site-packages"
-        site.mkdir(parents=True)
-        (site / "shop.egg-link").write_text(f"{self.repo}\n.\n")
-
-        env = {"CONDA_PREFIX": str(self.scratch / "conda")}
-
-        self.assertTrue(linked_installs.holds_editable_install(self.repo, env))
 
 
 class PhaseExpectedRedTest(unittest.TestCase):

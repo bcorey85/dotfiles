@@ -30,7 +30,8 @@ Steps, in order:
        collapse       no file the branch grows by net lines is over its line limit or has 5 fix commits in 90 days
                       (concentration.py, fix_churn.py), unless a queue issue of the lane is a hotfix; a collapse issue
                       for each such file is opened or updated first, and a queue that cannot be reached fails
-       settled        no component a change note lists has a newest settled finding of kind avoid, unless a note
+       settled        no component a change note lists has a newest finding of disposition HOLD or a newest settled
+                      finding of kind avoid, unless a note
                       for it records a user ruling dated after that finding in `asked` or cites a newer finding
                       in `proof` (settled_ruling.py; the component pages are rebuilt first; a component with no
                       finding passes, a failed build or read fails)
@@ -162,7 +163,7 @@ def run_tool(argv, cwd, stdin=None, env=None):
 
 
 def read_diff(lane, base_ref, head):
-    """The raw diff entries between <remote>/<base> and the commit to push."""
+    """Return the raw diff entries between `base_ref` and `head`."""
     raw = land_lane.land_git(lane, "diff", "--raw", "-z", "--no-abbrev", "--no-renames", base_ref, head).stdout
     try:
         return git_raw_diff.raw_entries(raw)
@@ -227,11 +228,12 @@ def check_change_file(lane, gate_checkout, base_ref, head):
 
 
 def check_kind_fields(lane):
-    build_changes = script_utils.agent_evals_dir() / "bin" / "build_changes.py"
-    if not build_changes.is_file():
-        return CheckResult(KIND_FIELDS, [f"not checked: {build_changes} is missing"])
     root = pathlib.Path(lane) / "docs" / "changes"
-    finished = run_tool([sys.executable, str(build_changes), "--check", "--root", str(root)], lane)
+    try:
+        finished = script_utils.run_agent_evals("build_changes.py", ["--check", "--root", str(root)],
+                                               land_lane.GitStepError, lane)
+    except FileNotFoundError as error:
+        return CheckResult(KIND_FIELDS, [f"not checked: {error}"])
     if finished.returncode == 0:
         return CheckResult(KIND_FIELDS, [])
     tail = output_lines(finished)[-OUTPUT_TAIL_LINES:]
@@ -309,7 +311,9 @@ def note_has_rule_meter_evidence(note):
     verdicts = VERDICT_PATTERN.findall(result)
     if len(ratios) < 2 and len(verdicts) < 2:
         return False
-    evidence = meta.get("evidence") or []
+    evidence = meta.get("evidence", [])
+    if not isinstance(evidence, list):
+        return False
     evidence_names_meter = any(isinstance(item, str) and METER_WORD_PATTERN.search(item) for item in evidence)
     names_both_arms = bool(ARM_ON_PATTERN.search(result) and ARM_OFF_PATTERN.search(result))
     return evidence_names_meter or names_both_arms
@@ -395,17 +399,18 @@ def check_settled(lane, entries):
         return CheckResult(SETTLED, [])
     try:
         settled_ruling.build_component_pages(lane)
-        avoid_dates = {name: settled_ruling.read_newest_avoid_date(lane, name) for name in components}
+        blocking = {name: settled_ruling.read_blocking_finding(lane, name) for name in components}
     except settled_ruling.SettledError as error:
         return CheckResult(SETTLED, [f"not checked: {error}"])
     details = []
-    for component, avoid_date in avoid_dates.items():
-        if avoid_date is None:
+    for component, finding in blocking.items():
+        if finding is None:
             continue
+        reason, finding_day = finding
         ruled = [meta for meta in notes if component in note_components(meta)
-                 and settled_ruling.records_ruling_after(meta, avoid_date)]
+                 and settled_ruling.records_ruling_after(meta, finding_day)]
         if not ruled:
-            details.append(f"{component}: settled avoid on {avoid_date}; {SETTLED_RULING_DETAIL}")
+            details.append(f"{component}: {reason} on {finding_day}; {SETTLED_RULING_DETAIL}")
     return CheckResult(SETTLED, details)
 
 

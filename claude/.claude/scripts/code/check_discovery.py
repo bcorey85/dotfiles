@@ -7,7 +7,7 @@ package.json `test` script). Only a repo that names no test command gets a guess
 dependency, Django's `manage.py test` or pytest. The steps of one part join with `&&`. With changed paths, only the
 part whose path kind a changed path has runs (the package part owns JS/TS/CSS paths and package.json, the Python part
 .py and Python config paths; an HTML or JSON file counts as both), and a kind with no part runs none; a notes path
-(Markdown under docs/ or at a path in the repo's `.claude/notes-paths`) is skipped; any other changed path of neither
+(as defined by `notes_paths.py`) is skipped; any other changed path of neither
 kind (other Markdown, a non-Markdown file under docs/), no changed paths, or notes paths only runs every part.
 Any other changed path under a folder that holds its own package.json (a `frontend/` package: its locale JSON, lock
 file, tsconfig or HTML) belongs to the package part alone, unless it is a Python path. A repo whose root has no

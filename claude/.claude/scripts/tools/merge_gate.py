@@ -228,11 +228,12 @@ def check_change_file(lane, gate_checkout, base_ref, head):
 
 
 def check_kind_fields(lane):
-    build_changes = script_utils.agent_evals_dir() / "bin" / "build_changes.py"
-    if not build_changes.is_file():
-        return CheckResult(KIND_FIELDS, [f"not checked: {build_changes} is missing"])
     root = pathlib.Path(lane) / "docs" / "changes"
-    finished = run_tool([sys.executable, str(build_changes), "--check", "--root", str(root)], lane)
+    try:
+        finished = script_utils.run_agent_evals("build_changes.py", ["--check", "--root", str(root)],
+                                               land_lane.GitStepError, lane)
+    except FileNotFoundError as error:
+        return CheckResult(KIND_FIELDS, [f"not checked: {error}"])
     if finished.returncode == 0:
         return CheckResult(KIND_FIELDS, [])
     tail = output_lines(finished)[-OUTPUT_TAIL_LINES:]

@@ -420,11 +420,14 @@ def peel_wrappers(words):
         words = peeled
 
 
-def writes_files(segment):
+def writes_files(words):
     """True when the segment is a formatter or fixer that rewrites files, or a git call that rewrites the tree."""
-    words = segment.split()
+    if words[:2] == ["ruff", "check"]:
+        flags = words[:words.index("--")] if "--" in words else words
+        return ("--fix" in flags or "--fix-only" in flags) and not {"--diff", "--no-fix"}.intersection(flags)
     if words and words[0] == "git" and git_subcommand(words) in GIT_TREE_REWRITE_SUBCOMMANDS:
         return True
+    segment = shlex.join(words)
     if not FORMATTER_START.search(segment):
         return False
     if FORMATTER_READS_ONLY.search(segment):
@@ -533,7 +536,7 @@ def collect_command_steps(steps, cwd, home, state_dir, agent_id):
             continue
         assignments, words = peel_wrappers(first_command_words(segment))
         peeled_command = shlex.join(words)
-        if writes_files(peeled_command):
+        if writes_files(words):
             format_indexes.append(index)
             continue
         if not is_capped_check(peeled_command):

@@ -51,12 +51,14 @@ def second_launch_reason(event):
     if not is_code_skill(tool_input.get("skill")):
         return None
     cwd = event.get("cwd")
-    repo = script_utils.repo_root(cwd) if cwd else None
+    plan = plan_path(tool_input.get("args"), cwd)
+    repo = script_utils.repo_root(os.path.dirname(plan)) if plan else None
+    if repo is None and cwd:
+        repo = script_utils.repo_root(cwd)
     if repo is not None:
         holder_reason = checkout_holder_refusal(repo, event.get("session_id"), "code_launch_gate")
         if holder_reason:
             return holder_reason
-    plan = plan_path(tool_input.get("args"), cwd)
     if plan is None:
         return None
     ids = running_forks(event, plan)

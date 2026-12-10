@@ -29,7 +29,7 @@ Steps, in order:
   5. The main-on-<base> check and the preflight run again, since <main> may have changed during the wait for the test
      result. The lane must still be clean, on the same branch and at the same commit as after the merge in step 4;
      else the run stops, since the test result is not for what would be pushed.
-  6. Merge the checked PR head through GitHub where no-bypass strict rules are in force. Only the approved
+  6. Recheck the base and merge the checked PR head through GitHub under the repository's rules. Only the approved
      private bcorey85/agent-evals clone uses a non-force update; local file remotes retain the direct path.
      Restart checks on competing base changes, up to three attempts total. If GitHub cannot confirm a PR merge,
      return 1 without cleanup or pulling the main checkout even if publication succeeded.

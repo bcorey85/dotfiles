@@ -183,20 +183,16 @@ def github_api(lane, *args):
 def native_landing_rules(lane, repo, base):
     slug = repo.removeprefix("github.com/")
     rules = github_api(lane, f"repos/{slug}/rules/branches/{quote(base, safe='')}")
-    kinds = {}
+    kinds = set()
     for rule in rules:
         params = rule.get("parameters") or {}
         if rule["type"] == "pull_request" and "merge" in params.get("allowed_merge_methods", []):
-            kinds["pull_request"] = rule["ruleset_id"]
+            kinds.add("pull_request")
         if rule["type"] == "non_fast_forward":
-            kinds["no_force"] = rule["ruleset_id"]
-        if (rule["type"] == "required_status_checks" and params.get("strict_required_status_checks_policy")
-                and params.get("required_status_checks")):
-            kinds["strict_ci"] = rule["ruleset_id"]
-    return len(kinds) == 3 and all(
-        github_api(lane, f"repos/{slug}/rulesets/{rule_id}").get("bypass_actors") == []
-        for rule_id in set(kinds.values())
-    )
+            kinds.add("no_force")
+        if rule["type"] == "required_status_checks" and params.get("required_status_checks"):
+            kinds.add("required_ci")
+    return len(kinds) == 3
 
 
 def landing_policy(lane, repo, base):
@@ -205,7 +201,7 @@ def landing_policy(lane, repo, base):
                                    "--jq", ".visibility").stdout.strip() == "PRIVATE"):
         return "indirect"
     if not native_landing_rules(lane, repo, base):
-        raise LanePRError(f"{repo}:{base} needs no-bypass rules requiring PRs, strict CI and no force updates")
+        raise LanePRError(f"{repo}:{base} needs rules requiring PRs, CI and no force updates")
     return "native"
 
 

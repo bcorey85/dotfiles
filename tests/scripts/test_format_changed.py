@@ -149,6 +149,13 @@ class FormatChangedTest(unittest.TestCase):
         self.assertEqual(self.repo.calls(), [("npx", ["--yes", "prettier", "--write", "a.css"])])
         self.assertIn(f"cwd={self.repo.repo.resolve()}/app\n", self.repo.log.read_text())
 
+    def test_shared_config_uses_package_prettier(self):
+        self.repo.put("app/node_modules/.bin/prettier", FAKE_TOOL)
+        (self.repo.repo / "app/node_modules/.bin/prettier").chmod(0o755)
+        self.turn({"app/a.ts": "1", "root.ts": "1"})
+        self.assertCountEqual(self.repo.calls(), [("prettier", ["--write", "app/a.ts"]),
+                                                  ("npx", ["--yes", "prettier", "--write", "root.ts"])])
+
     def test_no_formatter_config_leaves_web_files_alone(self):
         (self.repo.repo / ".prettierrc").unlink()
         self.repo.tool("prettier", local=True)
@@ -170,9 +177,9 @@ class FormatChangedTest(unittest.TestCase):
         manifest.chmod(0)
         if os.access(manifest, os.R_OK):
             self.skipTest("requires an unreadable manifest")
-        finished = self.turn({"app/a.css": "a {}"})
+        finished = self.turn({"app/a.tsx": "1", "other/b.tsx": "1"})
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(self.repo.calls(), [])
+        self.assertEqual(self.repo.calls(), [("biome", ["format", "--write", "--", "other/b.tsx"])])
 
     def test_unreadable_manifest_does_not_hide_prettier_config(self):
         self.repo.put(".gitignore", "package.json\n")
@@ -251,7 +258,7 @@ class FormatChangedTest(unittest.TestCase):
         self.repo.tool("oxlint", local=True)
         self.repo.tool("oxfmt", local=True)
         self.turn({"a.js": "1"})
-        self.assertEqual(self.repo.calls(), [("oxlint", ["--fix", "a.js"]), ("npx", ["oxfmt", "a.js"])])
+        self.assertEqual(self.repo.calls(), [("oxlint", ["--fix", "a.js"]), ("oxfmt", ["a.js"])])
 
     def test_format_only_files_skip_the_linter(self):
         self.repo.tool("oxlint")

@@ -67,6 +67,11 @@ OXLINT_ALLOW_NO_FILES_FLAG = "--no-error-on-unmatched-pattern"
 OXLINT_FLAG_PROBES = {}
 LINT_TOOLS = ("oxlint", "eslint")
 FORMAT_TOOLS = ("oxfmt", "prettier")
+WEB_FORMAT_COMMANDS = {
+    "biome": (["biome"], ["format", "--write", "--"]),
+    "oxfmt": (["npx", "oxfmt"], []),
+    "prettier": (["npx", "--yes", "prettier"], ["--write"]),
+}
 # What marks a folder as configuring a web tool: a config file in it, or this key in its package.json.
 WEB_TOOL_CONFIG_FILES = {
     "biome": ("biome.json", "biome.jsonc"),
@@ -232,11 +237,17 @@ def web_root(repo, path, tools, folder_has_tool=web_tool_enabled):
     return root
 
 
-def web_groups(repo, paths, tools, folder_has_tool=web_tool_enabled):
+def web_groups(repo, paths, tools, folder_has_tool=web_tool_enabled, *, skip_unreadable=False):
     """{web root for `tools` (`web_root`): its files among `paths`, relative to it}."""
     groups = {}
     for path in paths:
-        folder = web_root(repo, path, tools, folder_has_tool)
+        try:
+            folder = web_root(repo, path, tools, folder_has_tool)
+        except OSError as error:
+            if not skip_unreadable:
+                raise
+            print(f"format_changed: skipping lint lookup for {path}: {error}", file=sys.stderr)
+            continue
         relative = os.path.relpath(pathlib.Path(repo).resolve() / path, folder)
         groups.setdefault(str(folder), []).append(relative)
     return groups
@@ -251,8 +262,19 @@ def run_web_lint_fix(repo, lint_files, configured_only, top):
 
 
 def run_web_format(repo, paths_to_format, enabled, top, *, require_web_config):
-    if require_web_config and enabled(repo, "biome"):
-        run_quiet([*web_tool_launcher(repo, "biome", top), "format", "--write", "--", *paths_to_format], repo)
+    if require_web_config:
+        for tool in ("biome", *FORMAT_TOOLS):
+            if not enabled(repo, tool):
+                continue
+            fallback, flags = WEB_FORMAT_COMMANDS[tool]
+            groups = {}
+            for path in paths_to_format:
+                binary = local_binary((pathlib.Path(repo) / path).parent, tool, top)
+                groups.setdefault(binary, []).append(path)
+            for binary, paths in groups.items():
+                launcher = [binary] if binary else fallback
+                run_quiet([*launcher, *flags, *paths], repo)
+            break
         return
     if enabled:
         use_oxfmt = enabled(repo, "oxfmt")
@@ -801,7 +823,7 @@ def run_formatters(repo, paths, include_python=False, configured_only=False, che
     root = pathlib.Path(repo)
     before = {path: file_hash(root, path) for path in candidates}
 
-    for folder, lint_files in web_groups(repo, files.lint, LINT_TOOLS).items():
+    for folder, lint_files in web_groups(repo, files.lint, LINT_TOOLS, skip_unreadable=require_web_config).items():
         run_web_lint_fix(folder, lint_files, configured_only, top=repo)
     tools = ("biome", *FORMAT_TOOLS) if require_web_config else FORMAT_TOOLS
     formatter_root = web_config_boundary if require_web_config else web_tool_enabled

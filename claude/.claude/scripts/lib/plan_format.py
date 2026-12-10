@@ -310,17 +310,18 @@ def repo_root_for_plan(plan):
     top = script_utils.repo_root(folder)
     if top is not None:
         return top.resolve()
-    if folder.parent.name != "claude-plans":
-        return None
-    git_dir = folder.parent.parent
-    gitdir_file = git_dir / "gitdir"
-    if gitdir_file.is_file():
-        git_file = git_dir / gitdir_file.read_text().strip()
-        candidate = git_file.resolve().parent
-    else:
-        candidate = git_dir.parent
-    if script_utils.git_output(candidate, "rev-parse", "--absolute-git-dir") == str(git_dir):
-        return script_utils.repo_root(candidate)
+    for legacy_root in (folder, *folder.parents):
+        if legacy_root.name != "claude-plans":
+            continue
+        git_dir = legacy_root.parent
+        gitdir_file = git_dir / "gitdir"
+        if gitdir_file.is_file():
+            git_file = git_dir / gitdir_file.read_text().strip()
+            candidate = git_file.resolve().parent
+        else:
+            candidate = git_dir.parent
+        if script_utils.git_output(candidate, "rev-parse", "--absolute-git-dir") == str(git_dir):
+            return script_utils.repo_root(candidate)
     return None
 
 

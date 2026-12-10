@@ -19,7 +19,7 @@ The surface checks and coder packet use one plan-to-worktree resolver. The resol
 
 ## Evidence
 
-A linked-worktree census previously exited 2 on a task under its Git metadata. It now reports the same view finding as the task under `docs/plans` in the linked checkout. The existing coder packet suite covers both Git-dir layouts.
+A linked-worktree census previously exited 2 on a task under its Git metadata. The census now reports `LinkedInfoView`, which is staged only in the linked checkout. The existing coder packet suite covers both Git-dir layouts.
 
 ## Result
 

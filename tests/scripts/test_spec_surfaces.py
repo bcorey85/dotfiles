@@ -140,7 +140,7 @@ class SpecSurfacesTest(unittest.TestCase):
             )
             subprocess.run(["git", "add", "app/linked.py"], cwd=linked, check=True)
             git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=linked, text=True)
-            task = pathlib.Path(git_dir.strip()) / "claude-plans" / "demo"
+            task = pathlib.Path(git_dir.strip()) / "claude-plans" / "claude-plans" / "subtask"
             task.mkdir(parents=True)
             (task / "spec.md").write_text(SPEC.format(exclusions=""))
 

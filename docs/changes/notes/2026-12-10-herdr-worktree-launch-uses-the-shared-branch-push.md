@@ -15,7 +15,7 @@ queue: "417"
 
 ## Change
 
-`scripts/.local/bin/herdr-worktree` uses `push_branch.py --no-pull` for the initial push so an already open pane cannot have its checkout changed by an integrate step. Review reminders are printed; a push failure still leaves the lane running and names the same no-pull retry command.
+`scripts/.local/bin/herdr-worktree` uses `push_branch.py --no-pull` for the initial push so an already open pane cannot have its checkout changed by an integrate step. Review reminders are printed; a push failure still leaves the lane running and names the same no-pull retry command, pinned to the branch the launcher created.
 
 ## Evidence
 
@@ -23,7 +23,7 @@ session
 
 ## Result
 
-All 91 Herdr worktree tests pass, including failed pushes and quoting the retry target. A launcher failure no longer recommends a raw Git push.
+All 110 Herdr worktree and push tests pass, including failed pushes and quoting the retry target. A launcher failure no longer recommends a raw Git push.
 
 ## Watch
 

@@ -139,6 +139,8 @@ AVOID_SETTLED = """Settled for skill/code:
 ## Avoid
 
 - Do not move it. ([2026-12-06](../../findings/2026-12-06-b.md))
+
+Latest finding: 2026-12-06 NONE
 """
 
 
@@ -823,6 +825,16 @@ class MergeGateTest(unittest.TestCase):
         self.assert_nothing_landed(finished, 1, before)
         self.assert_failed_check(finished, "settled")
         self.assertIn("skill/code: settled avoid on 2026-12-06", finished.stdout)
+
+    def test_a_component_on_hold_refuses_without_a_newer_ruling(self):
+        self.lane_with_component_note('asked: "2026-12-05: move it"\n')
+        write(self.agent_evals, "settled/skill-code",
+              "Settled for skill/code:\n\n# Settled\n\nNothing settled yet.\n\nLatest finding: 2026-12-06 HOLD\n")
+        before = self.origin_master()
+        finished = self.run_gate()
+        self.assert_nothing_landed(finished, 1, before)
+        self.assert_failed_check(finished, "settled")
+        self.assertIn("skill/code: HOLD on 2026-12-06", finished.stdout)
 
     def test_an_asked_ruling_dated_after_the_avoid_finding_lands(self):
         self.lane_with_component_note('asked: "2026-12-07: move it anyway"\n')

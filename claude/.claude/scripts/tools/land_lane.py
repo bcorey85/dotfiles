@@ -25,8 +25,9 @@ Steps, in order:
   5. The main-on-<base> check and the preflight run again, since <main> may have changed during the wait for the test
      result. The lane must still be clean, on the same branch and at the same commit as after the merge in step 4;
      else the run stops, since the test result is not for what would be pushed.
-  6. `git push <remote> <commit after the merge>:<base>`. A push rejected because <base> moved goes back to step 0;
-     three attempts at most.
+  6. Merge the regular GitHub PR at the checked head, then attempt to delete the remote lane branch if it still
+     points to that head. Local file remotes retain a direct push. A base change detected before landing starts
+     the checks again, up to three attempts.
   7. `git -C <main> pull --no-rebase --ff-only` runs and its exit code is the exit code of this run.
 Every stop in steps 0 to 6 prints the state, then `rerun: <command>` on its own line. A failure in step 7 prints
 none.
@@ -272,7 +273,7 @@ def stop_if_lane_moved(lane, vouched):
 
 
 class LandedPass(NamedTuple):
-    """What a finished pass pushed: the summary phrase for the merge and the test result, and the commit."""
+    """The landing outcome, the commit that landed on the base, and the PR URL, if any."""
     outcome: str
     commit: str
     pr: str = ""
@@ -307,12 +308,17 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     stop_on_dirty_lane(lane)
     stop_unless_main_has_base(main, base)
     land_git(lane, "fetch", remote)
+    checked_base = land_git_text(lane, "rev-parse", base_ref)
+    state = read_lane_state(lane)
+    repo, pr = read_landing_pr(lane, remote, base, state)
+    resumed = resume_landing(lane, remote, state, pr)
+    if resumed is not None:
+        return resumed
     pre_merge_head = land_git_text(lane, "rev-parse", "HEAD")
     preflight(main, pre_merge_head, base_ref)
     merge_phrase = merge_if_behind(lane, base_ref, remote_base)
     vouched = read_lane_state(lane)
     try:
-        pr = read_issue_pr(lane, vouched.branch)
         stop_on_tracked_plan_files(lane, base_ref)
         if check_pass is not None:
             check_pass(lane, remote_base, vouched)
@@ -329,24 +335,40 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
         stop_unless_main_has_base(main, base)
         preflight(main, vouched.head)
         stop_if_lane_moved(lane, vouched)
-        if pr:
-            return land_issue_pr(lane, remote, base, vouched, pr, outcome, test_source)
+        if pr and repo:
+            return land_issue_pr(lane, remote, base, vouched, repo, pr["url"], outcome, test_source, checked_base)
         push_lane(lane, remote, base, vouched.head)
     return LandedPass(outcome=outcome, commit=vouched.head)
 
 
-def read_issue_pr(lane, branch):
+def read_landing_pr(lane, remote, base, state):
     try:
-        return lane_pr.recorded_pr(lane, branch)
-    except lane_pr.LanePRError as error:
+        return lane_pr.landing_pr(lane, remote, base, state.branch, state.head)
+    except (lane_pr.LanePRError, github_run.GithubRunError) as error:
         raise LandError(str(error)) from error
 
 
-def land_issue_pr(lane, remote, base, vouched, pr, outcome, test_source):
+def resume_landing(lane, remote, state, pr):
+    if not pr or pr["state"] != "MERGED":
+        return None
+    if not pr["mergeCommit"] or pr["headRefOid"] != state.head:
+        raise LandError(f"{pr['url']} is merged but does not match the checked-out lane head")
+    lane_pr.cleanup_branch(lane, remote, pr["url"], state.branch, state.head)
+    return LandedPass("already merged", pr["mergeCommit"]["oid"], pr["url"])
+
+
+def check_remote_base(lane, remote, base, checked_base):
+    ref = f"refs/heads/{base}"
+    actual = land_git_text(lane, "ls-remote", "--heads", remote, ref)
+    if actual != f"{checked_base}\t{ref}":
+        raise PushRejectedError(f"{remote}/{base} changed since checks started")
+
+
+def land_issue_pr(lane, remote, base, vouched, repo, pr, outcome, test_source, checked_base):
     try:
-        repo = github_run.remote_repo(lane, remote)
         if test_source == LOCAL_SUITE:
             github_run.push_lane_branch(lane, remote, vouched.branch, vouched.head)
+        check_remote_base(lane, remote, base, checked_base)
         commit = lane_pr.merge_pr(lane, remote, repo, pr, vouched.branch, vouched.head, base)
     except (lane_pr.LanePRError, github_run.GithubRunError) as error:
         raise LandError(f"{pr}: {error}") from error

@@ -1,78 +1,79 @@
 #!/usr/bin/env python3
-"""Open a regular PR for an issue's checked-out lane, and land that exact PR."""
+"""Open or reuse a regular PR for a checked-out issue lane."""
 
 import argparse
 import json
 import pathlib
+import re
 import sys
+from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 import github_run
 import script_utils
+
+PR_FIELDS = "url,state,body,isDraft,isCrossRepository,headRefName,baseRefName,headRefOid,mergeCommit"
 
 
 class LanePRError(RuntimeError):
     """The issue PR could not be opened or landed safely."""
 
 
-def git(lane, *args, check=True):
+def lane_git(lane, *args, check=True):
     return script_utils.run_or_raise(["git", *args], LanePRError, cwd=lane, check=check)
 
 
-def pr_key(branch):
-    return f"branch.{branch}.lane-pr"
-
-
-def recorded_pr(lane, branch):
-    if not branch:
-        return ""
-    result = git(lane, "config", "--get", pr_key(branch), check=False)
-    if result.returncode not in (0, 1):
-        raise LanePRError(result.stderr.strip())
-    return result.stdout.strip()
+def github_repo(remote_url):
+    matched = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                           r"([\w.-]+/[\w.-]+?)(?:\.git)?/?", remote_url)
+    return matched[1] if matched else None
 
 
 def github(lane, repo, *args):
     return github_run.gh_call(lane, *args, "--repo", repo).stdout.strip()
 
 
-def github_json(lane, repo, *args):
+def parse_pr_json(raw):
     try:
-        return json.loads(github(lane, repo, *args))
+        return json.loads(raw)
     except ValueError as error:
         raise LanePRError("GitHub returned invalid PR JSON") from error
 
 
+def prs_for_branch(lane, repo, base, branch, state):
+    raw = github(lane, repo, "pr", "list", "--head", branch, "--base", base,
+                 "--state", state, "--json", PR_FIELDS)
+    return [pr for pr in parse_pr_json(raw) if not pr["isCrossRepository"]]
+
+
 def publish_start(lane, remote, base, branch, issue):
-    git(lane, "fetch", remote, base)
-    if git(lane, "status", "--porcelain").stdout.strip():
+    lane_git(lane, "fetch", remote, base)
+    if lane_git(lane, "status", "--porcelain").stdout.strip():
         raise LanePRError("start the PR from a clean lane")
-    if git(lane, "rev-list", "--count", "FETCH_HEAD..HEAD").stdout.strip() == "0":
+    if lane_git(lane, "rev-list", "--count", "FETCH_HEAD..HEAD").stdout.strip() == "0":
         # GitHub requires a head commit that the base does not already have.
-        git(lane, "commit", "--allow-empty", "-m", f"Start {issue}")
-    elif git(lane, "diff", "--quiet", "FETCH_HEAD...HEAD", check=False).returncode:
+        lane_git(lane, "commit", "--allow-empty", "-m", f"Start {issue}")
+    elif lane_git(lane, "diff", "--quiet", "FETCH_HEAD...HEAD", check=False).returncode:
         raise LanePRError("open the PR before committing implementation work")
-    head = git(lane, "rev-parse", "HEAD").stdout.strip()
+    head = lane_git(lane, "rev-parse", "HEAD").stdout.strip()
     github_run.push_lane_branch(lane, remote, branch, head)
 
 
-def open_pr(lane, remote, repo, base, branch, issue, title):
-    current = git(lane, "branch", "--show-current").stdout.strip()
+def open_pr(lane, remote, repo, base, branch, issue, title, expected):
+    current = lane_git(lane, "branch", "--show-current").stdout.strip()
     if not current or current == base or current != branch:
         raise LanePRError(f"check out the lane branch {branch!r}, not the base or detached HEAD, in {lane}")
-    matches = github_json(lane, repo, "pr", "list", "--head", branch, "--base", base,
-                          "--json", "url,body,isDraft,isCrossRepository")
-    existing = next((pr for pr in matches if not pr["isCrossRepository"]), None)
+    matches = prs_for_branch(lane, repo, base, branch, "all")
+    if len(matches) > 1 or (matches and matches[0]["state"] != "OPEN"):
+        raise LanePRError("use a fresh lane branch; this branch has a closed or ambiguous PR history")
+    existing = matches[0] if matches else None
+    if expected and (not existing or existing["url"] != expected):
+        raise LanePRError(f"the issue is already bound to {expected}; use its branch, repository and base")
     link = f"Tracks {issue}."
     if existing:
-        url = reuse_pr(lane, repo, existing, link)
-    elif recorded_pr(lane, branch):
-        raise LanePRError("the recorded PR is no longer open on this branch and base")
-    else:
-        publish_start(lane, remote, base, branch, issue)
-        url = github(lane, repo, "pr", "create", "--head", branch, "--base", base, "--title", title, "--body", link)
-    git(lane, "config", pr_key(branch), url)
-    return url
+        return reuse_pr(lane, repo, existing, link)
+    publish_start(lane, remote, base, branch, issue)
+    return github(lane, repo, "pr", "create", "--head", branch, "--base", base, "--title", title, "--body", link)
 
 
 def reuse_pr(lane, repo, pr, link):
@@ -84,40 +85,71 @@ def reuse_pr(lane, repo, pr, link):
     return url
 
 
-def pr_status(lane, repo, url, base, branch):
-    fields = "url,state,isDraft,isCrossRepository,headRefName,baseRefName,headRefOid,mergeCommit"
-    pr = github_json(lane, repo, "pr", "view", url, "--json", fields)
-    if (pr["url"] != url or pr["headRefName"] != branch or pr["baseRefName"] != base or branch == base
-            or pr["isCrossRepository"] or pr["isDraft"]):
-        raise LanePRError(f"{url} is not the regular PR for {branch} into {base}")
-    return pr
+def landing_pr(lane, remote, base, branch, head):
+    remote_url = str(github_run.remote_repo(lane, remote))
+    repo = github_repo(remote_url)
+    if not repo:
+        if remote_url.startswith(("/", "./", "../", "file://")):
+            return None, None
+        raise LanePRError(f"cannot verify a landing PR for remote {remote}; expected a GitHub repository")
+    if not branch or branch == base:
+        raise LanePRError(f"check out the PR branch, not {base} or detached HEAD")
+    prs = prs_for_branch(lane, repo, base, branch, "all")
+    pr = next((item for item in prs if item["state"] == "OPEN"), None)
+    if len(prs) > 1:
+        raise LanePRError(f"multiple PRs in {repo} for {branch} into {base}; refusing to choose one")
+    if not pr:
+        pr = next((item for item in prs if item["state"] == "MERGED" and item["headRefOid"] == head), None)
+    if not pr or pr["isDraft"]:
+        raise LanePRError(f"no regular PR in {repo} for {branch} into {base}; open or reclaim the issue PR")
+    return repo, pr
+
+
+def require_strict_base(lane, repo, base):
+    endpoint = f"repos/{repo}/branches/{quote(base, safe='')}/protection"
+    requirement = (f"{repo}:{base} needs required status checks with 'Require branches to be up to date before "
+                   "merging' and 'Do not allow bypassing the above settings'; no merge attempted")
+    try:
+        raw = github_run.gh_call(lane, "api", endpoint).stdout
+    except github_run.GithubRunError as error:
+        raise LanePRError(f"{requirement}: {error}") from error
+    protection = parse_pr_json(raw)
+    checks = protection.get("required_status_checks") or {}
+    admins = protection.get("enforce_admins") or {}
+    if not (checks.get("strict") and (checks.get("checks") or checks.get("contexts")) and admins.get("enabled")):
+        raise LanePRError(requirement)
 
 
 def merge_pr(lane, remote, repo, url, branch, head, base):
-    pr = pr_status(lane, repo, url, base, branch)
-    if pr["headRefOid"] != head or pr["state"] not in ("OPEN", "MERGED"):
-        raise LanePRError(f"{url} is closed or its head is not the checked commit {head}")
-    if pr["state"] == "OPEN":
-        github(lane, repo, "pr", "merge", url, "--merge", "--match-head-commit", head)
-        pr = pr_status(lane, repo, url, base, branch)
-    if pr["state"] != "MERGED" or not pr["mergeCommit"]:
-        raise LanePRError(f"{url} has not merged; GitHub may be waiting for checks or a merge queue")
+    require_strict_base(lane, repo, base)
+    number = url.rsplit("/", 1)[-1]
+    raw = github_run.gh_call(lane, "api", "--method", "PUT", f"repos/{repo}/pulls/{number}/merge",
+                             "-f", f"sha={head}", "-f", "merge_method=merge").stdout
+    result = parse_pr_json(raw)
+    if not result.get("merged"):
+        raise LanePRError(f"{url} has not merged: {result.get('message', 'no confirmation from GitHub')}")
+    cleanup_branch(lane, remote, url, branch, head)
+    return result["sha"]
+
+
+def cleanup_branch(lane, remote, url, branch, head):
     try:
         delete_remote_branch(lane, remote, branch, head)
     except LanePRError as error:
         print(f"{url} merged; remote branch cleanup failed: {error}", file=sys.stderr)
-    return pr["mergeCommit"]["oid"]
 
 
 def delete_remote_branch(lane, remote, branch, head):
     ref = f"refs/heads/{branch}"
-    actual = git(lane, "ls-remote", "--heads", remote, ref).stdout.strip()
+    actual = lane_git(lane, "ls-remote", "--heads", remote, ref).stdout.strip()
     if not actual:
         return
     if actual.split()[0] != head:
         raise LanePRError(f"{remote}/{branch} no longer points to the merged head; left it in place")
     # The lease keeps concurrent pushes between ls-remote and deletion safe.
-    git(lane, "push", f"--force-with-lease={ref}:{head}", remote, f":{ref}")
+    result = lane_git(lane, "push", f"--force-with-lease={ref}:{head}", remote, f":{ref}", check=False)
+    if result.returncode and lane_git(lane, "ls-remote", "--heads", remote, ref).stdout.strip():
+        raise LanePRError(result.stderr.strip())
 
 
 def main():
@@ -128,12 +160,15 @@ def main():
     parser.add_argument("title")
     parser.add_argument("--remote", default="origin")
     parser.add_argument("--base")
+    parser.add_argument("--expect", help="PR URL already recorded on the issue")
     args = parser.parse_args()
     try:
-        repo = github_run.remote_repo(args.lane, args.remote)
+        repo = github_repo(github_run.remote_repo(args.lane, args.remote))
+        if not repo:
+            raise LanePRError(f"{args.remote} is not a supported GitHub remote")
         base = args.base or github_run.gh_call(args.lane, "repo", "view", repo, "--json", "defaultBranchRef",
                                                "--jq", ".defaultBranchRef.name").stdout.strip()
-        print(open_pr(args.lane, args.remote, repo, base, args.branch, args.issue, args.title))
+        print(open_pr(args.lane, args.remote, repo, base, args.branch, args.issue, args.title, args.expect))
     except (LanePRError, github_run.GithubRunError) as error:
         parser.exit(1, f"lane_pr: {error}\n")
 

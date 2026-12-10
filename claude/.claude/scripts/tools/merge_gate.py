@@ -38,11 +38,11 @@ Steps, in order:
   6. The test result comes from land_lane.tests_pass: a green script-tests GitHub run on the exact merged commit (a
      failed run the first read finds already finished gets its failed jobs rerun once; the new attempt must end
      green); with --local-tests (hotfix lanes only) the local suite stands in for that run, as in land_lane.py.
-  7. `git pull --no-rebase --ff-only` runs on `<main>` after the push.
+  7. `git pull --no-rebase --ff-only` runs on `<main>` after landing.
 Exit codes: 0 landed (or nothing to land), 1 failed, 2 bad arguments (this text on stderr), 3 only the user can go on
 (`excluded` failed: the output names the land_lane.py command the session runs; or the GitHub run cannot be started:
-the output has its own `user:` line, which says to start the run by hand on the lane branch), 4 pushed but the pull
-of the main checkout failed (never rerun: the push is done). Every stop except 0, 2 and 4 ends with
+the output has its own `user:` line, which says to start the run by hand on the lane branch), 4 landed but the pull
+of the main checkout failed (retry the pull, not the landing). Every stop except 0, 2 and 4 ends with
 `rerun: <command>`. Every line the gate itself prints starts with `merge_gate: `; land_lane's preflight names, a local
 suite's log tail and the pull's output are passed through."""
 import argparse
@@ -599,21 +599,21 @@ def hold_gate_lock():
 
 def finish_landing(landed, main, args):
     """Print the summary of a pushed pass, record the gate merge and pull the main checkout; the exit code."""
-    short = landed.commit[:7]
+    landing = land_lane.landing_summary(landed, args.remote, args.base)
     try:
         with merge_gate_state.hold_lock():
             merge_gate_state.record_merge(landed.commit, args.base, main)
-            say(land_lane.landing_summary(landed, args.remote, args.base))
+            say(landing)
             pull_code = land_lane.pull_main(str(main))
     except file_lock.LockTimeoutError as error:
         merge_gate_state.record_merge(landed.commit, args.base, main)
-        say(land_lane.landing_summary(landed, args.remote, args.base))
+        say(landing)
         say(str(error))
         pull_code = 1
     if pull_code == 0:
         return EXIT_LANDED
     quoted_command = shlex.join(["git", "-C", str(main), *land_lane.MAIN_PULL])
-    say(f"{args.base} pushed {short}; main checkout pull failed: {quoted_command}")
+    say(f"main checkout pull failed after landing: {quoted_command}")
     return EXIT_PULL_FAILED
 
 
@@ -638,6 +638,11 @@ def land_with_checks(lane, args):
         gate_checkout = trusted_gate_checkout()
         lane, main = lane_top_and_main(lane)
         land_lane.stop_on_dirty_lane(lane)
+        state = land_lane.read_lane_state(lane)
+        _, pr = land_lane.read_landing_pr(lane, args.remote, args.base, state)
+        resumed = land_lane.resume_landing(lane, args.remote, state, pr)
+        if resumed is not None:
+            return finish_landing(resumed, main, args)
         pull_lane(lane)
         credited_head = land_lane.land_git_text(lane, "rev-parse", "HEAD")
         credit = read_branch_credit(lane)

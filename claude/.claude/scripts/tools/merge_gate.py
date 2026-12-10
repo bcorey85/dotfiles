@@ -641,8 +641,7 @@ def land_with_checks(lane, args):
         land_lane.stop_unless_main_has_base(main, args.base)
         land_lane.stop_on_dirty_lane(lane)
         state = land_lane.read_lane_state(lane)
-        _, pr = land_lane.read_landing_pr(lane, args.remote, args.base, state)
-        resumed = land_lane.resume_landing(lane, args.remote, state, pr)
+        resumed = land_lane.resume_pr_landing(lane, args.remote, args.base, state)
         if resumed is not None:
             return finish_landing(resumed, main, args)
         pull_lane(lane)

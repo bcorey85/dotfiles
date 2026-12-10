@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "changed"
 title: "Issue lanes land through their linked pull request"
-description: "Issue lanes open a regular PR at claim and merge its checked head through GitHub before attempting remote lane branch cleanup."
+description: "Issue lanes open a regular PR at claim, refuse a direct base push, and clean up the remote branch after a confirmed GitHub merge."
 generated: {"by": "pi/assistant", "at": "2026-12-09T20:24:52-06:00"}
 seq: 8
 kind: "user-rule"
@@ -14,9 +14,9 @@ asked: "2026-12-09: Preserve a regular pull request for issue work from claim th
 
 ## Change
 
-The queue claim opens or reuses a regular PR in the lane repository. GitHub lanes must have a regular PR to land. After GitHub confirms the merge, landing attempts to delete the remote lane branch only if it still points to the merged head. A cleanup failure is reported separately.
+The queue claim opens or reuses a regular PR in the lane repository. The landing commands leave an open PR open rather than pushing to the base. After GitHub confirms the merge, rerunning either landing command attempts to delete the remote lane branch only if it still points to the merged head. A cleanup failure is reported separately.
 
-Landing checks that the current PR still targets the intended base and retries on detected base movement. It refuses a fresh merge unless strict required status checks and administrator enforcement are verifiable. The merge API pins the head, not the base or the target branch. An already-merged PR at the checked-out head resumes cleanup without repeating checks.
+Automatic PR merging is not enabled: GitHub's merge API pins the head, not the base or target branch. An already-merged PR at the checked-out head resumes cleanup without repeating checks.
 
 ## Evidence
 

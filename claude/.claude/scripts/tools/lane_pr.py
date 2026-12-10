@@ -6,7 +6,6 @@ import json
 import pathlib
 import re
 import sys
-from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 import github_run
@@ -95,6 +94,8 @@ def landing_pr(lane, remote, base, branch, head):
         raise LanePRError(f"check out the PR branch, not {base} or detached HEAD")
     prs = prs_for_branch(lane, repo, branch)
     pr = next((item for item in prs if item["state"] == "OPEN"), None)
+    if not prs:
+        return repo, None
     if len(prs) > 1:
         raise LanePRError(f"multiple PRs in {repo} for {branch} into {base}; refusing to choose one")
     if not pr:
@@ -111,37 +112,6 @@ def verified_remote_url(lane, remote):
     if len(targets) != 1 or (targets[0] != url and (not repo or github_repo(targets[0]) != repo)):
         raise LanePRError(f"{remote} does not have a single push destination matching its fetch repository")
     return url
-
-def require_strict_base(lane, repo, base):
-    endpoint = f"repos/{repo}/branches/{quote(base, safe='')}/protection"
-    requirement = (f"{repo}:{base} needs required status checks with 'Require branches to be up to date before "
-                   "merging' and 'Do not allow bypassing the above settings'; no merge attempted")
-    try:
-        raw = github_run.gh_call(lane, "api", endpoint).stdout
-    except github_run.GithubRunError as error:
-        raise LanePRError(f"{requirement}: {error}") from error
-    protection = parse_pr_json(raw)
-    checks = protection.get("required_status_checks") or {}
-    admins = protection.get("enforce_admins") or {}
-    if not (checks.get("strict") and (checks.get("checks") or checks.get("contexts")) and admins.get("enabled")):
-        raise LanePRError(requirement)
-
-
-def merge_pr(lane, remote, repo, url, branch, head, base):
-    require_strict_base(lane, repo, base)
-    number = url.rsplit("/", 1)[-1]
-    current = parse_pr_json(github(lane, repo, "pr", "view", number, "--json", PR_FIELDS))
-    details = (current["url"], current["baseRefName"], current["headRefName"], current["headRefOid"], current["state"])
-    if details != (url, base, branch, head, "OPEN") or current["isDraft"] or current["isCrossRepository"]:
-        raise LanePRError(f"{url} changed since checks started; no merge attempted")
-    raw = github_run.gh_call(lane, "api", "--method", "PUT", f"repos/{repo}/pulls/{number}/merge",
-                             "-f", f"sha={head}", "-f", "merge_method=merge").stdout
-    result = parse_pr_json(raw)
-    if not result.get("merged"):
-        raise LanePRError(f"{url} has not merged: {result.get('message', 'no confirmation from GitHub')}")
-    cleanup_branch(lane, remote, url, branch, head)
-    return result["sha"]
-
 
 def cleanup_branch(lane, remote, url, branch, head):
     try:

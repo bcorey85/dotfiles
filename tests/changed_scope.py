@@ -50,6 +50,7 @@ SIGNAL_BUT_NO_PROMPT_READ = {
     "test_append_jsonl_row.py": "runs a skill's script",
     "test_log_review_metrics.py": "runs a review skill's script",
     "test_merge_gate.py": "copies the scripts tree, reads no markdown",
+    "test_merge_gate_checks.py": "exercises rule anchors on fixture markdown only",
     "test_prod_escape.py": "runs a skill's Python script",
     "test_pyright_config.py": "lists the skill script folders, reads no markdown",
     "test_review_core.py": "names a signal module but reads no prompt",

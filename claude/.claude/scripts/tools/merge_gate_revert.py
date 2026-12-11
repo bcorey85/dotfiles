@@ -2,21 +2,26 @@
        merge_gate_revert.py pause [--reason TEXT]
        merge_gate_revert.py resume
        merge_gate_revert.py status
-       merge_gate_revert.py rate [--auto-pause] [--json]
+       merge_gate_revert.py rate [--auto-pause] [--days N] [--json]
        merge_gate_revert.py --help
 
 Reverts the newest commit landed by merge_gate.py on <remote>/<base>, pushes the revert commit, and pauses the
 merge gate until resumed. <checkout> is the main checkout the merge landed in, read from its history row unless
 given; with --main, a merge into that checkout or a row that names no checkout is reverted. Subcommands also pause,
-resume, inspect status, or report the 30-day revert rate."""
+resume, inspect status, or report the revert rate over a window. land_lane's post-merge watch
+(watch_merged_head) dispatches the test workflow on the merged base commit and reverts it through here
+when that run ends red, reopening the issue the landed PR names.
+"""
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR)]
 import file_lock
+import github_run
 import land_lane
 import merge_gate_state
 import script_utils
@@ -119,11 +124,11 @@ def cmd_status():
     return EXIT_OK
 
 
-def cmd_rate(auto_pause, as_json):
+def cmd_rate(auto_pause, as_json, days=30):
     if auto_pause:
-        reading, triggered = merge_gate_state.check_and_self_pause()
+        reading, triggered = merge_gate_state.check_and_self_pause(window_days=days)
     else:
-        reading = merge_gate_state.revert_rate()
+        reading = merge_gate_state.revert_rate(window_days=days)
         triggered = None
     paused = merge_gate_state.pause_reason()
     if as_json:
@@ -149,6 +154,89 @@ def cmd_rate(auto_pause, as_json):
     return EXIT_OK
 
 
+def reopen_source_issue(main, pr_url):
+    """Reopen the issue `pr_url`'s body names as owner/repo#number, or "" when it names none or reopen fails."""
+    if not pr_url:
+        return ""
+    viewed = github_run.gh_call(main, "pr", "view", pr_url, "--json", "body", check=False)
+    if viewed.returncode != 0:
+        return ""
+    try:
+        body = json.loads(viewed.stdout).get("body") or ""
+    except ValueError:
+        return ""
+    match = re.search(r"\b([\w.-]+/[\w.-]+)#(\d+)\b", body)
+    if not match:
+        return ""
+    opened = github_run.gh_call(main, "-R", match.group(1), "issue", "reopen", match.group(2), check=False)
+    return f"{match.group(1)}#{match.group(2)}" if opened.returncode == 0 else ""
+
+
+def _await_merged_run(main, repo, workflow, commit, timeouts, clock):
+    """Wait for the dispatched run on <commit>: ("green", ""), ("red", "") or ("inconclusive", phrase)."""
+    started = clock.now()
+    rerun = None
+    while True:
+        waited = clock.now() - started
+        try:
+            runs = github_run.kept_runs(main, repo, workflow, commit, clock, started + timeouts.run)
+        except github_run.GithubRunError as error:
+            return "inconclusive", f"master CI watch inconclusive ({error})"
+        awaiting = (rerun is not None and runs and runs[0].number == rerun.number
+                    and runs[0].attempt <= rerun.attempt)
+        if runs and runs[0].status == github_run.COMPLETED and not awaiting:
+            if runs[0].conclusion == github_run.SUCCESS:
+                return "green", ""
+            if rerun is None:
+                rerun = runs[0]
+                try:
+                    github_run.rerun_failed_jobs(main, repo, workflow, rerun)
+                except github_run.GithubRunError as error:
+                    return "inconclusive", f"master CI watch inconclusive ({error})"
+                started = clock.now()
+                clock.sleep(github_run.POLL_SECONDS)
+                continue
+            return "red", ""
+        if waited >= timeouts.run:
+            return ("inconclusive", f"master CI watch inconclusive (no completed {workflow} run on {commit[:7]} "
+                    f"within {int(timeouts.run)}s)")
+        clock.sleep(github_run.POLL_SECONDS)
+
+
+def watch_merged_head(main, remote, base, commit, pr_url=""):
+    """Dispatch the test workflow on <remote>/<base> at <commit> and wait for its run.
+
+    Green returns (phrase, "green"); a completed red run (after one rerun of its failed jobs) reverts
+    the commit through revert_last_merge, pauses the gate and reopens the source issue, returning
+    (phrase, "reverted"). A revert that fails returns (phrase, "revert-failed"). Anything that cannot
+    be judged (no GitHub remote, no dispatch, no completed run in time) returns (phrase, "skipped")
+    and reverts nothing.
+    """
+    if merge_gate_state.has_revert_row(commit):
+        return f"master CI watch skipped ({commit[:7]} already reverted)", "skipped"
+    try:
+        repo = github_run.remote_repo(main, remote)
+        workflow = github_run.workflow_for(main)
+        github_run.dispatch_run(main, repo, workflow, base)
+        timeouts = github_run.read_timeouts()
+    except github_run.GithubRunError as error:
+        return f"master CI watch skipped ({error})", "skipped"
+    outcome, phrase = _await_merged_run(main, repo, workflow, commit, timeouts, github_run.SYSTEM_CLOCK)
+    if outcome == "green":
+        return f"{workflow} green on {base} {commit[:7]}", "green"
+    if outcome == "inconclusive":
+        return phrase, "skipped"
+    if not merge_gate_state.has_merge_row(commit):
+        merge_gate_state.record_merge(commit, base, main)
+    if revert_last_merge(str(main), remote, base) != EXIT_OK:
+        return (f"{workflow} red on {base} {commit[:7]} and the revert failed; "
+                f"run merge_gate_revert.py revert --main {main}"), "revert-failed"
+    reopened = reopen_source_issue(main, pr_url)
+    suffix = f"; reopened {reopened}" if reopened else ""
+    return (f"{workflow} red on {base} {commit[:7]}: reverted it and paused the merge gate{suffix}",
+            "reverted")
+
+
 def read_revert_arguments(argv):
     normalized = list(argv)
     if not normalized or normalized[0].startswith("-"):
@@ -169,6 +257,7 @@ def read_revert_arguments(argv):
 
     rat = sub.add_parser("rate", add_help=False)
     rat.add_argument("--auto-pause", action="store_true")
+    rat.add_argument("--days", type=int, default=30, help="revert-rate window in days")
     rat.add_argument("--json", action="store_true")
 
     return parser.parse_args(normalized)
@@ -191,7 +280,10 @@ def main(argv):
         return cmd_resume()
     if args.command == "status":
         return cmd_status()
-    return cmd_rate(args.auto_pause, args.json)
+    if args.days < 1:
+        print(__doc__, file=sys.stderr)
+        return EXIT_USAGE
+    return cmd_rate(args.auto_pause, args.json, args.days)
 
 
 if __name__ == "__main__":

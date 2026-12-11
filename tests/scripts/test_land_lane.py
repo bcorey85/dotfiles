@@ -724,7 +724,8 @@ class HookAndSourceTest(LandLaneFixture):
         finished = self.land()
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         head = self.git(self.lane, "rev-parse", "HEAD")
-        self.assertIn(f"land_lane: no merge, script-tests.yml green on {head[:7]}; pushed {head[:7]}",
+        self.assertIn(f"land_lane: no merge, script-tests.yml green on {head[:7]}; "
+                      f"script-tests.yml green on master {head[:7]}; pushed {head[:7]}",
                       finished.stdout)
         self.assertFalse(self.marker.exists())
         self.assertEqual(self.git(self.remote, "rev-parse", "lane"), head)

@@ -492,16 +492,38 @@ def hold_land_lock(main):
         raise LandError(str(error)) from error
 
 
+def watch_after_landing(main, remote, base, landed):
+    """The post-merge master-CI watch for a pass that pushed: (phrase, action) from merge_gate_revert."""
+    if landed.outcome.startswith("already merged"):
+        return "", "skipped"
+    try:
+        import merge_gate_revert
+    except Exception as error:
+        return f"master CI watch skipped ({error})", "skipped"
+    watch = getattr(merge_gate_revert, "watch_merged_head", None)
+    if watch is None:
+        return "master CI watch skipped (watcher not in this merge_gate_revert)", "skipped"
+    return watch(main, remote, base, landed.commit, landed.pr)
+
+
 def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None, test_source=GITHUB_RUN,
          on_pr_publish=None):
-    """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
+    """Steps 0 to 6 plus the post-merge master-CI watch, up to MAX_ATTEMPTS passes; the LandedPass of
+    the pass that pushed. A red master run reverts the merge, pauses the gate and stops here."""
     with hold_land_lock(main):
         for _attempt in range(MAX_ATTEMPTS):
             try:
-                return land_once(lane, main, remote, base, check_pass, before_push=before_push,
+                landed = land_once(lane, main, remote, base, check_pass, before_push=before_push,
                                  push_guard=push_guard, test_source=test_source, on_pr_publish=on_pr_publish)
             except PushRejectedError as rejected:
                 last_cause = str(rejected)
+                continue
+            phrase, action = watch_after_landing(main, remote, base, landed)
+            if action in ("reverted", "revert-failed"):
+                raise LandError(phrase)
+            if phrase and action != "skipped":
+                landed = landed._replace(outcome=f"{landed.outcome}; {phrase}")
+            return landed
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
 
 

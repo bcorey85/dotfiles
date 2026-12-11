@@ -185,6 +185,17 @@ def newest_unreverted_merge(main=None):
     return None
 
 
+def has_merge_row(commit):
+    """True when a merge history row already names `commit`."""
+    return any(row.get("event") == EVENT_MERGE and row.get("commit") == commit for row in load_history())
+
+
+def has_revert_row(commit):
+    """True when a revert history row already names `commit` as the reverted commit."""
+    return any(row.get("event") == EVENT_REVERT and row.get("reverted_commit") == commit
+               for row in load_history())
+
+
 def row_timestamp(row):
     """Parsed UTC datetime of a history row's `at` field, or None."""
     raw = row.get("at")
@@ -242,7 +253,7 @@ def format_rate_line(reading):
     """One-line human summary of a RevertRate."""
     percent = round(reading.rate * 100, 1)
     threshold_percent = round(reading.threshold * 100, 1)
-    return (f"merge-gate 30d revert rate ({reading.window_days}d): {reading.reverted}/{reading.merges} "
+    return (f"merge-gate revert rate ({reading.window_days}d): {reading.reverted}/{reading.merges} "
             f"({percent}%; threshold {threshold_percent}%, min {reading.min_merges} merges)")
 
 

@@ -50,8 +50,8 @@ The user's comments come from two readers, Neovim and hunk. Both are explicit us
 
    - **If `+show` was passed**, stop here. Do not answer, do not hand off to `/review`, do not resolve.
 
-5. **Hand off the `change` entries to `/review findings=`.** Skip when the bucket is empty — an all-questions queue never invokes `/review`. Invoke the `/review` skill via the Skill tool (`skill: "review"`) with `args` containing:
-   - `findings=` followed by the `change` entries — each with `path`, `line`, `body`, and its `id`. Never pass a `question` entry to `/review`; a coder handed a question will answer it with a diff.
+5. **Hand off the `change` entries to `/review findings=`.** Skip when the bucket is empty — an all-questions queue never invokes `/review`. Invoke the `/review` skill via the Skill tool (`skill: "review"`) with `args` that start with `findings=`, then:
+   - The `change` entries — each with `path`, `line`, `body`, and its `id`. Never pass a `question` entry to `/review`; a coder handed a question will answer it with a diff.
    - Note these are **user-authored review comments** (explicit requests, not suggestions). Never pass source to `/review` or let it rank work.
    - Any `+fast` / `+deep` modifier parsed in step 1.
 

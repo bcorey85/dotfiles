@@ -82,7 +82,7 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
 
 5. **If `+fix` modifier is present** and there are valid actionable items:
    - Format valid findings as review feedback (paths, lines, findings, author). Aikido findings also pass each comment's `id` from the fetch output as `comment_id` for thread replies in `/review`, and the fetch output's `pr` number once.
-   - Invoke `/review` with `findings=` and those findings, passing through +fast or +deep; nothing valid means say so.
+   - Invoke `/review` with args that start with `findings=`, then those findings, passing through +fast or +deep; nothing valid means say so.
 6. **If `+fix` is NOT present**, end with:
    > Run `/pr-comments +fix` to auto-fix the valid items, or `/review findings=<the valid items>` manually after reviewing.
 

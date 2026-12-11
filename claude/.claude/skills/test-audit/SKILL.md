@@ -16,7 +16,7 @@ Output: findings to `/review findings=`, a flywheel log row, a receipt line in i
 
 Dispatch `test-intent-reviewer` (pinned; omit `model`) — **cull + weak scope** (`scope: cull` in its contract).
 
-Hand it branch diff + oracle (spec + AC). Cull and WEAK findings → `/review findings=`, with `lane: test-audit` in its args. Then run the execution gate once, after the last change, unless that change came through `/review`: its loop already ran the gate.
+Hand it branch diff + oracle (spec + AC). Cull and WEAK findings → `/review`, with args that start with `findings=` and hold `lane: test-audit` after the findings. Then run the execution gate once, after the last change, unless that change came through `/review`: its loop already ran the gate.
 
 **`REQUIRES-MUTATION` → `mutation-tester`, not `/review`.** Dispatch with the named mutation (pinned; omit `model`); resolve the cull only after. Never resolve by judgement — unrouted stays open and reported open. Several → dispatch SEQUENTIALLY (global lock; concurrent runs abort).
 

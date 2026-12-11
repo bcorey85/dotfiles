@@ -11,8 +11,8 @@ six shapes, only when the payload shows a subagent (agent_type or agent_id is se
   4. a standalone sleep longer than 30 seconds
   5. any background job from review-loop or code-fork (run_in_background, a lone &, nohup, setsid, detach, disown): it
      ends its turn waiting on jobs whose results never come back. A code-fork payload with no agent_id is the main
-     session's `--agent code-fork` seat and stays exempt. A code-fork runs review_driver.py through
-     `code_phase.py after-coder` (/code) or `code_wait.py review` (/fix), foreground calls this gate passes
+     session's `--agent code-fork` seat and stays exempt. A code-fork runs the review loop of
+     `_shared/review-loop.md` (/code and /fix), whose reviewers and coders are foreground Agent calls this gate passes
   6. pkill, killall, and kill with any target that is not a literal pid or `$!` (a job spec, a variable, a
      substitution, a process group, or targets fed by xargs). Only agent_id marks a subagent here: agent_type alone
      is the main session's `--agent` seat.

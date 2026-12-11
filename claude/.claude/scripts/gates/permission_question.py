@@ -6,7 +6,9 @@ hold a question that asks to go on: `want me to`, `do you want that|this|it|them
 before a space) between the phrase and the `?`. A question that names a step that leaves the machine or does not undo
 (commit, push, merge, deploy, publish, release, delete, drop, reset, rebase, force, send, email, post, install,
 upgrade, migrate, void, cancel, refund, revoke, submit, approve, archive, remove, overwrite, wipe, purge, truncate,
-destroy, reply, notify, message, ping),
+destroy, reply, notify, message, ping), that stops, kills, terminates, restarts or shuts down a process,
+server, daemon, instance, worker, tunnel, watcher or listener, that names a ruleset or branch protection,
+or that updates, changes, applies, sets or configures it, that, this, them, those or these toward an API,
 that makes a worktree (`make`, `create`, `add`, `open`, `start`, `use`, `set up` or `spin up` then at most two of
 `a`, `an`, `new`, `separate`, `fresh`, `lane`, `git`, `own`, `another`, a number, `two` or `three`, then `worktree`
 or `worktrees` and then `for`, `in` (not `in tests` or `in the tests`), `per`, `to` and a verb (work, hold, run,
@@ -100,6 +102,9 @@ OUTWARD_STEP = re.compile(
     r"(?:(?:PRs?|MRs?|pull\s+requests?|merge\s+requests?|tickets?|issues?)" + FILE_NAME_AFTER + TRACKER_NOUN_ENDS +
     r"|(?:jira|git(?:hub|lab)|(?-i:Linear))" + HOST_NAME_AFTER + NOT_TRACKER_PRODUCT + TRACKER_NOUN_ENDS + r")"
     r"|\b(?:publicly|public)\b(?![./]\w)"
+    r"|\b(?:stop|kill|terminate|restart|halt|shut\s+down)\w*(?:\s+[\w-]+){0,3}?\s+(?:process|server|daemon|instance|worker|tunnel|watcher|listener)\b"
+    r"|\bbranch\s+protection\b|\brulesets?\b"
+    r"|\b(?:update|change|apply|set|configure)\s+(?:it|that|this|them|those|these)\b(?:\s+[\w-]+){0,4}?\s+api\b"
     r"|\b" + INFINITIVE_LEAD_IN + r"(?:to|on|in|off)" + WORDS_BEFORE_DESTINATION +
     r"(?:PRs?|MRs?|pull\s+requests?|merge\s+requests?|"
     r"issues?|tickets?|threads?|upstream|#\d+)" + FILE_NAME_AFTER +

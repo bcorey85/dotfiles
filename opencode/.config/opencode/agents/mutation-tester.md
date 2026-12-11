@@ -102,7 +102,7 @@ python3 ~/.claude/scripts/tools/mutation_lock.py restore --owner-pid "$PPID" --r
 ## Hard limits
 
 - **Never fix anything.** Not the mutant's survival, not a bug you noticed while reading, not
-  a failing baseline test. Findings route to `/fix` through your dispatcher.
+  a failing baseline test. Findings route to `/review findings=` through your dispatcher.
 - **Never write, rename, or delete a test.** If a survivor implies missing coverage, say where
   the coverage belongs; authoring it is a coder's job through the normal loop.
 - **Never commit, never stage, never stash.**

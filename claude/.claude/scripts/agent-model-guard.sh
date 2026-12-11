@@ -11,7 +11,7 @@
 #      always runs on the parent model; the harness ignores a model on it.
 #   2b. subagent_type with a character outside [A-Za-z0-9_-] is blocked.
 #   2c. subagent_type "code-fork" is blocked; the reason names the Skill call
-#      (code, review or fix) to make instead.
+#      (code) to make instead.
 #   3. Call-site model containing "opus" (case-insensitive) on a non-fork agent is blocked.
 #      Opus subagents must be opted into via the agent file's own frontmatter,
 #      never overridden from the call site.
@@ -61,7 +61,7 @@ if [[ -n "$subagent" ]] && [[ ! "$subagent" =~ ^[A-Za-z0-9_-]+$ ]]; then
 fi
 
 if [[ "$subagent" == "code-fork" ]]; then
-  reason="code-fork starts only through its skill. Call the Skill tool with skill code, review or fix, the word after the slash in your prompt, and pass the rest of the prompt as args."
+  reason="code-fork starts only through its skill. Call the Skill tool with skill code and pass the rest of the prompt as args."
   deny "$reason"
 fi
 

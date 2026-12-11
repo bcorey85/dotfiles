@@ -1,6 +1,6 @@
 ---
 name: test-audit
-description: 'The cross-phase test gate: culls test spam and sweeps weak or absent assertions against the plan at branch scope; routes findings to /fix, reports its receipt line. `review [be|fe|fs|branch] [focus]` instead reviews a test suite for coverage gaps, weak assertions and stale tests. `cull-all <test paths>` judges every test in those paths, not only the branch''s, and lists cuts for the user. Use for "test audit", "review the tests", "test suite health", "coverage check", "cull the branch''s tests".'
+description: 'The cross-phase test gate: culls test spam and sweeps weak or absent assertions against the plan at branch scope; routes findings to /review findings=, reports its receipt line. `review [be|fe|fs|branch] [focus]` instead reviews a test suite for coverage gaps, weak assertions and stale tests. `cull-all <test paths>` judges every test in those paths, not only the branch''s, and lists cuts for the user. Use for "test audit", "review the tests", "test suite health", "coverage check", "cull the branch''s tests".'
 allowed-tools: [Bash, Read, Glob, Grep, Agent, Skill]
 ---
 
@@ -10,15 +10,15 @@ The one test question no phase answers locally: do the branch's tests, taken who
 
 If `$ARGUMENTS` starts with `review`, run **Review mode** below and skip the rest. If it starts with `cull-all`, run **Cull-all mode** below and skip the rest. Otherwise run the audit, which never deletes a test the branch did not add.
 
-Output: findings to `/fix`, a flywheel log row, a receipt line in its report.
+Output: findings to `/review findings=`, a flywheel log row, a receipt line in its report.
 
 ## The audit
 
 Dispatch `test-intent-reviewer` (pinned; omit `model`) — **cull + weak scope** (`scope: cull` in its contract).
 
-Hand it branch diff + oracle (spec + AC). Cull and WEAK findings → `/fix`, with `lane: test-audit` in its args. Then run the execution gate once, after the last change, unless that change came through `/fix`: its loop already ran the gate.
+Hand it branch diff + oracle (spec + AC). Cull and WEAK findings → `/review findings=`, with `lane: test-audit` in its args. Then run the execution gate once, after the last change, unless that change came through `/review`: its loop already ran the gate.
 
-**`REQUIRES-MUTATION` → `mutation-tester`, not `/fix`.** Dispatch with the named mutation (pinned; omit `model`); resolve the cull only after. Never resolve by judgement — unrouted stays open and reported open. Several → dispatch SEQUENTIALLY (global lock; concurrent runs abort).
+**`REQUIRES-MUTATION` → `mutation-tester`, not `/review`.** Dispatch with the named mutation (pinned; omit `model`); resolve the cull only after. Never resolve by judgement — unrouted stays open and reported open. Several → dispatch SEQUENTIALLY (global lock; concurrent runs abort).
 
 Verdicts are defined in `mutation-tester.md` — read them there, never restate. Only KILLED (test earns its place) and SURVIVED (cull stands) settle the cull. The other two misread as:
 
@@ -94,7 +94,7 @@ Only the user starts it: never from another skill, a finding or a red suite. No 
 
 ## What NOT to do
 
-- **Never edit code or tests** — findings route to `/fix`, accepted cull-all cuts to `coder`; this phase dispatches.
+- **Never edit code or tests** — findings route to `/review findings=`, accepted cull-all cuts to `coder`; this phase dispatches.
 - **Never `git add`, commit, or open a PR** — residue + recap are `/close-branch`'s.
 - **No bug-pinning half** — `scope: cull`, or `scope: cull-all` in that mode.
 

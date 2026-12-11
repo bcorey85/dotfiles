@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The /fix commands that run after the review loop ends, over the `fix-loop-end.json` file /fix writes:
+"""The /review findings= commands that run after the review loop ends, over the `loop-end.json` file /review writes:
 
   {"repo": "<absolute root>", "reason": "<loop end reason>", "blocker": "<text>" | null,
    "findings": [{"file": "<repo path>", "line": <n>, "title": "<title>",
@@ -35,11 +35,11 @@ FINDING_KEYS = ("file", "line", "title", "status")
 
 
 class LoopEndError(Exception):
-    """The fix-loop-end.json file is missing, unreadable or not in the documented shape."""
+    """The loop-end.json file is missing, unreadable or not in the documented shape."""
 
 
 def load_loop_end(path):
-    """The fix-loop-end.json object; raises LoopEndError naming the file and the first field out of shape."""
+    """The loop-end.json object; raises LoopEndError naming the file and the first field out of shape."""
     try:
         with open(path, encoding="utf-8") as handle:
             loop_end = json.load(handle)
@@ -199,13 +199,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_escape = sub.add_parser("escape", help="/fix: log an escape row for each fixed file the user reported")
+    p_escape = sub.add_parser("escape", help="/review findings=: log an escape row per fixed file the user reported")
     p_escape.add_argument("--state", required=True)
     p_escape.add_argument("--escape", action="append", required=True, type=escape_spec)
     p_escape.add_argument("--lane", default=DEFAULT_ESCAPE_LANE)
     p_escape.set_defaults(func=command_escape)
 
-    p_reply = sub.add_parser("reply", help="/fix: reply to each Aikido PR comment on the loop's outcome")
+    p_reply = sub.add_parser("reply", help="/review findings=: reply to each Aikido PR comment on the loop's outcome")
     p_reply.add_argument("--state", required=True)
     p_reply.add_argument("--aikido", action="append", required=True, type=aikido_target)
     p_reply.add_argument("--pr", default=None, type=pr_number_arg, help="the comments' PR; default: the branch's")

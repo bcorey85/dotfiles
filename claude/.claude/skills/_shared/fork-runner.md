@@ -1,4 +1,4 @@
-# Shared Fork-Runner Plumbing (`/code`, `/fix`)
+# Shared Fork-Runner Plumbing (`/code`)
 
 ## Run folder
 

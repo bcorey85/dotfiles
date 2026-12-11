@@ -39,8 +39,8 @@ FALSY_DIRTY = {"", "0", "false", "False"}
 # the base, so the hook cannot tell such a fix from open code.
 UNCHANGED_SCOPE = ("No commit after the one that first committed a finding's code touched its lines, but a fix made "
                    "before that commit does not show here: read each line before you act on it.")
-CLOSING_LINE = ("Before this push opens a PR, fix each one still open with /fix, or name it in your report as carried "
-                "with its reason. This check never blocks.")
+CLOSING_LINE = ("Before this push opens a PR, fix each one still open with /review findings=, or name it in your "
+                "report as carried with its reason. This check never blocks.")
 
 
 def is_trigger(command):

@@ -10,8 +10,8 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
 
 ## Modifiers
 
-- `+fix` means auto-dispatch the /fix skill with valid findings after triage.
-- `+fast` and `+deep` pass through to the fix skill, with `+fix` only.
+- `+fix` means auto-dispatch `/review findings=` with the valid findings after triage.
+- `+fast` and `+deep` pass through to `/review`, with `+fix` only.
 
 ## Instructions
 
@@ -70,7 +70,7 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
    - **Already Fixed** → `Fixed.` plus a one-line note naming what changed.
    - **Invalid** → `@AikidoSec ignore: <the Why Invalid reason>`.
    - **Low Priority** → `@AikidoSec ignore: low priority — <the Reason>`.
-   - **Valid** → no triage reply. The fix skill replies after the fix (`+fix`, or a later `/fix` given the `comment_id`). When `+fix` is absent, pass the `comment_id`s in the step-6 line so a later `/fix` carries them.
+   - **Valid** → no triage reply. `/review findings=` replies after the fix (`+fix`, or a later `/review findings=` given the `comment_id`). When `+fix` is absent, pass the `comment_id`s in the step-6 line so a later `/review findings=` carries them.
 
    A hook blocks every mutating `gh api` call from a session, so never run the replies yourself. Under `### Aikido replies`, list each reply and hand the user one `!` line that posts them all, with the literal `<owner>/<name>` from `gh repo view --json nameWithOwner --jq '.nameWithOwner'` run in the PR's checkout:
 
@@ -81,10 +81,10 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
    Best-effort: an unposted reply never blocks the triage or the fix.
 
 5. **If `+fix` modifier is present** and there are valid actionable items:
-   - Format valid findings as review feedback (paths, lines, findings, author). Aikido findings also pass each comment's `id` from the fetch output as `comment_id` for thread replies in the fix skill, and the fetch output's `pr` number once.
-   - Invoke the fix skill, passing through +fast or +deep; nothing valid means say so.
+   - Format valid findings as review feedback (paths, lines, findings, author). Aikido findings also pass each comment's `id` from the fetch output as `comment_id` for thread replies in `/review`, and the fetch output's `pr` number once.
+   - Invoke `/review` with `findings=` and those findings, passing through +fast or +deep; nothing valid means say so.
 6. **If `+fix` is NOT present**, end with:
-   > Run `/pr-comments +fix` to auto-fix the valid items, or `/fix` manually after reviewing.
+   > Run `/pr-comments +fix` to auto-fix the valid items, or `/review findings=<the valid items>` manually after reviewing.
 
 ## Arguments
 

@@ -622,7 +622,7 @@ def parse_args(argv):
     parser.add_argument(
         "--findings",
         default=None,
-        help="JSON findings file matching review_core schema to seed round one (fix before review, for /fix)",
+        help="JSON findings file matching review_core schema to seed round one (fix before review)",
     )
     parser.add_argument(
         "--criteria",

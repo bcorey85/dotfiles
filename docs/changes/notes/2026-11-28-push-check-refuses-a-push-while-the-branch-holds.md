@@ -30,6 +30,8 @@ A push with an unruled plain ask on its branch is denied and passes after the ru
 
 The watch `push-refuses-unruled-phase-asks` reads the ruled share of phase reviewer asks by finding_id, and starts on the merge date, 2026-11-28. The closed watch `phase-asks-need-a-ruling-before-the-commit` holds the earlier readings (0.36 before the commit gate, 0.66 with it, 0.33 after its removal). Baselines for the new watch: 5 of 49 repo-branches with a push attempt and unruled asks, 1 of 49 denied.
 
+Reading 2026-12-11 (`push-refuses-unruled-phase-asks`): NO CHANGE — before median 0.24 (range 0.05-0.66, 6 bins), after 0.61 (113/185 phase-scope asks, 2026-11-28..12-10). Ruling: kept (the after share matches the 0.66 the commit gate reached and sits well above the 0.33 after its removal; NO CHANGE only because the before range holds that commit-gate bin).
+
 ## Back-out
 
 Revert the change; the push check returns to the reviewed-tree comparison alone, and unruled asks no longer stop a push.

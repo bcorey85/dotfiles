@@ -112,12 +112,6 @@ Ask outcome: the ruler took the ask.
 
 Avoid: "approved", "yes" (not outcome words the ruling command takes)
 
-### applied
-
-_state_ · `APPLIED` in `claude/.claude/scripts/lib/ask_outcome_words.py`
-
-Ask outcome: accepted, and the change is already made.
-
 ### protected file
 
 _noun_ · `HARNESS_PROTECTED_FILES` in `claude/.claude/scripts/review/harness_call.py`
@@ -148,21 +142,12 @@ The plan's record of rulings and sign-offs (eng-spec's `03-decisions.md`); `sign
 
 Avoid: "decision ledger"
 
-### held
-
-_state_ · `HELD` in `claude/.claude/scripts/lib/ask_outcome_words.py`
-
-Ask outcome: not ruled yet; it waits for the user. Only an ask outcome is held.
-
-Avoid: "parked" (not an outcome word)
-
 ### pending
 
 _state_ · `pending sign-off` in `claude/.claude/skills/code/SKILL.md`
 
 Waiting for a ruling, outside an ask outcome: a pending file, a pending plan impact, a pending sign-off.
 
-Avoid: "held" (only an ask outcome is held)
 
 ### deferred
 
@@ -201,14 +186,6 @@ A decision log line that says who ruled and when. Identifiers keep `signoff`.
 _noun_ · `STANDING_RULING_FORM` in `claude/.claude/scripts/lib/standing_rulings.py`
 
 A ruling, by the user or the orchestrating session, that covers every later reword of an AC (`covers: rewords`) or every owner-line edit (`covers: owner-lines`).
-
-### user-only ask
-
-_noun_ · `USER_ONLY_KEY` in `claude/.claude/scripts/lib/ask_outcome_words.py`
-
-An ask that only the user can accept; a session may reject one that asks for a wanted change to a protected file.
-
-## Plans and phases
 
 ### AC
 

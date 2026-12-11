@@ -61,7 +61,9 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
    ~/.claude/scripts/telemetry/log-escape stage_found=<pr-human|pr-bot> gate_missed=<review|test-intent|eng-spec> class=<bug|smell|duplication|complexity|plan-drift|test-gap|docs|other> level=<must-fix|should-fix|nit> [rule_id=<pack>:<rule>] lane=<eng-spec|code|other> guard=<...> miss_reason=<...> desc="<comment gist>" file=<repo-relative path> line=<comment line; omit when the comment names none> commit=<comment commit_id>
    ```
 
-   `class`: a comment that says a comment, doc or description is false or stale about the code is `docs`, never `smell` or `other`. `stage_found`: human commenter means pr-human, automated reviewer means pr-bot. `gate_missed`: faithful-to-wrong-plan means eng-spec, test-pinning-behavior means test-intent, else review. `lane` from planning artifacts; ask when ambiguous. `miss_reason` per the ratchet file. Surface proposed guard with the table; apply on approval.
+   If the user reverses a Valid rating after it was logged, retract that row in the same session: `~/.claude/scripts/telemetry/log-escape --retract desc="<same gist>" file=<path> reason="<why reversed>"`. Escape counts skip withdrawn rows.
+
+`class`: a comment that says a comment, doc or description is false or stale about the code is `docs`, never `smell` or `other`. `stage_found`: human commenter means pr-human, automated reviewer means pr-bot. `gate_missed`: faithful-to-wrong-plan means eng-spec, test-pinning-behavior means test-intent, else review. `lane` from planning artifacts; ask when ambiguous. `miss_reason` per the ratchet file. Surface proposed guard with the table; apply on approval.
 
    **Reply to every Aikido comment, always, with or without `+fix`.** An Aikido comment has author `aikido-pr-checks[bot]` (or its body carries `@AikidoSec` / `app.aikido.dev`). Every one gets exactly one reply, by its `id` from the fetch output. Post the triage replies right after this step:
 

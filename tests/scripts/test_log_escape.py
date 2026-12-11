@@ -434,6 +434,35 @@ class LogEscapeTest(unittest.TestCase):
                 done = self.run_escape("--check", *template_args(line))
                 self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_retract_marks_row_withdrawn(self):
+        logged = self.run_escape(*VALID_ARGS)
+        self.assertEqual(logged.returncode, 0, logged.stderr)
+        self.assertEqual(len(self.escape_rows()), 1)
+        retracted = self.run_escape("--retract", "desc=planted gist zq", "reason=user reversed triage")
+        self.assertEqual(retracted.returncode, 0, retracted.stderr)
+        rows = self.escape_rows()
+        self.assertEqual(len(rows), 2)
+        marker = rows[-1]
+        self.assertEqual(marker.get("withdrawn"), 1)
+        self.assertEqual(marker.get("reason"), "user reversed triage")
+        self.assertEqual(marker.get("retract_of"), rows[0].get("date"))
+        text_rows = row_files.file_rows(self.row_env, "ESCAPE_TEXT_FILE")
+        self.assertEqual(text_rows[-1].get("withdrawn"), 1)
+        self.assertEqual(text_rows[-1].get("retract_of"), text_rows[0].get("date"))
+
+    def test_retract_without_match_is_refused(self):
+        refused = self.run_escape("--retract", "desc=never logged zq", "reason=wrong row")
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("refusing to retract", refused.stderr)
+
+    def test_second_retract_is_refused(self):
+        self.assertEqual(self.run_escape(*VALID_ARGS).returncode, 0)
+        first = self.run_escape("--retract", "desc=planted gist zq", "reason=one")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        second = self.run_escape("--retract", "desc=planted gist zq", "reason=two")
+        self.assertEqual(second.returncode, 1)
+        self.assertIn("already withdrawn", second.stderr)
+
 
 def prompt_templates():
     """Each (file, line) in the prompt files that shows a log-escape call with its fields."""

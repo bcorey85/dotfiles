@@ -8,6 +8,9 @@
 # /audit review aggregates both to compute per-gate escape rates.
 #
 # usage: log-escape [--check] key=value [key=value ...]
+#   --retract desc="<gist>" [file=<path>] reason="<why>" marks the most recent matching row logged by
+#   this session withdrawn (withdrawn=1, retract_of=<its date>) in both files; escape counts skip
+#   withdrawn rows and their targets. Run it in the session that logged the row.
 #   canonical fields:
 #     repo, date and session are added by `append-jsonl-row`; passing them is harmless
 #       and they are never stored from the caller.
@@ -110,10 +113,11 @@ kv_help_exit "${BASH_SOURCE[0]}" "$@"
 # --check as the first argument runs every validation below, writes nothing, ignores the
 # telemetry switch and exits 0 when the arguments would be logged.
 check_only=""
-if [ "${1:-}" = "--check" ]; then
-  check_only=1
+retract_only=""
+while [ "${1:-}" = "--check" ] || [ "${1:-}" = "--retract" ]; do
+  if [ "$1" = "--check" ]; then check_only=1; else retract_only=1; fi
   shift
-fi
+done
 
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 
@@ -143,8 +147,35 @@ escape_file_check() {
   fi
   return 1
 }
-kv_fold "desc file" escape_file_check "$@"
+kv_fold "desc file reason" escape_file_check "$@"
 kv_require_whole_numbers "line"
+
+
+if [ -n "$retract_only" ]; then
+  desc_value=$(jq -r '.desc // ""' <<< "$json")
+  reason_value=$(jq -r '.reason // ""' <<< "$json")
+  file_value=$(jq -r '.file // ""' <<< "$json")
+  [ -n "${desc_value//[[:space:]]/}" ] || { echo "refusing to retract: desc= is required." >&2; exit 1; }
+  [ -n "${reason_value//[[:space:]]/}" ] || { echo "refusing to retract: reason= is required." >&2; exit 1; }
+  text_file="${ESCAPE_TEXT_FILE:-$HOME/.claude/escape-text.jsonl}"
+  [ -f "$text_file" ] || { echo "refusing to retract: no escape-text file at $text_file." >&2; exit 1; }
+  target=$(jq -s -c --arg desc "$desc_value" --arg file "$file_value" --arg session "${CLAUDE_CODE_SESSION_ID:-}" \
+    'map(select(.desc == $desc and ($file == "" or .file == $file) and ($session == "" or .session == $session)
+                and (.withdrawn | not))) | last // empty' "$text_file")
+  [ -n "$target" ] || { echo "refusing to retract: no logged row with that desc in this session." >&2; exit 1; }
+  already=$(jq -s --arg desc "$desc_value" --arg retract_of "$(jq -r .date <<< "$target")" \
+    'map(select(.withdrawn == 1 and .desc == $desc and .retract_of == $retract_of)) | length' "$text_file")
+  [ "$already" = "0" ] || { echo "refusing to retract: that row is already withdrawn." >&2; exit 1; }
+  [ -z "$check_only" ] || exit 0
+  if ! "$script_dir/telemetry_enabled.sh" 2>/dev/null; then
+    echo "not retracted: toolkit telemetry is off"
+    exit 0
+  fi
+  marker=$(jq -c --arg reason "$reason_value" 'del(.withdrawn, .reason, .retract_of) + {reason: $reason, withdrawn: 1, retract_of: .date}' <<< "$target")
+  jq -c 'del(.scan_flagged)' <<< "$marker" | bash "$script_dir/append-jsonl-row" escape_text || true
+  jq -c 'del(.desc, .scan_flagged)' <<< "$marker" | bash "$script_dir/append-jsonl-row" review_escape || true
+  exit 0
+fi
 
 for required_field in gate_missed stage_found class; do
   required_value=$(jq -r --arg field "$required_field" '.[$field] // ""' <<< "$json")

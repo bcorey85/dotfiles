@@ -541,7 +541,9 @@ def check_process(repo, world, tree):
     if world.processes is None:
         return Keep(CANNOT_CHECK, "cannot check running processes")
     tree_real = real(tree.path)
-    holders = sorted((proc for proc in world.processes if inside(proc.cwd, tree_real)), key=lambda proc: proc.pid)
+    holders = sorted((proc for proc in world.processes
+                    if inside(proc.cwd, tree_real) and not getattr(proc, "bg_spare", False)),
+                   key=lambda proc: proc.pid)
     if holders:
         return Keep(PROCESS, f"process {holders[0].pid} ({holders[0].name}) has its working directory inside")
     return None

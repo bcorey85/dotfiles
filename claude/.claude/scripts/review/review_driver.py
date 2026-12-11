@@ -329,7 +329,7 @@ def drive_review(
     return action
 
 
-def credit_refusal(action, repo, criteria_run=False):
+def credit_refusal(action, repo, criteria_run=False, base_ref=None):
     """None when the loop's last action earns the review credit, else why it does not. Every credited ending
     needs a valid full-check receipt for the final tree: at the end of the round budget a passed one or a CI gate,
     or a green local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate
@@ -341,7 +341,7 @@ def credit_refusal(action, repo, criteria_run=False):
         return "the loop stopped on a blocker"
     if action["open"]:
         return "findings are still open"
-    return loop_credit.reason_refusal(repo, action["reason"], criteria_run)
+    return loop_credit.reason_refusal(repo, action["reason"], criteria_run, base_ref)
 
 
 def state_base_commit(state_path):
@@ -358,7 +358,7 @@ def state_review(state_path):
 
 def record_review_credit(action, repo, base_ref, harness, criteria_run=False, review=None):
     """'recorded', or the reason no credit was recorded. `base_ref` is the base the review measured from."""
-    refusal = credit_refusal(action, repo, criteria_run)
+    refusal = credit_refusal(action, repo, criteria_run, base_ref)
     if refusal:
         return refusal
     credit_args = {"base_ref": base_ref, "target": None, "review": review}

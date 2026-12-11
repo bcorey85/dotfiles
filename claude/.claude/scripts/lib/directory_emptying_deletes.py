@@ -3,7 +3,9 @@
 A gate blocks `rm -r <dir>`. Deleting the same directory's files one call at a time, or in one call that names every
 file, gives the same result and passes that check. A hook keeps no state between calls, so this module reads the file
 system: a directory is emptied when the targets of the command's plain `rm` calls cover every entry it holds now.
-A recursive `rm` is left to the gate that blocks it.
+A recursive `rm` is left to the gate that blocks it. One exception is read from git: the sole entry of the
+checked-out branch's own `docs/plans/<lane>/` folder, when the command names that untracked file, is lane plan
+residue, not a disguised recursive delete.
 
 Owner of which plain `rm` targets empty a directory: import it, never add a second copy.
 
@@ -31,6 +33,7 @@ SAFE_FOLDER_NAMES = ("node_modules", "dist", ".cache", "coverage", ".next", ".nu
                      ".mypy_cache", ".ruff_cache", ".tox")
 GLOB_CHARACTERS = re.compile(r"[*?\[]")
 RECURSIVE_LETTERS = re.compile(r"[rR]")
+PLAN_ROOT_PARTS = ("docs", "plans")
 
 
 def is_recursive_option(word):
@@ -152,9 +155,44 @@ def is_emptied_by(folder, paths):
     return all(os.path.join(folder, entry) in paths for entry in entries)
 
 
+def _plan_lane_segment(folder, directory):
+    """(repo root, lane segment) when folder is <root>/docs/plans/<lane>/, else (None, None)."""
+    root = script_utils.repo_root(directory)
+    if root is None:
+        return None, None
+    relative = os.path.relpath(os.path.realpath(folder), os.path.realpath(root))
+    parts = pathlib.Path(relative).parts
+    if len(parts) != 3 or parts[:2] != PLAN_ROOT_PARTS:
+        return None, None
+    return root, parts[2]
+
+
+def _is_own_untracked_plan_file(folder, paths, directory):
+    """True when the command names the only entry of the checked-out branch's own plan folder and git does not track
+    it: lane plan residue a plain `rm` of that one file removes, not a recursive delete split into files."""
+    try:
+        entries = os.listdir(folder)
+    except OSError:
+        return False
+    if len(entries) != 1:
+        return False
+    entry_path = os.path.join(folder, entries[0])
+    if entry_path not in paths or not os.path.isfile(entry_path):
+        return False
+    root, segment = _plan_lane_segment(folder, directory)
+    if root is None:
+        return False
+    branch = script_utils.current_branch(root)
+    if not branch or branch.rsplit("/", 1)[-1] != segment:
+        return False
+    relative_entry = os.path.relpath(os.path.realpath(entry_path), os.path.realpath(root)).replace(os.sep, "/")
+    return script_utils.git_output(root, "ls-files", "--error-unmatch", "--", relative_entry) is None
+
+
 def emptied_directories(command, directory):
     """The sorted folders that the command's plain `rm` calls would empty, `directory` being where it starts."""
     paths = rm_target_paths(command, directory)
     parents = {os.path.dirname(path) for path in paths}
     return sorted(folder for folder in parents
-                  if not is_safe_to_empty(folder) and is_emptied_by(folder, paths))
+                  if not is_safe_to_empty(folder) and is_emptied_by(folder, paths)
+                  and not _is_own_untracked_plan_file(folder, paths, directory))

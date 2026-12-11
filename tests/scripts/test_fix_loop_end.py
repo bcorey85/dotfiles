@@ -1,4 +1,4 @@
-"""Tests for review/fix_loop_end.py: /fix's escape rows and Aikido replies after the loop ends."""
+"""Tests for review/fix_loop_end.py: the seeded review's escape rows and Aikido replies after the loop ends."""
 
 import json
 import os
@@ -22,7 +22,7 @@ def write_text(path, text):
 
 
 class FixFollowUpTest(unittest.TestCase):
-    """/fix's escape rows and Aikido replies after the loop ends, each written once however often the step reruns."""
+    """The seeded review's escape rows and Aikido replies, each written once however often the step reruns."""
 
     def make_repo(self, extra_files=None):
         tmp = tempfile.TemporaryDirectory()

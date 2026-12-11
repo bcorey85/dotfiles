@@ -12,14 +12,14 @@ The caller gives you:
 - `<repo>`: the repo's absolute root. `<run folder>` is the path `git -C <repo> rev-parse --path-format=absolute
   --git-path code-phase` prints; make it with `mkdir -p`.
 - `<base>`: the commit the review diffs against.
-- `<scope>`: `phase` (a /code phase), `standalone` (/review, or /fix without `base=`) or `branch-exit` (/close-branch, or /fix with `base=`).
+- `<scope>`: `phase` (a /code phase), `standalone` (/review, or /review findings= without `base=`) or `branch-exit` (/close-branch, or /review findings= with `base=`).
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
 - Notes: run notes or caller notes, when any.
 - A CI gate: a CI run the user ruled is the test gate, when the caller names one.
 - A lane, for the rows below, when the caller names one.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
 - `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
-- Seeded findings (/fix): a findings file the caller wrote, each finding with `file`, `line`, `severity` (`fix`, `ask`
+- Seeded findings (/review findings=): a findings file the caller wrote, each finding with `file`, `line`, `severity` (`fix`, `ask`
   or `advisory`), `title`, `detail`, `level`, `rule_id` and `class`.
 - `<round budget>`: 2, or 1 when the caller names 1.
 - A coder model, when the caller names one: pass it as `model` to every coder you dispatch.
@@ -226,7 +226,7 @@ NA when it could not check. List the gaps, the deferred rows and the human-only 
 
 ## Rows
 
-When the caller names a lane (`code` or `eng-spec` for /code and /fix, `verify` for /close-branch), write the rows
+When the caller names a lane (`code` or `eng-spec` for /code and /review findings=, `verify` for /close-branch), write the rows
 from `<state>` at the loop's end, one plain Bash call per row, each path and free-text value single-quoted. A seeded
 finding gets no row:
 

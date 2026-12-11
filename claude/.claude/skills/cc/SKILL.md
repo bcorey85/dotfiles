@@ -1,6 +1,6 @@
 ---
 name: cc
-description: Read the inline review comments left from Neovim (`<leader>cc`) and hunk review sessions, answer the questions, hand the change requests to `/fix`, then clear them.
+description: Read the inline review comments left from Neovim (`<leader>cc`) and hunk review sessions, answer the questions, hand the change requests to `/review findings=`, then clear them.
 disable-model-invocation: true
 allowed-tools: [Bash, Read, Glob, Grep, Skill]
 ---
@@ -11,14 +11,14 @@ The user's comments come from two readers, Neovim and hunk. Both are explicit us
 
 ## Modifiers
 
-- `+fast` / `+deep` — per `~/.claude/skills/_shared/modifiers.md`; pass through to `/fix` unchanged.
+- `+fast` / `+deep` — per `~/.claude/skills/_shared/modifiers.md`; pass through to `/review` unchanged.
 - `+show` — read and present the comments, then stop (step 4).
 
 ## Instructions
 
-**End the turn only where a step below says stop.** Everywhere else, take the next reversible step that follows from the comments (a hand-off to `/fix`, a re-run, a read, an edit in scope) and report it afterward. Never end the turn to ask leave for such a step or only to report progress. Ask only before a step that cannot be undone or that leaves this machine, or when two readings of a comment are both defensible.
+**End the turn only where a step below says stop.** Everywhere else, take the next reversible step that follows from the comments (a hand-off to `/review findings=`, a re-run, a read, an edit in scope) and report it afterward. Never end the turn to ask leave for such a step or only to report progress. Ask only before a step that cannot be undone or that leaves this machine, or when two readings of a comment are both defensible.
 
-1. **Parse modifiers** (`+fast` / `+deep` / `+show`). Strip them from the prompt; hold `+fast`/`+deep` to pass through to `/fix` in step 5.
+1. **Parse modifiers** (`+fast` / `+deep` / `+show`). Strip them from the prompt; hold `+fast`/`+deep` to pass through to `/review` in step 5.
 
 2. **Resolve the repo root.** Run `git rev-parse --show-toplevel`. **If it fails (not inside a git repo)**, tell the user `/cc` must be run from within a git repo (comments are scoped per-repo) and stop. Hold the root for the script calls below.
 
@@ -33,34 +33,34 @@ The user's comments come from two readers, Neovim and hunk. Both are explicit us
 
    **Tag each entry with its source** (`nvim`/`hunk`) — it routes the resolve. Merge into one queue ordered by `timestamp`.
 
-   - **If the merged list is empty**, tell the user there are no fresh comments for this repo from either reader (mention the stale count if any) and stop. Do not invoke `/fix`.
+   - **If the merged list is empty**, tell the user there are no fresh comments for this repo from either reader (mention the stale count if any) and stop. Do not invoke `/review`.
 
-4. **Present the entries and triage each one.** Group by file, show each `path:line` with its comment body and its source, so the user can see what is about to be acted on. **Record every `id` + source now** — step 6's resolve needs the exact list, surviving `/fix`'s loop.
+4. **Present the entries and triage each one.** Group by file, show each `path:line` with its comment body and its source, so the user can see what is about to be acted on. **Record every `id` + source now** — step 6's resolve needs the exact list, surviving `/review`'s loop.
 
    Sort every entry into exactly one bucket. Do this as you present, so the user can correct a misread before any coder is dispatched:
 
    | Bucket       | Test                                                                | Handled by                         |
    | ------------ | ------------------------------------------------------------------- | ---------------------------------- |
-   | **change**   | asks for the code to be different                                   | `/fix` (step 5)                    |
+   | **change**   | asks for the code to be different                                   | `/review findings=` (step 5)       |
    | **question** | asks you to explain existing code; a correct answer changes no file | answered in conversation (step 5a) |
    | **skip**     | false positive, intentional, or out of scope                        | nothing; note the reason           |
    | **defer**    | needs `/eng-spec`, or blocked on the user                           | nothing; stays queued              |
 
    When a comment does both ("why is this a dict — should be a list"), treat it as **change** and answer the question in the same reply. When it is genuinely ambiguous, ask — do not guess, and do not silently upgrade a question into a refactor.
 
-   - **If `+show` was passed**, stop here. Do not answer, do not hand off to `/fix`, do not resolve.
+   - **If `+show` was passed**, stop here. Do not answer, do not hand off to `/review`, do not resolve.
 
-5. **Hand off the `change` entries to `/fix`.** Skip when the bucket is empty — an all-questions queue never invokes `/fix`. Invoke the `/fix` skill via the Skill tool (`skill: "fix"`) with `args` containing:
-   - The `change` entries as the finding source — each with `path`, `line`, `body`, and its `id`. Never pass a `question` entry to `/fix`; a coder handed a question will answer it with a diff.
-   - Note these are **user-authored review comments** (explicit requests, not suggestions). Never pass source to `/fix` or let it rank work.
+5. **Hand off the `change` entries to `/review findings=`.** Skip when the bucket is empty — an all-questions queue never invokes `/review`. Invoke the `/review` skill via the Skill tool (`skill: "review"`) with `args` that start with `findings=`, then:
+   - The `change` entries — each with `path`, `line`, `body`, and its `id`. Never pass a `question` entry to `/review`; a coder handed a question will answer it with a diff.
+   - Note these are **user-authored review comments** (explicit requests, not suggestions). Never pass source to `/review` or let it rank work.
    - Any `+fast` / `+deep` modifier parsed in step 1.
 
-   Let `/fix` run its full pipeline.
+   Let `/review` run its full pipeline.
 
 5a. **Answer the `question` entries in conversation.** Answer at the depth asked. An answer that sends the user to the docs has not handled the comment. This is the whole handling for those entries; nothing is dispatched and no file changes.
 
 
-6. **Resolve handled entries.** Fire when **every entry is terminal** (`change` fixed, `question` answered, `skip` triaged) — even if `/review` still runs, even if `/fix` never ran. Never wait on a `/fix` handoff.
+6. **Resolve handled entries.** Fire when **every entry is terminal** (`change` fixed, `question` answered, `skip` triaged) — even if `/review` still runs, even if it never ran. Never wait on a `/review` handoff.
 
    Using the ids and sources recorded in step 4, call each script with ONLY its own source's ids:
 

@@ -1,7 +1,7 @@
 ---
 name: review
-description: Review recent changes with the review loop's reviewers and fixer — the inner-loop reviewer for OUR working diff. Use for "review my changes", "review this diff", "check before I commit". Others' PRs go to /peer-review; this is not the built-in PR-review skill.
-allowed-tools: [Agent, Bash, Read, Write]
+description: Review recent changes with the review loop's reviewers and fixer — the inner-loop reviewer for OUR working diff. Use for "review my changes", "review this diff", "check before I commit". Args that start with `findings=` (a findings file, a `/cc` hand-off, an Aikido or human PR comment list, or pasted findings) fix those first, then review. Others' PRs go to /peer-review; this is not the built-in PR-review skill.
+allowed-tools: [Agent, Bash, Read, Write, Skill]
 ---
 
 # Code Review
@@ -10,11 +10,13 @@ allowed-tools: [Agent, Bash, Read, Write]
 
 `<run folder>` is the path `git rev-parse --path-format=absolute --git-path code-phase` prints in the repo; create it with `mkdir -p`. `<repo>` is the repo's absolute root.
 
+0. **Findings hand-off.** When `$ARGUMENTS` starts with `findings=`, or holds `findings=` after modifiers such as `+fast`, call the Skill tool with skill `review-findings` and `$ARGUMENTS` as its args, with `findings=` moved to the front, and do nothing else in this skill. When it hands back, run `python3 ~/.claude/scripts/code/code_relay.py` in the same directory and do what it prints. When the user replies to its stop, run the stop's `To go on:` line with their reply as its feedback.
+
 1. **Start**, unless `$ARGUMENTS` starts with `resume`. Map `$ARGUMENTS` to the loop's inputs:
    - a `handoff:` block or a brief file in the session scratchpad: Write its text to `<run folder>/review-notes.txt`; it is the loop's notes
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
    - `base=<ref>`: `<base>` is that ref and `<scope>` is `branch-exit`; else `<scope>` is `standalone`
-   - With no `base=`, `<base>` is the newest branch commit you reviewed before (none: the merge base with the default branch, `git merge-base HEAD main`, else `master`), uncommitted work included.
+   - With no `base=`, `<base>` is the newest branch commit you reviewed before (none: the merge base with the default branch, `git merge-base HEAD <ref>`, with `<ref>` the remote's default branch, else the first that exists of `origin/master`, `origin/main`, `master`, `main`), uncommitted work included.
    - `plan=<path>`: the plan
    - `+fast`: pass `model: "haiku"` to every reviewer and coder you dispatch
    - `--repo <absolute path>` when the work lives outside your cwd's repo: that path is `<repo>`

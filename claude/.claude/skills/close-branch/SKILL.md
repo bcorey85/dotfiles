@@ -65,7 +65,7 @@ Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` t
 - `strays` other than `none`: list each line in the recap.
 - `criteria` of `NA`: not a pass; surface it to the user.
 - `criteria` deferred rows: list each row in the recap.
-- `criteria` gaps: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` to each gap row, and `"level"` and `"rule_id"` (graded by `~/.claude/skills/_shared/severity-core.md`) when the verifier set none, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/fix` (or `/code` for net-new work) and rerun `/close-branch` after.
+- `criteria` gaps: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` to each gap row, and `"level"` and `"rule_id"` (graded by `~/.claude/skills/_shared/severity-core.md`) when the verifier set none, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/review findings=` (or `/code` for net-new work) and rerun `/close-branch` after.
 
 ## Step 5: log the smell review
 

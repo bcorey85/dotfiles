@@ -6,7 +6,7 @@ allowed-tools: [Bash, Read, Glob, Grep, Edit]
 
 # Log an Escape
 
-One escape = one defect found downstream of its gate. `/cc`/`/fix`/`/refactor`/`/close-branch` log their own automatically; this is the manual channel for everything else (PR reads, prod bugs, late-noticed smells).
+One escape = one defect found downstream of its gate. `/cc`/`/review findings=`/`/refactor`/`/close-branch` log their own automatically; this is the manual channel for everything else (PR reads, prod bugs, late-noticed smells).
 
 ## Instructions
 
@@ -29,7 +29,7 @@ One escape = one defect found downstream of its gate. `/cc`/`/fix`/`/refactor`/`
    ~/.claude/scripts/telemetry/log-escape stage_found=<...> gate_missed=<...> class=<...> level=<...> [rule_id=<...>] lane=<...> guard=<...> miss_reason=<...> desc="<...>" file=<...>
    ```
 
-4. **Confirm** by echoing the logged fields plus guard, then stop. Never fixes — route through `/fix`.
+4. **Confirm** by echoing the logged fields plus guard, then stop. Never fixes — route through `/review findings=`.
 
 ## Batch mode: an over-engineering review's finding list
 

@@ -66,8 +66,8 @@ def _python_parser():
         return _PY_PARSER
     _PY_PARSER_CHECKED = True
     try:
-        import tree_sitter
-        import tree_sitter_bash
+        import tree_sitter  # type: ignore[import-not-found]
+        import tree_sitter_bash  # type: ignore[import-not-found]
         _PY_PARSER = tree_sitter.Parser(tree_sitter.Language(tree_sitter_bash.language()))
     except (ImportError, OSError):
         _PY_PARSER = None
@@ -125,8 +125,10 @@ def _parse_via_cli(source_bytes):
     xml_start = proc.stdout.find("<?xml")
     if xml_start < 0:
         return None
+    xml_end = proc.stdout.find("</sources>", xml_start)
+    xml = proc.stdout[xml_start : xml_end + len("</sources>")] if xml_end >= 0 else proc.stdout[xml_start:]
     try:
-        source_elem = ElementTree.fromstring(proc.stdout[xml_start:]).find("source")
+        source_elem = ElementTree.fromstring(xml).find("source")
     except ElementTree.ParseError:
         return None
     if source_elem is None or len(source_elem) == 0:

@@ -275,6 +275,15 @@
         ]
       },
       {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/log_skill_usage.py"
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit",
         "hooks": [
           {
@@ -597,6 +606,10 @@
           {
             "type": "command",
             "command": "echo 'Style: verdict in sentence one. Under 100 words unless I ask for detail. Plain words, short sentences, no should/may/might, no recap.'"
+          },
+          {
+            "type": "command",
+            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/log_skill_usage.py"
           }
         ]
       },

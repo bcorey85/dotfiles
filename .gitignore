@@ -75,6 +75,7 @@ pi/.pi/agent/install/
 pi/.pi/agent/models-store.json
 pi/.pi/agent/pi-subagents/
 pi/.pi/agent/extensions/pi-permission-system/logs/
+pi/.pi/agent/powerline-footer/inbox.jsonl
 
 .DS_store
 

@@ -8,11 +8,7 @@ allowed-tools: [Bash, Read, Glob, Grep, Skill, Agent]
 
 # Hillclimb — fixes to the environment from a session and its subagents
 
-Every change to a skill, agent or log is the user's call: queue the candidates that clear the bar in `## Queue`, log each one you queued and count the ones you skipped.
-
-Read a session and its subagents, for waste first and then for what else went wrong, and propose changes to the Claude toolkit that would have made it go better.
-
-The toolkit is `~/dotfiles/claude/.claude/` (skills, agents, rules, hooks, `settings.json`, gates, scripts, the global CLAUDE.md) and `~/agent-evals/`. The queue is for toolkit fixes only. A candidate whose fix lands only in the project repo the session worked in (its code, tests, CI, project CLAUDE.md, project `.claude/skills/`) goes in the report's `Project repo` list. Never run `gh_queue.py` for it.
+Every change to a skill, agent or log is the user's call: queue the candidates that clear the bar in `## Queue`, log each one you queued and count the ones you skipped. The toolkit is `~/dotfiles/claude/.claude/` (skills, agents, rules, hooks, `settings.json`, gates, scripts, the global CLAUDE.md) and `~/agent-evals/`; never run `gh_queue.py` for a candidate whose fix lands only in the project repo the session worked in — it goes in the report's `Project repo` list.
 
 ## Input
 
@@ -111,23 +107,17 @@ When the `same idea` match of a candidate you queue is closed and the moment cam
 
 Price each candidate you queue, each open match you record a sighting on, and only the three costliest skipped waste moments, with one call each, and paste the line it prints unchanged:
 
-- Export file: `python3 ~/.claude/scripts/tools/moment_price.py price <file> <first>-<last>`
-- Live session by rows or call ids (preferred): `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --rows <row numbers> [--file <transcript file>]` (or `--call <call ids>`).
-- Live session when only a window is known: `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --since <first row time> --until <last row time>` (its line carries `(whole window)`).
-- The script stops with a reason: paste `unpriced: <reason>` in place of the line.
+export file `python3 ~/.claude/scripts/tools/moment_price.py price <file> <first>-<last>`; live session by rows or call ids (preferred) `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --rows <row numbers> [--file <transcript file>]` (or `--call <call ids>`); live session when only a window is known `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --since <first row time> --until <last row time>` (its line carries `(whole window)`); when the script stops with a reason, paste `unpriced: <reason>` in place of the line.
 
 One command for each candidate you queue; a cut passes `--work-evidence` (put the price line and how many times the moment happened in the session in the body):
 
 ```bash
 python3 ~/agent-evals/bin/gh_queue.py new "<title, no backticks or $>" --origin hillclimb --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> [--work-evidence "<data-ingest file>: <row count>"] --body - <<'EOF'
 <one sentence naming the gain>
-
 Session cost: <price line or unpriced: reason>
 Session count: <N>
-
 ## Context
 <the moment and what it cost>
-
 ## Done when
 <a command or a file read that shows the result; name a test only for a bug that loses work, writes a wrong record, crashes or ships a defect unseen>
 EOF
@@ -141,11 +131,7 @@ The first line is the first line that `check` printed, unchanged. Under it goes 
 
 Before the log, write the waste check: the moments file's path, then one line for each waste kind of `~/.claude/skills/hillclimb/reader-brief.md` and each other kind the `kinds` line names but `defect` and `collapse`. Each line: the kind, its count from the `kinds` line of `check`, and up to three moments from the file with file, row and quote, or `none`. For a `mechanical` row, its line stands for the quote. Harness rows get one line with their count. On the line for corrections, each moment also names the steering line that failed, or `no steering line`.
 
-The `Collapse` section, after the waste check and before the log: one line for each file of the `collapse` moments, with its `fix_commits` from the `--json` output of `tao_scoreboard.py` and the open collapse item `gh_queue.py prior "Collapse <file name>"` names, or the issue number of the item you queue:
-
-```bash
-python3 ~/agent-evals/bin/gh_queue.py new "Collapse <file name>" --origin hillclimb --kind method --direction convergent --source <repo-relative path> --body "<fix count> fix commits in 90 days; this run touched it at <file, row>."
-```
+The `Collapse` section, after the waste check and before the log: one line for each file of the `collapse` moments, with its `fix_commits` from the `--json` output of `tao_scoreboard.py` and the open collapse item `gh_queue.py prior "Collapse <file name>"` names, or the issue number of the item you queue, queuing a new collapse item with `python3 ~/agent-evals/bin/gh_queue.py new "Collapse <file name>" --origin hillclimb --kind method --direction convergent --source <repo-relative path> --body "<fix count> fix commits in 90 days; this run touched it at <file, row>."`:
 
 With no `collapse` moment, the section is the line `Collapse: none touched`. For each null list of `collapse_candidates`, the section instead has the line `Collapse: unknown, scoreboard could not read <repo>`. A `collapse` moment stays out of the log.
 

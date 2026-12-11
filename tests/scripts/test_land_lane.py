@@ -299,7 +299,7 @@ class LandLaneTest(LandLaneFixture):
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         self.assertEqual(self.origin_master(), self.git(self.lane, "rev-parse", "HEAD"))
 
-    def test_merge_conflict_aborts_and_names_the_file(self):
+    def test_merge_conflict_is_left_in_progress_and_names_the_file(self):
         self.write(self.lane, "shared.txt", "lane\n")
         self.git(self.lane, "commit", "-qam", "lane edit")
         self.push_from_elsewhere("shared.txt", "elsewhere\n")
@@ -308,12 +308,39 @@ class LandLaneTest(LandLaneFixture):
         finished = self.land()
         self.assertEqual(finished.returncode, 1)
         self.assertIn("shared.txt", finished.stdout)
-        self.assertIn("merge aborted", finished.stdout)
+        self.assertIn("merge left in progress", finished.stdout)
         self.assertIn("rerun: ", finished.stdout)
         self.assertEqual(self.git(self.lane, "rev-parse", "HEAD"), lane_head)
         merge_head_path = self.git(self.lane, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD")
-        self.assertFalse(pathlib.Path(merge_head_path).exists())
+        self.assertTrue(pathlib.Path(merge_head_path).exists())
         self.assertEqual(self.origin_master(), before)
+
+    def test_a_left_conflict_resolved_and_committed_in_the_lane_lands_on_rerun(self):
+        self.write(self.lane, "shared.txt", "lane\n")
+        self.git(self.lane, "commit", "-qam", "lane edit")
+        self.push_from_elsewhere("shared.txt", "elsewhere\n")
+        before = self.origin_master()
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("merge left in progress", finished.stdout)
+        # A rerun while the conflict is unresolved stops on the merge, before any test or push.
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("unresolved conflicts (shared.txt)", finished.stdout)
+        self.assertEqual(self.origin_master(), before)
+        # Resolved and staged but not committed: the stop names the commit step.
+        self.write(self.lane, "shared.txt", "resolved\n")
+        self.git(self.lane, "add", "shared.txt")
+        finished = self.land()
+        self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
+        self.assertIn("commit the resolved merge", finished.stdout)
+        self.assertEqual(self.origin_master(), before)
+        # The lane commits the merge; the rerun retests the resolved tree and lands it.
+        self.git(self.lane, "commit", "-qm", "merge master, resolved")
+        finished = self.land()
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertTrue(self.marker.exists())
+        self.assertEqual(self.origin_master(), self.git(self.lane, "rev-parse", "HEAD"))
 
     def test_failing_suite_stops_before_the_push(self):
         self.lane_commit("lane.txt", "lane\n")
@@ -772,7 +799,7 @@ class HookAndSourceTest(LandLaneFixture):
         before = self.origin_master()
         finished = self.land()
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
-        self.assertIn("merge aborted", finished.stdout)
+        self.assertIn("merge left in progress", finished.stdout)
         self.assertEqual(self.gh.calls(), [])
         self.assertEqual(self.origin_master(), before)
 

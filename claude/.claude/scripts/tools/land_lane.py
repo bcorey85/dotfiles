@@ -16,7 +16,9 @@ Steps, in order:
      into <main> brings in, read against <main>'s own HEAD (the lane HEAD and <remote>/<base>, so commits <main> has
      not pulled count), stops the run, exit 1, before the merge, the lane push, the test result or the push.
   4. Stop if a review is running in the lane. When <remote>/<base> is not an ancestor of the lane HEAD, merge it
-     in the lane. A conflict is aborted and listed; a merge that fails for another reason is reported as that.
+     in the lane. A conflict is left in progress in the lane and listed, so the lane session resolves it,
+     commits the merge and reruns land_lane instead of a human hand-off; a merge that fails for
+     another reason is reported as that.
      Merged or not, the lane branch is then pushed to
      <remote> and the run waits for a green run of the lane repo's test workflow on GitHub for that exact commit
      (github_run.py); a failed, cancelled, missing or pending run stops the run before the push to <base>. A failed
@@ -163,9 +165,26 @@ def merge_base_into_lane(lane, base_ref, remote_base):
         raise LandError(f"merging {remote_base} into {lane} failed without a conflict: "
                         f"{merged.stderr.strip() or merged.stdout.strip()}; nothing was aborted; "
                         f"inspect with `git -C {shlex.quote(lane)} status`")
-    land_git(lane, "merge", "--abort")
-    raise LandError(f"merging {remote_base} conflicts in {', '.join(conflicted)}; merge aborted; "
-                    f"merge {remote_base} in {lane} by hand")
+    raise LandError(f"merging {remote_base} conflicts in {', '.join(conflicted)}; "
+                    f"merge left in progress in {lane}; resolve the conflicts there, commit the merge, "
+                    "then rerun land_lane")
+
+
+def unmerged_paths(lane):
+    """The paths with a merge conflict still open in the lane."""
+    listed = land_git(lane, "diff", "--name-only", "--diff-filter=U", "-z", check=False)
+    return [name for name in listed.stdout.split("\0") if name]
+
+
+def stop_on_unfinished_merge(lane):
+    """A merge an earlier stopped landing left in the lane: name what remains before anything else reads the lane."""
+    if land_git(lane, "rev-parse", "--verify", "--quiet", "MERGE_HEAD", check=False).returncode != 0:
+        return
+    conflicted = unmerged_paths(lane)
+    if conflicted:
+        raise LandError(f"{lane} has a merge in progress with unresolved conflicts ({', '.join(conflicted)}); "
+                        "resolve them, commit the merge, then rerun land_lane")
+    raise LandError(f"{lane} has a merge in progress; commit the resolved merge, then rerun land_lane")
 
 
 def remote_base_ref(remote_base):
@@ -319,6 +338,7 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     inside it before the push. `test_source` is GITHUB_RUN or LOCAL_SUITE (see tests_pass)."""
     remote_base = f"{remote}/{base}"
     base_ref = remote_base_ref(remote_base)
+    stop_on_unfinished_merge(lane)
     stop_on_dirty_lane(lane)
     stop_unless_main_has_base(main, base)
     state = read_lane_state(lane)

@@ -2,6 +2,7 @@
 forked Skill runs that have not reported back), its SubagentHandback calls and its last text; the subagent meta files
 beside a transcript; the text of a record, the tool calls a hook blocked, the background fork a Skill result
 started, and whether a subagent was interrupted. Not a hook itself."""
+
 import json
 import pathlib
 import re
@@ -17,8 +18,11 @@ RESUMED_AGENT_ID = re.compile(r"resumedAgentId\W+([A-Za-z0-9-]+)")
 RESUMING_MESSAGE = re.compile(r"Resuming agent\s+([A-Za-z0-9-]+)")
 AGENT_MESSAGE = re.compile(r"<agent-message\s+from=\"([\w-]+)\">(.*?)(?=</agent-message>|<agent-message\s|\Z)", re.S)
 # A task notification's tool_use_id, and its result when it carries one: a killed dispatch reports with none.
-NOTIFICATION = re.compile(r"<tool-use-id>\s*([\w-]+)\s*</tool-use-id>(?:(?:(?!</task-notification>).)*?"
-                          r"<result>((?:(?!</task-notification>).)*?)</result>)?", re.S)
+NOTIFICATION = re.compile(
+    r"<tool-use-id>\s*([\w-]+)\s*</tool-use-id>(?:(?:(?!</task-notification>).)*?"
+    r"<result>((?:(?!</task-notification>).)*?)</result>)?",
+    re.S,
+)
 NOTIFIED_OUTPUT = re.compile(r"<tool-use-id>\s*([\w-]+)\s*</tool-use-id>\s*<output-file>\s*([^<]+?)\s*</output-file>")
 # A task notification's task id. For an agent it is the agent id, and a notification for an agent that died (killed,
 # rate-limited or errored) can carry it with no tool_use_id.
@@ -85,18 +89,21 @@ class LoopTranscript:
         self.handback_message = None  # the message of the last SubagentHandback call a hook did not block
         non_empty = 0
         valid_records = 0
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            for n, line in enumerate(fh):
-                if not line.strip():
-                    continue
-                non_empty += 1
-                try:
-                    record = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(record, dict):
-                    valid_records += 1
-                    self.read_record(n, record)
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                for n, line in enumerate(fh):
+                    if not line.strip():
+                        continue
+                    non_empty += 1
+                    try:
+                        record = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(record, dict):
+                        valid_records += 1
+                        self.read_record(n, record)
+        except OSError:
+            raise
         if non_empty and not valid_records:
             raise ValueError(f"{path} has no valid JSONL records")
 
@@ -115,8 +122,9 @@ class LoopTranscript:
         tool_use_result = rec.get("toolUseResult")
         self.read_skill_fork(tool_use_result, blocks)
         if isinstance(tool_use_result, dict) and tool_use_result.get("backgroundTaskId"):
-            self.background_shells += [(n, block.get("tool_use_id")) for block in blocks
-                                       if block.get("type") == "tool_result"]
+            self.background_shells += [
+                (n, block.get("tool_use_id")) for block in blocks if block.get("type") == "tool_result"
+            ]
 
     def read_skill_fork(self, tool_use_result, blocks):
         """Map each Skill call whose result says it started a background forked run to that run's agent id. A
@@ -171,8 +179,9 @@ class LoopTranscript:
             agent_id = full_id.group(1)
         elif short_id:
             known_agents = [self.launched_agent(tool_use_id) for tool_use_id in self.results]
-            agent_id = next((known for known in known_agents if known and known.startswith(short_id.group(1))),
-                            short_id.group(1))
+            agent_id = next(
+                (known for known in known_agents if known and known.startswith(short_id.group(1))), short_id.group(1)
+            )
         else:
             return
         self.resumes.append((self.send_lines[block["tool_use_id"]][0], agent_id, block["tool_use_id"]))
@@ -198,24 +207,32 @@ class LoopTranscript:
         """The tool_use_ids of background launches that have not reported back, by task notification (keyed by the
         launch's tool_use_id or by the launched agent's id) or agent message, and whose agent has not ended on an API
         error. Only a result that starts with the launch text is a launch: a foreground report may quote it."""
-        return [tool_use_id for tool_use_id, text in self.results.items()
-                if text.lstrip().startswith(ASYNC_LAUNCH)
-                and not self.has_reported_back(tool_use_id, self.launched_agent(tool_use_id))]
+        return [
+            tool_use_id
+            for tool_use_id, text in self.results.items()
+            if text.lstrip().startswith(ASYNC_LAUNCH)
+            and not self.has_reported_back(tool_use_id, self.launched_agent(tool_use_id))
+        ]
 
     def open_skill_forks(self):
         """The agent ids of the background forked runs that Skill calls started and that have not reported back, by
         task notification (keyed by the Skill call's tool_use_id or by the agent id) or agent message, and whose agent
         has not ended on an API error."""
-        return [agent_id for tool_use_id, agent_id in self.skill_forks.items()
-                if not self.has_reported_back(tool_use_id, agent_id)]
+        return [
+            agent_id
+            for tool_use_id, agent_id in self.skill_forks.items()
+            if not self.has_reported_back(tool_use_id, agent_id)
+        ]
 
     def has_reported_back(self, tool_use_id, agent_id):
         """True when the launch `tool_use_id` of agent `agent_id` (None when its result names none) has a task
         notification keyed by either, or an agent message, or the agent ended on an API error."""
-        return (tool_use_id in self.notifications
-                or agent_id in self.agent_messages
-                or agent_id in self.task_notified_at
-                or self.agent_died(agent_id))
+        return (
+            tool_use_id in self.notifications
+            or agent_id in self.agent_messages
+            or agent_id in self.task_notified_at
+            or self.agent_died(agent_id)
+        )
 
     def agent_died(self, agent_id):
         """True when the transcript of agent `agent_id`, kept beside this loop's own, ends on an API
@@ -235,9 +252,12 @@ class LoopTranscript:
         launch_ids = [tool_use_id for tool_use_id in self.results if self.launched_agent(tool_use_id) == agent_id]
         if any(tool_use_id in open_launches for tool_use_id in launch_ids):
             return False
-        later_reports = [*self.messaged_at.get(agent_id, []), *self.task_notified_at.get(agent_id, []),
-                         *self.notified_at.get(send_id, []),
-                         *(at for tool_use_id in launch_ids for at in self.notified_at.get(tool_use_id, []))]
+        later_reports = [
+            *self.messaged_at.get(agent_id, []),
+            *self.task_notified_at.get(agent_id, []),
+            *self.notified_at.get(send_id, []),
+            *(at for tool_use_id in launch_ids for at in self.notified_at.get(tool_use_id, [])),
+        ]
         if any(at > line for at in later_reports):
             return False
         return not self.agent_died(agent_id)
@@ -248,10 +268,17 @@ class LoopTranscript:
         each background shell call with no task notification yet, unless its result comes before the loop's last
         delivered SubagentHandback (the caller already holds the packet)."""
         open_launches = self.open_launches()
-        open_resumes = [resume for resume in self.resumes if self.resume_is_open(*resume, open_launches)]
+        open_resumes = [
+            resume
+            for resume in self.resumes
+            if self.resume_is_open(resume[0], resume[1], resume[2], open_launches)
+        ]
         last_handback = max(self.handback_lines, default=-1)
-        open_shells = [tool_use_id for line, tool_use_id in self.background_shells
-                       if line > last_handback and tool_use_id not in self.notifications]
+        open_shells = [
+            tool_use_id
+            for line, tool_use_id in self.background_shells
+            if line > last_handback and tool_use_id not in self.notifications
+        ]
         return len(open_launches) + len(open_resumes) + len(open_shells)
 
 
@@ -276,12 +303,15 @@ def own_tool_calls(transcript_path):
     """The (tool name, input dict) of each call the transcript's own records make, oldest first. A torn byte reads as a
     replacement character."""
     calls = []
-    with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
-        for line in transcript:
-            record = script_utils.transcript_record(line)
-            if record is None or not script_utils.makes_own_calls(record):
-                continue
-            calls += script_utils.record_tool_calls(record)
+    try:
+        with open(transcript_path, encoding="utf-8", errors="replace") as transcript:
+            for line in transcript:
+                record = script_utils.transcript_record(line)
+                if record is None or not script_utils.makes_own_calls(record):
+                    continue
+                calls += script_utils.record_tool_calls(record)
+    except OSError:
+        raise
     return calls
 
 
@@ -373,5 +403,3 @@ def agent_interrupted(transcript_path):
     if last_record is None:
         return False
     return is_interrupt(last_record)
-
-

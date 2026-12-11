@@ -23,7 +23,9 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
 
    Grade each finding by `~/.claude/skills/_shared/severity-core.md`.
 
-   Take them from the args: `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), a `/review` report, or findings the caller pasted. Then run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`:
+   Take them from the args: `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), a `/review` report, or findings the caller pasted.
+
+   When a finding names no file, resolve its target file before you write the findings file or start the loop: search the repo for the symptom and symbols in the finding, read the candidate it names, and put that repo-relative path in the finding. If the search finds no candidate, end with one line naming the finding and saying no file matched; never guess a path to fill the findings JSON. Then run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`:
 
    ```bash
    python3 ~/.claude/scripts/code/code_wait.py review <repo> -- --harness claude --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json --lane <lane> --scope <scope> [flags]

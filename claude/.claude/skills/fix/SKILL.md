@@ -15,7 +15,14 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
 
 1. With no findings in args and no `resume`: end the run at once with one line asking for the findings, and start no loop. If `~/.claude/claude-comments.md` may hold inline comments, that line points the user at `/cc` rather than parsing that file here.
 
-   **Start the loop**, unless the task text starts with `resume`. Write the findings to `<run folder>/fix-findings.json` in `review_core` JSON format:
+   **Start the loop**, unless the task text starts with `resume`.
+
+   Resolve the target file before you scope:
+
+   - When a request names no file, search the repo for the symptom or symbol it names.
+   - Write the findings against the resolved file, and include its test file in the scope.
+
+   Grade after the file is resolved. Write the findings to `<run folder>/fix-findings.json` in `review_core` JSON format:
 
    ```json
    {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>"}]}

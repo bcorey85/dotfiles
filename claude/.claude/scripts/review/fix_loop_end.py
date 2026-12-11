@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The /fix commands that run after the review loop ends, over the loop-end file /fix writes from the loop's result:
+"""The /fix commands that run after the review loop ends, over the `fix-loop-end.json` file /fix writes:
 
   {"repo": "<absolute root>", "reason": "<loop end reason>", "blocker": "<text>" | null,
    "findings": [{"file": "<repo path>", "line": <n>, "title": "<title>",
@@ -26,6 +26,7 @@ GRADE_KEYS = (LEVEL_KEY, RULE_ID_KEY)
 LEGACY_SEVERITY_KEY = "severity"
 LOG_ESCAPE = pathlib.Path(__file__).resolve().parents[1] / "telemetry" / "log-escape"
 DEFAULT_ESCAPE_LANE = "code"
+NO_BLOCKER = "none"
 FIXED = "fixed"
 SKIPPED = "skipped"
 REJECTED = "rejected"
@@ -34,11 +35,11 @@ FINDING_KEYS = ("file", "line", "title", "status")
 
 
 class LoopEndError(Exception):
-    """The loop-end file is missing, unreadable or not in the documented shape."""
+    """The fix-loop-end.json file is missing, unreadable or not in the documented shape."""
 
 
 def load_loop_end(path):
-    """The loop-end file's object; raises LoopEndError naming the file and the first field out of shape."""
+    """The fix-loop-end.json object; raises LoopEndError naming the file and the first field out of shape."""
     try:
         with open(path, encoding="utf-8") as handle:
             loop_end = json.load(handle)
@@ -46,6 +47,9 @@ def load_loop_end(path):
         raise LoopEndError(f"{path}: {error}") from error
     if not isinstance(loop_end, dict) or not isinstance(loop_end.get("repo"), str) or not loop_end.get("reason"):
         raise LoopEndError(f"{path}: expected an object with \"repo\" and \"reason\"")
+    blocker = loop_end.get("blocker")
+    if isinstance(blocker, str) and blocker.strip().lower() == NO_BLOCKER:
+        loop_end["blocker"] = None
     findings = loop_end.get("findings")
     if not isinstance(findings, list):
         raise LoopEndError(f"{path}: \"findings\" must be a list")
@@ -214,7 +218,7 @@ def main(argv=None):
         print(f"fix_loop_end: {error}", file=sys.stderr)
         return 2
     payload = args.func(state, args)
-    script_utils.write_text_atomically(args.state, json.dumps(state, indent=2) + "\n")
+    script_utils.write_json_atomically(args.state, state)
     print(json.dumps(payload, indent=2))
     return 0
 

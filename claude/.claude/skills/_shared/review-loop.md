@@ -12,7 +12,7 @@ The caller gives you:
 - `<repo>`: the repo's absolute root. `<run folder>` is the path `git -C <repo> rev-parse --path-format=absolute
   --git-path code-phase` prints; make it with `mkdir -p`.
 - `<base>`: the commit the review diffs against.
-- `<scope>`: `phase` (a /code phase), `standalone` (/review) or `branch-exit` (/close-branch).
+- `<scope>`: `phase` (a /code phase), `standalone` (/review, or /fix without `base=`) or `branch-exit` (/close-branch, or /fix with `base=`).
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
 - Notes: run notes or caller notes, when any.
 - A CI gate: a CI run the user ruled is the test gate, when the caller names one.
@@ -21,7 +21,7 @@ The caller gives you:
 - `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
 - Seeded findings (/fix): a findings file the caller wrote, each finding with `file`, `line`, `severity` (`fix`, `ask`
   or `advisory`), `title`, `detail`, `level`, `rule_id` and `class`.
-- `<max rounds>`: 2, or 1 when the caller names 1.
+- `<round budget>`: 2, or 1 when the caller names 1.
 - A coder model, when the caller names one: pass it as `model` to every coder you dispatch.
 
 Keep `<state>`: write the round number, the reviewers sent, every finding
@@ -113,7 +113,8 @@ same three), with its reviewer, `file:line`, level and rule id.
 
 - A finding on a file that does not exist in the repo is dropped.
 - The same file and nearly the same title as a finding already in `<state>` is one finding: keep the first, unless the
-  earlier one was `fixed` and comes back (the fix did not hold): then it is a new `fix`.
+  earlier one was `fixed` and comes back (the fix did not hold): then it is a new `fix`. Seeded findings never merge
+  with each other; a reviewer finding merges with a seeded one only on the same file and line.
 - `fix` → status `fix`, except a fix on `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `settings.json`, which becomes
   an `ask`.
 - `ask` → status `ask`. Nit → `advisory`: never sent to a coder.
@@ -177,8 +178,8 @@ Then verify, in this order:
    `<pre-pass tree>` after you save its diff to `<run folder>/round<r>-stray-put-back.diff`.
 3. **Guards.** When the pass removed a non-test line that opens or ends a transaction or takes a lock (`transaction(`,
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
-   put every file of the pass back from `<pre-pass tree>` and end the loop: reason `fix_removed_guard`. When the passes together removed half or more
-   of the lines the change added, end the loop: reason `fix_gutted_change`.
+   put every file of the pass back from `<pre-pass tree>` and end the loop: reason `fix_removed_guard`. When the diff at the loop's start added lines
+   and the passes together removed half or more of them, end the loop: reason `fix_gutted_change`.
 4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
    <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
    with Bash `run_in_background: true`, and read its output at the exit notice. Its first line is `full check: <result>`. A `failed` result: dispatch the coder again with the
@@ -187,7 +188,7 @@ Then verify, in this order:
    reason `check_still_failing`. A `setup fault` result ends the loop: reason `check_setup_fault`.
 5. **Round.** Mark each fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When the pass changed
    nothing, end the loop: `all_fixes_skipped` when it skipped every fix, else `no_code_change`. When this was round
-   `<max rounds>`, end the loop: reason `max_rounds_reached` (its fix is checked, never reviewed again). Else start
+   `<round budget>`, end the loop: reason `max_rounds_reached` (its fix is checked, never reviewed again). Else start
    round 2 at Step 1.
 
 When no `fix` is open after a review: run the full check (Step 5.4) once on the tree, then go to Step 6. With no ask

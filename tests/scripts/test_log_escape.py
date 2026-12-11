@@ -1,37 +1,39 @@
-"""Checks for log-escape: it appends one review_escape row and one escape-text row to the local files.
+"""Checks for log_escape.py: it writes one escape row and one escape-text row per user-reported defect, tied to the
+review credit the defect got past, or a finding row of its stage gate when no credit qualifies.
 
-Every case runs in a temp git repo with HOME set to a temp dir and the row files in it, so nothing reaches a
-real log.
+Every case runs in a temp git repo with HOME set to a temp dir and the row files and the credit store in it, so
+nothing reaches a real log.
 
-Script location: LOG_ESCAPE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/log-escape.
+Script location: LOG_ESCAPE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/log_escape.py.
 """
 import json
 import os
 import pathlib
-import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
+import credit_seed
 import row_files
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("LOG_ESCAPE_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "log-escape")
+SCRIPT = pathlib.Path(os.environ.get("LOG_ESCAPE_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "log_escape.py")
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
 
-PLANTED_BRANCH = "planted-branch-zq"
-VALID_ARGS = ["gate_missed=review", "stage_found=pr-human", "severity=high", "class=bug", "guard=none",
-              "miss_reason=overlooked", "desc=planted gist zq", "file=src/planted_zq.py"]
-PROMPT_DIRS = ("skills", "agents", "commands")
-TEMPLATE_PAIR = re.compile(r'(\w+)=("[^"]*"|<[^>]*>|[^\s`)]+)')
-# A placeholder with no options of its own (`<...>`, `<comment gist>`) takes this value for its key.
-PLACEHOLDER_VALUES = {"stage_found": "cc", "gate_missed": "review", "class": "bug", "severity": "low",
-                      "level": "nit", "rule_id": "core:M3", "lane": "code", "guard": "none",
-                      "miss_reason": "overlooked", "line": "1"}
-MISS_REASONS = ("out-of-scope", "needs-other-file", "needs-runtime", "plan-gap", "seen-dismissed", "rule-absent",
-                "overlooked", "unknown")
+BRANCH = "planted-branch-zq"
+SESSION = "session-credited"
+CREDIT_AT = "2026-01-01T10:00:20.000Z"
+RUN_DATE = "2026-01-01T10:00:10Z"
+TITLE = "planted title zq"
+
+
+def finding_item(**overrides):
+    item = {"file": "src/a.py", "line": 7, "severity": "fix", "title": TITLE, "detail": "planted detail zq",
+            "level": "must-fix", "rule_id": "core:M3", "class": "bug", "user_reported": True}
+    return {**item, **overrides}
 
 
 class LogEscapeTest(unittest.TestCase):
@@ -41,13 +43,15 @@ class LogEscapeTest(unittest.TestCase):
         self.temp_root = pathlib.Path(temp_dir.name).resolve()
         self.home = self.temp_root / "home"
         (self.home / ".claude").mkdir(parents=True)
+        self.gate_dir = self.temp_root / "gate"
         self.row_env = row_files.install(self.temp_root)
         self.repo = self.temp_root / "repo"
         self.repo.mkdir()
-        self.git("init", "-q", "-b", PLANTED_BRANCH)
+        self.git("init", "-q", "-b", BRANCH)
         (self.repo / "kept.txt").write_text("one\n")
         self.git("add", "kept.txt")
         self.git("commit", "-q", "-m", "base")
+        self.base = self.git("rev-parse", "HEAD")
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True,
@@ -55,437 +59,248 @@ class LogEscapeTest(unittest.TestCase):
 
     def environment(self, **extra):
         caller_env = {key: value for key, value in os.environ.items()
-                     if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")}
+                      if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")}
         return {**caller_env, **GIT_ENV, **self.row_env, "HOME": str(self.home),
-                "CLAUDE_TOOLKIT_TELEMETRY": "1", **extra}
+                "REVIEW_GATE_DIR": str(self.gate_dir), "CLAUDE_TOOLKIT_TELEMETRY": "1", **extra}
 
-    def run_escape(self, *args, env=None):
-        return subprocess.run(["bash", str(SCRIPT), *args], cwd=self.repo, env=env or self.environment(),
+    def run_writer(self, *args, env=None):
+        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.repo, env=env or self.environment(),
                               capture_output=True, text=True)
+
+    def write_findings(self, items, **top_level):
+        findings_path = self.temp_root / "findings.json"
+        findings_path.write_text(json.dumps({"findings": items, **top_level}))
+        return str(findings_path)
+
+    def seed(self, credits, rows):
+        credit_seed.seed(self.gate_dir, self.row_env["REVIEW_FINDINGS_FILE"], self.repo, credits, rows)
+
+    def run_row(self, session, date, run_id, branch, **extra):
+        reviewed = {"diff_base": self.base, "head": self.base}
+        return credit_seed.run_row(session, date, run_id, branch, **{**reviewed, **extra})
+
+    def seed_standard_credit(self):
+        credits = [credit_seed.credit(CREDIT_AT, SESSION, self.base)]
+        self.seed(credits, [self.run_row(SESSION, RUN_DATE, "run-mine", BRANCH)])
 
     def escape_rows(self):
         return row_files.file_rows(self.row_env, "REVIEW_ESCAPES_FILE")
 
-    def text_file(self):
-        return pathlib.Path(self.row_env["ESCAPE_TEXT_FILE"])
-
     def text_rows(self):
         return row_files.file_rows(self.row_env, "ESCAPE_TEXT_FILE")
 
-    def test_writes_review_escape_and_one_stderr_line_per_file(self):
-        done = self.run_escape(*VALID_ARGS, "line=7", "lane=code")
-        self.assertEqual((done.returncode, done.stdout), (0, ""))
-        self.assertEqual(len(done.stderr.splitlines()), 2, done.stderr)
-        self.assertIn("escape-text.jsonl", done.stderr)
-        self.assertIn("review-escapes.jsonl", done.stderr)
-        rows = self.escape_rows()
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["gate_missed"], "review")
-        self.assertEqual(rows[0]["line"], 7)
-        self.assertEqual((rows[0]["repo"], rows[0]["schema_version"]), ("repo", 2))
-
-    def test_drops_desc_and_scan_flagged(self):
-        done = self.run_escape(*VALID_ARGS, "desc=planted description zq", "scan_flagged=1")
+    def test_an_escape_is_written_as_two_rows_with_desc_only_in_the_text_row(self):
+        self.seed_standard_credit()
+        done = self.run_writer("--findings", self.write_findings([finding_item()], stage="pr-human"))
         self.assertEqual(done.returncode, 0, done.stderr)
-        row = self.escape_rows()[0]
+        self.assertEqual(json.loads(done.stdout), {"logged": 1, "already": 0, "pre_credit": 0, "failed": []})
+        (row,) = self.escape_rows()
+        (text_row,) = self.text_rows()
         self.assertNotIn("desc", row)
-        self.assertNotIn("scan_flagged", row)
+        self.assertEqual(text_row["desc"], TITLE)
+        self.assertEqual((row["schema_version"], row["branch"], row["head"]), (3, BRANCH, self.base))
+        self.assertEqual((row["stage_found"], row["file"], row["line"]), ("pr-human", "src/a.py", 7))
+        self.assertEqual((row["line_commit"], row["user_reported"], row["lane"]), (self.base, 1, "code"))
 
-    def test_level_and_rule_id_reach_the_row_and_the_text_row(self):
-        done = self.run_escape(*VALID_ARGS, "level=must-fix", "rule_id=core:M3")
+    def test_telemetry_off_writes_nothing(self):
+        self.seed_standard_credit()
+        done = self.run_writer("--findings", self.write_findings([finding_item()]),
+                               env=self.environment(CLAUDE_TOOLKIT_TELEMETRY="0"))
+        self.assertEqual((done.returncode, done.stdout), (0, "not logged: toolkit telemetry is off\n"))
+        self.assertEqual((self.escape_rows(), self.text_rows()), ([], []))
+
+    def test_telemetry_off_still_refuses_a_bad_findings_file(self):
+        bad = self.temp_root / "bad.json"
+        bad.write_text("not json")
+        done = self.run_writer("--findings", str(bad), env=self.environment(CLAUDE_TOOLKIT_TELEMETRY="0"))
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertEqual((self.escape_rows(), self.text_rows()), ([], []))
+
+    def test_an_unparseable_seeded_at_exits_2_naming_the_field_and_writes_nothing(self):
+        self.seed_standard_credit()
+        findings = self.write_findings([finding_item()], seeded_at="yesterday")
+        done = self.run_writer("--findings", findings)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("seeded_at", done.stderr)
+        self.assertEqual((self.escape_rows(), self.text_rows()), ([], []))
+
+    def test_an_item_missing_user_reported_exits_2_naming_the_field_and_writes_nothing(self):
+        self.seed_standard_credit()
+        item = finding_item()
+        del item["user_reported"]
+        done = self.run_writer("--findings", self.write_findings([item]))
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("user_reported", done.stderr)
+        self.assertEqual((self.escape_rows(), self.text_rows()), ([], []))
+
+    def test_a_failed_seed_snapshot_writes_the_row_with_line_commit_failed_and_exits_4(self):
+        self.seed_standard_credit()
+        (self.repo / "kept.txt").write_text("two\n")
+        snapshot_refs = self.repo / ".git" / "refs" / "review-snapshots"
+        snapshot_refs.parent.mkdir(parents=True, exist_ok=True)
+        snapshot_refs.write_text("a file, not a folder\n")
+        done = self.run_writer("--findings", self.write_findings([finding_item()]))
+        self.assertEqual(done.returncode, 4, done.stderr)
+        (row,) = self.escape_rows()
+        self.assertIn("line_commit", row["failed"])
+
+    def test_a_dirty_tree_stamps_the_line_with_a_snapshot_commit_on_head(self):
+        self.seed_standard_credit()
+        (self.repo / "kept.txt").write_text("two\n")
+        done = self.run_writer("--findings", self.write_findings([finding_item()]))
         self.assertEqual(done.returncode, 0, done.stderr)
-        for row in (self.escape_rows()[0], self.text_rows()[0]):
-            self.assertEqual((row["level"], row["rule_id"]), ("must-fix", "core:M3"))
+        (row,) = self.escape_rows()
+        self.assertNotEqual(row["line_commit"], self.base)
+        self.assertEqual(self.git("rev-parse", f"{row['line_commit']}^"), self.base)
+        refs = self.git("for-each-ref", "refs/review-snapshots/")
+        self.assertIn(row["line_commit"], refs)
+        self.assertIn("refs/review-snapshots/seed-", refs)
 
-    def test_a_level_or_rule_id_off_the_ladder_is_refused_and_writes_no_row(self):
-        for bad in ("level=high", "rule_id=core:X9"):
-            with self.subTest(bad=bad):
-                done = self.run_escape(*VALID_ARGS, bad)
-                self.assertEqual(done.returncode, 1)
-                self.assertIn(bad.split("=")[0], done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_stores_file_and_branch_raw(self):
-        done = self.run_escape(*VALID_ARGS, "file=src/planted_widget_zq.rs", "branch=caller-branch")
+    def test_an_unfixed_defect_with_loop_end_is_actioned_none_and_a_fixed_one_fixed(self):
+        loop_end = self.temp_root / "loop-end.json"
+        loop_end.write_text(json.dumps({"repo": str(self.repo), "reason": "clean", "blocker": None, "findings": [
+            {"file": "src/a.py", "line": 7, "title": "t", "status": "fixed"},
+            {"file": "src/a.py", "line": 9, "title": "t", "status": "open"}]}))
+        items = [finding_item(line=7), finding_item(line=9)]
+        done = self.run_writer("--findings", self.write_findings(items), "--loop-end", str(loop_end))
         self.assertEqual(done.returncode, 0, done.stderr)
-        row = self.escape_rows()[0]
-        self.assertEqual(row["file"], "src/planted_widget_zq.rs")
-        self.assertEqual(row["branch"], "caller-branch")
-        self.assertNotIn("path_key", row)
-        self.assertNotIn("branch_key", row)
+        rows = row_files.local_rows(self.row_env, "review_finding")
+        self.assertEqual({row["line"]: row["actioned"] for row in rows}, {7: "fixed", 9: "none"})
 
-    def test_seeds_head_and_branch_from_git(self):
-        done = self.run_escape(*VALID_ARGS)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        row = self.escape_rows()[0]
-        self.assertEqual(row["head"], self.git("rev-parse", "HEAD"))
-        self.assertEqual(row["branch"], PLANTED_BRANCH)
+    def test_a_detached_head_with_tied_branches_exits_4_naming_branch(self):
+        self.git("branch", "tied-branch")
+        self.git("checkout", "-q", "--detach")
+        done = self.run_writer("--findings", self.write_findings([finding_item()]))
+        self.assertEqual(done.returncode, 4, done.stderr)
+        failed = json.loads(done.stdout)["failed"]
+        self.assertIn("branch", failed[0]["failed"])
 
-    def test_caller_branch_wins(self):
-        done = self.run_escape(*VALID_ARGS, "branch=caller-branch")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.escape_rows()[0]["branch"], "caller-branch")
+    def test_a_credited_run_with_no_diff_base_leaves_miss_reason_out_and_exits_4(self):
+        credits = [credit_seed.credit(CREDIT_AT, SESSION, self.base)]
+        self.seed(credits, [self.run_row(SESSION, RUN_DATE, "run-mine", BRANCH, diff_base=None)])
+        done = self.run_writer("--findings", self.write_findings([finding_item()]))
+        self.assertEqual(done.returncode, 4, done.stderr)
+        (row,) = self.escape_rows()
+        self.assertNotIn("miss_reason", row)
+        self.assertIn("miss_reason", row["failed"])
+        self.assertIn("miss_reason", json.loads(done.stdout)["failed"][0]["failed"])
 
-    def test_an_empty_line_is_refused_and_writes_no_row(self):
-        done = self.run_escape(*VALID_ARGS, "line=")
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("refusing to log: line= is not a whole number.", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
+    def test_the_same_file_and_line_on_another_branch_is_logged_again(self):
+        credits = [credit_seed.credit("2026-01-01T10:00:20.000Z", "session-a", self.base),
+                   credit_seed.credit("2026-01-02T10:00:20.000Z", "session-b", self.base)]
+        self.seed(credits, [self.run_row("session-a", RUN_DATE, "run-a", "branch-a"),
+                            self.run_row("session-b", "2026-01-02T10:00:10Z", "run-b", "branch-b")])
+        on_a = self.run_writer("--findings", self.write_findings([finding_item()], branch="branch-a"))
+        self.assertEqual(on_a.returncode, 0, on_a.stderr)
+        on_b = self.run_writer("--findings", self.write_findings([finding_item()], branch="branch-b"))
+        self.assertEqual(on_b.returncode, 0, on_b.stderr)
+        summary = json.loads(on_b.stdout)
+        self.assertEqual((summary["logged"], summary["already"]), (1, 0))
 
-    def test_a_line_with_a_trailing_newline_is_refused_and_writes_no_row(self):
-        done = self.run_escape(*VALID_ARGS, "line=12\n")
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("line=12\\n is not a whole number.", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_space_in_a_non_free_value_is_refused(self):
-        done = self.run_escape(*VALID_ARGS, "lane=two words")
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("refusing to log: lane= contains a space: 'two words'", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_pairs_in_one_unsplit_argument_are_folded_one_by_one(self):
-        # zsh does not split an unquoted variable: C="gate_missed=review severity=high"; log-escape $C
-        # sends one argument.
-        done = self.run_escape("gate_missed=review stage_found=pr-human  severity=high", "class=bug", "guard=none",
-                               "miss_reason=unknown", "desc=gist", "file=src/a.py")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        row = self.escape_rows()[0]
-        self.assertEqual((row["gate_missed"], row["stage_found"], row["severity"]), ("review", "pr-human", "high"))
-
-    def test_a_spaced_value_with_a_bare_word_after_a_pair_is_refused(self):
-        done = self.run_escape(*VALID_ARGS, "lane=code line=7 extra")
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("refusing to log: lane= contains a space", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_file_with_a_swallowed_pair_is_refused(self):
-        swallowing = ("a.py lane=code", "a.py\tlane=code", "a.py\nb.py", "a.py\rb.py")
-        for path in swallowing:
-            with self.subTest(path=path):
-                done = self.run_escape(*VALID_ARGS, f"file={path}")
-                self.assertEqual(done.returncode, 1)
-                self.assertIn("refusing to log: file= holds a line break or whitespace then a name=", done.stderr)
-                self.assertIn("Quote each key=value separately", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-        done = self.run_escape(*VALID_ARGS, "file=src/my dir/a b.py")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.escape_rows()[0]["file"], "src/my dir/a b.py")
-
-    def test_desc_with_spaces_is_accepted_and_kept_out_of_the_escape_row(self):
-        done = self.run_escape(*VALID_ARGS, "desc=free text, with spaces")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertNotIn("desc", self.escape_rows()[0])
-
-    def test_desc_row_lands_in_the_text_file_and_not_in_the_escape_row(self):
-        done = self.run_escape(*VALID_ARGS, "desc=planted text zq", "file=src/a b.py", "ticket=T-1",
-                               "scan_flagged=1", "repo=evil", "date=x", "session=evil", "schema_version=9",
-                               env=self.environment(CLAUDE_CODE_SESSION_ID="sess-1"))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        (row,) = self.text_rows()
-        self.assertNotIn("scan_flagged", row)
-        self.assertEqual(row["desc"], "planted text zq")
-        self.assertEqual(row["file"], "src/a b.py")
-        self.assertEqual(row["branch"], PLANTED_BRANCH)
-        self.assertEqual((row["ticket"], row["session"], row["schema_version"]), ("T-1", "sess-1", 2))
-        self.assertEqual(row["repo"], "repo")
-        self.assertRegex(row["date"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-        self.assertNotIn("ts", row)
-        self.assertNotIn("desc", self.escape_rows()[0])
-
-    def test_number_like_desc_and_file_stay_strings_in_the_text_file(self):
-        cases = (("404", "123", "1234e56", "2026", "0123"),
-                 ("nan", "1e400", "1234e57", "1.10", "007"),
-                 ("42", "7", "99", "3", "5"))
-        for desc, file_path, commit, branch, ticket in cases:
-            done = self.run_escape(*VALID_ARGS, f"desc={desc}", f"file={file_path}",
-                                   f"commit={commit}", f"branch={branch}", f"ticket={ticket}")
-            self.assertEqual(done.returncode, 0, done.stderr)
-        rows = self.text_rows()
-        self.assertEqual([row["desc"] for row in rows], ["404", "nan", "42"])
-        self.assertEqual([row["file"] for row in rows], ["123", "1e400", "7"])
-        self.assertEqual([row["commit"] for row in rows], ["1234e56", "1234e57", "99"])
-        self.assertEqual([row["branch"] for row in rows], ["2026", "1.10", "3"])
-        self.assertEqual([row["ticket"] for row in rows], ["0123", "007", "5"])
-
-    def test_a_text_write_prints_one_stderr_line_naming_the_text_file(self):
-        done = self.run_escape(*VALID_ARGS, "desc=noted zq")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        text_lines = [line for line in done.stderr.splitlines() if str(self.text_file()) in line]
-        self.assertEqual(len(text_lines), 1, done.stderr)
-
-    def test_text_rows_append(self):
-        for desc in ("a", "b"):
-            done = self.run_escape(*VALID_ARGS, f"desc={desc}")
-            self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual([row["desc"] for row in self.text_rows()], ["a", "b"])
-
-    def test_rows_default_to_the_claude_folder_under_home(self):
-        env = self.environment()
-        for variable in row_files.ROW_FILES:
-            del env[variable]
-        done = self.run_escape(*VALID_ARGS, "desc=default zq", env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        text_rows = [json.loads(line) for line in (self.home / ".claude/escape-text.jsonl").read_text().splitlines()]
-        self.assertEqual([row["desc"] for row in text_rows], ["default zq"])
-        self.assertTrue((self.home / ".claude/review-escapes.jsonl").is_file())
-
-    def test_every_stage_keeps_its_desc_in_the_text_row(self):
-        stages = ("cc", "walkthrough", "pr-human", "peer-review", "prod", "other",
-                  "pr-bot", "plan-review", "phase-gate", "refactor", "verify", "q-verify")
-        args = [arg for arg in VALID_ARGS if not arg.startswith(("stage_found=", "desc="))]
-        for stage in stages:
-            done = self.run_escape(*args, f"stage_found={stage}", f"desc=from-{stage}")
-            self.assertEqual(done.returncode, 0, done.stderr)
-        rows = self.text_rows()
-        self.assertEqual([row["stage_found"] for row in rows], list(stages))
-        self.assertEqual([row.get("desc") for row in rows], [f"from-{stage}" for stage in stages])
-        self.assertEqual({row["miss_reason"] for row in rows}, {"overlooked"})
-
-    def test_a_row_with_no_desc_is_refused_and_writes_nothing(self):
-        for missing in ([], ["desc=   "]):
-            with self.subTest(missing=missing):
-                args = [arg for arg in VALID_ARGS if not arg.startswith("desc=")]
-                done = self.run_escape(*args, *missing)
-                self.assertEqual(done.returncode, 1)
-                self.assertIn("desc= is required", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-        self.assertFalse(self.text_file().exists())
-
-    def test_a_row_with_no_file_is_refused_outside_the_plan_gate(self):
-        args = [arg for arg in VALID_ARGS if not arg.startswith("file=")]
-        done = self.run_escape(*args)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("file= is required", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_an_eng_spec_row_needs_no_file(self):
-        args = [arg for arg in VALID_ARGS
-                if not arg.startswith(("miss_reason=", "gate_missed=", "stage_found=", "file="))]
-        done = self.run_escape(*args, "gate_missed=eng-spec", "stage_found=plan-review")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual([row["desc"] for row in self.text_rows()], ["planted gist zq"])
-
-    def test_a_refused_call_with_desc_writes_no_text_row(self):
-        bad_enum_args = [arg for arg in VALID_ARGS if not arg.startswith("miss_reason=")]
-        done = self.run_escape(*bad_enum_args, "miss_reason=not-a-reason", "desc=refused text zq")
-        self.assertEqual(done.returncode, 1, done.stderr)
-        self.assertFalse(self.text_file().exists())
-
-    def test_text_row_is_not_written_when_telemetry_is_off_or_on_check(self):
-        off = self.run_escape(*VALID_ARGS, "desc=x", env=self.environment(CLAUDE_TOOLKIT_TELEMETRY="0"))
-        self.assertEqual(off.returncode, 0, off.stderr)
-        check = self.run_escape("--check", *VALID_ARGS, "desc=x")
-        self.assertEqual(check.returncode, 0, check.stderr)
-        self.assertFalse(self.text_file().exists())
-
-    def test_an_unwritable_text_file_still_logs_the_escape_row_and_exits_0(self):
-        blocker = self.temp_root / "blocker"
-        blocker.write_text("a file, not a folder\n")
-        env = self.environment(ESCAPE_TEXT_FILE=str(blocker / "escape-text.jsonl"))
-        done = self.run_escape(*VALID_ARGS, "desc=x", env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("could not append escape_text row", done.stderr)
-        self.assertEqual(len(self.escape_rows()), 1)
-
-    def test_an_unwritable_escape_file_exits_0_and_still_logs_the_text_row(self):
+    def test_an_unwritable_escape_file_exits_4_with_the_reason_and_still_logs_the_text_row(self):
+        self.seed_standard_credit()
         blocker = self.temp_root / "blocker"
         blocker.write_text("a file, not a folder\n")
         env = self.environment(REVIEW_ESCAPES_FILE=str(blocker / "review-escapes.jsonl"))
-        done = self.run_escape(*VALID_ARGS, "desc=x", env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        done = self.run_writer("--findings", self.write_findings([finding_item()]), env=env)
+        self.assertEqual(done.returncode, 4, done.stderr)
         self.assertIn("could not append review_escape row", done.stderr)
         self.assertEqual(len(self.text_rows()), 1)
+        self.assertEqual(json.loads(done.stdout)["failed"][0]["file"], "src/a.py")
 
-    def test_missing_guard_is_refused_with_the_ratchet_pointer(self):
-        args = [argument for argument in VALID_ARGS if argument != "guard=none"]
-        done = self.run_escape(*args)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("refusing to log: guard= is required.", done.stderr)
-        self.assertIn("escape-ratchet.md", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_each_miss_reason_is_stored_as_plain_text(self):
-        for label in MISS_REASONS:
-            with self.subTest(label=label):
-                args = [argument for argument in VALID_ARGS if not argument.startswith("miss_reason=")]
-                done = self.run_escape(*args, f"miss_reason={label}")
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertEqual(self.escape_rows()[-1]["miss_reason"], label)
-
-    def test_a_missing_miss_reason_is_refused_with_the_ratchet_pointer(self):
-        args = [argument for argument in VALID_ARGS if not argument.startswith("miss_reason=")]
-        done = self.run_escape(*args)
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("refusing to log: miss_reason=", done.stderr)
-        self.assertIn("escape-ratchet.md", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_an_eng_spec_escape_needs_no_miss_reason_and_stores_none(self):
-        args = [argument for argument in VALID_ARGS
-                if not argument.startswith(("miss_reason=", "gate_missed=", "stage_found="))]
-        done = self.run_escape(*args, "gate_missed=eng-spec", "stage_found=plan-review")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        (row,) = self.escape_rows()
-        self.assertNotIn("miss_reason", row)
-        self.assertEqual(row["gate_missed"], "eng-spec")
-
-    def test_an_eng_spec_escape_with_an_empty_miss_reason_stores_none(self):
-        args = [argument for argument in VALID_ARGS
-                if not argument.startswith(("miss_reason=", "gate_missed="))]
-        done = self.run_escape(*args, "gate_missed=eng-spec", "miss_reason=")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        (row,) = self.escape_rows()
-        self.assertNotIn("miss_reason", row)
-
-    def test_an_eng_spec_escape_still_validates_a_given_miss_reason(self):
-        args = [argument for argument in VALID_ARGS
-                if not argument.startswith(("miss_reason=", "gate_missed="))]
-        refused = self.run_escape(*args, "gate_missed=eng-spec", "miss_reason=vibes")
-        self.assertEqual(refused.returncode, 1)
-        self.assertIn("refusing to log: miss_reason=", refused.stderr)
-        self.assertEqual(self.escape_rows(), [])
-        accepted = self.run_escape(*args, "gate_missed=eng-spec", "miss_reason=plan-gap")
-        self.assertEqual(accepted.returncode, 0, accepted.stderr)
-        self.assertEqual(self.escape_rows()[-1]["miss_reason"], "plan-gap")
-
-    def test_only_the_eng_spec_gate_may_omit_miss_reason(self):
-        for gate in ("plan", "eng-spec-x"):
-            with self.subTest(gate=gate):
-                args = [argument for argument in VALID_ARGS
-                        if not argument.startswith(("miss_reason=", "gate_missed=", "stage_found="))]
-                done = self.run_escape(*args, f"gate_missed={gate}", "stage_found=plan-review")
-                self.assertEqual(done.returncode, 1)
-                self.assertIn("refusing to log: miss_reason=", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_a_miss_reason_outside_the_list_is_refused(self):
-        for label in ("vibes", "plan", "plan-gap,unknown", ""):
-            with self.subTest(label=label):
-                args = [argument for argument in VALID_ARGS if not argument.startswith("miss_reason=")]
-                done = self.run_escape(*args, f"miss_reason={label}")
-                self.assertEqual(done.returncode, 1)
-                self.assertIn("refusing to log: miss_reason=", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_a_stage_found_outside_the_list_is_refused_and_writes_no_row(self):
-        for stage in ("pr-humna", "walk-through", "Other"):
-            with self.subTest(stage=stage):
-                args = [argument for argument in VALID_ARGS if not argument.startswith("stage_found=")]
-                done = self.run_escape(*args, f"stage_found={stage}", "desc=the-catch")
-                self.assertEqual(done.returncode, 1)
-                self.assertIn(f"refusing to log: stage_found='{stage}'", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-        self.assertEqual(self.text_rows(), [])
-
-    def test_check_refuses_a_stage_found_outside_the_list(self):
-        args = [argument for argument in VALID_ARGS if not argument.startswith("stage_found=")]
-        done = self.run_escape("--check", *args, "stage_found=pr-humna", "desc=x")
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("refusing to log: stage_found='pr-humna'", done.stderr)
-        self.assertFalse(self.text_file().exists())
-
-    def test_unknown_class_is_stored_as_given(self):
-        args = [argument.replace("class=bug", "class=nonsense") for argument in VALID_ARGS]
-        done = self.run_escape(*args)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.escape_rows()[0]["class"], "nonsense")
-
-    def test_unknown_guard_is_stored_as_given(self):
-        args = [argument.replace("guard=none", "guard=vibes") for argument in VALID_ARGS]
-        done = self.run_escape(*args)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.escape_rows()[0]["guard"], "vibes")
-
-    def test_check_writes_nothing(self):
-        done = self.run_escape("--check", *VALID_ARGS)
-        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_telemetry_off_writes_nothing(self):
-        done = self.run_escape(*VALID_ARGS, env=self.environment(CLAUDE_TOOLKIT_TELEMETRY="0"))
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout, "not logged: toolkit telemetry is off\n")
-        self.assertEqual(self.escape_rows(), [])
-
-    def test_each_required_field_is_refused_before_any_write(self):
-        for field in ("gate_missed", "stage_found", "class"):
-            with self.subTest(field=field):
-                args = [argument for argument in VALID_ARGS if not argument.startswith(f"{field}=")]
-                done = self.run_escape(*args)
-                self.assertEqual(done.returncode, 1)
-                self.assertIn(f"refusing to log: {field}= is required.", done.stderr)
-        self.assertEqual(self.escape_rows(), [])
-        self.assertFalse(self.text_file().exists())
-
-    def test_help_prints_usage_and_writes_nothing(self):
-        for flag in ("--help", "-h"):
-            with self.subTest(flag=flag):
-                done = self.run_escape(flag)
-                self.assertEqual((done.returncode, done.stderr), (0, ""))
-                self.assertIn("usage: log-escape [--check] key=value", done.stdout)
-                self.assertEqual(self.escape_rows(), [])
-
-    def test_every_prompt_template_passes_check(self):
-        templates = prompt_templates()
-        self.assertTrue(templates)
-        for source, line in templates:
-            with self.subTest(source=source, line=line):
-                done = self.run_escape("--check", *template_args(line))
-                self.assertEqual(done.returncode, 0, done.stderr)
-
-    def test_retract_marks_row_withdrawn(self):
-        logged = self.run_escape(*VALID_ARGS)
+    def test_retract_withdraws_the_row_of_a_file_and_line_in_both_files(self):
+        self.seed_standard_credit()
+        logged = self.run_writer("--findings", self.write_findings([finding_item()]))
         self.assertEqual(logged.returncode, 0, logged.stderr)
-        self.assertEqual(len(self.escape_rows()), 1)
-        retracted = self.run_escape("--retract", "desc=planted gist zq", "reason=user reversed triage")
+        retracted = self.run_writer("--retract", "--file", "src/a.py", "--line", "7", "--reason", "user reversed")
         self.assertEqual(retracted.returncode, 0, retracted.stderr)
-        rows = self.escape_rows()
-        self.assertEqual(len(rows), 2)
-        marker = rows[-1]
-        self.assertEqual(marker.get("withdrawn"), 1)
-        self.assertEqual(marker.get("reason"), "user reversed triage")
-        self.assertEqual(marker.get("retract_of"), rows[0].get("date"))
-        text_rows = row_files.file_rows(self.row_env, "ESCAPE_TEXT_FILE")
-        self.assertEqual(text_rows[-1].get("withdrawn"), 1)
-        self.assertEqual(text_rows[-1].get("retract_of"), text_rows[0].get("date"))
+        for rows in (self.escape_rows(), self.text_rows()):
+            self.assertEqual(len(rows), 2)
+            marker = rows[-1]
+            self.assertEqual((marker["withdrawn"], marker["reason"]), (1, "user reversed"))
+            self.assertEqual((marker["retract_of"], marker["file"], marker["line"]),
+                             (rows[0]["date"], "src/a.py", 7))
 
-    def test_retract_without_match_is_refused(self):
-        refused = self.run_escape("--retract", "desc=never logged zq", "reason=wrong row")
-        self.assertEqual(refused.returncode, 1)
-        self.assertIn("refusing to retract", refused.stderr)
+    def test_a_credit_from_another_branch_in_the_same_worktree_is_skipped(self):
+        credits = [credit_seed.credit("2026-01-02T10:00:20.000Z", "session-other", self.base),
+                   credit_seed.credit(CREDIT_AT, SESSION, self.base)]
+        rows = [self.run_row("session-other", "2026-01-02T10:00:10Z", "run-other", "other-branch"),
+                self.run_row(SESSION, RUN_DATE, "run-mine", BRANCH)]
+        self.seed(credits, rows)
+        done = self.run_writer("--findings", self.write_findings([finding_item()]))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        (row,) = self.escape_rows()
+        self.assertEqual((row["credit_at"], row["run_id"]), (CREDIT_AT, ["run-mine"]))
 
-    def test_second_retract_is_refused(self):
-        self.assertEqual(self.run_escape(*VALID_ARGS).returncode, 0)
-        first = self.run_escape("--retract", "desc=planted gist zq", "reason=one")
-        self.assertEqual(first.returncode, 0, first.stderr)
-        second = self.run_escape("--retract", "desc=planted gist zq", "reason=two")
-        self.assertEqual(second.returncode, 1)
-        self.assertIn("already withdrawn", second.stderr)
+    def test_the_credit_before_the_stamp_names_its_session_run_rows_on_this_branch(self):
+        credits = [credit_seed.credit("2026-01-01T10:00:05.500Z", SESSION, self.base),
+                   credit_seed.credit(CREDIT_AT, SESSION, self.base),
+                   credit_seed.credit("2026-01-01T10:01:00.000Z", SESSION, self.base)]
+        rows = [self.run_row(SESSION, "2026-01-01T10:00:05Z", "run-same-second", BRANCH),
+                self.run_row(SESSION, "2026-01-01T10:00:12Z", "run-second", BRANCH),
+                self.run_row("session-other", "2026-01-01T10:00:09Z", "run-other-session", BRANCH),
+                self.run_row(SESSION, "2026-01-01T10:00:08Z", "run-first", BRANCH),
+                self.run_row(SESSION, "2026-01-01T10:00:30Z", "run-after", BRANCH)]
+        self.seed(credits, rows)
+        findings = self.write_findings([finding_item()], seeded_at="2026-01-01T10:00:40.000Z")
+        done = self.run_writer("--findings", findings)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        (row,) = self.escape_rows()
+        self.assertEqual((row["credit_at"], row["run_id"]), (CREDIT_AT, ["run-first", "run-second"]))
 
+    def test_no_credit_writes_a_finding_row_of_the_stage_gate_and_no_escape(self):
+        done = self.run_writer("--findings", self.write_findings([finding_item()], stage="pr-human"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["pre_credit"], 1)
+        self.assertEqual((self.escape_rows(), self.text_rows()), ([], []))
+        (row,) = row_files.local_rows(self.row_env, "review_finding")
+        self.assertEqual((row["gate"], row["scope"], row["iter"], row["disposition"], row["actioned"]),
+                         ("pr-human", "standalone", 0, "fix", "none"))
+        self.assertEqual((row["file"], row["line"], row["branch"]), ("src/a.py", 7, BRANCH))
 
-def prompt_templates():
-    """Each (file, line) in the prompt files that shows a log-escape call with its fields."""
-    templates = []
-    for prompt_dir in PROMPT_DIRS:
-        for prompt_file in sorted((toolkit_paths.CLAUDE_DIR / prompt_dir).rglob("*.md")):
-            for line in prompt_file.read_text().splitlines():
-                if "log-escape" in line and "stage_found=" in line:
-                    templates.append((prompt_file.name, line))
-    return templates
+    def test_a_credit_with_no_run_rows_writes_the_row_with_failed_and_exits_4(self):
+        credits = [credit_seed.credit("2026-01-01T10:00:05.100Z", SESSION, self.base),
+                   credit_seed.credit(CREDIT_AT, SESSION, self.base)]
+        self.seed(credits, [self.run_row(SESSION, "2026-01-01T10:00:05Z", "run-same-second", BRANCH)])
+        done = self.run_writer("--findings", self.write_findings([finding_item()]))
+        self.assertEqual(done.returncode, 4, done.stderr)
+        (row,) = self.escape_rows()
+        self.assertEqual(row["credit_at"], CREDIT_AT)
+        self.assertNotIn("run_id", row)
+        self.assertIn("run_id", row["failed"])
 
+    def test_a_repeat_report_of_one_file_line_from_a_later_run_is_not_logged_twice(self):
+        self.seed_standard_credit()
+        findings = self.write_findings([finding_item()])
+        self.assertEqual(self.run_writer("--findings", findings).returncode, 0)
+        again = self.run_writer("--findings", findings)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(json.loads(again.stdout)["already"], 1)
+        self.assertEqual((len(self.escape_rows()), len(self.text_rows())), (1, 1))
 
-def template_args(line):
-    """The template's key=value pairs, each placeholder filled with its first option or a known valid value."""
-    args = []
-    for key, raw_value in TEMPLATE_PAIR.findall(line):
-        value = raw_value.strip('"')
-        if value.startswith("<") and value.endswith(">"):
-            first_option = value[1:-1].split("|")[0]
-            has_options = "|" in value and first_option != "..."
-            value = first_option if has_options else PLACEHOLDER_VALUES.get(key, "x")
-        args.append(f"{key}={value}")
-    return args
+    def test_miss_reason_takes_the_first_matching_bucket(self):
+        for name in ("reviewed.py", "dismissed.py", "elsewhere.py", "overlooked.py"):
+            (self.repo / name).write_text("x = 1\n")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "reviewed files")
+        head = self.git("rev-parse", "HEAD")
+        credits = [credit_seed.credit(CREDIT_AT, SESSION, self.base)]
+        run = self.run_row(SESSION, RUN_DATE, "run-1", BRANCH, diff_base=self.base, head=head)
+        seen = "2026-01-01T10:00:11Z"
+        rows = [run,
+                credit_seed.finding_row(SESSION, seen, "f1", BRANCH, "reviewed.py", 12, actioned="fixed"),
+                credit_seed.finding_row(SESSION, seen, "f2", BRANCH, "dismissed.py", 4, actioned="skipped_fp"),
+                credit_seed.finding_row(SESSION, seen, "f3", BRANCH, "elsewhere.py", 1, actioned="fixed")]
+        self.seed(credits, rows)
+        reported = [("reviewed.py", 10), ("dismissed.py", 3), ("elsewhere.py", 100), ("not_in_diff.py", 1),
+                    ("overlooked.py", 1)]
+        items = [finding_item(file=file_name, line=line) for file_name, line in reported]
+        done = self.run_writer("--findings", self.write_findings(items))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        buckets = {row["file"]: row["miss_reason"] for row in self.escape_rows()}
+        self.assertEqual(buckets, {"reviewed.py": "seen-fixed-wrong", "dismissed.py": "seen-dismissed",
+                                   "elsewhere.py": "seen-elsewhere", "not_in_diff.py": "not-reviewed",
+                                   "overlooked.py": "overlooked"})
 
 
 if __name__ == "__main__":

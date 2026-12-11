@@ -11,9 +11,11 @@ import json
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 import unittest
 
+import credit_seed
 import toolkit_paths
 
 DEFAULT_SCRIPT = toolkit_paths.TELEMETRY_DIR / "append-jsonl-row"
@@ -61,11 +63,10 @@ CASES = {
         {"iter": 2, "branch": BRANCH, "result": "PASS WITH WARNINGS"},
     ),
     "review_escape": (
-        toolkit_paths.TELEMETRY_DIR / "log-escape",
+        toolkit_paths.TELEMETRY_DIR / "log_escape.py",
         # Every escape also writes a local escape-text row; run_script sends it outside $HOME (ESCAPE_TEXT_FILE), so
-        # each case sees one writer file under $HOME.
-        ["gate_missed=eng-spec", "stage_found=pr-human", "severity=high", "class=bug", "guard=none",
-         "desc=planted gist zq"],
+        # each case sees one writer file under $HOME. run_script writes the findings file and the credit it names.
+        ["--findings", "{findings}"],
         "review-escapes.jsonl",
         {"class": "bug", "branch": BRANCH},
     ),
@@ -118,19 +119,47 @@ class AppendJsonlRowTest(unittest.TestCase):
             "CLAUDE_CODE_SESSION_ID": SESSION,
             **(extra_env or {}),
         }
-        if pathlib.Path(script).name == "log-escape":
+        interpreter = "bash"
+        if pathlib.Path(script).name == "log_escape.py":
+            interpreter = sys.executable
             env.setdefault("ESCAPE_TEXT_FILE", str(self.escape_text_file()))
+            args = self.seed_escape_inputs(env, args)
         if not home_set:
             del env["HOME"]
         return subprocess.run(
-            ["bash", str(script), *args], cwd=self.repo, env=env, capture_output=True, text=True, input=stdin
+            [interpreter, str(script), *args], cwd=self.repo, env=env, capture_output=True, text=True, input=stdin
         )
+
+    def seed_escape_inputs(self, env, args):
+        """Writes the findings file, a credit and its run row outside $HOME, and puts the file's path in `args`."""
+        findings_file = self.temp_root / "escape-findings.json"
+        item = {
+            "file": "src/a.py",
+            "line": 3,
+            "severity": "fix",
+            "title": "planted gist zq",
+            "detail": "planted detail",
+            "level": "must-fix",
+            "rule_id": "core:M3",
+            "class": "bug",
+            "user_reported": True,
+        }
+        findings_file.write_text(json.dumps({"findings": [item]}))
+        env.setdefault("REVIEW_GATE_DIR", str(self.temp_root / "gate"))
+        env.setdefault("REVIEW_FINDINGS_FILE", str(self.temp_root / "seeded-findings.jsonl"))
+        head = self.git("rev-parse", "HEAD")
+        credits = [credit_seed.credit("2026-01-01T10:00:20.000Z", SESSION, head)]
+        run = credit_seed.run_row(
+            SESSION, "2026-01-01T10:00:10Z", "run-1", BRANCH, repo=REPO_NAME, diff_base=head, head=head
+        )
+        credit_seed.seed(env["REVIEW_GATE_DIR"], env["REVIEW_FINDINGS_FILE"], self.repo, credits, [run])
+        return [str(findings_file) if arg == "{findings}" else arg for arg in args]
 
     def escape_text_file(self):
         return self.temp_root / "escape-text-outside-home.jsonl"
 
     def writer_stderr_lines(self, done):
-        """stderr lines with log-escape's escape-text append line left out."""
+        """stderr lines with log_escape.py's escape-text append line left out."""
         side_file = str(self.escape_text_file())
         return [line for line in done.stderr.strip().splitlines() if side_file not in line]
 
@@ -231,11 +260,11 @@ class AppendJsonlRowTest(unittest.TestCase):
         done = self.run_script(APPEND_JSONL_ROW, ["--strict", "review_escape"], stdin='{"class":"bug"}', home_set=False)
         self.assertEqual(done.returncode, 3, done.stderr)
 
-    def test_a_failed_append_prints_one_stderr_line_and_exits_0(self):
+    def test_a_failed_escape_append_prints_one_stderr_line_and_exits_4(self):
         script, args, _file_name, _expected_fields = CASES["review_escape"]
         (self.home / ".claude").write_text("a file where the directory should be\n")
         done = self.run_script(script, args)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 4, done.stderr)
         self.assertEqual(len(self.writer_stderr_lines(done)), 1, done.stderr)
         self.assertIn("could not append", done.stderr)
         self.assertIn("row dropped", done.stderr)

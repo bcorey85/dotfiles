@@ -136,6 +136,28 @@ def work_tree_tree(repo):
         return written.stdout.strip()
 
 
+def save_snapshot(repo, ref):
+    """The commit that stands for the work tree: HEAD on a clean tree, else a commit of work_tree_tree on HEAD kept
+    under `ref`. Raises WorkTreeTreeError, or GitCallError when `git status` fails."""
+    root = repo_root(repo)
+    if root is None:
+        raise WorkTreeTreeError(f"{repo} is not inside a git work tree")
+
+    head = git_output(root, "rev-parse", "--verify", "HEAD")
+    if not head:
+        raise WorkTreeTreeError(f"`git rev-parse HEAD` failed in {root}")
+
+    if not status_codes(root, strict=True):
+        return head
+
+    tree = work_tree_tree(root)
+    commit_argv = ["git", "commit-tree", tree, "-p", head, "-m", f"snapshot {ref}"]
+    committed = run_or_raise(commit_argv, WorkTreeTreeError, cwd=root, check=True)
+    snapshot = committed.stdout.strip()
+    run_or_raise(["git", "update-ref", ref, snapshot], WorkTreeTreeError, cwd=root, check=True)
+    return snapshot
+
+
 def take(repo):
     """The state to compare against later: the work tree root, every dirty file's status, and a hash of each dirty
     file, tracked or untracked. None when the repo is not in a git work tree."""

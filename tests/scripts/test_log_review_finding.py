@@ -188,9 +188,9 @@ TEST_AUDIT_FINDING_ARGS = ["kind=finding", "gate=test-intent-reviewer", "disposi
 
 
 class TestAuditRowTest(LoggerRepoCase):
-    def make_branch_with_uncommitted_fixes(self):
+    def make_branch_with_uncommitted_fixes(self, start_point="HEAD"):
         """A branch commit of 2 added lines, then an unstaged 1-line edit and an untracked 3-line file."""
-        self.git("checkout", "-q", "-b", "feature")
+        self.git("checkout", "-q", "-b", "feature", start_point)
         (self.repo / "branch.txt").write_text("a\nb\n")
         self.git("add", "branch.txt")
         self.git("commit", "-q", "-m", "branch work")
@@ -198,14 +198,17 @@ class TestAuditRowTest(LoggerRepoCase):
         (self.repo / "added_test.txt").write_text("x\ny\nz\n")
 
     def test_diff_base_measures_the_branch_and_the_working_tree_and_stores_the_merge_base(self):
-        self.make_branch_with_uncommitted_fixes()
+        self.git("commit", "-q", "--allow-empty", "-m", "main moves past the branch point")
+        branch_point = self.git("rev-parse", "main~1")
+        self.make_branch_with_uncommitted_fixes(start_point=branch_point)
         before = self.user_tree_state()
         self.log([*TEST_AUDIT_RUN_ARGS, "diff_base=main"])
 
         self.assertEqual(self.user_tree_state(), before)
         (run_row,) = row_files.local_rows(self.row_env, "review_run")
         self.assertEqual(run_row["diff_loc"], 7)
-        self.assertEqual(run_row["diff_base"], self.git("merge-base", "main", "HEAD"))
+        self.assertNotEqual(branch_point, self.git("rev-parse", "main"))
+        self.assertEqual(run_row["diff_base"], branch_point)
 
     def test_diff_base_with_a_typed_diff_loc_is_refused(self):
         done = self.log([*TEST_AUDIT_RUN_ARGS, "diff_base=main", "diff_loc=40"], expected_exit=1)

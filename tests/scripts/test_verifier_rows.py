@@ -1,9 +1,10 @@
+import contextlib
 import glob
+import io
 import json
 import os
 import pathlib
 import re
-import subprocess
 import sys
 import unittest
 
@@ -12,15 +13,12 @@ import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import plan_format
-import script_utils
 import verifier_rows
 from verifier_rows_fixture import (
     COMMENTED_TICKET,
-    ESCAPER,
     FINDER,
     SPEC,
     TICKET,
-    VERIFIER_ROWS_SCRIPT,
     RowsBase,
     done_row,
 )
@@ -480,7 +478,6 @@ class LogRowsTest(RowsBase):
         state = json.loads(state_file.read_text())
         self.assertEqual(self.git("rev-parse", "HEAD").strip(), state["head"])
         self.assertEqual(len(self.found.ids) + len(self.found.labels), len(state["lastRows"]))
-        self.assertEqual([], state["escapes"])
         self.assertRegex(state["at"], r"^\d{4}-\d\d-\d\dT[\d:]+\.\d{3}Z$")
 
 
@@ -572,108 +569,43 @@ class ChecklistTest(RowsBase):
                          verifier_rows.hotspots(str(self.repo), self.base))
 
 
-class EscapesTest(RowsBase):
-    def setUp(self):
-        super().setUp()
-        self.gap = {"item": "AC2: second", "verdict": "partial", "file": "src/f2.py", "line": 2, "evidence": "e",
-                    "guard": "check", "severity": "medium"}
+class RecordVerbTest(RowsBase):
+    REPORT = (
+        "### Verdicts\n"
+        "| Source item | Verdict | Evidence |\n"
+        "|-------------|---------|----------|\n"
+        "| Ticket #1: First thing works | done | `src/a.py:10` passes |\n"
+        "| Ticket #2: Second thing | done | `src/b.py:5` |\n"
+        "| Ticket #3: Third thing | done | `src/c.py:5` |\n"
+        "| AC1: First thing works | done | `tests/test_a.py:12` |\n"
+        "| AC2: Second thing | partial | `src/b.py:20` missing edge case |\n"
+        "| AC3: Third thing | done | `tests/test_c.py:30` |\n"
+    )
 
-    def run_escapes(self, rows, source="-"):
-        return subprocess.run([sys.executable, str(VERIFIER_ROWS_SCRIPT), "escapes", "--repo", str(self.repo),
-                               "--rows", source], capture_output=True, text=True, input=json.dumps(rows),
-                              env=self.env)
+    def record(self, *extra):
+        report = self.write("report.md", self.REPORT)
+        argv = ["record", "--repo", str(self.repo), "--base", self.base, "--criteria", "docs/plans/LED-9-thing",
+                "--report", str(report), *extra]
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            code = verifier_rows.main(argv)
+        return code, printed.getvalue()
 
-    def escape_rows(self):
-        return row_files.file_rows(self.env, "REVIEW_ESCAPES_FILE")
+    def test_record_turns_a_markdown_report_into_rows_and_a_state_result(self):
+        self.task_dir()
 
-    def test_a_gap_with_a_guard_logs_a_drift_gate_escape(self):
-        graded = {**self.gap, "level": "must-fix", "rule_id": "core:M3"}
+        code, printed = self.record()
 
-        done = self.run_escapes([graded, {**self.gap, "item": "AC3: third", "file": "src/f3.py", "guard": "none"}])
-
-        self.assertEqual(0, done.returncode, done.stderr)
-        self.assertEqual({"logged": 2, "skipped_duplicates": 0}, json.loads(done.stdout))
-        escapes = self.escape_rows()
-        self.assertEqual(["check", "none"], [e["guard"] for e in escapes])
-        self.assertEqual("drift-gate", escapes[0]["gate_missed"])
-        self.assertEqual("medium", escapes[0]["severity"])
-        self.assertEqual(("must-fix", "core:M3"), (escapes[0]["level"], escapes[0]["rule_id"]))
-
-    def test_the_same_escape_is_not_logged_twice_across_calls(self):
-        self.run_escapes([self.gap])
-
-        again = self.run_escapes([self.gap, {**self.gap, "item": "AC3: third"}])
-
-        self.assertEqual({"logged": 1, "skipped_duplicates": 1}, json.loads(again.stdout))
-        self.assertEqual(2, len(self.escape_rows()))
-
-    def test_an_escape_is_not_logged_again_after_log_rows_saves_the_rows_state(self):
-        self.run_escapes([self.gap])
-        branch = script_utils.current_branch(self.repo)
-        verifier_rows.log_rows(str(self.repo), branch, self.base, None, [], verifier_rows.RESULT_PASS)
-
-        again = self.run_escapes([self.gap])
-
-        self.assertEqual({"logged": 0, "skipped_duplicates": 1}, json.loads(again.stdout))
-        self.assertEqual(1, len(self.escape_rows()))
-
-    def test_the_same_escape_twice_in_one_call_is_logged_once(self):
-        done = self.run_escapes([self.gap, self.gap])
-
-        self.assertEqual({"logged": 1, "skipped_duplicates": 1}, json.loads(done.stdout))
-
-    def test_a_guard_the_logger_refuses_stops_the_run_before_any_write(self):
-        stub = self.temp_root / "refusing-logger"
-        stub_body = f'case "$*" in\n  *guard=wish*) echo refused >&2; exit 1 ;;\nesac\nexec bash "{ESCAPER}" "$@"\n'
-        stub.write_text(stub_body)
-        self.env["LOG_ESCAPE_SCRIPT"] = str(stub)
-
-        done = self.run_escapes([self.gap, {**self.gap, "item": "AC3: third", "guard": "wish"}])
-
-        self.assertEqual(2, done.returncode)
-        self.assertIn("nothing was written", done.stderr)
-        self.assertEqual([], self.escape_rows())
-
-    def test_a_logger_failing_mid_run_names_the_rows_not_logged_and_records_only_written_keys(self):
-        second = {**self.gap, "item": "AC3: third", "file": "src/f3.py"}
-        os.environ["LOG_ESCAPE_SCRIPT"] = self.failing_write_logger(ESCAPER, "desc=AC3")
-
-        with self.assertRaises(verifier_rows.CriteriaError) as caught:
-            verifier_rows.log_escapes(str(self.repo), [self.gap, second])
-
-        self.assertIn("NOT logged: drift-gate escape: AC3: third", str(caught.exception))
-        self.assertEqual(1, len(self.escape_rows()))
+        self.assertEqual(0, code)
+        self.assertEqual({"criteria": "NEEDS CHANGES", "gaps": 1, "deferred": 0}, json.loads(printed))
+        logged = row_files.local_rows(self.row_env)
+        self.assertEqual(["review_run", "review_finding"], [row["_type"] for row in logged])
+        self.assertEqual({"plan-verifier"}, {row["gate"] for row in logged})
+        self.assertEqual({"LED-9-thing"}, {row["branch"] for row in logged})
         state_file = next((self.temp_root / "state" / "verifier-rows").glob("*.json"))
         state = json.loads(state_file.read_text())
-        self.assertEqual([verifier_rows.escape_key(self.gap)], state["escapes"])
-
-    def test_a_gap_with_no_guard_exits_2_and_logs_nothing(self):
-        bare = {key: value for key, value in self.gap.items() if key != "guard"}
-
-        done = self.run_escapes([self.gap, bare])
-
-        self.assertEqual(2, done.returncode)
-        self.assertIn("needs a `guard`", done.stderr)
-        self.assertEqual([], self.escape_rows())
-
-    def test_a_row_that_is_not_a_gap_exits_2(self):
-        done = self.run_escapes([{**self.gap, "verdict": "done"}])
-
-        self.assertEqual(2, done.returncode)
-        self.assertIn("is not a gap", done.stderr)
-
-    def test_a_gaps_object_is_read_as_its_gap_list(self):
-        done = self.run_escapes({"gaps": [self.gap]})
-
-        self.assertEqual({"logged": 1, "skipped_duplicates": 0}, json.loads(done.stdout))
-
-    def test_a_detached_head_exits_2(self):
-        self.git("checkout", "-q", "--detach")
-
-        done = self.run_escapes([self.gap])
-
-        self.assertEqual(2, done.returncode)
-        self.assertIn("detached HEAD", done.stderr)
+        self.assertEqual("NEEDS CHANGES", state["result"])
+        self.assertEqual(["AC2: Second thing"], [gap["item"] for gap in state["gaps"]])
 
 
 @unittest.skipUnless(toolkit_paths.REAL_PLANS_ENABLED, toolkit_paths.REAL_PLANS_SKIP_REASON)

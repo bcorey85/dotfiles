@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Plan-verifier verdict rows: the inputs a verifier is given, the checks on what it returns, and the logged rows.
 
-Library: resolve_inputs, verifier_prompt, checked_rows, log_rows, checklist; review/review_driver.py --criteria
-calls them.
-CLI: verifier_rows.py escapes --repo <repo> --rows <file|->
-  Logs a drift-gate escape row for each gap row that carries a `guard` (and optionally a `level`, a `rule_id` or
-  the legacy `severity`). A gap already
-  logged for this repo and branch is not logged again. Prints {"logged": n, "skipped_duplicates": m}.
-  Exit 0 done, 2 bad input with nothing logged.
+Library: resolve_inputs, verifier_prompt, record_verdict, checklist; review/review_driver.py --criteria calls them.
+CLI: verifier_rows.py record --repo <repo> --base <commit> --criteria <ticket|dir|plan> --report <file> [--branch <b>]
+  Turns a plan-verifier markdown report into plan-verifier rows and stores the verdict in the branch's state.
+  `--branch` defaults to the branch of the checkout. Prints {"criteria": <result>, "gaps": n, "deferred": m}.
+  Exit 0 done, 2 bad input with nothing logged, 4 branch unresolved: the rows are written with failed=["branch"].
 """
 import argparse
 import datetime
@@ -21,6 +19,7 @@ import sys
 import typing
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
+import branch_identity
 import close_pass_boxes
 import gate_env
 import iso_time
@@ -109,7 +108,33 @@ class CriteriaInputs(typing.NamedTuple):
     manual_count: int
 
 
+class BranchChoice(typing.NamedTuple):
+    """The branch rows are written for: `name` is None, and `problem` says why, when no branch resolves."""
+
+    name: str | None
+    problem: str | None
+
+
+class VerdictRecord(typing.NamedTuple):
+    """What `record_verdict` logged: the kept rows, the deferred close-pass rows, the gap rows among the kept ones, the
+    result word, and whether the verifier found no criteria in scope."""
+
+    rows: list
+    deferred: list
+    gaps: list
+    result: str
+    not_applicable: bool
+
+
 run = functools.partial(script_utils.run_or_raise, error_type=CriteriaError)
+
+
+def branch_for_rows(repo):
+    """The BranchChoice of the checkout in `repo`, on a detached HEAD too."""
+    try:
+        return BranchChoice(branch_identity.branch_of(repo), None)
+    except branch_identity.BranchUnresolvedError as error:
+        return BranchChoice(None, str(error))
 
 
 def ticket_label(ticket):
@@ -511,19 +536,16 @@ def state_path(repo_name, branch):
     return script_utils.state_file_path(folder, f"{repo_name}-{branch}", ".json")
 
 
-def load_rows_state(path):
-    state = script_utils.read_json_object(path)
-    escapes = state.get("escapes")
-    state["escapes"] = escapes if isinstance(escapes, list) else []
-    return state
+def state_rows(rows):
+    return [{"item": row["item"], "verdict": row["verdict"], "evidence": row["evidence"]} for row in rows]
 
 
-def save_rows_state(path, state, head, rows=None):
+def save_rows_state(path, state, head, rows, result, gaps):
     state["head"] = head
     state["at"] = iso_time.utc_millisecond_text(datetime.datetime.now(datetime.timezone.utc))
-    if rows is not None:
-        state["lastRows"] = [{"item": row["item"], "verdict": row["verdict"], "evidence": row["evidence"]}
-                             for row in rows]
+    state["lastRows"] = state_rows(rows)
+    state["result"] = result
+    state["gaps"] = state_rows(gaps)
     path.parent.mkdir(parents=True, exist_ok=True)
     script_utils.write_text_atomically(path, json.dumps(state, indent=1))
 
@@ -549,8 +571,10 @@ def write_all(writes, cwd, after_write=None):
 
 
 def finding_prefix(repo_name, branch, gate="plan-verifier"):
-    """The logger arguments every verify-lane row carries."""
-    return [f"repo={repo_name}", f"branch={branch}", "lane=verify", f"scope={SCOPE_BRANCH_EXIT}", "phase=-",
+    """The logger arguments every verify-lane row carries. With no `branch` the logger resolves it itself and writes
+    failed=["branch"] when it cannot."""
+    branch_args = [f"branch={branch}"] if branch else []
+    return [f"repo={repo_name}", *branch_args, "lane=verify", f"scope={SCOPE_BRANCH_EXIT}", "phase=-",
             "iter=0", f"gate={gate}"]
 
 
@@ -566,7 +590,8 @@ def grade_args(row):
 
 def log_rows(repo, branch, base, inputs, rows, result):
     """Log the plan-verifier run row (`diff_base=<base>`, no result for NA) and one plan-drift finding per gap, each
-    call checked with `--check` first so a refusal writes nothing. Saves the rows to the state. Raises CriteriaError."""
+    call checked with `--check` first so a refusal writes nothing. Saves the rows, the result and the gaps to the
+    branch's state; with no branch there is no state to save. Raises CriteriaError."""
     repo_name = script_utils.repo_name(pathlib.Path(repo))
     finder = review_row_logger.finding_logger()
     gaps = [row for row in rows if is_gap(row)]
@@ -582,9 +607,22 @@ def log_rows(repo, branch, base, inputs, rows, result):
         writes.append({"label": f"plan-drift finding: {log_text(row['item'], 80)}", "argv": argv})
     check_all(writes, repo)
     write_all(writes, repo)
+    if not branch:
+        return
     head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
     path = state_path(repo_name, branch)
-    save_rows_state(path, load_rows_state(path), head, rows)
+    save_rows_state(path, script_utils.read_json_object(path), head, rows, result, gaps)
+
+
+def record_verdict(repo, branch, base, inputs, reply):
+    """Check a plan-verifier reply, log its rows and store the verdict. `branch` is None when none resolves: the rows
+    are then written with failed=["branch"]. Raises CriteriaError."""
+    rows, deferred = checked_rows(reply, inputs, plan_lines_of(inputs))
+    not_applicable = not rows and not deferred
+    result = verdict_result(rows, not_applicable)
+    log_rows(repo, branch, base, inputs, rows, result)
+    gaps = [row for row in rows if is_gap(row)]
+    return VerdictRecord(rows, deferred, gaps, result, not_applicable)
 
 
 def checklist(inputs, rows, hotspot_paths):
@@ -633,86 +671,39 @@ def checklist_lines(inputs, rows, hotspot_paths):
     return lines
 
 
-# ---------- escapes ----------
+# ---------- record ----------
 
-def escape_key(row):
-    return f"{log_text(row['item'])}\t{row['file']}"
-
-
-def read_gap_rows(source):
-    text = sys.stdin.read() if source == "-" else read_source(source, "rows file")
-    try:
-        found = json.loads(text)
-    except ValueError as error:
-        raise CriteriaError(f"rows are not valid JSON: {error}") from error
-    if isinstance(found, dict):
-        found = found.get("gaps", found.get("rows"))
-    if not isinstance(found, list) or not found:
-        raise CriteriaError("rows must be a non-empty JSON list of gap rows (or an object with `gaps`)")
-    for index, row in enumerate(found):
-        if not isinstance(row, dict) or row.get("verdict") not in VERDICTS or not row.get("item"):
-            raise CriteriaError(f"row {index} needs `item` and a verdict in {', '.join(VERDICTS)}")
-        if not is_gap(row):
-            raise CriteriaError(f"row {index}: `{log_text(row['item'], 80)}` is not a gap")
-        if not row.get("guard"):
-            raise CriteriaError(f"row {index}: `{log_text(row['item'], 80)}` needs a `guard` "
-                                "(see escape-ratchet.md)")
-        if not row.get("file"):
-            raise CriteriaError(f"row {index}: `{log_text(row['item'], 80)}` needs a `file`")
-    return found
-
-
-def log_escapes(repo, rows):
-    """{"logged": n, "skipped_duplicates": m}: one drift-gate escape row per gap with a guard, none already logged for
-    this repo and branch. Raises CriteriaError with nothing logged on a refusal."""
-    top = pathlib.Path(repo).resolve()
-    branch = script_utils.current_branch(top)
-    if not branch:
-        raise CriteriaError("detached HEAD: check out the branch")
-    repo_name = script_utils.repo_name(top)
-    path = state_path(repo_name, branch)
-    state = load_rows_state(path)
-    escaper = script_utils.toolkit_script("LOG_ESCAPE_SCRIPT", "scripts/telemetry/log-escape")
-    writes = []
-    skipped = 0
-    seen = set(state["escapes"])
-    for row in rows:
-        key = escape_key(row)
-        if key in seen:
-            skipped += 1
-            continue
-        seen.add(key)
-        argv = ["bash", escaper, f"repo={repo_name}", "stage_found=verify", "gate_missed=drift-gate",
-                "class=plan-drift", "lane=eng-spec", f"guard={row['guard']}", "miss_reason=unknown",
-                f"desc={log_text(row['item'])}", f"file={row['file']}"]
-        argv.extend(grade_args(row))
-        if row.get("severity"):
-            argv.append(f"severity={row['severity']}")
-        writes.append({"label": f"drift-gate escape: {log_text(row['item'], 80)}", "argv": argv, "key": key})
-    check_all(writes, top)
-    head = script_utils.git_output(top, "rev-parse", "HEAD") or ""
-
-    def record(write):
-        state["escapes"].append(write["key"])
-        save_rows_state(path, state, head)
-
-    write_all(writes, top, record)
-    return {"logged": len(writes), "skipped_duplicates": skipped}
+def record_report(args):
+    """Record the verdict of the report `args` names; returns (the printed counts, the BranchChoice used)."""
+    top = str(pathlib.Path(args.repo).resolve())
+    inputs = resolve_inputs(top, args.criteria)
+    report = read_source(args.report, "report")
+    choice = BranchChoice(args.branch, None) if args.branch else branch_for_rows(top)
+    record = record_verdict(top, choice.name, args.base, inputs, {"text": report})
+    counts = {"criteria": record.result, "gaps": len(record.gaps), "deferred": len(record.deferred)}
+    return counts, choice
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     verbs = parser.add_subparsers(dest="verb", required=True)
-    escapes = verbs.add_parser("escapes", help="log the escape rows of gap rows that carry a guard")
-    escapes.add_argument("--repo", required=True)
-    escapes.add_argument("--rows", required=True, help="a JSON file of gap rows, or - for stdin")
+    record = verbs.add_parser("record", help="log the plan-verifier rows of a markdown report and store the verdict")
+    record.add_argument("--repo", required=True)
+    record.add_argument("--base", required=True)
+    record.add_argument("--criteria", required=True, help="a ticket, task dir or plan; empty finds the branch's")
+    record.add_argument("--report", required=True, help="a file holding the plan-verifier's markdown report")
+    record.add_argument("--branch", default=None, help="default: the branch of the checkout")
     args = parser.parse_args(argv)
     try:
-        counts = log_escapes(args.repo, read_gap_rows(args.rows))
-    except CriteriaError as error:
+        counts, choice = record_report(args)
+    except (CriteriaError, ValueError) as error:
         print(f"verifier_rows: {error}", file=sys.stderr)
         return 2
     print(json.dumps(counts))
+    if choice.problem:
+        print(f"verifier_rows: branch unresolved, rows written with failed=[branch]: {choice.problem}",
+              file=sys.stderr)
+        return branch_identity.UNRESOLVED_EXIT
     return 0
 
 

@@ -192,8 +192,8 @@ def lenses_for_paths(paths):
                  in pairs)
 
 
-ISSUE_CHARS = 240
-MAX_LISTED_ISSUES = 50
+FINDING_CHARS = 240
+MAX_LISTED_FINDINGS = 50
 MAX_LISTED_PATHS = 40
 FIX_DIFF_LINE = (
     "Round-one fix diff (what the coder changed since the first review; read it, and review only "
@@ -201,16 +201,16 @@ FIX_DIFF_LINE = (
 )
 
 FENCE = (
-    'Fix only the issues listed below. Do not refactor surrounding code. Do not "improve" things you '
+    'Fix only the findings listed below. Do not refactor surrounding code. Do not "improve" things you '
     "notice along the way. Do not rename, restructure, or add abstractions that aren't required by the "
     'fix itself. A focused 5-line fix is the right output, not a 50-line cleanup PR.\n'
     '\n'
-    'After fixing each issue, check all callers and consumers of the changed code. If a fix changes a '
+    'After fixing each finding, check all callers and consumers of the changed code. If a fix changes a '
     'method signature, return type, or behavioral contract, update every caller in the same pass. Do not '
     'leave callers out of sync.\n'
     '\n'
-    'If a listed issue turns out to be a false positive on inspection, skip it and report why. Do not '
-    '"fix" issues that aren\'t actually broken just because the reviewer flagged them.'
+    'If a listed finding turns out to be a false positive on inspection, skip it and report why. Do not '
+    '"fix" findings that aren\'t actually broken just because the reviewer flagged them.'
 )
 
 SCOPED_TESTS = (
@@ -219,7 +219,7 @@ SCOPED_TESTS = (
 )
 
 OUT_OF_SCOPE_RULE = (
-    "A change to an existing file that is outside the review's files and that no issue names may be put back "
+    "A change to an existing file that is outside the review's files and that no finding names may be put back "
     "after your pass."
 )
 
@@ -231,14 +231,14 @@ TEST_STRATEGY_RULE = (
 )
 
 
-def review_scope_lines(repo, owned, prior_issues):
+def review_scope_lines(repo, owned, prior_findings):
     lines = [f"Repo root: {repo}", "Review scope (this round):", "  owned files:"]
     for path in owned:
         lines.append(f"    - {path}")
-    if prior_issues:
-        lines.append("  prior issues:")
-    for item in prior_issues:
-        lines.append(f"    - issue: {json.dumps(item['issue'])}")
+    if prior_findings:
+        lines.append("  prior findings:")
+    for item in prior_findings:
+        lines.append(f"    - finding: {json.dumps(item['finding'])}")
         lines.append(f"      status: {item['status']}")
         lines.append(f"      file: {item['file']}")
         if item.get("reason"):
@@ -261,12 +261,12 @@ def run_notes_block(notes):
 
 def listed_texts(texts, full_file, noun):
     """The lines that list `texts` in the coder prompt, overflowing long lists to `full_file`."""
-    listed = texts[:MAX_LISTED_ISSUES]
+    listed = texts[:MAX_LISTED_FINDINGS]
     collapsed = [script_utils.one_line(text, None) for text in listed]
-    shown = [text[:ISSUE_CHARS] for text in collapsed]
+    shown = [text[:FINDING_CHARS] for text in collapsed]
     lines = [f"{index}. {text}" for index, text in enumerate(shown, 1)]
-    overflow = len(texts) > MAX_LISTED_ISSUES
-    too_long = any(len(text) > ISSUE_CHARS for text in collapsed)
+    overflow = len(texts) > MAX_LISTED_FINDINGS
+    too_long = any(len(text) > FINDING_CHARS for text in collapsed)
     if not (overflow or too_long):
         return lines
 
@@ -274,7 +274,7 @@ def listed_texts(texts, full_file, noun):
     full_texts = [f"{index}. {text}" for index, text in enumerate(texts, 1)]
     script_utils.write_text_atomically(full_file, "\n\n".join(full_texts) + "\n")
     if overflow:
-        lines.append(f"{noun.capitalize()}s {MAX_LISTED_ISSUES + 1} to {len(texts)} are only in {full_file}.")
+        lines.append(f"{noun.capitalize()}s {MAX_LISTED_FINDINGS + 1} to {len(texts)} are only in {full_file}.")
     lines.append(f"Full text of every {noun}, in the same numbers: {full_file}. Read it before you fix.")
     return lines
 
@@ -309,14 +309,14 @@ def fix_plan_lines(repo, plan, phase):
 
 
 def coder_prompt(repo, findings, files, list_dir, run_notes="", plan_lines_text=()):
-    """The fix coder's brief."""
-    body = [f"Repo root: {repo}", *plan_lines_text, "", FENCE, "", "## Issues", ""]
-    body += listed_texts(findings, list_dir / "issues.txt", "issue")
+    """The fix coder's prompt."""
+    body = [f"Repo root: {repo}", *plan_lines_text, "", FENCE, "", "## Findings", ""]
+    body += listed_texts(findings, list_dir / "findings.txt", "finding")
     body += [
         "",
-        "For each issue you skip, write one line in your report "
+        "For each finding you skip, write one line in your report "
         f"in the form `{SKIPPED_MARKER} <n>: <reason>`, "
-        "where n is the issue's number. When you stop on a PLAN-IMPACT, write that line for each issue "
+        "where n is the finding's number. When you stop on a PLAN-IMPACT, write that line for each finding "
         "you left unapplied.",
         "",
         SCOPED_TESTS,
@@ -331,9 +331,9 @@ def coder_prompt(repo, findings, files, list_dir, run_notes="", plan_lines_text=
 
 
 COMMENT_FINDING_RULE = (
-    "When an issue says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. "
-    "Never change code behavior to make a comment true. When an issue says the code is wrong and the comment is "
-    "right, it is a code issue: fix the code."
+    "When a finding says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. "
+    "Never change code behavior to make a comment true. When a finding says the code is wrong and the comment is "
+    "right, the finding is about the code: fix the code."
 )
 
 
@@ -415,7 +415,7 @@ def reviewer_brief(header, handoff, repo):
         )
         if has_decisions:
             lines.append(
-                f"A question that a ruling recorded in `{plan_format.DECISION_LOG_NAME}` or in the plan "
+                f"A point that a ruling recorded in `{plan_format.DECISION_LOG_NAME}` or in the plan "
                 "answers is not an ask: do not file it."
             )
     lines += ["Handoff:", handoff]
@@ -423,13 +423,13 @@ def reviewer_brief(header, handoff, repo):
 
 
 def context_block(role, action, repo):
-    """Live /review's reviewer context: prior issues, the plan brief with the notes as its handoff, and the plan's
+    """Live /review's reviewer context: prior findings, the plan brief with the notes as its handoff, and the plan's
     test strategy for the test-reviewer."""
     notes = action.get("notes")
     parts = []
-    prior_issues = action.get("prior_issues") or []
-    if prior_issues:
-        scope_lines = review_scope_lines(repo, action["files"], prior_issues)
+    prior_findings = action.get("prior_findings") or []
+    if prior_findings:
+        scope_lines = review_scope_lines(repo, action["files"], prior_findings)
         parts.append("\n".join(scope_lines))
     if action.get("fix_diff"):
         parts.append(FIX_DIFF_LINE + action["fix_diff"])
@@ -466,7 +466,7 @@ def role_review_prompt(role, action, repo, agents_dir=None):
     return (
         f"{prefix}Inspect {diff_source} and read any untracked new files in: {file_list}."
         f"{note_line}{lens_line}"
-        "\nYou are read-only: do NOT edit any files and do NOT spawn subagents."
+        "\nYou are read-only: do NOT edit any files and do NOT dispatch subagents."
         "\nReturn ONLY JSON matching the supplied schema (ignore any prose report format). "
         "Severity mapping: 'fix' for verified defects with a clear correction, 'ask' when a premise is unconfirmed "
         "or multiple corrections are defensible, 'advisory' for minor nits. "
@@ -474,15 +474,15 @@ def role_review_prompt(role, action, repo, agents_dir=None):
         "pack (form 'core:M3', 'code:S1'), and 'class', one of "
         f"{', '.join(review_row_vocab.FINDING_CLASSES)}: 'fix' carries must-fix or should-fix, 'advisory' carries "
         "nit, 'ask' carries the level its defect would get. "
-        "Return an empty findings list if there are no issues."
+        "Return an empty findings list if there are no findings."
     )
 
 
-def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
-    """Live /review's coder brief for the `issues` texts (fence, SKIPPED line, scoped tests, files in scope,
+def fix_prompt(repo, findings, action, list_dir, agents_dir=None):
+    """Live /review's fix coder prompt for the `findings` texts (fence, SKIPPED line, scoped tests, files in scope,
     out-of-scope rule), with the coder role text and the comment rule."""
     plan_lines_text = fix_plan_lines(repo, action.get("plan"), action.get("phase"))
-    brief = coder_prompt(repo, issues, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "",
+    brief = coder_prompt(repo, findings, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "",
                          plan_lines_text=plan_lines_text)
     instructions = strip_output_format(harness_call.role_body(agents_dir, "coder"))
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
@@ -490,9 +490,10 @@ def fix_prompt(repo, issues, action, list_dir, agents_dir=None):
 
 
 def domain_sources(repo, plan):
-    """The files a ruler reads before it hands a coder's question to the user: every glossary the repo tracks, then the
-    plan and, when the plan has a folder of its own under the plans directory, the criteria, ticket and decision log
-    in it that exist. `plan` is absolute or repo-relative; a plan outside the repo is listed by absolute path, alone."""
+    """The files a ruler reads before it hands a coder's open question to the user: every glossary the repo tracks,
+    then the plan and, when the plan has a folder of its own under the plans directory, the criteria, ticket and
+    decision log in it that exist. `plan` is absolute or repo-relative; a plan outside the repo is listed by
+    absolute path, alone."""
     sources = domain_language.tracked_glossaries(repo)
     if not plan:
         return sources
@@ -519,8 +520,8 @@ def rule_asks_prompt(asks, notes=None):
     note_line = f"\nCaller notes: {notes}\n" if notes else ""
     return (
         "Nobody is at the keyboard: decide each review ask on its own merits from the codebase and diff."
-        f"{note_line}\nYou are read-only: do NOT edit files and do NOT spawn subagents.\n"
-        "Return ONLY JSON matching the schema with decision 'accept' (fix it), 'reject' (leave as is) or "
+        f"{note_line}\nYou are read-only: do NOT edit files and do NOT dispatch subagents.\n"
+        "Return ONLY JSON matching the schema with ruling 'accept' (fix it), 'reject' (leave as is) or "
         "'user' (only the user can settle it: a product, scope or acceptance-criteria choice the code and plan "
         f"do not answer) and a short reason for each id:\n{bullets}\n"
     )
@@ -530,13 +531,13 @@ def coder_questions_prompt(questions, sources):
     numbered = "\n".join(f"{number}. {question}" for number, question in enumerate(questions, 1))
     source_line = f" and these files: {', '.join(sources)}" if sources else ""
     return (
-        "A coder finished its work and left the questions below for the user. Nobody is at the keyboard.\n"
-        "You are read-only: do NOT edit files and do NOT spawn subagents.\n"
-        f"For each question, read the code it names{source_line}.\n"
-        "- One of them answers it: decision 'settled', the answer in one or two sentences, the file:line that "
+        "A coder finished its work and left the open questions below for the user. Nobody is at the keyboard.\n"
+        "You are read-only: do NOT edit files and do NOT dispatch subagents.\n"
+        f"For each open question, read the code it names{source_line}.\n"
+        "- One of them answers it: ruling 'settled', the answer in one or two sentences, the file:line that "
         "answers it as the source, and needs_edit true when the answer calls for a change the coder has not made.\n"
-        "- A tradeoff between defensible behaviors, a change to a contract or acceptance criterion, or a step only "
-        "the user can take (a sign-off, a live check, a credential), or none of them answers it: decision 'user', "
+        "- A tradeoff between defensible behaviors, a change to a contract or an AC, or a step only "
+        "the user can take (a sign-off, a live check, a credential), or none of them answers it: ruling 'user', "
         "with the files you read as the source.\n"
         f"Return ONLY JSON matching the schema, one ruling per question number:\n{numbered}\n"
     )

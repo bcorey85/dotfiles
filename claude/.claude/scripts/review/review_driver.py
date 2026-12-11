@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Headless review loop over review_core.py for Claude Code, Antigravity and Pi; harness_call.py makes each call.
 
-This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round caps.
+This shell holds zero loop state of its own; review_core.py owns all state transitions, guards, and round budgets.
 """
 
 import argparse
@@ -56,11 +56,11 @@ RULINGS_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object",
-                "required": ["id", "decision", "reason"],
+                "required": ["id", "ruling", "reason"],
                 "additionalProperties": False,
                 "properties": {
                     "id": {"type": "string", "minLength": 1},
-                    "decision": {"type": "string", "enum": [*review_core.VALID_DECISIONS, "user"]},
+                    "ruling": {"type": "string", "enum": [*review_core.VALID_RULINGS, "user"]},
                     "reason": {"type": "string", "minLength": 1},
                 },
             },
@@ -77,8 +77,8 @@ def run_core(*args):
 
 
 def skipped_fixes(report, fixes):
-    """Finding id -> the coder's reason, for each issue its report marks SKIPPED and is not covered by another."""
-    skips = coder_report.skipped_issues(report, len(fixes))
+    """Finding id -> the coder's reason, for each finding its report marks SKIPPED and is not covered by another."""
+    skips = coder_report.skipped_findings(report, len(fixes))
     return {fixes[number - 1]["id"]: line for number, line in skips.items()}
 
 
@@ -107,12 +107,12 @@ def run_fix_step(harness, repo, action, opts, tmpdir, state_path):
     agents_dir = opts.get("agents_dir")
     fixes = action.get("fixes", [])
     check = action.get("check") or {}
-    issues = [review_loop_plan.finding_text(finding) for finding in fixes] or [
+    finding_texts = [review_loop_plan.finding_text(finding) for finding in fixes] or [
         f"The check command fails. Fix the cause. Its whole output, with the failing files, is in "
         f"{check.get('log')}.\nThe end of its output:\n{check.get('tail')}"]
     list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
-    prompt = review_loop_plan.fix_prompt(repo, issues, action, list_dir, agents_dir=agents_dir)
+    prompt = review_loop_plan.fix_prompt(repo, finding_texts, action, list_dir, agents_dir=agents_dir)
     exit_if_checkout_held(repo)
     report = invoke_harness(
         harness,
@@ -203,7 +203,7 @@ def valid_rulings(reply):
             return False
         if not all(isinstance(value, str) and value for value in ruling.values()):
             return False
-        if ruling["decision"] not in fields["decision"]["enum"]:
+        if ruling["ruling"] not in fields["ruling"]["enum"]:
             return False
     return True
 
@@ -237,14 +237,14 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     last_next = action
     for ask in asks:
         ruling = by_id.get(ask["id"])
-        if not ruling or ruling.get("decision") not in review_core.VALID_DECISIONS:
+        if not ruling or ruling.get("ruling") not in review_core.VALID_RULINGS:
             user_asks.add(ask["id"])
             continue
-        decision = ruling["decision"]
+        verdict = ruling["ruling"]
         reason = ruling["reason"]
         _, res = run_core(
-            "rule", "--state", state_path, "--id", ask["id"], "--decision", decision, "--reason", reason,
-            "--decided-by", review_core.DECIDED_BY_SESSION,
+            "rule", "--state", state_path, "--id", ask["id"], "--ruling", verdict, "--reason", reason,
+            "--ruled-by", review_core.RULED_BY_SESSION,
         )
         last_next = res["next"]
     return last_next
@@ -331,10 +331,10 @@ def drive_review(
 
 def credit_refusal(action, repo, criteria_run=False):
     """None when the loop's last action earns the review credit, else why it does not. Every credited ending
-    needs a valid full-check receipt for the final tree: at the round cap a passed one or a CI gate, or a green
-    local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate accepts.
-    A receipt that defers to CI counts at the round cap only when every unskipped GitHub run on the tree is green;
-    on a `--criteria` run (`criteria_run`) it counts elsewhere only on the same condition."""
+    needs a valid full-check receipt for the final tree: at the end of the round budget a passed one or a CI gate,
+    or a green local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate
+    accepts. A receipt that defers to CI counts at the end of the round budget only when every unskipped GitHub run
+    on the tree is green; on a `--criteria` run (`criteria_run`) it counts elsewhere only on the same condition."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:
@@ -402,7 +402,7 @@ def resume_refusal(repo, state_path, incoming):
     if reason not in CREDITED_REASONS:
         return ended
     creditable = {state.get("review_tree")}
-    # The round cap ends after a verified fix pass that no later round reviews.
+    # The round budget ends after a verified fix pass that no later round reviews.
     if reason == review_core.MAX_ROUNDS_REACHED:
         creditable.add(state.get("accepted_tree"))
     try:

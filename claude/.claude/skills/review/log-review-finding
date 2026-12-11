@@ -95,7 +95,7 @@
 #       fixed      code changed because of this finding
 #       skipped_fp judged a false positive
 #       deferred   real, moved to the branch-exit triage queue
-#       ask        needs a human decision
+#       ask        needs a human ruling
 #       none       not yet dispositioned
 #     desc="one line"             desc=- reads the text from stdin (a quoted heredoc), so quotes,
 #       backticks and semicolons in it reach the script as written; empty stdin is refused
@@ -105,13 +105,13 @@
 #     source=round|last-pass|fix-diff|class|gate|scoped   (`fix` rows) where the
 #       finding came from: a review round, the final read or the scoped re-review
 #       after the cap (the run row's source words), an open class member at the
-#       round cap, the execution gate, or the one reviewer scoped to the files a
+#       round budget, the execution gate, or the one reviewer scoped to the files a
 #       coder changed after the cap. Only class and scoped may defer. The review
 #       loop sends round, last-pass and fix-diff only, and none of those may defer;
 #       class, gate and scoped come from no current script. A code-reviewer or docs-reviewer
 #       `fix` row with actioned=deferred at scope phase or standalone is refused without one.
 #     ask_decided_by=user|session  (optional, ask outcome rows) who ruled on the ask:
-#       the user, or the session itself when the repo hands ask decisions to it.
+#       the user, or the session itself when the repo hands ask rulings to it.
 #     docs_kind=stale|new          (optional, class=docs rows only) set by the review loop
 #       script, never by a model: `new` when the cited line is one the diff under review
 #       added, `stale` when the line was there before it. Any other value, or the key on a

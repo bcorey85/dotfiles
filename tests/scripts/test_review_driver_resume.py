@@ -69,7 +69,7 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         ask_id = paused["asks"][0]["id"]
         state_path = os.path.join(root, "state.json")
         subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", ask_id,
-                        "--decision", "reject"], check=True, capture_output=True)
+                        "--ruling", "reject"], check=True, capture_output=True)
 
         resumed = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
@@ -86,7 +86,7 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         paused = json.loads(self.run_driver(root, repo, env, "--check", check).stdout)
         state_path = os.path.join(root, "state.json")
         subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
-                        "--decision", "reject"], check=True, capture_output=True)
+                        "--ruling", "reject"], check=True, capture_output=True)
 
         self.assertIsNotNone(full_check_receipt.receipt_problem(repo, accepts_skipped=True))
         resumed = json.loads(self.run_driver(root, repo, env, "--check", check, "--resume").stdout)
@@ -103,7 +103,7 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         paused = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file).stdout)
         state_path = os.path.join(root, "state.json")
         subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
-                        "--decision", "reject"], check=True, capture_output=True)
+                        "--ruling", "reject"], check=True, capture_output=True)
 
         resumed = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file,
                                              "--resume").stdout)
@@ -156,7 +156,7 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         paused = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file).stdout)
         state_path = os.path.join(root, "state.json")
         subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
-                        "--decision", "reject"], check=True, capture_output=True)
+                        "--ruling", "reject"], check=True, capture_output=True)
         first = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file,
                                            "--resume").stdout)
         self.assertEqual(first["credit"], "recorded")

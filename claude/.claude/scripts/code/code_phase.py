@@ -11,7 +11,7 @@ gate_commands.py, and runs coder_packet.py (no packet with `-` as the plan). Rec
 `<run folder>/phase.json` and prints the phase base, the route line, then the packet between markers.
 
 `after-coder`: waits on the coder and prints its report once, with its plan-impact line (code_wait.py), settles its
-open questions (a read-only ruler call, rulings in `<run folder>/coder-questions.json`), runs `coder_gate.py finish`,
+open questions (a read-only ruler call, rulings in `<run folder>/coder-asks.json`), runs `coder_gate.py finish`,
 starts the review driver with the phase's base, plan and phase plus the flags after `--` (`--notes-file` added when
 `<run folder>/run-notes.txt` exists), waits on it, and routes its result. On a clean `done` it runs
 phase_change_file.py and ticks the phase. `-` as the agent id skips the coder wait and the gate: a resume that only
@@ -74,7 +74,7 @@ REVIEW_WAIT_SECONDS = 3 * 3600
 PACKET_BEGIN = "-----BEGIN PACKET-----"
 PACKET_END = "-----END PACKET-----"
 LISTED_FINDINGS = ("fixed", "skipped", "advisory", "rejected")
-QUESTIONS_FILE = "coder-questions.json"
+ASKS_FILE = "coder-asks.json"
 QUESTION_SETTLED = "settled"
 QUESTION_FOR_USER = "user"
 RULER_TOOLS = "Read,Glob,Grep"
@@ -89,11 +89,11 @@ RULINGS_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object",
-                "required": ["number", "decision", "answer", "source", "needs_edit"],
+                "required": ["number", "ruling", "answer", "source", "needs_edit"],
                 "additionalProperties": False,
                 "properties": {
                     "number": {"type": "integer", "minimum": 1},
-                    "decision": {"type": "string", "enum": [QUESTION_SETTLED, QUESTION_FOR_USER]},
+                    "ruling": {"type": "string", "enum": [QUESTION_SETTLED, QUESTION_FOR_USER]},
                     "answer": {"type": "string"},
                     "source": {"type": "string"},
                     "needs_edit": {"type": "boolean"},
@@ -349,19 +349,19 @@ def wait_coder(agent_id, progress, deadline):
 
 
 def question_for_user(question, why):
-    return {"question": question, "decision": QUESTION_FOR_USER, "answer": why, "source": "", "needs_edit": False}
+    return {"question": question, "ruling": QUESTION_FOR_USER, "answer": why, "source": "", "needs_edit": False}
 
 
 def question_ruling(question, raw):
     """The saved ruling of one question from the ruler's raw item; a malformed item leaves the question to the user."""
-    if not isinstance(raw, dict) or raw.get("decision") not in (QUESTION_SETTLED, QUESTION_FOR_USER):
+    if not isinstance(raw, dict) or raw.get("ruling") not in (QUESTION_SETTLED, QUESTION_FOR_USER):
         return question_for_user(question, "the ruler gave no ruling for this question")
     return {
         "question": question,
-        "decision": raw["decision"],
+        "ruling": raw["ruling"],
         "answer": str(raw.get("answer") or ""),
         "source": str(raw.get("source") or ""),
-        "needs_edit": raw["decision"] == QUESTION_SETTLED and raw.get("needs_edit") is True,
+        "needs_edit": raw["ruling"] == QUESTION_SETTLED and raw.get("needs_edit") is True,
     }
 
 
@@ -395,7 +395,7 @@ def rule_questions(repo, plan, questions, model=None, timeout=RULER_TIMEOUT_SECO
 
 
 def saved_question_rulings(folder):
-    saved = read_json(pathlib.Path(folder) / QUESTIONS_FILE)
+    saved = read_json(pathlib.Path(folder) / ASKS_FILE)
     return saved if isinstance(saved, list) else []
 
 
@@ -409,19 +409,19 @@ def unruled_questions(folder, agent_id, questions):
 def save_question_rulings(folder, agent_id, rulings):
     saved = saved_question_rulings(folder)
     saved += [{"agent_id": agent_id, **ruling} for ruling in rulings]
-    script_utils.write_json_atomically(pathlib.Path(folder) / QUESTIONS_FILE, saved)
+    script_utils.write_json_atomically(pathlib.Path(folder) / ASKS_FILE, saved)
 
 
 def question_ruling_lines(rulings):
     """The settled and for-the-user lines the code-fork routes on; empty groups print nothing."""
-    settled = [r for r in rulings if r["decision"] == QUESTION_SETTLED]
-    for_user = [r for r in rulings if r["decision"] == QUESTION_FOR_USER]
+    settled = [r for r in rulings if r["ruling"] == QUESTION_SETTLED]
+    for_user = [r for r in rulings if r["ruling"] == QUESTION_FOR_USER]
     lines = []
     if settled:
-        lines.append(f"CODER QUESTIONS SETTLED ({QUESTIONS_FILE}):")
+        lines.append(f"CODER ASKS SETTLED ({ASKS_FILE}):")
         lines += [f"- {r['question']} — {r['answer']} ({r['source']})" for r in settled]
     if for_user:
-        lines.append("CODER QUESTIONS FOR THE USER:")
+        lines.append("CODER ASKS FOR THE USER:")
         lines += [question_for_user_line(r) for r in for_user]
     return lines
 
@@ -433,8 +433,9 @@ def question_for_user_line(ruling):
 
 
 def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadline):
-    """Whether the coder's questions are settled and the gate may run. Rules each question no earlier report of this
-    coder asked, saves the rulings and prints them; sends the coder back when a settled answer calls for an edit."""
+    """Whether the coder's open questions are settled and the gate may run. Rules each question no earlier report
+    of this coder asked, saves the rulings and prints them; sends the coder back when a settled answer calls for
+    an edit."""
     questions = unruled_questions(folder, agent_id, progress.get("questions", []))
     if not questions:
         progress.pop("questions", None)
@@ -442,8 +443,8 @@ def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadl
         return True
     seconds_left = deadline - time.monotonic()
     if seconds_left < GATE_MIN_SECONDS:
-        print(f"NEXT: run `{after_coder_command(agent_id)}` again: it settles the coder's questions, then runs the "
-              "coder gate and the review.")
+        print(f"NEXT: run `{after_coder_command(agent_id)}` again: it settles the coder's open questions, then runs "
+              "the coder gate and the review.")
         return False
     plan = None if phase_record["plan"] == NO_PLAN else phase_record["plan"]
     model = model_for_role("coder", {"agents_dir": AGENTS_DIR})

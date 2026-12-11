@@ -370,7 +370,7 @@ def check_verdict(command, code, output):
     command printed a log), NO_TESTS_RAN (exit 0 from a test command whose output says no test ran: a filter that
     matched nothing, judged only for a command with a step that can print its own summary
     (`prints_own_runner_summary`), `Ran 0 tests`, or jest finding none) or NOT_RUN (`code` None: the command
-    timed out). It judges the exit code and the output only; whether a failure is a setup fault or a defect is for the
+    timed out). It judges the exit code and the output only; whether a failure is a setup-fault or a defect is for the
     caller."""
     if code is None:
         return NOT_RUN

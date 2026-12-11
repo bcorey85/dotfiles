@@ -10,7 +10,7 @@ The user picks by number. Output is a list to choose from, not a report.
 
 ## Sources
 
-Only changes already proposed in this conversation: audit findings, review findings, diff hunks, plan steps. A file written in this session (a report, a diff) counts. Do no new scan, search or subagent: a change not yet proposed is not on the list.
+Only changes already proposed in this conversation: audit findings, review findings, diff hunks, phases. A file written in this session (a report, a diff) counts. Do no new scan, search or subagent: a change not yet proposed is not on the list.
 
 ## Order
 

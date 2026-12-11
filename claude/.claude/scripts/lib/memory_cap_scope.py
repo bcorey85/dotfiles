@@ -12,8 +12,8 @@ cap_available says whether this machine can run the scope: Linux, systemd-run on
 is_rewritable_test_run names the case the hook fixes itself: each uncapped test step of the command is a plain
 step that runs a test runner or the repo's tests/run.sh, and capped_command puts CAPPED_PREFIX (which carries the
 shared slice) in front of the program of each, after any leading reserved word and literal NAME=value words
-(script_utils.ENV_ASSIGNMENTS). The hook denies other uncapped test runs with DENY_TEXT;
-gates/inline_interpreter_hint.py says which deny answers first.
+(script_utils.ENV_ASSIGNMENTS). The hook blocks other uncapped test runs with DENY_TEXT;
+gates/inline_interpreter_hint.py says which block answers first.
 
 foreground_full_suite names a command with a full-suite step (tests/run.sh, `unittest discover`, a bare runner),
 capped or not: a main session's tool call must run it with run_in_background so the conversation stays open. A run
@@ -49,7 +49,7 @@ TEST_WORDS = re.compile(r"test|jest|mocha|run\.sh", re.I)
 HELP_FLAGS = {"--help", "-h", "--version", "-V"}
 # Reserved words a step may open with, before the command it runs.
 LEADING_LIST_KEYWORDS = re.compile(r"^\s*(?:(?:do|then|else|if|elif|while|until)\s+)*")
-# The log every check deny text names; gates import it, never a second copy.
+# The log every check block text names; gates import it, never a second copy.
 CHECK_LOG = "/tmp/check.log"
 LOG_REDIRECT = f"> {CHECK_LOG} 2>&1"
 # Each example sends the output to the log with no pipe and no later step, so the call exits with the runner's code.
@@ -96,7 +96,7 @@ def cap_available():
 
 
 def background_deny_text():
-    """The deny text for a full suite run in the foreground: it names the memory cap only where cap_available."""
+    """The block text for a full suite run in the foreground: it names the memory cap only where cap_available."""
     cap_clause = f", inside the cap (`{CAPPED_PREFIX} <test command>`)" if cap_available() else ""
     scoped_cap_clause = " (still inside the cap)" if cap_available() else ""
     return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "

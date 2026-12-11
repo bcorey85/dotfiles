@@ -340,7 +340,7 @@ def report_to_refusal(repo):
         return None
     listed = session_registry.live_names_text(rows)
     return (f"phase_start: the lane reports to session {lane['reports_to']}, which is not live. Live sessions: "
-            f"{listed}. Ask the session that started this run for the name, then send every question and the "
+            f"{listed}. Ask the session that started this run for the name, then send every ask and the "
             f"result to it.")
 
 

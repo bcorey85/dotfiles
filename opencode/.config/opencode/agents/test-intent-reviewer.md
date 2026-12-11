@@ -70,7 +70,7 @@ The shape no grep decides: the **one-sided pin** — one half of a boundary exer
 
 ## Step 4 — Cull check (added tests only)
 
-For every test **added** in the diff — never a modified pre-existing test, and never a test covering an acceptance criterion (those are requirements) — ask: **what implementation bug would make this test fail?** Name a concrete, plausible defect in our code that this test, and no sibling test, would catch. If you can't, classify it **CULL** — the typical shapes: it asserts a mock/spy was called with the args the code just passed it; it exercises the framework or a library rather than our code; it restates the implementation with no behavioral oracle; or it re-covers a branch a sibling test already owns with only cosmetic input changes. One smoke test per unit is exempt (it is the redundant 2nd+ that culls). A test that kills no imaginable mutant is diff noise; flagging it IS your job here — coverage _gaps_ stay `test-reviewer`'s.
+For every test **added** in the diff — never a modified pre-existing test, and never a test covering an AC (those are requirements) — ask: **what implementation bug would make this test fail?** Name a concrete, plausible defect in our code that this test, and no sibling test, would catch. If you can't, classify it **CULL** — the typical shapes: it asserts a mock/spy was called with the args the code just passed it; it exercises the framework or a library rather than our code; it restates the implementation with no behavioral oracle; or it re-covers a branch a sibling test already owns with only cosmetic input changes. One smoke test per unit is exempt (it is the redundant 2nd+ that culls). A test that kills no imaginable mutant is diff noise; flagging it IS your job here — coverage _gaps_ stay `test-reviewer`'s.
 
 **When the thought experiment is not decidable by reading, stop — do NOT run the mutation.** Classify it **REQUIRES-MUTATION**: state the exact mutation, which test should kill it, and let the dispatcher route it to `mutation-tester`. You are read-only — never seek write access, never report an unobserved outcome, never improvise execution. Unroutable → `REQUIRES-MUTATION — unrouted`, left unresolved. An unanswered question is a finding; a fabricated answer is a defect.
 
@@ -96,7 +96,7 @@ Every WEAK finding cites the plan line it under-pins. **No plan citation → UNV
 Judge every test in the files the dispatch lists, whoever added it. For each test, in order:
 
 1. Open the code it exercises. Name the `file:line` of the branch it checks and one mutation there that makes it fail. Cannot name both → `UNSURE`.
-2. It covers a criterion the test, the ticket or the plan names → `KEEP`.
+2. It covers an AC the test, the ticket or the plan names → `KEEP`.
 3. Another test, which you open and read, fails on the same mutation with the same input shape → `CULL-COVERED`, naming that survivor as `file:line`.
 4. The failure is reached in normal use, is likely, and loses work, writes a wrong record, crashes, ships a defect unseen or breaks security → `KEEP`.
 5. Otherwise → `CULL-MINOR`, naming the failure that will no longer be caught.

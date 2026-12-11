@@ -74,7 +74,7 @@ VERIFIER_RUN_RULES = (
     "covering test that the plan's commands do not run. Run no other test and no suite sweep of your own.",
     "Outside the plan's own commands, never run a test or command that snapshots, edits, creates or deletes files "
     "outside this checkout (the home config folders, sibling repos). A tool reading its own config (git, npm) is "
-    "fine. A covering test file this forbids is not run: its criterion can still be covered by reading the test; "
+    "fine. A covering test file this forbids is not run: its AC can still be covered by reading the test; "
     "note that it was not run. A Manual Verification item whose command does this is human-only: do not run it.",
     "Run every command in the foreground and read its output from the call. Start no background run, and leave "
     "no process running when you report. A Manual Verification item that needs a process left running (a "
@@ -94,7 +94,7 @@ class CriteriaError(Exception):
 
 class CriteriaInputs(typing.NamedTuple):
     """What a plan-verifier run is given. `ticket` and `plan` are paths (None when absent); `labels` are the ticket
-    criterion and comment labels; `ids` the criteria-file ids; `manual_count` the plan's open Manual Verification
+    AC and comment labels; `ids` the criteria-file ids; `manual_count` the plan's open Manual Verification
     items."""
 
     mode: str
@@ -377,7 +377,7 @@ def ids_without_verdict_row(rows, inputs):
 
 
 def ticket_labels_without_verdict_row(rows, inputs):
-    """The ticket criterion labels no verdict row names, in ticket order. A label matches at the start of a row, at a
+    """The ticket AC labels no verdict row names, in ticket order. A label matches at the start of a row, at a
     word boundary, so `Ticket #1` is not found inside `Ticket #12` or mid-text."""
     item_texts = [str(row["item"]) for row in rows]
     return [label for label in inputs.labels
@@ -415,7 +415,7 @@ def normalized(rows, plan_rel):
         row = {**row, "item": str(row["item"]), "evidence": str(row.get("evidence") or ""),
                "file": str(row.get("file") or ""), "line": line}
         if row["verdict"] == NO_CRITERION and not is_comment_row(row):
-            raise CriteriaError(f"row {index}: `{NO_CRITERION}` is only for a ticket comment that adds no criterion "
+            raise CriteriaError(f"row {index}: `{NO_CRITERION}` is only for a ticket comment that adds no AC "
                                 f"(`item` starting `{plan_format.COMMENT_LABEL}n`); `{log_text(row['item'], 120)}` "
                                 "needs another verdict (`overridden` with `signoff` for an item a recorded ruling "
                                 "moved out of the lane)")

@@ -27,10 +27,10 @@ never a `SendMessage` continuation. A DEEP round 2 is a NEW dispatch carrying
 the prior findings plus the repair diff — a verification pass scoped to the
 diff and what it touches, not a fresh read.
 
-    - Only BLOCKER and GAP re-dispatch.
-    - `VERDICT: CLEAN` (no BLOCKER or GAP — a lone ALT still reads CLEAN) ends the
+    - Only blocker and GAP re-dispatch.
+    - `VERDICT: CLEAN` (no blocker or GAP — a lone ALT still reads CLEAN) ends the
       loop.
-    - After the last round, outstanding BLOCKER/GAP go to the user as-is.
+    - After the last round, outstanding blocker/GAP items go to the user as-is.
 
     **Report the delta after round 1**: findings, and how many the previous
     repair created.
@@ -47,7 +47,7 @@ diff and what it touches, not a fresh read.
     cross-reference the repair touched — a stale pointer left by a repair returns
     as the next round's finding.
 
-20b. **Log every real BLOCKER and GAP** — one line each. Not a NIT, not out-of-scope, **never an `ALT`** (counted on the row below). Before you pick `guard=`, read `~/.claude/skills/_shared/escape-ratchet.md` for the rung: `check` when a finalization command would catch it, else `none`.
+20b. **Log every real blocker and GAP** — one line each. Not a nit, not out-of-scope, **never an `ALT`** (counted on the row below). Before you pick `guard=`, read `~/.claude/skills/_shared/escape-ratchet.md` for the rung: `check` when a finalization command would catch it, else `none`.
 
     ```bash
     ~/.claude/scripts/telemetry/log-escape stage_found=plan-review gate_missed=eng-spec class=<correctness|test-gap|security|perf|other> level=<must-fix|should-fix|nit> guard=<check|none> desc="<finding gist>"
@@ -70,7 +70,7 @@ diff and what it touches, not a fresh read.
       id in `acceptance-criteria.md`.
     - `gaps` is the DESIGN GAP items Phase 6 raised and resolved.
     - `falsified` is how many factual claims its sweep found wrong and repaired.
-    - `plan_review_findings` is BLOCKER plus GAP across every round of step 20.
+    - `plan_review_findings` is blocker plus GAP across every round of step 20.
     - `plan_review_alts` and `..._taken` are alternatives raised and accepted.
 
     Zero is a real answer for every one of them and must be logged as such.

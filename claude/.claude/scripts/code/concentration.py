@@ -201,7 +201,7 @@ def split_line(split, new_split):
 
     verdicts = [
         f"OVERSIZED: new {part} files {share}% (limit {SPLIT_SHARE_LIMIT}%): check each new {part} file against a "
-        "plan step, criterion or finding, and cut the rest."
+        "phase, AC or finding, and cut the rest."
         for part, share in oversized
     ]
     return f"{line} {' '.join(verdicts)}"

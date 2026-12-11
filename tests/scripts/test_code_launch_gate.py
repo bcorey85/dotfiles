@@ -130,11 +130,11 @@ class CodeLaunchGateTest(unittest.TestCase):
                 if label == "fresh":
                     self.assertEqual(reason, TAG + f"code-fork {FORK_ID} from this session still runs on "
                                      f"{self.plan}. Send it the ruling or feedback with SendMessage to that agent "
-                                     "id; do not launch a second run. To replace it, SendMessage it `stop` and wait "
+                                     "id; do not start a second run. To replace it, SendMessage it `stop` and wait "
                                      "for its stop, run python3 ~/.claude/scripts/code/fork_children.py "
                                      "<its id> (it names live agents and stops its /code review loop), TaskStop "
-                                     "each agent it names (for a launch with no agent id yet, rerun it once it "
-                                     "names one), then TaskStop the fork, then launch.")
+                                     "each agent it names (for a dispatch with no agent id yet, rerun it once it "
+                                     "names one), then TaskStop the code-fork, then start the run.")
 
     def test_a_relative_second_launch_is_read_from_the_events_cwd(self):
         relative = os.path.relpath(self.plan, self.root)

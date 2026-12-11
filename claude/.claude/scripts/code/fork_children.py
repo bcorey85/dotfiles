@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""fork_children.py — the live children of a /code code-fork, and the PreToolUse hook that refuses a TaskStop of a
+"""fork_children.py — the live children of a /code code-fork, and the PreToolUse hook that blocks a TaskStop of a
 code-fork that still has some.
 
 `fork_children.py <fork id> [--repo PATH]` prints one JSON object: the code-fork's id, the agent ids of the coders and
-reviewers it started that have not finished or been stopped, the launches whose result names no agent id yet, and
+reviewers it started that have not finished or been stopped, the dispatches whose result names no agent id yet, and
 what became of the repo's running review (stopped only when its process is a review_driver.py run of this code-fork's
 own, begun inside the code-fork's lifetime). The loop reads `stopped` once its process group exited within the stop
 wait of the SIGTERM and `signalled` when a process of the group is still alive then (the leader may have exited
@@ -14,8 +14,8 @@ folder; with none inside a git checkout the loop reads `no_repo`. Exit 0 with th
 missing transcript or an id that is not a code-fork; exit 1 with a `fork_children: could not signal ...` line when
 `process_group.stop_group` raises OSError (for example, a missing permission).
 
-`fork_children.py hook` reads a PreToolUse event on stdin. It denies, once per code-fork and session, a TaskStop of a
-code-fork that has a live child or an unresolved launch, and names them. Any other call passes. Any error passes and
+`fork_children.py hook` reads a PreToolUse event on stdin. It blocks, once per code-fork and session, a TaskStop of a
+code-fork that has a live child or an unresolved dispatch, and names them. Any other call passes. Any error passes and
 says why on stderr (fail open): the cancel must never be blocked by a broken gate.
 """
 import argparse
@@ -50,10 +50,10 @@ LOOP_NOT_THIS_RUN = "not_this_run"
 LOOP_NOT_REVIEW_LOOP = "not_review_loop"
 LOOP_UNKNOWN = "query_failed"
 LOOP_NO_REPO = "no_repo"
-DENY_REASON = ("code fork {fork} has live children: {ids}. Run python3 {script} {fork}: TaskStop each agent id it "
-               "names; for a launch with no agent id yet, rerun it once the launch result names one. It stops a /code "
-               "review. Then TaskStop the fork.")
-UNRESOLVED_LAUNCH = "launch {launch} (no agent id yet)"
+DENY_REASON = ("code-fork {fork} has live children: {ids}. Run python3 {script} {fork}: TaskStop each agent id it "
+               "names; for a dispatch with no agent id yet, rerun it once the dispatch result names one. It stops a "
+               "/code review. Then TaskStop the code-fork.")
+UNRESOLVED_LAUNCH = "dispatch {launch} (no agent id yet)"
 
 
 def is_live_agent(fork_transcript, agent_id):
@@ -68,8 +68,8 @@ def is_code_fork(transcript):
 
 
 def child_ids(fork_transcript, fork_id):
-    """(the sorted agent ids of the code-fork's live children, the sorted tool_use_ids of its launches that name no
-    agent id yet). A child comes from a launch result in the code-fork's transcript or from a meta file that names the
+    """(the sorted agent ids of the code-fork's live children, the sorted tool_use_ids of its dispatches that name no
+    agent id yet). A child comes from a dispatch result in the code-fork's transcript or from a meta file that names the
     code-fork as parent."""
     launched = open_child_gate.live_children(loop_transcript.LoopTranscript(fork_transcript))
     unresolved = sorted(name for name in launched if not code_wait.AGENT_ID.fullmatch(name))
@@ -215,7 +215,7 @@ def hook_agent_transcript(hook, agent_id):
 
 
 def taskstop_deny_reason(hook):
-    """The deny text when the hook is a TaskStop of a code-fork with a live child, not denied before, else None."""
+    """The block text when the hook is a TaskStop of a code-fork with a live child, not blocked before, else None."""
     if hook.get("tool_name") != "TaskStop":
         return None
     task_id = (hook.get("tool_input") or {}).get("task_id")

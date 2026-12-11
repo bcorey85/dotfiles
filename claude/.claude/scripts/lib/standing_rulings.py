@@ -1,13 +1,13 @@
 """standing_rulings.py: the one form and the one reader for a standing ruling, an order that covers a whole class of
-changes (`covers: rewords`, by the user or the orchestrating session for a criterion whose owner is `session` or
+changes (`covers: rewords`, by the user or the orchestrating session for an AC whose owner is `session` or
 `plan`; `covers: owner-lines`, by the user or the orchestrating session), and the test for a plan-impact record that
-only rewords a criterion.
+only rewords an AC.
 
 A standing ruling is one line in the plan's `## Plan Deviations` section or in `03-decisions.md` beside the plan:
 
     Standing ruling by <who> at <YYYY-MM-DD>: <a short paraphrase> covers: rewords|owner-lines
 
-The reader does not check who wrote it or who owns the criterion. `covers` is `rewords` or `owner-lines`. A cut or a
+The reader does not check who wrote it or who owns the AC. `covers` is `rewords` or `owner-lines`. A cut or a
 narrowing is never covered. The paraphrase holds no quote mark: a standing ruling never stores the user's words."""
 import re
 from typing import NamedTuple
@@ -96,8 +96,8 @@ def reword_ruling(plan_path):
 
 
 def impact_rewords_criterion(records):
-    """True when `records` (PlanImpact) is not empty and every one has `kind` reword and names a criterion id in its
-    `acceptance_criteria`: each keeps its criterion and changes only its words."""
+    """True when `records` (PlanImpact) is not empty and every one has `kind` reword and names an AC id in its
+    `acceptance_criteria`: each keeps its AC and changes only its words."""
     if not records:
         return False
     for record in records:

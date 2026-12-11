@@ -1,7 +1,7 @@
 """Read component findings through `build_findings.py settled` and check whether a change note records a
 ruling or newer finding that lets a branch move past an avoid or HOLD.
 
-Every failure to read a component's Settled section is a SettledError that names the step, so the gate refuses and
+Every failure to read a component's Settled section is a SettledError that names the step, so the gate blocks and
 never lets a landing pass unchecked."""
 import re
 

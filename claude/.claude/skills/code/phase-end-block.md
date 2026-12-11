@@ -13,22 +13,22 @@ Check yourself (answer each in your head; open the file only for one you cannot)
 
 Models: <each writing agent (phase coder, review loop fix coder, asks coder) — the model it ran on, or its own default>
 
-Plan impacts adopted (no criterion changed):
+Plan impacts adopted (no AC changed):
 - <deviation line>
 
-Criterion changes ruled by the session (owner <session|plan>):
+AC changes ruled by the session (owner <session|plan>):
 - <deviation line>
 
-Plan impacts awaiting sign-off (criterion changes, not applied):
+Plan impacts awaiting sign-off (AC changes, not applied):
 - <assumed → found → what changes>
 
-Asks decided:
+Asks ruled:
 - <question> — <accepted | rejected>: <reason>
 
-Coder questions settled:
+Coder asks settled:
 - <question> — <answer> (<source>)
 
-Questions for you:
+Asks for you:
 - <question>
 
 Read first (/stage queue, blast-radius order):
@@ -52,7 +52,7 @@ Next:
 Revisions to Phase <N>: `/code resume <plan path> <your feedback>`.
 ```
 
-Omit each plan-impact, asks and questions list when it is empty.
+Omit each plan-impact and asks list when it is empty.
 
 **C — Last phase**: block B's walkthrough and verification lists, with the "Next" block replaced by:
 

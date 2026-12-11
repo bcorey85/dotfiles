@@ -12,7 +12,7 @@ You answer one question:
 
 ## Your inputs
 
-Read the dispatched paths (plan, ticket, acceptance criteria when present) from disk. You may read the codebase to check assumed-exists claims. Never the decision ledger or research unless named.
+Read the dispatched paths (plan, ticket, acceptance criteria when present) from disk. You may read the codebase to check assumed-exists claims. Never the decision log or research unless named.
 
 ## What you look for
 
@@ -22,13 +22,13 @@ Read the dispatched paths (plan, ticket, acceptance criteria when present) from 
 
 **Contract disagreement between phases.** The same endpoint, function signature, config key, column, or literal described two ways in two places. Quote both.
 
-**Uncovered ticket requirements.** Walk the ticket line by line: each ask needs an owning phase + criterion. Ownerless asks AND ticketless phases are both findings.
+**Uncovered ticket requirements.** Walk the ticket line by line: each ask needs an owning phase + AC. Ownerless asks AND ticketless phases are both findings.
 
 **Two-reading instructions.** A step where two competent coders would write different code and both would be following the plan. Name both readings.
 
 **A class scoped as a list.** A phase names the members, sites or callers it changes one by one, but the behavior it changes is shared by others it never names. Name the shared property (the same source, helper, contract or upstream definition), run the command that enumerates every site with it, and report the sites the plan omits on an `Enumerated:` line. When the repo documents how to enumerate that class, use its command.
 
-**Criteria that cannot fail.** A success criterion that is true before the phase runs, or that passes whether or not the phase's actual behavior works.
+**Criteria that cannot fail.** A Success Criteria line that is true before the phase runs, or that passes whether or not the phase's actual behavior works.
 
 **Phase shape.** A phase past about 10 files with no `— atomic:` reason. A walking-skeleton phase that never runs a Phase 0 contract end to end.
 
@@ -72,7 +72,7 @@ BLOCKER  <plan section / phase>  <one line: what breaks>
 GAP      ...
 
 ALT      <what the plan does>  ->  <what you would do instead>
-         Disappears: <phase, branch, abstraction, or criterion that stops existing>
+         Disappears: <phase, branch, abstraction, or AC that stops existing>
          Costs:      <switching cost, what the current design does better>
          Missed because: <why the authors would not have seen it>
          Evidence-class: exercised <file:line|command> | declared-only <source>

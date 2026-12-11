@@ -120,8 +120,8 @@ FIELD_RULES = {
 
 
 class OwnerChange(NamedTuple):
-    """What `set_orchestrator` found and did: whether the file changed, the orchestrator id before the call (None
-    when the lane had none) and the `reports_to` name recorded before the call."""
+    """What `set_orchestrator` found and did: whether the file changed, the orchestrating session's id before the call
+    (None when the lane had none) and the `reports_to` name recorded before the call."""
     changed: bool
     previous: str | None
     previous_reports_to: str
@@ -317,8 +317,8 @@ def set_session(name, session_id, brief=None):
 
 
 def set_orchestrator(name, session_id, reports_to):
-    """Record `session_id` as the lane's orchestrator and `reports_to` as its name. The change holds what the entry
-    held before, read under the same lock as the write; nothing is written when both fields already match. Raises
+    """Record `session_id` as the lane's orchestrating session and `reports_to` as its name. The change holds what the
+    entry held before, read under the same lock as the write; nothing is written when both fields already match. Raises
     LaneNotFoundError."""
     with _locked():
         lane = _existing_entry(name)

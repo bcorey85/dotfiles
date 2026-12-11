@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""PreToolUse hook on Bash: deny unbounded waits in subagent Bash calls, with the bounded form to use.
+"""PreToolUse hook on Bash: block unbounded waits in subagent Bash calls, with the bounded form to use.
 
-A subagent that waits on a condition that never comes true runs until the 10-minute Bash ceiling. This hook denies
+A subagent that waits on a condition that never comes true runs until the 10-minute Bash ceiling. This hook blocks
 six shapes, only when the payload shows a subagent (agent_type or agent_id is set). The main session is exempt.
 
   1. an until or while loop that runs sleep
@@ -74,8 +74,8 @@ DETACH_WORDS_TEXT = ", ".join(DETACH_WORDS[:-1]) + " or " + DETACH_WORDS[-1]
 BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A background job's result does not come back "
                      "to this loop, so it waits for nothing. Run the same command without run_in_background, a "
                      f"trailing &, {DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
-CODE_FORK_BACKGROUND_REASON = ("A background job ends the fork's turn, which hands back before the phase ends. Run "
-                               "the command in the foreground: no run_in_background, trailing &, "
+CODE_FORK_BACKGROUND_REASON = ("A background job ends the code-fork's turn, which hands back before the phase ends. "
+                               "Run the command in the foreground: no run_in_background, trailing &, "
                                f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT} For {REVIEW_DRIVER_SCRIPT} in /code, "
                                f"run `python3 {PHASE_SCRIPT_PATH} {AFTER_CODER_VERB} <agentId>`; in /fix, run "
                                f"`python3 {REVIEW_WAIT_SCRIPT} {REVIEW_START_ARGS}`. Each starts the driver detached "

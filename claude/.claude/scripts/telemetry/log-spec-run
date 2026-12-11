@@ -2,16 +2,16 @@
 # log-spec-run — one JSONL row per finalized plan, so the planning lane has a
 # denominator.
 #
-# The escape log already records plan defects (`gate_missed=eng-spec`): a
-# criterion that cannot be run, a mandated primitive whose semantics were never
+# The escape log already records plan defects (`gate_missed=eng-spec`): an
+# AC that cannot be run, a mandated primitive whose semantics were never
 # stated, a plan that contradicts the tree. What it cannot record is how many
 # plans were written, or how big they were. Without that, a count of plan defects
 # is a number with no denominator — it rises when more planning happens and falls
 # when less does, and neither movement means anything.
 #
 # One row per plan that reaches finalization. The size fields exist so the rate
-# can be per plan AND per criterion: a plan with 40 criteria and 3 defects is not
-# worse than a plan with 4 criteria and 2.
+# can be per plan AND per AC: a plan with 40 ACs and 3 defects is not
+# worse than a plan with 4 ACs and 2.
 #
 # usage: log-spec-run key=value [key=value ...]
 #   canonical fields:
@@ -24,9 +24,9 @@
 #       them makes the lane look cheaper than it is.
 #     phases=<n>                      phases in the finalized plan
 #     criteria=<n>                    success criteria across all phases, plus
-#       acceptance-criteria.md ids when that file exists. The per-criterion
+#       acceptance-criteria.md ids when that file exists. The per-AC
 #       denominator; count them, do not estimate.
-#     decisions=<n>                   entries in the decision ledger
+#     decisions=<n>                   entries in the decision log
 #     research_q=<n>                  questions the goal-blind research answered
 #     gaps=<n>                        DESIGN GAP items raised and resolved during
 #       planning — defects the lane caught itself, the numerator's other side
@@ -34,7 +34,7 @@
 #       wrong against the tree and repaired before any coder ran. This is the one
 #       field that scores the sweep: it is the count of plan defects that did NOT
 #       become escapes.
-#     plan_review_findings=<n>        BLOCKER + GAP items the fresh-eyes plan
+#     plan_review_findings=<n>        blocker + gap items the fresh-eyes plan
 #       reader raised across all its rounds. Same role as `falsified` for a
 #       different instrument: plan defects caught before a coder ran. 0 is a real
 #       answer and must be logged as one, or the reader's cost has no yield.
@@ -74,7 +74,7 @@ case "$verdict" in
   *)  echo "refusing to log: verdict=$verdict is not finalized|abandoned" >&2; exit 1 ;;
 esac
 
-# criteria= is the per-criterion denominator. A row without it looks logged and
+# criteria= is the per-AC denominator. A row without it looks logged and
 # contributes nothing, which is the same failure a run row without n_findings has
 # in the review log.
 if [ "$(jq -r '.criteria // "MISSING"' <<< "$json")" = MISSING ]; then

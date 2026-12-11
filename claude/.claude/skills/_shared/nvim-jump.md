@@ -21,5 +21,5 @@ Rules (both commands):
 - **Each anchor gets a one-line `--note`** before it, saying what that spot shows for the item. `<line>-<end>` covers only the lines that make the point.
 - **`hunk-notes` summary shows fewer posted than listed** (`k/N notes`): print the `not posted: file:line` anchors it lists as `file:line`.
 - **Exit 1 is silent** — print the anchors as `file:line`, keep going. Exit 2 (bad args, or hunk missing for `hunk-notes`) stops jumping.
-- **Never jump outside a presentation turn** — orchestrator only, while stepping a list.
+- **Never jump outside a presentation turn** — orchestrating session only, while stepping a list.
 - Paths are repo-relative; resolve against repo root (main checkout for `/peer-review` — worktrees own no nvim instance).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""handback_store.py: the per-session store of hand-back rows (the open-child and taskstop deny records).
+"""handback_store.py: the per-session store of hand-back rows (the open-child and taskstop block records).
 The store is one append-only JSON-lines file per session under $HANDBACK_STORE_DIR
 (default ~/.claude/state/handback)."""
 import os

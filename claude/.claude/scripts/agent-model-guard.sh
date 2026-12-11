@@ -9,28 +9,28 @@
 #   2. Non-Agent tools pass immediately.
 #   2a. subagent_type "fork" passes immediately. A fork has no agent file and
 #      always runs on the parent model; the harness ignores a model on it.
-#   2b. subagent_type with a character outside [A-Za-z0-9_-] is denied.
-#   2c. subagent_type "code-fork" is denied; the reason names the Skill call
+#   2b. subagent_type with a character outside [A-Za-z0-9_-] is blocked.
+#   2c. subagent_type "code-fork" is blocked; the reason names the Skill call
 #      (code, review or fix) to make instead.
 #   3. Call-site model containing "opus" (case-insensitive) on a non-fork agent is blocked.
 #      Opus subagents must be opted into via the agent file's own frontmatter,
 #      never overridden from the call site.
 #   4. Call-site model containing "inherit" (case-insensitive) on a non-fork agent is blocked.
-#      "inherit" resolves to the orchestrator's model at runtime — identical to
-#      leaving model empty, but explicit. When the orchestrator is on Opus this
+#      "inherit" resolves to the dispatching session's model at runtime — identical to
+#      leaving model empty, but explicit. When the dispatching session is on Opus this
 #      silently fans out Opus subagents.
 #   5. Any other explicit model at the call site is allowed.
 #   5a. Empty model on subagent_type "web-fetch": the call runs, rewritten to model
 #      "haiku". The harness's page fetcher has no agent file to pin it, and a
-#      deny here only cost a retry that always came back with haiku.
+#      block here only cost a retry that always came back with haiku.
 #   6. Empty model on any other non-fork agent: resolve the agent file from CLAUDE_PROJECT_DIR (preferred)
 #      or HOME, then check for a `model:` frontmatter line. If found, exit 0
 #      (frontmatter handles selection, including a deliberate `model: opus`
 #      pin). If not found, block — the subagent would silently inherit the
-#      orchestrator's model, fanning out Opus when dispatched from an Opus
-#      orchestrator.
+#      dispatching session's model, fanning out Opus when dispatched from an Opus
+#      session.
 #
-# See ~/.claude/CLAUDE.md — "Never spawn Opus subagents."
+# See ~/.claude/CLAUDE.md — "Never dispatch Opus subagents."
 
 set -euo pipefail
 
@@ -81,11 +81,11 @@ if [[ "$model" == *inherit* ]]; then
   shopt -u nocasematch
   {
     echo "[agent-model-guard] BLOCKED: Agent call sets model containing 'inherit' at the call site."
-    echo "Call-site 'inherit' resolves to the orchestrator's model at runtime."
-    echo "When the orchestrator is on Opus this silently fans out Opus subagents."
+    echo "Call-site 'inherit' resolves to the dispatching session's model at runtime."
+    echo "When the dispatching session is on Opus this silently fans out Opus subagents."
     echo "Use 'haiku' (read-only/lookup) or 'sonnet' (fan-out implementation) at the call site."
   } >&2
-  reason="Agent call sets model containing 'inherit' at the call site. 'inherit' resolves to the orchestrator model at runtime, silently fanning out Opus subagents."
+  reason="Agent call sets model containing 'inherit' at the call site. 'inherit' resolves to the dispatching session's model at runtime, silently fanning out Opus subagents."
   deny "$reason"
 fi
 shopt -u nocasematch
@@ -121,8 +121,8 @@ fi
 {
   echo "[agent-model-guard] BLOCKED: Agent call to subagent_type='${subagent}' has no model pin."
   echo "No 'model:' frontmatter was found in the agent file (or the agent file does not exist)."
-  echo "Without a pin the subagent inherits the orchestrator's model — silently running Opus"
-  echo "when dispatched from an Opus orchestrator."
+  echo "Without a pin the subagent inherits the dispatching session's model — silently running Opus"
+  echo "when dispatched from an Opus session."
   echo "Either:"
   echo "  - Add 'model: <opus|sonnet|haiku>' to the agent file's frontmatter, OR"
   echo "  - Pass an explicit model at the call site:"

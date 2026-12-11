@@ -89,7 +89,7 @@ Dispatch `code-reviewer` (no `model` with `+deep`; otherwise `model: "sonnet"`) 
 
 ### 4b. Acceptance-criteria reconciliation (main agent, when a ticket was found)
 
-While the reviewers run, reconcile each acceptance criterion against the full diff yourself (you hold the whole diff from orientation; per-reviewer scopes are partial). Per criterion, one verdict with evidence:
+While the reviewers run, reconcile each AC against the full diff yourself (you hold the whole diff from orientation; per-reviewer scopes are partial). Per AC, one verdict with evidence:
 
 - **Met** — cite the file:line(s) that satisfy it
 - **Partial** — what's covered, what's missing
@@ -98,7 +98,7 @@ While the reviewers run, reconcile each acceptance criterion against the full di
 
 Unmet ≠ automatically blocking (may be a deliberate first slice) — but an AC the description _claims_ done and the diff doesn't deliver → surface prominently.
 
-For each criterion, also answer peer:Q1 in `~/.claude/skills/_shared/severity-packs/peer.md`: can QA exercise it on a deployed build today, through the product?
+For each AC, also answer peer:Q1 in `~/.claude/skills/_shared/severity-packs/peer.md`: can QA exercise it on a deployed build today, through the product?
 
 ### 4c. Surprise audit (always, before presenting findings)
 
@@ -128,7 +128,7 @@ For each one:
 
 Downgrade a finding whose effect turns out smaller than the reviewer said. Never present an unchecked finding.
 
-Then grade every survivor, your own included, by `~/.claude/skills/_shared/severity-core.md` and its pack, and pass it through `~/.claude/skills/_shared/severity-packs/peer.md`. A finding on its drop floor is not presented; a reroute goes under "Questions for you".
+Then grade every survivor, your own included, by `~/.claude/skills/_shared/severity-core.md` and its pack, and pass it through `~/.claude/skills/_shared/severity-packs/peer.md`. A finding on its drop floor is not presented; a reroute goes under "Asks for you".
 
 ### 5. Present findings, tiered
 
@@ -138,7 +138,7 @@ Then grade every survivor, your own included, by `~/.claude/skills/_shared/sever
 ## Peer Review — PR #<n>: <title>
 
 ### Acceptance criteria — <KEY> (when a ticket was found)
-| Criterion | Verdict | Evidence |     <- short cells only
+| AC | Verdict | Evidence |     <- short cells only
 
 ### 🔴 Blocking (`blocker`)
 
@@ -158,7 +158,7 @@ Then grade every survivor, your own included, by `~/.claude/skills/_shared/sever
 
 **4. `path/file.ext:12` — <title>** <one clause.>
 
-### Questions for you (not for the author)
+### Asks for you (not for the author)
 **5. <title>** <the unmeasured fact or decision only the user can settle.>
 
 ### Already raised by others
@@ -194,7 +194,7 @@ The user can also name numbers (`walk 1 3 5`) to walk a subset, or type `next` /
 - `own-branch` only: each `blocker`, `ask` or `fix` the user kept as a real defect (not dismissed, not REFUTED) got past the loop's gates. Invoke `/escape` once per defect with `stage_found=peer-review`. Skip nits, and code the branch never sent through the loop. A `teammate` run logs no escape.
 - Always: `git worktree remove "${TMPDIR:-/tmp}/peer-review-<number>" --force` and confirm removal.
 
-### 8. Post the approved comments (`+comment` only)
+### 8. Post the accepted comments (`+comment` only)
 
 The agent never posts: `bash-safety-gate` blocks every mutating `gh api` call, and `gh pr review` cannot attach inline comments. Posting is always the user's `!` command; never wrap it in a script or alias that slips past the gate.
 

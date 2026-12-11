@@ -37,7 +37,7 @@ The user's comments come from two readers, Neovim and hunk. Both are explicit us
 
 4. **Present the entries and triage each one.** Group by file, show each `path:line` with its comment body and its source, so the user can see what is about to be acted on. **Record every `id` + source now** — step 6's resolve needs the exact list, surviving `/fix`'s loop.
 
-   Sort every entry into exactly one bucket. Do this as you present, so the user can correct a misread before any coder spawns:
+   Sort every entry into exactly one bucket. Do this as you present, so the user can correct a misread before any coder is dispatched:
 
    | Bucket       | Test                                                                | Handled by                         |
    | ------------ | ------------------------------------------------------------------- | ---------------------------------- |
@@ -51,7 +51,7 @@ The user's comments come from two readers, Neovim and hunk. Both are explicit us
    - **If `+show` was passed**, stop here. Do not answer, do not hand off to `/fix`, do not resolve.
 
 5. **Hand off the `change` entries to `/fix`.** Skip when the bucket is empty — an all-questions queue never invokes `/fix`. Invoke the `/fix` skill via the Skill tool (`skill: "fix"`) with `args` containing:
-   - The `change` entries as the issue source — each with `path`, `line`, `body`, and its `id`. Never pass a `question` entry to `/fix`; a coder handed a question will answer it with a diff.
+   - The `change` entries as the finding source — each with `path`, `line`, `body`, and its `id`. Never pass a `question` entry to `/fix`; a coder handed a question will answer it with a diff.
    - Note these are **user-authored review comments** (explicit requests, not suggestions). Never pass source to `/fix` or let it rank work.
    - Any `+fast` / `+deep` modifier parsed in step 1.
 

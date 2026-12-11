@@ -116,9 +116,9 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertEqual(
             self.split_line(),
             "Diff split: docs 150 (43%), tests 150 (43%), code 50 (14%) of 350 added lines. "
-            "OVERSIZED: new docs files 43% (limit 40%): check each new docs file against a plan step, criterion or "
+            "OVERSIZED: new docs files 43% (limit 40%): check each new docs file against a phase, AC or "
             "finding, and cut the rest. "
-            "OVERSIZED: new tests files 43% (limit 40%): check each new tests file against a plan step, criterion or "
+            "OVERSIZED: new tests files 43% (limit 40%): check each new tests file against a phase, AC or "
             "finding, and cut the rest.")
 
     def test_lines_added_to_an_existing_test_file_never_make_tests_oversized(self):

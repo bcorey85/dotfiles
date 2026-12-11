@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""PreToolUse hook on Bash: deny the inline interpreter runs that bash-safety-gate.sh blocks, with the way around.
+"""PreToolUse hook on Bash: block the inline interpreter runs that bash-safety-gate.sh blocks, with the way around.
 
 The safety gate is generated and must not be edited, and its own block text names no other path, so agents retry
 another inline form. This hook runs the gate's own interpreter-inline patterns through the system grep, as the gate
 does, so it blocks what the gate blocks on each platform: macOS grep matches the rule across `|`, `;` and `&&` where
 GNU grep stops at them. It matches them on the command with its quoted text blanked, as the gate does on a
 command it judges read-only; on other commands the gate matches the raw text. So a quoted argument that names a
-`-c` flag denies nothing. It also blocks code fed on stdin to a bare interpreter (`python3 -`, a heredoc or
-here-string, a pipe in, also into `manage.py shell`), which the gate also blocks. It denies with text that says
+`-c` flag blocks nothing. It also blocks code fed on stdin to a bare interpreter (`python3 -`, a heredoc or
+here-string, a pipe in, also into `manage.py shell`), which the gate also blocks. It blocks with text that says
 what to do instead. An error while reading the input or judging the command exits 0 with no output; an error in
 the scoped-run check is reported on stderr and the call goes on to the later answers.
 
@@ -15,14 +15,14 @@ The same hook also handles a test run that is not inside a memory-capped systemd
 machine that can run one: a command whose uncapped test steps are each a plain step whose program word is a test
 runner, in any list, loop or pipe, is rewritten with the capped prefix added to each through updatedInput (other
 tool_input keys kept), with no permission decision, so the normal permission flow still judges the rewritten command;
-any other uncapped test command (wrapped, in a subshell, or a runner word only among arguments) is denied with the
+any other uncapped test command (wrapped, in a subshell, or a runner word only among arguments) is blocked with the
 capped form to run. A full-suite test run in the foreground of a main
-session (no agent_id, run_in_background not true) is denied with the way to background it, never rewritten. A plain
-runner step that the inline check blocks is denied, even when the auto-mode pilot lets it pass. Any other error there
-passes the call. The answers come in this order: the inline deny, the scoped-run deny (a full suite while the
-uncommitted change is one toolkit script and its test: scoped_run_deny_text(), any call), the foreground full-suite deny
-(background_deny_text()), the cap rewrite, then the cap deny (DENY_TEXT). So an uncapped foreground full suite in a
-chain gets the background text, unless the scoped-run deny answers first.
+session (no agent_id, run_in_background not true) is blocked with the way to background it, never rewritten. A plain
+runner step that the inline check matches is blocked, even when the auto-mode pilot lets it pass. Any other error there
+passes the call. The answers come in this order: the inline block, the scoped-run block (a full suite while the
+uncommitted change is one toolkit script and its test: scoped_run_deny_text(), any call), the foreground full-suite
+block (background_deny_text()), the cap rewrite, then the cap block (DENY_TEXT). So an uncapped foreground full suite
+in a chain gets the background text, unless the scoped-run block answers first.
 
 The same hook also rewrites unquoted `grep`/`egrep`/`fgrep` `--include`, `--exclude`, and `--exclude-dir` glob flags
 with single quotes through `updatedInput` (with no permission decision) so zsh passes the pattern to grep instead of
@@ -195,7 +195,7 @@ SHADOW_LOG = os.path.expanduser("~/.claude/security-hook-shadow-log.jsonl")
 
 def pilot_passes(payload, command):
     """Pilot: under auto mode the safety gate records an inline run and lets it go on to the classifier, so this
-    hook does the same. A run that cannot be recorded is denied as before."""
+    hook does the same. A run that cannot be recorded is blocked as before."""
     if payload.get("permission_mode") != "auto" or os.path.exists(PILOT_OFF_SWITCH):
         return False
 
@@ -277,14 +277,14 @@ def background_tasks_disabled():
 def runs_in_foreground(payload):
     """True for a main session's Bash call without run_in_background. A subagent (agent_id set) waits on its own
     tests, and a session with CLAUDE_CODE_DISABLE_BACKGROUND_TASKS set has no run_in_background parameter, so neither
-    gets the foreground full-suite deny."""
+    gets the foreground full-suite block."""
     if payload.get("agent_id") or background_tasks_disabled():
         return False
     return not tool_call_flags.runs_in_background(payload.get("tool_input") or {})
 
 
 def scoped_run_deny_text(payload, command, cap_available):
-    """The scoped-run deny text when a full-suite step runs in a toolkit checkout whose uncommitted change is one
+    """The scoped-run block text when a full-suite step runs in a toolkit checkout whose uncommitted change is one
     script and its test (lib/one_script_change.py), else None. No absolute `cwd` in the payload gives None. Fails open
     on purpose: an error here is reported on stderr and the call goes on to the later answers."""
     cwd = payload.get("cwd")

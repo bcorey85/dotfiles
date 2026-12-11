@@ -51,7 +51,7 @@ Do NOT flag:
 - Query/I/O cost — `perf-reviewer`.
 - Narration comments — `code-reviewer`'s `[comment-noise]`; test fluff — `test-intent-reviewer`'s cull.
 
-A clearly-shippable out-of-domain issue gets a single closing `Note:` line, never a findings entry.
+A clearly-shippable out-of-domain finding gets a single closing `Note:` line, never a findings entry.
 
 ## Process
 
@@ -69,10 +69,10 @@ A clearly-shippable out-of-domain issue gets a single closing `Note:` line, neve
 **Overall Assessment**: [PASS / PASS WITH WARNINGS / NEEDS CHANGES]
 
 ### Fix
-[file:line — [smell] issue — the consolidation, with the existing candidate's file:line]
+[file:line — [smell] finding — the consolidation, with the existing candidate's file:line]
 
 ### Ask
-[file:line — [smell] issue — the question the human has to answer — change: the one edit an `accepted` answer makes]
+[file:line — [smell] finding — the ask the human has to rule on — change: the one edit an `accepted` answer makes]
 [Use this when the consolidation is a design call, not a mechanical extraction.]
 
 ### Nit

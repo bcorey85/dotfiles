@@ -220,7 +220,7 @@ class IssueTicketTest(unittest.TestCase):
 
                 done = self.run_tool("1")
 
-                self.assert_stopped_and_nothing_written(done, "before the first top-level criterion")
+                self.assert_stopped_and_nothing_written(done, "before the first top-level AC")
 
     def test_an_issue_whose_title_is_a_reserved_heading_stops_and_writes_nothing(self):
         cases = [

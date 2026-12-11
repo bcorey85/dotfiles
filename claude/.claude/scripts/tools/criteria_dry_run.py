@@ -9,7 +9,7 @@ Prints one `CHECK` line per item in plan order. Only checks submitted to the run
 verdict. A `  FLAG` line under the check reports each problem the exit code cannot show:
 - a filtered test run that exits 0 while reporting no passed test is RED (the test is not written yet);
 - a `pgrep -f` pattern that matches the shell running the check always finds that shell;
-- a count criterion whose stated number differs from the number the plan's own code blocks give;
+- a count item whose stated number differs from the number the plan's own code blocks give;
 - an ENV verdict (the tool could not start, such as a version manager's missing version, or an unset environment
   variable or a refused connection with no runner summary) carries
   `environment failure: <the output line that shows it>`; an exit 127 that names a missing tool carries
@@ -125,7 +125,7 @@ def search_count_pattern(command):
 
 
 def stated_count(command, item_text):
-    """The number the criterion says the count must be: `-eq 3` or `= 3` in the command, else a number after a word
+    """The number the item says the count must be: `-eq 3` or `= 3` in the command, else a number after a word
     such as `prints` or `returns` in the item's text. None when it states none."""
     item_wording = script_utils.without_backticked_spans(item_text)
     for text, rule in ((command, STATED_IN_COMMAND), (item_wording, STATED_IN_ITEM)):
@@ -146,7 +146,7 @@ def count_in_code(code_lines, pattern, ignore_case, fixed):
 
 
 def count_mismatch(command, item_text, code_lines):
-    """(stated, from_code) when a count criterion states a number and the plan's code blocks hold a different, non-zero
+    """(stated, from_code) when a count item states a number and the plan's code blocks hold a different, non-zero
     number of matching lines; else None. A code count of 0 says only that the counted file is not in the plan."""
     search = search_count_pattern(command)
     stated = stated_count(command, item_text)
@@ -202,7 +202,7 @@ def report_result(label, line, command, code_lines, code, output):
                      "own command line. Bracket one letter ('[x]yz') or match by name with `pgrep -x`")
     mismatch = count_mismatch(command, plan_format.automated_item_text(line), code_lines)
     if mismatch:
-        flags.append(f"count criterion says {mismatch[0]} but the plan's own code blocks give {mismatch[1]}")
+        flags.append(f"count item says {mismatch[0]} but the plan's own code blocks give {mismatch[1]}")
     if verdict == "BROKEN":
         flags.append(f"runner reported: {output[-200:]}")
     for flag_text in flags:

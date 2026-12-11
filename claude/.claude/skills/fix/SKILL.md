@@ -39,6 +39,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End 
    - `+fast`: coder model `haiku`.
 
 2. **Handle the loop's result block** when it ends.
+   - Either action: write each `strays` line that is not `none` to `<run folder>/review-stop.md`.
    - `action: ask`: write each ask (id, `file:line`, title, detail) to `<run folder>/review-stop.md` and STOP. Never rule a user-handed ask yourself.
    - `action: done`: write `<run folder>/fix-loop-end.json` from the result block and `<state>`, then run each of these that applies; a failure never blocks:
 

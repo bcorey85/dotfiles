@@ -62,6 +62,7 @@ Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` t
 - `action: ask`: put each ask to the user, record the ruling in the plan's decision log (`03-decisions.md` or `## Plan Deviations`), apply it in the loop's state, and go on at the loop's Step 6.
 - A blocker, a failing check or an open finding: an open item; put its text under Open items.
 - `credit` other than `recorded`: an open item; put its text under Open items.
+- `strays` other than `none`: list each line in the recap.
 - `criteria` of `NA`: not a pass; surface it to the user.
 - `criteria` deferred rows: list each row in the recap.
 - `criteria` gaps: list them. Read `~/.claude/skills/_shared/escape-ratchet.md`, add `"guard"` to each gap row, and `"level"` and `"rule_id"` (graded by `~/.claude/skills/_shared/severity-core.md`) when the verifier set none, write the rows to a file, and run `python3 ~/.claude/scripts/lib/verifier_rows.py escapes --repo <repo> --rows <file>`. Offer `/fix` (or `/code` for net-new work) and rerun `/close-branch` after.

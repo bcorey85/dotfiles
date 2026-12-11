@@ -133,8 +133,8 @@ GIT_INDEX_FILE='<run folder>/pass.index' git -C '<repo>' write-tree
 ```
 
 After the pass, run them again for `<after-pass tree>`. The pass's files are `git -C '<repo>' diff --name-only <pre-pass tree> <after-pass
-tree>`. To put a file back: `git -C '<repo>' restore --source=<pre-pass tree> --worktree -- '<file>'`, or, for a file
-the pre-pass tree lacks, delete it.
+tree>`. To put a file back (Step 5.3 only): `git -C '<repo>' restore --source=<pre-pass tree> --worktree -- '<file>'`,
+or, for a file the pre-pass tree lacks, delete it.
 
 Then dispatch ONE `coder` for all the open fixes. Its prompt:
 
@@ -161,8 +161,6 @@ Run only the tests for the files you changed. Do not run lint suites, the full t
 
 Files in scope: <the round's files plus the files the findings name>
 
-A change to an existing file that is outside the review's files and that no finding names may be put back after your pass.
-
 [Run notes from the user. They bind this run; the plan stays the spec:
 <notes>]
 
@@ -174,8 +172,9 @@ Then verify, in this order:
 1. **Format.** Run the repo's formatter on the changed files when it has one (`npx prettier --write <files>` when
    prettier is in its `node_modules/.bin` or config; `eslint --fix` when configured; `ruff format` when configured).
    Skip `docs/plans/` and prompt markdown.
-2. **Strays.** A file the pass changed that sits outside the round's files and that no finding names: put it back from
-   `<pre-pass tree>` after you save its diff to `<run folder>/round<r>-stray-put-back.diff`.
+2. **Strays.** A file the pass changed that sits outside the round's files and that no finding names is a stray. Never
+   put it back. Append its diff (`git -C '<repo>' diff <pre-pass tree> <after-pass tree> -- '<file>'`) to
+   `<run folder>/round<r>-strays.diff`, and carry the file and that path to the result block's `strays`.
 3. **Guards.** When the pass removed a non-test line that opens or ends a transaction or takes a lock (`transaction(`,
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
    put every file of the pass back from `<pre-pass tree>` and end the loop: reason `fix_removed_guard`. When the diff at the loop's start added lines
@@ -263,6 +262,7 @@ open: <any fix still open>
 blocker: <the guard or setup text, or none>
 failed_check: <the last failing check line, or none>
 credit: <recorded, or why not>
+strays: <one line each: file, and the diff path; none when no pass left one>
 asks: <action ask only: id, file:line, title, detail>
 criteria: <branch-exit with criteria only: result, gaps, deferred, checklist>
 ```

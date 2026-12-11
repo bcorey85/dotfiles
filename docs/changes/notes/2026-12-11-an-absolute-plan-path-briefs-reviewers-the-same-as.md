@@ -20,7 +20,7 @@ review_loop_plan gains repo_plan, which reads an in-repo plan path relative to t
 
 ## Evidence
 
-In a scratch repo holding docs/plans/p1/spec.md with a Phase 1 section, 03-decisions.md and acceptance-criteria.md: before the fix the absolute-path brief dropped the plan-folder exclusion and the decisions no-ask rule, and fix_plan_lines dropped the acceptance-criteria line; after the fix both briefs are identical and both fix lines match. tests/lint.sh passed on the edited script and test file; test_review_core.py (53 tests, one new) and test_review_driver.py (41 tests) passed through tests/parallel_tests.py from the edited worktree.
+In a scratch repo holding docs/plans/p1/spec.md with a Phase 1 section, 03-decisions.md and acceptance-criteria.md: before the fix the absolute-path brief dropped the plan-folder exclusion and the decisions no-ask rule, and fix_plan_lines dropped the acceptance-criteria line; after the fix both briefs are identical and both fix lines match. tests/lint.sh passed on the edited script and test file; test_code_phase.py (31 tests, one new) and test_review_driver.py (41 tests) passed through tests/parallel_tests.py from the edited worktree.
 
 ## Result
 

@@ -1010,25 +1010,5 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         self.assertNotIn("other.py => renamed.py", out["diff"]["files"])
 
 
-
-class ReviewerBriefPlanPathTest(unittest.TestCase):
-    def test_an_absolute_plan_path_briefs_the_same_as_its_repo_relative_form(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        repo = os.path.join(tmp.name, "repo")
-        plan_dir = os.path.join(repo, "docs", "plans", "p1")
-        write_text(os.path.join(plan_dir, "spec.md"), "# Spec\n\n## Phase 1: Build\n\nDo it.\n")
-        write_text(os.path.join(plan_dir, "03-decisions.md"), "# Decisions\n")
-        write_text(os.path.join(plan_dir, "acceptance-criteria.md"), "# AC\n")
-        relative = "docs/plans/p1/spec.md"
-        absolute = os.path.join(plan_dir, "spec.md")
-        header = {"phase": "1"}
-        self.assertEqual(
-            review_loop_plan.reviewer_brief({**header, "plan": relative}, "HANDOFF", repo),
-            review_loop_plan.reviewer_brief({**header, "plan": absolute}, "HANDOFF", repo))
-        self.assertEqual(
-            review_loop_plan.fix_plan_lines(repo, relative, "1"),
-            review_loop_plan.fix_plan_lines(repo, absolute, "1"))
-
 if __name__ == "__main__":
     unittest.main()

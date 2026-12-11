@@ -740,8 +740,8 @@ def normalized_words(text):
 
 
 def sign_off_names(lines, entry, mark=SIGN_OFF):
-    """True when a line holds the `mark` (a sign-off by default) and names the ticket criterion: it quotes the
-    criterion's text or says `Ticket #<n>`."""
+    """True when a line holds the `mark` (a sign-off by default) and names the ticket AC: it quotes the
+    AC's text or says `Ticket #<n>`."""
     label = ticket_label_pattern(entry)
     for line in lines:
         if mark.search(line) and (normalized_words(entry["text"]) in normalized_words(line) or label.search(line)):
@@ -750,19 +750,19 @@ def sign_off_names(lines, entry, mark=SIGN_OFF):
 
 
 def ticket_label_pattern(entry):
-    """The regex for the label `Ticket #<n>` of the ticket criterion `entry`."""
+    """The regex for the label `Ticket #<n>` of the ticket AC `entry`."""
     return re.compile(rf"ticket\s*#{entry['number']}(?!\d)", re.I)
 
 
 def names_ticket_criterion(lines, entry):
-    """True when a line says `Ticket #<n>` for the ticket criterion `entry`."""
+    """True when a line says `Ticket #<n>` for the ticket AC `entry`."""
     label = ticket_label_pattern(entry)
     return any(label.search(line) for line in lines)
 
 
 def ac_drift_failures(ticket_text, criteria_text, spec_text, ticket_name=TICKET_FILE_NAME,
                       criteria_name=CRITERIA_FILE_NAME, owner=CRITERIA_OWNER_USER, rewords_ruled=False):
-    """One message for each ticket criterion whose text (compared after markdown marks and whitespace are normalised)
+    """One message for each ticket AC whose text (compared after markdown marks and whitespace are normalised)
     is the text of no AC in the criteria file, unless a line of the criteria file or of the spec's `## Plan Deviations`
     section holds a sign-off that names it. For a `session` owner, a line holding a ruling (`ruled`, `ruling`) counts
     too. With `rewords_ruled` (a standing ruling covers rewords), a criterion that an AC names as `Ticket #<n>` passes

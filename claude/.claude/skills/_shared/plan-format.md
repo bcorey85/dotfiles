@@ -39,7 +39,7 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
   - One backticked command that starts with a program on PATH plus at least one argument, or with an executable file in the repo (`./check`, `scripts/check`). Write the command plainly, never wrapped in `sh -c` or `bash -c`: the shell hook blocks the wrapper, and `/code` refuses it. A check that needs a pipeline goes in an executable repo script.
   - `N/A` with the reason.
   - A `**CI-verified**:` or `Human-only:` tag for a check that runs in another place.
-  - An `**Agent-run**:` tag for a check an agent runs locally that the plan check must not run (real-data timing that waits on an orchestrator slot, a run against the live home):
+  - An `**Agent-run**:` tag for a check an agent runs locally that the plan check must not run (real-data timing that waits on an orchestrating session slot, a run against the live home):
     - `/code` never runs it.
     - An Agent-run item is run by the session or by `/close-branch`, which records its output.
     - A `done` verifier row for it needs non-empty evidence.

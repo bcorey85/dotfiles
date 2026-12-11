@@ -42,6 +42,7 @@ so a stuck session cannot spin. A Stop block also carries the reply in `systemMe
 SubagentStop block does not. Fails open: any error exits 0 with a line on stderr. A crash in one check skips
 only that check; the other checks' reasons still go out.
 """
+
 import functools
 import json
 import os
@@ -60,9 +61,12 @@ import turn_end_state
 from git_calls import git_calls, joined_directory
 from message_text import without_quoted_spans
 
-STAGED_CLAIM = re.compile(r"\b(?:(?P<first_person>I(?:'ve| have)?\s+staged)"
-                          r"|(?:(?P<copula>is|are)|were|was|now|all|been|(?P<left>left))\s+staged"
-                          r"|(?P<lasting>remains?|stays?)\s+staged)\b", re.I)
+STAGED_CLAIM = re.compile(
+    r"\b(?:(?P<first_person>I(?:'ve| have)?\s+staged)"
+    r"|(?:(?P<copula>is|are)|were|was|now|all|been|(?P<left>left))\s+staged"
+    r"|(?P<lasting>remains?|stays?)\s+staged)\b",
+    re.I,
+)
 NEGATION = re.compile(r"\b(?:not|no|nothing|none|never)\b", re.I)
 COMMITTED = re.compile(r"\bcommitted\b", re.I)
 CONDITIONAL = re.compile(r"\b(?:if|whether|once|when|after|before|until|unless)\b", re.I)
@@ -76,16 +80,21 @@ INDEX_QUESTION_WORD = re.compile(r"\b(?:what|whatever|whichever)\s*$", re.I)
 # "here is what is staged" and "this is what is staged" introduce the list of staged files: a claim, not a check.
 COPULA_BEFORE_QUESTION_WORD = re.compile(
     r"(?:\b(?:is|are|was|were)|\b(?:here|that|this|it)['\N{RIGHT SINGLE QUOTATION MARK}]s)\s+"
-    r"(?:what|whatever|whichever)\s*$", re.I)
+    r"(?:what|whatever|whichever)\s*$",
+    re.I,
+)
 FILE_WORD = re.compile(r"\bfiles?\b", re.I)
 GIT_INDEX = re.compile(r"\b(?:index|git)\b", re.I)
 # The word on its own, not inside a hyphenated name or a path such as `docs/staged-claim.md`.
 STAGED_WORD = re.compile(r"(?<![\w/-])staged(?![\w/-]|\.\w)", re.I)
 # With no `another` or `other` ahead of it, a peer, coordinator or worker counts here only as a possessive that opens
 # the clause ("the coordinator's files"), so "the fix to the worker" and "The worker is staged." stay claims.
-OTHER_ACTOR = re.compile(r"\b(?:another|other)\s+(?:sessions?|agents?|workers?|peers?)\b"
-                         r"|^\s*(?:(?:the|a)\s+)?(?:peers?|coordinator|workers?)"
-                         r"(?:'|\N{RIGHT SINGLE QUOTATION MARK})(?:s\b|\s)", re.I)
+OTHER_ACTOR = re.compile(
+    r"\b(?:another|other)\s+(?:sessions?|agents?|workers?|peers?)\b"
+    r"|^\s*(?:(?:the|a)\s+)?(?:peers?|coordinator|workers?)"
+    r"(?:'|\N{RIGHT SINGLE QUOTATION MARK})(?:s\b|\s)",
+    re.I,
+)
 # The same actor as the whole clause: it reports work only for `left staged` ("the worker left staged a list"),
 # since "the worker is staged" says the actor itself is staged.
 BARE_ACTOR = re.compile(r"^\s*(?:(?:the|a)\s+)?(?:peers?|coordinator|workers?)\s*$", re.I)
@@ -128,7 +137,7 @@ def claim_sentences(message):
 
 def is_index_claim(sentence, claim):
     """Whether one staged-claim match speaks of the git index, judged by the clause just before it."""
-    clauses = CLAUSE_BREAK.split(sentence[:claim.start()])
+    clauses = CLAUSE_BREAK.split(sentence[: claim.start()])
     clause = clauses[-1]
     if CONDITIONAL.search(clause):
         return False
@@ -142,7 +151,7 @@ def is_index_claim(sentence, claim):
         if claim.group("lasting") and STAGED_WORD.search(clause):
             return False
         speech = REPORTED_SPEECH.search(clause)
-        if speech and not FIRST_PERSON.search(clause[:speech.start()]):
+        if speech and not FIRST_PERSON.search(clause[: speech.start()]):
             return False
 
     names_review_data = REVIEW_DATA_SUBJECT.search(clause) and not FILE_WORD.search(clause)
@@ -188,8 +197,11 @@ def session_tree_holds(top, sentence, cwd, state):
     for tree in session_staging_trees(state, cwd) - {top}:
         staged_output = script_utils.git_output(tree, "diff", "--cached", "--name-only")
         tree_base = os.path.join(tree, offset)
-        required = {os.path.normpath(os.path.join(offset, word)) for word in words
-                    if os.path.isfile(os.path.join(cwd, word)) or os.path.isfile(os.path.join(tree_base, word))}
+        required = {
+            os.path.normpath(os.path.join(offset, word))
+            for word in words
+            if os.path.isfile(os.path.join(cwd, word)) or os.path.isfile(os.path.join(tree_base, word))
+        }
         if staged_output and required <= set(staged_output.splitlines()):
             return True
     return False
@@ -211,8 +223,9 @@ def sentence_problems(sentence, cwd, state):
 
         staged = staged_output.splitlines()
         base = real_cwd if script_utils.path_is_under(real_cwd, top) else top
-        named = [os.path.relpath(path, top) for path in named_files(sentence, base)
-                 if script_utils.path_is_under(path, top)]
+        named = [
+            os.path.relpath(path, top) for path in named_files(sentence, base) if script_utils.path_is_under(path, top)
+        ]
         if not staged and not names_a_place and session_tree_holds(top, sentence, cwd, state):
             continue
         if not staged:
@@ -235,8 +248,10 @@ def staged_claim_reason(hook, message, state):
     problems = [problem for sentence in claims for problem in sentence_problems(sentence, cwd, state)]
     if not problems:
         return None
-    return (f"Your message says files are staged, but {'; '.join(dict.fromkeys(problems))}. Run "
-            "`git diff --cached --name-only` in that repo and say what the index holds.")
+    return (
+        f"Your message says files are staged, but {'; '.join(dict.fromkeys(problems))}. Run "
+        "`git diff --cached --name-only` in that repo and say what the index holds."
+    )
 
 
 def guarded(name, check, *args):

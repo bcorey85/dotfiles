@@ -10,6 +10,7 @@ components: ["script/review-loop-script"]
 evidence: ["reproduction"]
 watches: []
 test: ""
+asked: "2026-12-11: user selected #416 to proceed with when it was presented as next in queue"
 queue: "416"
 ---
 

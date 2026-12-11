@@ -14,7 +14,7 @@ test: "tests/scripts/test_verifier_rows.py::RecordVerbTest.test_record_turns_a_m
 
 ## Change
 
-verifier_rows.record_verdict writes the criteria gaps and the verdict. review_driver calls it, and a new verifier_rows.py record verb calls it too. The escapes verb and telemetry/log-escape are deleted.
+verifier_rows.record_verdict writes the criteria gaps and the verdict. review_driver calls it, and a new verifier_rows.py record verb calls it too. The escapes verb and telemetry/log-escape are deleted. The escape-ratchet consumers line no longer names the two scripts.
 
 ## Evidence
 

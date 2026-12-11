@@ -14,7 +14,8 @@
       Exit 125 during the bisect names the commit that cannot be tested.
       A pre-existing verdict needs the test to pass at HEAD in a clean worktree, else the verdict is undetermined.
       Appends one row to PROD_ESCAPE_VERDICTS (default ~/.claude/prod-escape-verdicts.jsonl).
-      Only `ours` prints the log-escape fields. Never calls log-escape.
+      Only `ours` writes <cwd>/prod-escape-<merge12>.json (stage prod, branch, line_commit, the file) and prints its
+      path. The branch is --branch, else read from the merge subject. Never calls log_escape.py.
 
 Review rows of the repo come from REVIEW_FINDINGS_FILE (default ~/.claude/review-findings.jsonl).
 """
@@ -38,7 +39,7 @@ from branch_ci import BranchReadError, default_branch  # noqa: E402
 from iso_time import IsoTimestampError, parse_zoned_iso_timestamp  # noqa: E402
 from plan_sections import TICKET_KEY as KEY_PATTERN  # noqa: E402
 from script_state_io import append_jsonl  # noqa: E402
-from script_utils import git_output, read_jsonl, repo_name  # noqa: E402
+from script_utils import git_output, read_jsonl, repo_name, write_json_atomically  # noqa: E402
 
 RESOLVE_TASK_DIR = SCRIPTS_DIR / "tools" / "resolve-task-dir.sh"
 TICKET_KEY = re.compile(rf"(?<![A-Za-z0-9])(?:{KEY_PATTERN}|#[0-9]+)(?![A-Za-z0-9])")
@@ -55,6 +56,11 @@ FIRST_BAD = re.compile(r"^([0-9a-f]{40}) is the first '?bad'? commit", re.MULTIL
 SKIPPED_CANDIDATES = re.compile(r"could be any of:\n((?:[0-9a-f]{40}\n)+)")
 STDIN_NAME = "-"
 COMMIT_MARK = "\x01"
+MERGE_SUBJECTS = (
+    re.compile(r"^Merge pull request #\d+ from [^/\s]+/(\S+)$"),
+    re.compile(r"^Merge branch '([^']+)'"),
+)
+PROD_STAGE = "prod"
 
 OURS = "ours"
 UNDETERMINED = "undetermined"
@@ -399,6 +405,32 @@ def escape_file(repo, merge, test_cmd):
     return changed[0] if changed else "unknown"
 
 
+def merge_branch_name(repo, merge, named):
+    """The branch --branch names, else the one the merge subject names, else ""."""
+    if named:
+        return named
+
+    subject = git_text(repo, "log", "-1", "--format=%s", merge).strip()
+    for pattern in MERGE_SUBJECTS:
+        match = pattern.match(subject)
+        if match:
+            return match.group(1)
+    return ""
+
+
+def write_escape_findings(repo, merge, test_cmd, named_branch):
+    """Writes the prod escape findings JSON in the current folder and returns its path."""
+    payload = {"stage": PROD_STAGE, "line_commit": merge,
+               "findings": [{"file": escape_file(repo, merge, test_cmd), "user_reported": True}]}
+    branch = merge_branch_name(repo, merge, named_branch)
+    if branch:
+        payload["branch"] = branch
+
+    target = pathlib.Path.cwd() / f"prod-escape-{merge[:12]}.json"
+    write_json_atomically(target, payload)
+    return target
+
+
 def append_verdict(repo, branch, merge, verdict):
     row = {"date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "repo": str(repo),
            "branch": branch or "", "merge": merge, "verdict": verdict.name, "reason": verdict.reason}
@@ -421,9 +453,8 @@ def attribute(args, repo):
     append_verdict(repo, args.branch, merge, verdict)
     print(f"verdict: {verdict.name} — {verdict.reason}")
     if verdict.name == OURS:
-        print(f"log-escape fields: stage_found=prod commit={merge} file={escape_file(repo, merge, args.test)}")
-        print("Fill gate_missed, class, level (and rule_id when known), guard, miss_reason and desc, "
-              "and ask the user once.")
+        findings_path = write_escape_findings(repo, merge, args.test, args.branch)
+        print(f"escape findings: {findings_path}")
 
 
 def read_command_line(argv):

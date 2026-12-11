@@ -97,8 +97,9 @@ def parse_item(index, raw):
             raise EscapeFindingsError(index, key, "must be a string")
         item[key] = raw[key]
 
-    if "comment_id" in raw:
-        item["comment_id"] = raw["comment_id"]
+    for key in ("comment_id", "review_id"):
+        if key in raw:
+            item[key] = raw[key]
     return item
 
 

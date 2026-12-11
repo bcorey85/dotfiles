@@ -6,6 +6,8 @@ nothing reaches a real log.
 
 Script location: LOG_ESCAPE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/log_escape.py.
 """
+import datetime
+import importlib.util
 import json
 import os
 import pathlib
@@ -247,6 +249,58 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         (row,) = self.escape_rows()
         self.assertEqual((row["credit_at"], row["run_id"]), (CREDIT_AT, ["run-first", "run-second"]))
+
+    def commit_dated(self, moment):
+        (self.repo / "kept.txt").write_text("merged\n")
+        self.git("add", "kept.txt")
+        dated = {**os.environ, **GIT_ENV, "GIT_COMMITTER_DATE": moment, "GIT_AUTHOR_DATE": moment}
+        subprocess.run(["git", "commit", "-q", "-m", "merge"], cwd=self.repo, env=dated, check=True)
+        return self.git("rev-parse", "HEAD")
+
+    def test_a_prod_escape_skips_a_credit_written_after_the_merge(self):
+        merge = self.commit_dated("2026-01-02T10:00:00Z")
+        credits = [credit_seed.credit(CREDIT_AT, SESSION, self.base),
+                   credit_seed.credit("2026-01-03T10:00:20.000Z", "session-late", self.base)]
+        rows = [self.run_row(SESSION, RUN_DATE, "run-before", BRANCH),
+                self.run_row("session-late", "2026-01-03T10:00:10Z", "run-after", BRANCH)]
+        self.seed(credits, rows)
+        findings = self.write_findings([finding_item()], stage="prod", line_commit=merge)
+        done = self.run_writer("--findings", findings)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        (row,) = self.escape_rows()
+        self.assertEqual((row["credit_at"], row["run_id"]), (CREDIT_AT, ["run-before"]))
+
+    def test_a_prod_escape_with_an_unreadable_merge_time_falls_back_to_now_and_names_line_commit_failed(self):
+        spec = importlib.util.spec_from_file_location("log_escape_under_test", SCRIPT)
+        log_escape = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(log_escape)
+        findings = log_escape.escape_findings.load(self.write_findings([finding_item()]))
+        failed = []
+        before = datetime.datetime.now(datetime.timezone.utc)
+        edge = log_escape.credit_edge(self.repo, findings, "prod", "e" * 40, failed)
+        self.assertEqual(failed, ["line_commit"])
+        self.assertGreaterEqual(edge, before)
+
+    def test_a_credit_whose_merge_base_is_not_in_the_repo_is_not_claimed(self):
+        credits = [credit_seed.credit(CREDIT_AT, SESSION, "f" * 40)]
+        self.seed(credits, [self.run_row(SESSION, RUN_DATE, "run-mine", BRANCH)])
+        done = self.run_writer("--findings", self.write_findings([finding_item()]))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["pre_credit"], 1)
+        self.assertEqual(self.escape_rows(), [])
+
+    def test_a_credit_whose_merge_base_is_not_an_ancestor_is_not_claimed(self):
+        self.git("checkout", "-q", "-b", "diverged")
+        (self.repo / "kept.txt").write_text("diverged\n")
+        self.git("commit", "-q", "-am", "diverged")
+        diverged = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", BRANCH)
+        credits = [credit_seed.credit(CREDIT_AT, SESSION, diverged)]
+        self.seed(credits, [self.run_row(SESSION, RUN_DATE, "run-mine", BRANCH)])
+        done = self.run_writer("--findings", self.write_findings([finding_item()]))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["pre_credit"], 1)
+        self.assertEqual(self.escape_rows(), [])
 
     def test_no_credit_writes_a_finding_row_of_the_stage_gate_and_no_escape(self):
         done = self.run_writer("--findings", self.write_findings([finding_item()], stage="pr-human"))

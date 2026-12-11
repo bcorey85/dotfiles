@@ -102,6 +102,13 @@ _state_ · `CHECK_SETUP_FAULT` in `claude/.claude/scripts/review/review_core.py`
 
 Done reason: the check could not run on this machine.
 
+### stray
+
+_noun_ · Step 5.2 and the `strays:` result line in `claude/.claude/skills/_shared/review-loop.md`
+
+A file a fix pass changed outside the round's files that no finding names. The loop reports it and never puts it
+back.
+
 ## Asks and rulings
 
 ### accepted

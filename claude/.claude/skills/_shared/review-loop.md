@@ -12,19 +12,19 @@ The caller gives you:
 - `<repo>`: the repo's absolute root. `<run folder>` is the path `git -C <repo> rev-parse --path-format=absolute
   --git-path code-phase` prints; make it with `mkdir -p`.
 - `<base>`: the commit the review diffs against.
-- `<scope>`: `phase` (a /code phase), `standalone` (/review, or /fix without `base=`) or `branch-exit` (/close-branch, or /fix with `base=`).
+- `<scope>`: `phase` (a /code phase), `standalone` (/review, or /review findings= without `base=`) or `branch-exit` (/close-branch, or /review findings= with `base=`).
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
 - Notes: run notes or caller notes, when any.
 - A CI gate: a CI run the user ruled is the test gate, when the caller names one.
 - A lane, for the rows below, when the caller names one.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
 - `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
-- Seeded findings (/fix): a findings file the caller wrote, each finding with `file`, `line`, `severity` (`fix`, `ask`
+- Seeded findings (/review findings=): a findings file the caller wrote, each finding with `file`, `line`, `severity` (`fix`, `ask`
   or `advisory`), `title`, `detail`, `level`, `rule_id` and `class`.
 - `<round budget>`: 2, or 1 when the caller names 1.
 - A coder model, when the caller names one: pass it as `model` to every coder you dispatch.
 
-Keep `<state>`: write the round number, the reviewers sent, every finding
+Keep `<state>`: write the round number, the reviewers sent, every stray file with its diff path, every finding
 with its status (`fix`, `ask`, `advisory`, `fixed`, `skipped: <reason>`, `rejected: <reason>`) and every check result
 to it with the Write tool after each step, so a stop or a resume can rebuild where the loop stands.
 
@@ -133,8 +133,8 @@ GIT_INDEX_FILE='<run folder>/pass.index' git -C '<repo>' write-tree
 ```
 
 After the pass, run them again for `<after-pass tree>`. The pass's files are `git -C '<repo>' diff --name-only <pre-pass tree> <after-pass
-tree>`. To put a file back: `git -C '<repo>' restore --source=<pre-pass tree> --worktree -- '<file>'`, or, for a file
-the pre-pass tree lacks, delete it.
+tree>`. To put a file back (Step 5.3 only): `git -C '<repo>' restore --source=<pre-pass tree> --worktree -- '<file>'`,
+or, for a file the pre-pass tree lacks, delete it.
 
 Then dispatch ONE `coder` for all the open fixes. Its prompt:
 
@@ -161,8 +161,6 @@ Run only the tests for the files you changed. Do not run lint suites, the full t
 
 Files in scope: <the round's files plus the files the findings name>
 
-A change to an existing file that is outside the review's files and that no finding names may be put back after your pass.
-
 [Run notes from the user. They bind this run; the plan stays the spec:
 <notes>]
 
@@ -174,11 +172,12 @@ Then verify, in this order:
 1. **Format.** Run the repo's formatter on the changed files when it has one (`npx prettier --write <files>` when
    prettier is in its `node_modules/.bin` or config; `eslint --fix` when configured; `ruff format` when configured).
    Skip `docs/plans/` and prompt markdown.
-2. **Strays.** A file the pass changed that sits outside the round's files and that no finding names: put it back from
-   `<pre-pass tree>` after you save its diff to `<run folder>/round<r>-stray-put-back.diff`.
+2. **Strays.** A file the pass changed that sits outside the round's files and that no finding names is a stray. Never
+   put it back. Append its diff (`git -C '<repo>' diff <pre-pass tree> <after-pass tree> -- '<file>'`) to
+   `<run folder>/round<r>-strays.diff`, and carry the file and that path to the result block's `strays`.
 3. **Guards.** When the pass removed a non-test line that opens or ends a transaction or takes a lock (`transaction(`,
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
-   put every file of the pass back from `<pre-pass tree>` and end the loop: reason `fix_removed_guard`. When the diff at the loop's start added lines
+   put every file of the pass back from `<pre-pass tree>`, drop only the `strays` entries this pass added (those with this round's `round<r>-strays.diff`), and end the loop: reason `fix_removed_guard`. When the diff at the loop's start added lines
    and the passes together removed half or more of them, end the loop: reason `fix_gutted_change`.
 4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
    <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
@@ -227,7 +226,7 @@ NA when it could not check. List the gaps, the deferred rows and the human-only 
 
 ## Rows
 
-When the caller names a lane (`code` or `eng-spec` for /code and /fix, `verify` for /close-branch), write the rows
+When the caller names a lane (`code` or `eng-spec` for /code and /review findings=, `verify` for /close-branch), write the rows
 from `<state>` at the loop's end, one plain Bash call per row, each path and free-text value single-quoted. A seeded
 finding gets no row:
 
@@ -263,6 +262,7 @@ open: <any fix still open>
 blocker: <the guard or setup text, or none>
 failed_check: <the last failing check line, or none>
 credit: <recorded, or why not>
+strays: <one line each: file, and the diff path; none when no pass left one>
 asks: <action ask only: id, file:line, title, detail>
 criteria: <branch-exit with criteria only: result, gaps, deferred, checklist>
 ```

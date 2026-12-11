@@ -290,11 +290,20 @@ def path_list(paths, list_file, in_scope=()):
     return f"{', '.join(entries)} (every path is listed in {list_file})"
 
 
+def repo_plan(repo, plan):
+    """`plan` relative to `repo` when it sits inside the repo, else unchanged: an absolute plan path reads the
+    same as its repo-relative form, so its folder, exclusion and criteria survive either spelling."""
+    if not plan:
+        return plan
+    return script_utils.repo_relative(pathlib.Path(repo).resolve(), plan) or plan
+
+
 def fix_plan_lines(repo, plan, phase):
     """The fix coder's lines naming the plan, the phase's section and the criteria, which bound what a fix may
     remove; [] with no plan."""
     if not plan:
         return []
+    plan = repo_plan(repo, plan)
     lines = [f"Plan: `{plan}`"]
     read_line = plan_read_line(repo, plan, phase)
     if read_line:
@@ -396,8 +405,10 @@ def plan_read_line(repo, plan, phase):
 
 def reviewer_brief(header, handoff, repo):
     """The plan brief every reviewer of the run gets, keeping plan documents out of review scope."""
-    plan = header.get("plan", "")
-    lines = [f"{key}: {header[key]}" for key in ("plan", "phase") if header.get(key)]
+    plan = repo_plan(repo, header.get("plan", ""))
+    lines = [f"plan: {plan}"] if plan else []
+    if header.get("phase"):
+        lines.append(f"phase: {header['phase']}")
     plan_folder = plan_format.plan_folder(plan)
     read_line = plan_read_line(repo, plan, header.get("phase"))
     if read_line:

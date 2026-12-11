@@ -40,6 +40,10 @@ If the project has a CLAUDE.md or similar conventions doc, read it and every doc
 
 When you find a defect, search the whole diff for every other site of the same kind (each control, each exit path, each caller, each parsed field), and report each site.
 
+When the diff adds or changes a guard, allowlist or credit check, test it against a mixed counterexample the diff never ran: part-allowed and part-denied content in one command, line or file. Flag the guard when that case passes it.
+
+Flag a change that mutates before it validates: a move, rewrite or delete that runs before its inputs are checked leaves the tree moved when validation fails.
+
 Query, I/O, and harness cost — check the diff for each of these, and grade each hit by the code pack (code:S1, code:S2, code:M2; an index with no live reader is smell:S3):
 - A query that filters, joins, or sorts on an unindexed column or only a low-selectivity prefix of a composite index.
 - A CTE or view referenced two or more times without pruning, or an outer `DISTINCT`/`UNION` over `UNION ALL` that blocks predicate pushdown.
@@ -64,6 +68,8 @@ After the correctness pass, review the shape of the change, inside the same scop
 6. **Helper placement** — Flag logic in a feature module whose inputs and output are plain values (strings, numbers, dates, arrays, records) and that reads no module type, table or rule. Check each new helper and each new inline block, whatever its caller count. The fix moves it to a **domain-named** module in the repo's shared utility directory (e.g. `utils/date.ts`, `utils/sql.py`) — never append to a catch-all `util`/`utils`/`helpers` file that already exceeds ~400 lines or mixes unrelated domains (split a cohesive sibling module instead). If a helper mixes such steps with a module rule, flag only those steps, and keep the rule, its error codes and its limits in the module. Disposition: `fix`.
 7. **One-function module folders** — When the repo's conventions say a module is a concept, flag each new folder in a `utils/`, `hooks/` or `api/` directory that holds one exported function, and name the existing or new concept module it belongs in. Disposition: `fix`.
 8. **Unasked files** — When the prompt names a plan or acceptance criteria, a new doc file or test module that no phase, AC or prior finding asks for is a `fix` (code:S3) to delete it. A new doc that repeats a sibling doc or the code is a `fix` to delete it that names what it repeats.
+
+When a diff works around a shared helper at one call site instead of fixing the helper, flag it: the fix belongs in the lib/ owner every caller shares, not in a local copy.
 
 Prefix every structure finding with `[smell]`, and each step 1 finding also with `[accretion]`. **Disposition by consequence**: `fix` for duplication whose copies diverging would cause a bug, and for any consolidation that is a mechanical extraction. `ask` when the right shape is a design call. Grade the rest by the smell pack: dead weight with a reference count (smell:S3) and a hand-written copy of an existing helper (smell:S2) are a `fix`; a taste break no written rule covers is a `nit`. Naming that doesn't obscure intent and breaks no written rule → `nit`. A structure finding is never a `blocker`.
 

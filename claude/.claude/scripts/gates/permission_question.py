@@ -8,8 +8,9 @@ before a space) between the phrase and the `?`. A question that names a step tha
 upgrade, migrate, void, cancel, refund, revoke, submit, approve, archive, remove, overwrite, wipe, purge, truncate,
 destroy, reply, notify, message, ping), that stops, kills, terminates, restarts or shuts down a process,
 server, daemon, instance, worker, tunnel, watcher or listener, that names a ruleset or branch protection,
-or that updates, changes, applies, sets or configures it, that, this, them, those or these toward an API,
-that makes a worktree (`make`, `create`, `add`, `open`, `start`, `use`, `set up` or `spin up` then at most two of
+or that updates, changes, applies, sets or configures it, that, this, them, those or these toward an API
+or, after a change verb, on GitHub, GitLab or Linear, that makes a worktree (`make`, `create`, `add`, `open`,
+`start`, `use`, `set up` or `spin up` then at most two of
 `a`, `an`, `new`, `separate`, `fresh`, `lane`, `git`, `own`, `another`, a number, `two` or `three`, then `worktree`
 or `worktrees` and then `for`, `in` (not `in tests` or `in the tests`), `per`, `to` and a verb (work, hold, run,
 try, test, keep, isolate, do, build, fix, land), a comma, a sentence end or the end of the text, so `the` and
@@ -104,7 +105,8 @@ OUTWARD_STEP = re.compile(
     r"|\b(?:publicly|public)\b(?![./]\w)"
     r"|\b(?:stop|kill|terminate|restart|halt|shut\s+down)\w*(?:\s+[\w-]+){0,3}?\s+(?:process|server|daemon|instance|worker|tunnel|watcher|listener)\b"
     r"|\bbranch\s+protection\b|\brulesets?\b"
-    r"|\b(?:update|change|apply|set|configure)\s+(?:it|that|this|them|those|these)\b(?:\s+[\w-]+){0,4}?\s+api\b"
+    r"|\b(?:update|change|apply|set|configure|make)\s+(?:it|that|this|them|those|these)\b(?:\s+[\w-]+){0,4}?\s+"
+    r"(?:api\b|(?:on|in|to)\s+(?:git(?:hub|lab)|(?-i:Linear))" + HOST_NAME_AFTER + NOT_TRACKER_PRODUCT + r")"
     r"|\b" + INFINITIVE_LEAD_IN + r"(?:to|on|in|off)" + WORDS_BEFORE_DESTINATION +
     r"(?:PRs?|MRs?|pull\s+requests?|merge\s+requests?|"
     r"issues?|tickets?|threads?|upstream|#\d+)" + FILE_NAME_AFTER +

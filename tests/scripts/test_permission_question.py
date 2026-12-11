@@ -49,6 +49,16 @@ class PermissionQuestionOutwardTest(unittest.TestCase):
             with self.subTest(message=message):
                 self.assert_passes(message)
 
+    def test_change_verb_questions_naming_github_pass(self):
+        for message in ("The force-push allowance is still on. Want me to make that change on GitHub?",
+                        "That setting is still off. Want me to apply that settings change on GitHub?",
+                        "The old rule is still live. Want me to set that rule on GitHub?",
+                        "Protection is still off. Want me to configure that protection setting on GitHub?"):
+            with self.subTest(message=message):
+                self.assert_passes(message)
+
+        self.assert_sent_back("The totals still disagree. Want me to look it up on GitHub?")
+
     def test_local_offers_are_still_sent_back(self):
         for message in ("Fixed the total. Want me to fix the report too?",
                         "Tests passed. Want me to stop the test runner?"):

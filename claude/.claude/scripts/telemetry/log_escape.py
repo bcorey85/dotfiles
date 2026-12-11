@@ -358,7 +358,7 @@ def run_retract(args):
     return EXIT_FAILED if failed else 0
 
 
-def build_parser():
+def escape_parser():
     parser = argparse.ArgumentParser(prog="log_escape.py", description="Write escape rows from a findings JSON.")
     parser.add_argument("--findings", help="the escape findings JSON")
     parser.add_argument("--loop-end", help="the loop-end file of the fix loop that ran before")
@@ -373,7 +373,7 @@ def build_parser():
 
 
 def main(argv):
-    parser = build_parser()
+    parser = escape_parser()
     args = parser.parse_args(argv)
     if args.retract:
         if not (args.file and args.line and args.reason):

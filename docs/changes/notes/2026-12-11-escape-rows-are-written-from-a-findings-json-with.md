@@ -17,7 +17,8 @@ test: ""
 New `lib/escape_findings.py` reads an escape findings JSON, `lib/credited_review.py` finds the review that
 holds credit for the branch, and `lib/miss_reason.py` names why the review missed. New
 `telemetry/log_escape.py` writes the escape row from those. `lib/worktree_snapshot.py` gains
-`save_snapshot`.
+`save_snapshot`. The review-findings path lives in `lib/review_findings_file.py`, shared with
+`tools/deferred_findings.py`, and `lib/branch_identity.py` reads git through `script_core.git_output`.
 
 ## Evidence
 
@@ -35,4 +36,4 @@ ratchet can count it against that review.
 
 ## Back-out
 
-Delete the three lib modules and `log_escape.py`, and remove `save_snapshot` from `worktree_snapshot.py`.
+Delete the three lib modules and `log_escape.py` (keep `review_findings_file.py` for `deferred_findings.py`), and remove `save_snapshot` from `worktree_snapshot.py`.

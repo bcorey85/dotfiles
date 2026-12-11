@@ -7,8 +7,10 @@ qualifies or two tips tie.
 usage: branch_identity.py <repo>   prints the branch; exits 4 with the reason on stderr when it is unresolved.
 """
 import pathlib
-import subprocess
 import sys
+
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
+import script_core
 
 UNRESOLVED_EXIT = 4
 USAGE_EXIT = 2
@@ -21,19 +23,10 @@ class BranchUnresolvedError(Exception):
     """No branch could be named for the checkout."""
 
 
-def git_text(repo, *args):
-    """The stripped stdout of a git call in `repo`; None when git fails."""
-    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
-    if done.returncode != 0:
-        return None
-
-    return done.stdout.strip()
-
-
 def rebasing_branch(repo):
     """The branch a rebase in progress started from; None when no rebase runs or it started on a detached HEAD."""
     for rebase_dir in REBASE_DIRS:
-        head_name_path = git_text(repo, "rev-parse", "--git-path", f"{rebase_dir}/head-name")
+        head_name_path = script_core.git_output(repo, "rev-parse", "--git-path", f"{rebase_dir}/head-name")
         if not head_name_path:
             continue
 
@@ -49,7 +42,7 @@ def rebasing_branch(repo):
 
 def commits_ahead(repo, tip):
     """How many commits `tip` holds that HEAD does not."""
-    count = git_text(repo, "rev-list", "--count", f"HEAD..{tip}")
+    count = script_core.git_output(repo, "rev-list", "--count", f"HEAD..{tip}")
     if count is None:
         raise BranchUnresolvedError(f"git rev-list could not count HEAD..{tip}")
 
@@ -61,7 +54,8 @@ def nearest_containing_branch(repo):
 
     Raises BranchUnresolvedError for none or a tie.
     """
-    listing = git_text(repo, "for-each-ref", "--contains", "HEAD", "refs/heads", "--format=%(refname:short)")
+    listing = script_core.git_output(repo, "for-each-ref", "--contains", "HEAD", "refs/heads",
+                                     "--format=%(refname:short)")
     if not listing:
         raise BranchUnresolvedError("no local branch contains HEAD")
 
@@ -76,7 +70,7 @@ def nearest_containing_branch(repo):
 
 def branch_of(repo):
     """The branch of the checkout in `repo`. Raises BranchUnresolvedError."""
-    current = git_text(repo, "branch", "--show-current")
+    current = script_core.git_output(repo, "branch", "--show-current")
     if current:
         return current
 

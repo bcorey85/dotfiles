@@ -8,7 +8,6 @@ first, and returns the first that proves it belongs to the branch:
 Times compare at second precision, as run rows hold seconds and credits milliseconds.
 """
 import datetime
-import os
 import pathlib
 import sys
 from typing import NamedTuple
@@ -17,6 +16,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
 import iso_time
 import review_credit
 import script_utils
+from review_findings_file import findings_path
 
 RUN_KIND = "run"
 FINDING_KIND = "finding"
@@ -38,12 +38,6 @@ class Window(NamedTuple):
     end: datetime.datetime
 
 
-def findings_path():
-    override = os.environ.get("REVIEW_FINDINGS_FILE")
-    if override:
-        return pathlib.Path(override)
-
-    return pathlib.Path.home() / ".claude" / "review-findings.jsonl"
 
 
 def whole_second(text):

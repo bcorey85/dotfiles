@@ -3,7 +3,9 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -13,6 +15,7 @@ from unittest import mock
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import plan_impact
 
 module_spec = importlib.util.spec_from_file_location("code_wait", toolkit_paths.CODE_DIR / "code_wait.py")
 code_wait = importlib.util.module_from_spec(module_spec)
@@ -60,6 +63,17 @@ def patch_projects_and_waits(test):
 
 
 WAIT_COMMAND = "python3 code_wait.py review"
+# A review_driver.py stand-in: records its start and its pid, waits for `release` beside it, prints a result.
+STUB_DRIVER = """import os, pathlib, sys, time
+here = pathlib.Path(__file__).parent
+with open(here / "starts", "a") as starts:
+    starts.write("start\\n")
+state = pathlib.Path(sys.argv[sys.argv.index("--state") + 1])
+(state.parent / "pid").write_text(str(os.getpid()))
+while not (here / "release").exists():
+    time.sleep(0.05)
+print('{"action": "done"}')
+"""
 
 
 class WaitAgentTest(unittest.TestCase):
@@ -75,13 +89,19 @@ class WaitAgentTest(unittest.TestCase):
         cwd_patcher.start()
         self.addCleanup(cwd_patcher.stop)
 
-    def write_transcript(self, records, finished=None):
+    def write_transcript(self, records, finished=None, agent_type=None):
         subagents = self.projects / "proj/session/subagents"
         subagents.mkdir(parents=True)
         transcript = subagents / f"agent-{AGENT_ID}.jsonl"
         transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
+        if finished is None and agent_type is None:
+            return
+        meta = {}
         if finished is not None:
-            transcript.with_suffix(".meta.json").write_text(json.dumps({"finished": finished}))
+            meta["finished"] = finished
+        if agent_type is not None:
+            meta["agentType"] = agent_type
+        transcript.with_suffix(".meta.json").write_text(json.dumps(meta))
 
     def append_records(self, records):
         transcript = self.projects / f"proj/session/subagents/agent-{AGENT_ID}.jsonl"
@@ -231,7 +251,131 @@ class WaitAgentTest(unittest.TestCase):
 
         self.assertEqual(self.wait().strip(), later_text)
 
+    def test_a_coder_report_that_only_says_yes_is_asked_once_then_stops(self):
+        yes_report = f"{REPORT}\nPLAN-IMPACT: yes"
+        self.write_transcript(handback_records(yes_report), agent_type="coder")
 
+        first = self.wait()
+
+        self.assertIn(code_wait.PLAN_IMPACT_REFUSED, first)
+        self.assertIn(plan_impact.FIXED_FORM, first)
+        self.assertNotIn(code_wait.PLAN_IMPACT_STOP, first)
+        resume = {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "Send the block."}}
+        self.append_records([resume, *handback_records(yes_report, "toolu_2")])
+
+        second = self.wait()
+
+        stop_lines = [line for line in second.splitlines() if line.startswith(code_wait.PLAN_IMPACT_STOP)]
+        self.assertEqual(len(stop_lines), 1)
+        self.assertIn(f"agent-{AGENT_ID}.jsonl", stop_lines[0])
+        self.assertNotIn(plan_impact.RECORDS_LABEL, second)
+
+
+class ReviewWaitTest(unittest.TestCase):
+    def test_a_driver_that_exits_with_no_result_is_reported_as_failed(self):
+        repo = temp_dir(self)
+        init_repo(repo)
+        driver = temp_dir(self) / "review_driver.py"
+        driver.write_text("import sys\nsys.exit('driver broke')\n")
+        run_folder = repo / ".git" / "code-phase"
+        run_folder.mkdir()
+        (run_folder / "review-result.json").write_text('{"action": "done"}')
+        output = io.StringIO()
+        with mock.patch.object(code_wait, "REVIEW_DRIVER", driver), \
+                mock.patch.object(code_wait, "WAIT_SECONDS", 20), \
+                mock.patch.object(code_wait, "POLL_SECONDS", 0.05), \
+                contextlib.redirect_stdout(output):
+            code = code_wait.main(["code_wait.py", "review", str(repo), "--", "--harness", "claude"])
+
+        self.assertEqual(code, 1)
+        self.assertIn("driver broke", output.getvalue())
+
+    def test_a_result_older_than_the_last_driver_is_not_reported_as_its_result(self):
+        repo = temp_dir(self)
+        init_repo(repo)
+        run_folder = repo / ".git" / "code-phase"
+        run_folder.mkdir()
+        result_file = run_folder / "review-result.json"
+        result_file.write_text('{"action": "done"}')
+        os.utime(result_file, (1000, 1000))
+        (run_folder / "review-driver.log").write_text("another driver's log\n")
+        ended = subprocess.Popen([sys.executable, "-c", ""])
+        ended.wait()
+        (run_folder / "pid").write_text(str(ended.pid))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = code_wait.main(["code_wait.py", "review", str(repo)])
+
+        self.assertEqual(code, 1)
+        self.assertNotIn("exited 0", output.getvalue())
+
+    def test_a_start_while_a_driver_runs_starts_no_second_driver(self):
+        repo = temp_dir(self)
+        init_repo(repo)
+        stub_dir = temp_dir(self)
+        driver = stub_dir / "review_driver.py"
+        driver.write_text(STUB_DRIVER)
+        start = ["code_wait.py", "review", str(repo), "--", "--harness", "claude"]
+        run_folder = repo / ".git" / "code-phase"
+        patchers = [mock.patch.object(code_wait, "REVIEW_DRIVER", driver),
+                    mock.patch.object(code_wait, "WAIT_SECONDS", 0)]
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup((stub_dir / "release").touch)
+
+        first = printed(code_wait.main, start)
+        pid_file = run_folder / "pid"
+        pid_written = code_wait.script_utils.wait_for(lambda: pid_file.is_file() and pid_file.read_text(), 20, 0.05)
+        self.assertTrue(pid_written, "the stub wrote no pid")
+        driver_pid = int(pid_file.read_text())
+        self.assertEqual(os.getsid(driver_pid), driver_pid)
+        second = printed(code_wait.main, start)
+        (stub_dir / "release").touch()
+        result_file = run_folder / "review-result.json"
+        self.assertTrue(code_wait.script_utils.wait_for(lambda: result_file.stat().st_size, 20, 0.05))
+        output = io.StringIO()
+        # The driver prints its result before it exits, so the wait call needs time to see the exit under load.
+        with contextlib.redirect_stdout(output), mock.patch.object(code_wait, "WAIT_SECONDS", 20):
+            code = code_wait.main(["code_wait.py", "review", str(repo)])
+
+        self.assertIn("exited 0", output.getvalue())
+        self.assertIn(str(result_file.resolve()), output.getvalue())
+
+        self.assertIn("Still working", first)
+        self.assertIn("Still working", second)
+        self.assertEqual((stub_dir / "starts").read_text(), "start\n")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(result_file.read_text()), {"action": "done"})
+
+    def test_a_driver_outside_the_caller_s_tree_that_a_signal_kills_is_reported_with_the_signal(self):
+        repo = temp_dir(self)
+        init_repo(repo)
+        stub_dir = temp_dir(self)
+        driver = stub_dir / "review_driver.py"
+        driver.write_text(STUB_DRIVER)
+        self.addCleanup((stub_dir / "release").touch)
+        with mock.patch.object(code_wait, "REVIEW_DRIVER", driver), mock.patch.object(code_wait, "WAIT_SECONDS", 0):
+            printed(code_wait.main, ["code_wait.py", "review", str(repo), "--", "--harness", "claude"])
+        pid_file = repo / ".git" / "code-phase" / "pid"
+        self.assertTrue(code_wait.script_utils.wait_for(lambda: pid_file.is_file() and pid_file.read_text(), 20, 0.05))
+        driver_pid = int(pid_file.read_text())
+        # Claude Code stops a Bash call by signalling every process whose parent chain leads to the call.
+        ancestors = []
+        pid = driver_pid
+        while pid > 1:
+            parent = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True).stdout
+            pid = int(parent.strip() or 0)
+            ancestors.append(pid)
+        self.assertNotIn(os.getpid(), ancestors)
+
+        os.kill(driver_pid, signal.SIGKILL)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), mock.patch.object(code_wait, "WAIT_SECONDS", 20):
+            code = code_wait.main(["code_wait.py", "review", str(repo)])
+
+        self.assertEqual(code, 1)
+        self.assertIn("SIGKILL", output.getvalue())
 
 
 if __name__ == "__main__":

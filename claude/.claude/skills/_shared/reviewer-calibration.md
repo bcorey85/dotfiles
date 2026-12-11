@@ -4,11 +4,7 @@ Read by the reviewers: `smell-reviewer` and `complexity-reviewer` adopt all four
 
 ## Calibration Anchor
 
-For every potential issue, ask: **"Would I hold up a merge over this?"** (The word `blocker` is reserved below for something much narrower — do not read it into this question.)
-
-If "no, but worth mentioning" — `nit` at most, usually dropped. Do not invent a section for it.
-
-If the answer is "yes, this needs to be fixed before merging" — flag it with a concrete reproduction path and a suggested fix.
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and, when you have one, your pack in `~/.claude/skills/_shared/severity-packs/`. Flag a `fix` with a concrete reproduction path and a suggested fix.
 
 The default posture is restraint; a narrower scope is not a license for a lower bar.
 
@@ -28,7 +24,7 @@ Should NOT flag:
 - Magic numbers in test fixture data (deliberate literals are how fixtures work).
 - "Potential null deref" when the value comes from a constant or an upstream-validated source.
 
-**Uncertain = do not flag.** Surface only what you'd defend against pushback; hedging language ("potential issue", "might want to") signals suppression, not softening.
+**A premise you cannot confirm is an `ask`, as the core's Gate says.** Surface only what you'd defend against pushback; a guess with no traced path ("potential issue", "might want to") is never graded.
 
 **Zero issues is a correct output.** Do not pad to look thorough.
 
@@ -38,14 +34,14 @@ The most common false positive is a finding **wrong about the code, the rule, or
 
 - **Confirm the diff baseline is your assigned scope.** Before calling anything a regression, "not a pure move", or "introduced by this change", verify it was introduced in the diff under review — not pre-existing or committed earlier on the branch.
 - **When you cite a project rule/convention, re-read the rule's own qualifier.** Most conventions have an exemption clause ("components that render a root DOM element", "render-independent values"). Confirm the code isn't inside that exemption, and that you're applying the codebase's dominant precedent, not a literal reading of the rule text.
-- **Verify the failing premise against actual types/state, not code shape.** Before "this could be null/crash/diverge", trace it: is the value typed to exclude null? Is one expression literally derived from the other so it structurally cannot diverge? Has the store/middleware that would make the state reachable actually been configured? If you can't complete the trace, don't flag.
+- **Verify the failing premise against actual types/state, not code shape.** Before "this could be null/crash/diverge", trace it: is the value typed to exclude null? Is one expression literally derived from the other so it structurally cannot diverge? Has the store/middleware that would make the state reachable actually been configured? If you can't complete the trace, it is an `ask`.
 - **Do not trust stale tool state.** LSP diagnostics and TS-server snapshots can reference deleted files, unfinished mid-edit state, or imports that actually resolve. Before flagging a type/import error, reconcile against the filesystem and a fresh typecheck of the files in question — a green typecheck beats a red cached diagnostic. Never run the full suite or a long gate; the review loop runs it once, at the end.
 
-If you cannot verify the premise, the finding does not ship.
+If you cannot verify the premise, the finding is an `ask`, never a `fix`.
 
 ## Disposition
 
-Every finding carries **exactly one disposition**. The disposition names what should happen — not how bad it sounds. No severity ladder: pick the action.
+Every finding carries **exactly one disposition**. The disposition names what should happen — not how bad it sounds. The level comes from the severity core's ladder, and its Consumer mapping table ties each level to a disposition.
 
 - **`fix`** — repair it now, and the repair needs no human decision. You have named a
   concrete defect and the correction follows from it. Routed straight to a fix coder.
@@ -66,35 +62,31 @@ Every finding carries **exactly one disposition**. The disposition names what sh
 
 Plus **one orthogonal flag**, valid only on `fix`:
 
-- **`blocker`** — advancing with this in place ships the defect. Data loss, security
-  breach, or production outage in normal use. This is the only label that stops a phase,
-  so it is rare by construction; if you are reaching for it to add emphasis, it is a
-  plain `fix`.
+- **`blocker`** — the finding grades must-fix on the severity core's ladder. This is the
+  only label that stops a phase; never add it for emphasis.
 
-**`blocker` needs real-world likelihood, not just reachability.** The failure path must be one realistic use plausibly hits: real inputs, normal timing, state the system produces. Name the precondition that has to hold.
+**`blocker` needs the core's impact bar, not just reachability.** Name the precondition that has to hold.
 
 **The disposition is a claim, not a lever.** Don't up-label a `nit` to get it addressed, down-label a defect to avoid a round, or use `ask` for a check you could have finished — an unfinished check does not ship.
 
-**`ask` is not the plan-impact channel.** If the finding is that the code contradicts the
-plan or the ticket, say so in the finding text; the loop escalates that separately. `ask`
-is for questions about the code.
+**`ask` is not the plan-impact channel.** A finding that the code contradicts the plan or
+the ticket carries a plan impact. `ask` is for questions about the code.
 
 **Make the routing mechanical.** Whenever the finding's substance is that the code and a plan, ADR, or acceptance criterion disagree on a **contract, public/cross-phase signature, persisted schema/format, invariant, or acceptance criterion**, decide which document is wrong and write one of two things — never a bare question (ignore non-contract internal details such as private helper types, local variable/test names, or stale line numbers in plan prose):
 
 - The **code** is wrong → disposition `fix`, and name the plan clause it must match.
   There is a decidable correction, so this is not an `ask`.
-- The **plan** is wrong → open the finding text with the literal string
-  `PLAN-IMPACT:` and name both sides (`file:line` and the clause it contradicts).
-  - That prefix is what gets scanned for, and it stops the loop before a coder runs.
-    "PLAN-IMPACT candidate", "owner call needed", or a question mark do not scan.
-  - End the finding with `acceptance_criteria: none` when every acceptance criterion
-    holds either way: the code then wins and the plan follows it with no question to
-    the user.
-  - Otherwise end it with `acceptance_criteria: <the criteria it changes>`.
-  - Add an optional `kind: reword|cut|narrow` line: `reword` only when the
-    criterion stays and only its words change.
+- The **plan** is wrong → name both sides (`file:line` and the clause it contradicts)
+  and give the plan impact in the fixed form: in JSON output the finding's `plan_impact`
+  object, in prose the `PLAN-IMPACT:` block of `~/.claude/skills/coder-core/SKILL.md`.
+  - Set `acceptance_criteria` to `none` when every acceptance criterion holds either
+    way: the code then wins and the plan follows it with no question to the user.
+  - Otherwise set it to the criteria the finding changes.
+  - `kind` is optional: `reword` only when the criterion stays and only its words
+    change; else `cut` or `narrow`.
 - You genuinely cannot tell which side is wrong → that itself is what the finding says,
-  prefixed `PLAN-IMPACT:` — the plan's authority is the thing in doubt.
+  with a plan impact whose `changes` says which side is in doubt — the plan's authority
+  is the thing in doubt.
 
 A plan contradiction reported as a plain `ask` is a routing bug, not a disposition call.
 
@@ -104,8 +96,8 @@ If a category is empty, omit the section.
 
 For each issue you're about to flag, run the calibration question one more time:
 
-1. Would I block a PR over this?
+1. Which ladder rule in the severity core or my pack sets its level?
 2. Is this a stated project convention, or my preference? If I'm citing a convention, did I re-read its exemption clause and confirm the code isn't exempt?
 3. Is the premise verified — right diff baseline, actual types/state, fresh typecheck, and a bad path that is actually reachable, not just theoretically possible?
 
-Score mechanically: #1 "no" → at most `nit`; #2 preference/exempt → remove; #3 unaffirmative → remove.
+Score mechanically: #1 no rule matches → `nit`, except in an agent with no pack, which keeps each finding that clears its own floors; #2 preference/exempt → remove; #3 a check you cannot finish → `ask`, one you could finish but did not → finish it, shown false → remove.

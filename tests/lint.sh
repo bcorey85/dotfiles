@@ -2,8 +2,7 @@
 # The one lint entry point: tests/run.sh and a coder both call it.
 #   bash tests/lint.sh                 the whole lint of the suite
 #   bash tests/lint.sh <file.py>...    only those files: ruff check, C901 complexity gate (for toolkit scripts),
-#                                      toolkit_lint, and test_quality; other arguments are skipped,
-#                                      except review/verify-log and review/verify-prep, which have no .py suffix
+#                                      toolkit_lint, and test_quality; other arguments are skipped
 # The whole lint is the ruff rules in ruff.toml, the repo-wide C901 complexity gate across all toolkit scripts,
 # toolkit_lint.py (owner rules, hook safety, scripts/CLAUDE.md hygiene, dead scripts, per-folder line ratchet),
 # test_quality.py, and duplicate_code.py. A failing run ends with `lint failed: <step> (<count>), ...`,
@@ -95,19 +94,17 @@ fi
 # Relative arguments are the caller's: resolve them against the caller's folder, since the lint runs from the root.
 givenFiles=()
 givenGatedFiles=()
+physicalRoot="$(pwd -P)"
 for givenFile in "$@"; do
-    case "$givenFile" in
-        /*) givenAbsolute="$(realpath -m "$givenFile")" ;;
-        *) givenAbsolute="$(realpath -m "$callerDir/$givenFile")" ;;
-    esac
-    givenRelative="$(realpath -m --relative-to="$repoRoot" "$givenAbsolute")"
-    case "$givenRelative" in
-        *.py | claude/.claude/scripts/review/verify-log | claude/.claude/scripts/review/verify-prep) ;;
+    givenAbsolute="$(python3 -c 'import os, sys; print(os.path.realpath(os.path.join(*sys.argv[1:])))' \
+        "$callerDir" "$givenFile")"
+    case "$givenAbsolute" in
+        *.py) ;;
         *) continue ;;
     esac
     givenFiles+=("$givenAbsolute")
-    case "$givenRelative" in
-        claude/.claude/scripts/* | claude/.claude/skills/*/scripts/*)
+    case "$givenAbsolute" in
+        "$physicalRoot"/claude/.claude/scripts/* | "$physicalRoot"/claude/.claude/skills/*/scripts/*)
             givenGatedFiles+=("$givenAbsolute")
             ;;
     esac

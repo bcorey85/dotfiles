@@ -332,20 +332,24 @@ class SkipsCheckTest(unittest.TestCase):
 
     def test_the_setting_off_never_skips(self):
         for in_ci in (False, True):
-            self.assertFalse(suites_on_github.skips_check(suites_on_github.OFF, in_ci, "pytest", "."))
+            self.assertFalse(suites_on_github.skips_check(suites_on_github.OFF, in_ci, "pytest", ".",
+                                                          workflow_present=True))
 
     def test_the_setting_on_skips_any_check_of_a_repo_whose_suite_runs_locally(self):
         for command in ("pytest", "ruff check lib", None):
             with self.subTest(command=command):
-                self.assertTrue(suites_on_github.skips_check(self.ON, False, command, "."))
+                self.assertTrue(suites_on_github.skips_check(self.ON, False, command, ".", workflow_present=True))
 
     def test_a_repo_whose_suite_runs_in_ci_keeps_a_check_that_is_no_full_suite(self):
         for command in ("mypy src", "ruff check .", None):
             with self.subTest(command=command):
-                self.assertFalse(suites_on_github.skips_check(self.ON, True, command, "."))
+                self.assertFalse(suites_on_github.skips_check(self.ON, True, command, ".", workflow_present=True))
 
     def test_a_repo_whose_suite_runs_in_ci_skips_a_check_that_is_itself_a_full_suite(self):
-        self.assertTrue(suites_on_github.skips_check(self.ON, True, "bash tests/run.sh", "."))
+        self.assertTrue(suites_on_github.skips_check(self.ON, True, "bash tests/run.sh", ".", workflow_present=True))
+
+    def test_the_setting_on_with_no_workflow_keeps_the_local_check(self):
+        self.assertFalse(suites_on_github.skips_check(self.ON, False, "pytest", ".", workflow_present=False))
 
 
 if __name__ == "__main__":

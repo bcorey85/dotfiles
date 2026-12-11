@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-import fake_ledger
+import row_files
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 REAL_CLAUDE = REPO_ROOT / "claude" / ".claude"
@@ -33,7 +33,7 @@ class StageRunTest(unittest.TestCase):
         (self.home / ".claude").mkdir(parents=True)
         self.repo = self.temp_root / "myrepo"
         self.repo.mkdir()
-        self.ledger_env = fake_ledger.install(self.temp_root)
+        self.row_env = row_files.install(self.temp_root)
         self.git("init", "-q")
         self.write("README.md", "hello\n")
         self.git("add", "README.md")
@@ -54,7 +54,7 @@ class StageRunTest(unittest.TestCase):
             **GIT_ENV,
             "HOME": str(self.home),
             "CLAUDE_TOOLKIT_TELEMETRY": "1",
-            **self.ledger_env,
+            **self.row_env,
             "STAGE_LOG_SCRIPT": str(log_script or LOG_SCRIPT),
         }
         return subprocess.run(["node", str(SCRIPT), *args], cwd=self.repo, env=env, capture_output=True, text=True)
@@ -64,7 +64,7 @@ class StageRunTest(unittest.TestCase):
         return [line for line in out.split("\n") if line]
 
     def metrics_rows(self):
-        return fake_ledger.recorded_rows(self.ledger_env, "review_metrics")
+        return row_files.local_rows(self.row_env, "review_metrics")
 
     def jump_rows(self, stdout):
         inside = stdout.split("```jump-queue\n", 1)[1].split("```", 1)[0]
@@ -98,9 +98,9 @@ class StageRunTest(unittest.TestCase):
         rows = self.metrics_rows()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["lane"], "stage")
-        self.assertNotIn("repo", rows[0])
-        self.assertEqual(rows[0]["suppressed"], "0")
-        self.assertEqual(rows[0]["queue"], "0")
+        self.assertEqual(rows[0]["repo"], "myrepo")
+        self.assertEqual(rows[0]["suppressed"], 0)
+        self.assertEqual(rows[0]["queue"], 0)
         self.assertEqual(rows[0]["result"], "clean")
 
     def test_stages_safe_tier_and_queues_the_rest(self):
@@ -121,7 +121,7 @@ class StageRunTest(unittest.TestCase):
         )
         self.assertIn("hot path", rows[0]["reason"])
         logged = self.metrics_rows()[0]
-        self.assertEqual((logged["suppressed"], logged["queue"], logged["result"]), ("1", "2", "residue"))
+        self.assertEqual((logged["suppressed"], logged["queue"], logged["result"]), (1, 2, "residue"))
         self.assertIn("Still yours:", result.stdout.strip().splitlines()[-1])
 
     def test_jump_queue_block_comes_before_the_tier_report(self):
@@ -149,7 +149,7 @@ class StageRunTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("`lib/auth/session.ts`", result.stdout)
         self.assertEqual(self.jump_rows(result.stdout), [])
-        self.assertEqual(self.metrics_rows()[0]["queue"], "1")
+        self.assertEqual(self.metrics_rows()[0]["queue"], 1)
 
     def test_already_staged_deletion_counts_as_staged_beside_an_unstaged_edit(self):
         self.add_barrel()
@@ -165,7 +165,7 @@ class StageRunTest(unittest.TestCase):
         self.assertEqual(self.staged_paths(), ["src/index.ts"])
         self.assertIn("Staged mechanically (1)", result.stdout)
         logged = self.metrics_rows()[0]
-        self.assertEqual((logged["suppressed"], logged["queue"]), ("1", "1"))
+        self.assertEqual((logged["suppressed"], logged["queue"]), (1, 1))
         self.assertEqual([row["path"] for row in self.jump_rows(result.stdout)], ["src/service.ts"])
 
     def test_renamed_file(self):
@@ -206,7 +206,7 @@ class StageRunTest(unittest.TestCase):
         self.assertEqual(self.staged_paths(), [])
         self.assertIn("Staged mechanically (0)", result.stdout)
         logged = self.metrics_rows()[0]
-        self.assertEqual((logged["suppressed"], logged["queue"]), ("0", "1"))
+        self.assertEqual((logged["suppressed"], logged["queue"]), (0, 1))
 
     def test_classifier_error_exits_nonzero_and_stages_nothing(self):
         self.add_barrel()
@@ -224,7 +224,7 @@ class StageRunTest(unittest.TestCase):
         empty_repo.mkdir()
         subprocess.run(["git", "init", "-q"], cwd=empty_repo, check=True, env={**os.environ, **GIT_ENV})
         (empty_repo / "index.ts").write_text("export * from './a';\n")
-        env = {**os.environ, **GIT_ENV, **self.ledger_env, "STAGE_LOG_SCRIPT": str(LOG_SCRIPT)}
+        env = {**os.environ, **GIT_ENV, **self.row_env, "STAGE_LOG_SCRIPT": str(LOG_SCRIPT)}
         result = subprocess.run(["node", str(SCRIPT), "--run"], cwd=empty_repo, env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("stage: --run failed", result.stderr)

@@ -241,6 +241,25 @@ class InlineInterpreterHintTest(unittest.TestCase):
         self.assertNotIn(scratchpad, reason)
         self.assertTrue(reason.startswith(GENERAL_ROUTE))
 
+    def test_unquoted_grep_glob_flags_are_rewritten_quoted_and_already_quoted_pass_through(self):
+        rewritten_cases = {
+            "grep -rn x --include=*.py .": "grep -rn x --include='*.py' .",
+            "grep -rn x --include *.py --exclude=*.pyc .": "grep -rn x --include '*.py' --exclude='*.pyc' .",
+        }
+        for command, expected in rewritten_cases.items():
+            with self.subTest(command=command):
+                payload = json.dumps({"tool_input": {"command": command, "description": "search"}})
+                finished = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True,
+                                          check=True)
+                output = json.loads(finished.stdout)["hookSpecificOutput"]
+                self.assertNotIn("permissionDecision", output)
+                self.assertEqual(output["updatedInput"]["command"], expected)
+                self.assertEqual(output["updatedInput"]["description"], "search")
+
+        for command in ("grep -rn x --include='*.py' .", 'grep -rn x --include="*.py" .', 'echo "grep --include=*.py"'):
+            with self.subTest(passthrough=command):
+                self.assertEqual(self.reason_for(command), "", command)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 """Checks for tests/lint.sh, the one lint entry point: a file named on its command line gets the same complexity gate
 that the full suite applies."""
+import os
 import pathlib
 import shutil
 import subprocess
@@ -12,7 +13,6 @@ REPO_ROOT = TREE_CLAUDE_DIR.parents[1]
 LINT_SH = REPO_ROOT / "tests" / "lint.sh"
 RUFF_TOML = REPO_ROOT / "ruff.toml"
 GATED_PATH = "claude/.claude/scripts/code/plan_check.py"
-SUFFIXLESS_PATHS = ("claude/.claude/scripts/review/verify-log", "claude/.claude/scripts/review/verify-prep")
 UNGATED_PATH = "scripts/.local/lib/some_helper.py"
 # Eleven branches: complexity 12, past the limit of 10 in ruff.toml, and clean under every other rule.
 COMPLEX_FUNCTION = "def classify(value):\n" + "".join(
@@ -28,16 +28,16 @@ class LintScriptTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.tree = pathlib.Path(tmp.name)
-        (self.tree / "tests").mkdir()
+        self.tree = pathlib.Path(tmp.name) / "checkout"
+        (self.tree / "tests").mkdir(parents=True)
         shutil.copy(LINT_SH, self.tree / "tests" / "lint.sh")
         shutil.copy(RUFF_TOML, self.tree / "ruff.toml")
 
-    def lint(self, *given_files, cwd=None, merged_output=False):
+    def lint(self, *given_files, cwd=None, merged_output=False, env=None):
         stderr_target = subprocess.STDOUT if merged_output else subprocess.PIPE
         return subprocess.run(["bash", str(self.tree / "tests" / "lint.sh"), *given_files],
                               cwd=cwd or self.tree, stdout=subprocess.PIPE, stderr=stderr_target, text=True,
-                              timeout=60)
+                              timeout=60, env=env)
 
     def write_complex_function(self, relative_path):
         script = self.tree / relative_path
@@ -77,7 +77,15 @@ class LintScriptTest(unittest.TestCase):
     def test_an_absolute_argument_is_gated(self):
         self.write_complex_function(GATED_PATH)
 
-        finished = self.lint(str(self.tree / GATED_PATH))
+        stowed = self.tree.parent / ".claude"
+        stowed.symlink_to(self.tree / "claude" / ".claude")
+        shim = self.tree.parent / "realpath"
+        shim.write_text('#!/bin/sh\n[ "$#" = 1 ] || exit 1\ncase "$1" in -*) exit 1;; esac\n'
+                        'exec python3 -c "import os, sys; print(os.path.realpath(sys.argv[1]))" "$1"\n')
+        shim.chmod(0o755)
+        env = {**os.environ, "PATH": f"{shim.parent}:{os.environ['PATH']}"}
+
+        finished = self.lint(str(stowed / "scripts/code/plan_check.py"), env=env)
 
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         self.assertIn("C901", finished.stdout)
@@ -91,18 +99,6 @@ class LintScriptTest(unittest.TestCase):
 
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         self.assertIn("F401", finished.stdout)
-
-    def test_a_script_without_a_py_suffix_that_the_full_lint_checks_is_linted(self):
-        for suffixless_path in SUFFIXLESS_PATHS:
-            with self.subTest(suffixless_path=suffixless_path):
-                script = self.tree / suffixless_path
-                script.parent.mkdir(parents=True, exist_ok=True)
-                script.write_text("import os\n")
-
-                finished = self.lint(suffixless_path)
-
-                self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
-                self.assertIn("F401", finished.stdout)
 
     def prepare_full_lint_tree(self):
         (self.tree / "claude" / ".claude" / "scripts").mkdir(parents=True, exist_ok=True)

@@ -50,7 +50,8 @@ class CapturePacketsTest(unittest.TestCase):
         self.assertEqual(capture_packets.coder_categories(CODER_REPORT), ["coder-why", "coder-behavior"])
 
     def test_coder_categories_tell_a_found_plan_impact_block_from_the_bare_fallback_line(self):
-        found = "Done.\n\nPLAN-IMPACT:\n  assumed: a\n  found: b\n  changes: c\n"
+        found = ("Done.\n\nPLAN-IMPACT:\n  assumed: a\n  found: b\n  changes: c\n  acceptance_criteria: none\n"
+                 "  cause: plan\n")
         self.assertEqual(capture_packets.coder_categories(found), ["coder-plan-impact"])
         self.assertEqual(capture_packets.coder_categories("Done.\n\nPLAN-IMPACT: yes\n"), [])
 

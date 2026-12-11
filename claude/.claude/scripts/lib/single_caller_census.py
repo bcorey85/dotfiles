@@ -22,6 +22,7 @@ from typing import NamedTuple
 
 import change_added_ranges
 import diff_ranges
+import python_calls
 import script_utils
 
 FORWARDER = "single-caller-forwarder"
@@ -86,15 +87,6 @@ class Index:
         self.unparsed = []
 
 
-def _called_name(call):
-    """The name a call goes through: `f(x)` and `obj.f(x)` both give `f`; None for any other callee."""
-    if isinstance(call.func, ast.Name):
-        return call.func.id
-    if isinstance(call.func, ast.Attribute):
-        return call.func.attr
-    return None
-
-
 def _all_arguments(arguments):
     """Every ast.arg of a signature, in source order."""
     named = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
@@ -149,7 +141,7 @@ class _Collector(ast.NodeVisitor):
 
     def visit_Call(self, node):
         self.call_funcs.add(id(node.func))
-        name = _called_name(node)
+        name = python_calls.called_name(node)
         caller = self._caller()
         if name is not None and caller is not None:
             call = Call(name, node)

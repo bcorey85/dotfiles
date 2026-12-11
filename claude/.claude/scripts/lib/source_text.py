@@ -566,6 +566,7 @@ class _TripleQuoteScan:
         self.open_quote = None
         self.is_data = False
         self.previous = ""
+        self.closed_data_lines = set()
 
     def read_line(self, number, line):
         stripped = line.strip()
@@ -594,13 +595,19 @@ class _TripleQuoteScan:
         self.is_data = opened.quote is not None and (not opened.is_text_line or continues_assignment)
         if self.is_data:
             self.regions.openings[number] = line[:opened.index]
+        if opened.quote is None and opened.is_text_line and continues_assignment:
+            self.closed_data_lines.add(number)
 
 
-def _triple_quote_regions(lines):
+def _triple_quote_scan(lines):
     scan = _TripleQuoteScan()
     for number, line in enumerate(lines, 1):
         scan.read_line(number, line)
-    return scan.regions
+    return scan
+
+
+def _triple_quote_regions(lines):
+    return _triple_quote_scan(lines).regions
 
 
 def _continue_template(regions, number, line):
@@ -642,3 +649,76 @@ def _template_literal_regions(lines):
             continue
         in_template = _start_template(regions, number, line)
     return regions
+
+
+class LineTexts(NamedTuple):
+    prose: str            # whole line of a comment/docstring line; else the line's trailing comment ("" if none)
+    code: str             # the code part, string literals intact ("" for a whole-prose or whole-data line)
+    data: str             # string text of the line
+    is_comment: bool      # the whole line is prose
+    continues_data: bool  # inside or closing a multi-line data string, or a data_block_numbers line
+
+
+class _LineContext(NamedTuple):
+    data_block_numbers: frozenset
+    regions: StringDataRegions
+    closed_data_lines: set
+    comment_numbers: set
+
+
+def _literal_texts(code):
+    """The string literals of a code part, joined by newlines."""
+    return "\n".join(found.group() for found in STRING_LITERAL.finditer(code))
+
+
+def _code_line_texts(line, style):
+    code, comment = split_trailing_comment(line, style)
+    return LineTexts(comment, code, _literal_texts(code), False, False)
+
+
+def _closing_line_texts(line, tail, style):
+    """A line that closes a multi-line string: the part up to the closing quote is data, the tail is code."""
+    tail_start = len(line) - len(tail)
+    if style == "slash":
+        tail_start = _closing_backtick(line) + 1
+    code, comment = split_trailing_comment(tail, style)
+    outside_tail = line[:tail_start] + line[tail_start + len(tail):]
+    data = "\n".join([outside_tail, _literal_texts(code)])
+    return LineTexts(comment, code, data, False, True)
+
+
+def _opening_line_texts(line, head, style):
+    """A line that opens a multi-line string: the head is code, the rest of the line is data."""
+    code, comment = split_trailing_comment(head, style)
+    data = "\n".join([line[len(head):], _literal_texts(code)])
+    return LineTexts(comment, code, data, False, False)
+
+
+def _text_of_line(number, line, style, context):
+    if number in context.data_block_numbers or number in context.regions.numbers:
+        return LineTexts("", "", line, False, True)
+    if number in context.regions.closing_tails:
+        return _closing_line_texts(line, context.regions.closing_tails[number], style)
+    if number in context.regions.openings:
+        return _opening_line_texts(line, context.regions.openings[number], style)
+    if number in context.comment_numbers and number not in context.closed_data_lines:
+        return LineTexts(line, "", "", True, False)
+    return _code_line_texts(line, style)
+
+
+def _data_regions_of(lines, style):
+    """(regions, closed_data_lines) of the multi-line strings held as data and the one-line own-line data strings."""
+    if style == "hash_triple":
+        scan = _triple_quote_scan(lines)
+        return scan.regions, scan.closed_data_lines
+    return string_data_regions(lines, style), set()
+
+
+def line_texts(lines, style, data_block_numbers=frozenset()):
+    """One LineTexts per line (index i is line i + 1): its text sorted into prose (comments, docstrings), code (text
+    outside strings and comments) and data (string text). `style` is one of COMMENT_STYLES; `data_block_numbers` names
+    lines that are data whatever they hold, such as shell heredoc bodies."""
+    regions, closed_data_lines = _data_regions_of(lines, style)
+    context = _LineContext(frozenset(data_block_numbers), regions, closed_data_lines,
+                           comment_line_numbers(lines, style))
+    return [_text_of_line(number, line, style, context) for number, line in enumerate(lines, 1)]

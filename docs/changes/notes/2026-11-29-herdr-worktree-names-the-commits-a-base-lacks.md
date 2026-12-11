@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-worktree"]
 evidence: ["test"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrWorktreeTest::test_base_lacking_default_branch_commits_prints_count_and_base_and_creates"
+test: "tests/scripts/test_herdr_worktree_base.py::HerdrWorktreeBaseTest::test_base_lacking_default_branch_commits_prints_count_and_base_and_creates"
 asked: ""
 proof: []
 unmeasured: ""

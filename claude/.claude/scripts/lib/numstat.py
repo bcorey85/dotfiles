@@ -35,14 +35,16 @@ def changed_lines_by_path(numstat_text):
     }
 
 
-def added_lines_by_group(numstat_text, group_of, is_skipped=None):
+def added_lines_by_group(numstat_text, group_of, is_skipped=None, moved=None):
     """{group: added lines} from `git diff --numstat -z` text. `group_of(path)` names a file's group; a file
-    for which `is_skipped(path)` is true, and a binary file (git prints "-"), count nowhere."""
+    for which `is_skipped(path)` is true, and a binary file (git prints "-"), count nowhere. `moved` is
+    {path: added lines that are moved}, left out of the totals."""
+    moved = moved or {}
     totals = {}
     for path, (added, _deleted) in changed_lines_by_path(numstat_text).items():
         if is_skipped is not None and is_skipped(path):
             continue
 
         group = group_of(path)
-        totals[group] = totals.get(group, 0) + added
+        totals[group] = totals.get(group, 0) + added - moved.get(path, 0)
     return totals

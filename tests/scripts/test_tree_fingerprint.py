@@ -1,5 +1,5 @@
-"""Checks for reviewed_tree.tree_fingerprint, the one working-tree hash behind verify's stored fingerprints and the
-push check's reviewed-tree record."""
+"""Checks for reviewed_tree.tree_fingerprint, the one working-tree hash behind the push check's reviewed-tree
+record."""
 import os
 import pathlib
 import shutil
@@ -14,8 +14,7 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.SCRIPTS_DIR / "lib"))
 import reviewed_tree
 
-# Recorded from verify_common.branch_fingerprint before it was removed: verify contexts and ledger review rows
-# written earlier hold these exact bytes, so the shared formula must keep returning them.
+# Ledger review rows written earlier hold these exact bytes, so tree_fingerprint must keep returning them.
 GOLDEN_WHOLE_TREE = "sha256:96469e8d0fa2984474bf663951c11ca17740dab5cc2a3117c293b71fac7b8ee1"
 GOLDEN_WITHOUT_TASK_DIR = "sha256:9f1d9672d31f1dae55fcb65535c10fd47decdd3777c067038670c23f6321825e"
 EXCLUDED_DIR = "task"
@@ -275,6 +274,46 @@ class TreeFingerprint(unittest.TestCase):
             empty_tree = subprocess.run(["git", "hash-object", "-t", "tree", os.devnull], cwd=bare, check=True,
                                         capture_output=True, text=True).stdout.strip()
             self.assertEqual(reviewed_tree.fingerprint_base(bare), ("unborn", empty_tree))
+
+
+class ReviewNeutralFolderTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = pathlib.Path(folder.name)
+        git(self.repo, "init", "-q")
+        (self.repo / "docs" / "changes").mkdir(parents=True)
+        (self.repo / "docs" / "other").mkdir()
+        (self.repo / "code.py").write_text("x = 1\n")
+        (self.repo / "docs" / "changes" / "note.md").write_text("one\n")
+        (self.repo / "docs" / "other" / "guide.md").write_text("one\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "base")
+        self.base = head(self.repo)
+
+    def fingerprint(self):
+        return reviewed_tree.tree_fingerprint(self.repo, self.base, exclude_prefixes=("docs/changes/",))
+
+    def test_a_commit_that_changes_only_a_change_note_keeps_the_fingerprint(self):
+        before = self.fingerprint()
+        (self.repo / "docs" / "changes" / "note.md").write_text("two\n")
+        (self.repo / "docs" / "changes" / "new-note.md").write_text("new\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "notes")
+
+        self.assertEqual(self.fingerprint(), before)
+
+    def test_a_code_change_changes_the_fingerprint(self):
+        before = self.fingerprint()
+        (self.repo / "code.py").write_text("x = 2\n")
+
+        self.assertNotEqual(self.fingerprint(), before)
+
+    def test_a_note_outside_the_neutral_folder_changes_the_fingerprint(self):
+        before = self.fingerprint()
+        (self.repo / "docs" / "other" / "guide.md").write_text("two\n")
+
+        self.assertNotEqual(self.fingerprint(), before)
 
 
 if __name__ == "__main__":

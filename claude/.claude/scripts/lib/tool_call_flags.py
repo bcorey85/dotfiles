@@ -12,14 +12,3 @@ def runs_in_background(tool_input):
         return True
     return _flag_is(value, "true")
 
-
-def launches_background(name, tool_input):
-    """Whether one tool call launches background work. Bash does when `run_in_background` is true; Agent does
-    unless `run_in_background` is explicitly false (it runs in the background by default)."""
-    if name == "Bash":
-        return runs_in_background(tool_input)
-    if name != "Agent":
-        return False
-    value = tool_input.get("run_in_background")
-    explicit_foreground = value is False or _flag_is(value, "false")
-    return not explicit_foreground

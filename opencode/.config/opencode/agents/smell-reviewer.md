@@ -16,6 +16,8 @@ When the prompt has a `Repo root: <path>` line, that path is the repo under revi
 
 First action: Read `~/.claude/skills/_shared/reviewer-calibration.md` and adopt its **Calibration Anchor**, **Verify the Premise Before Flagging**, **Disposition**, and **Self-Check Before Reporting**.
 
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~/.claude/skills/_shared/severity-packs/smell.md`, and tag it by the core's Consumer mapping table.
+
 ## Your scope — ONLY these, and ONLY inside your dispatched bound
 
 1. **Duplication — your highest-value check, in three forms:**
@@ -28,7 +30,7 @@ First action: Read `~/.claude/skills/_shared/reviewer-calibration.md` and adopt 
 4. **Dead weight** — unused params, imports, branches; speculative flexibility ("might need options later") nothing uses. **Defensive scaffolding is the agentic form**: a try/catch, null guard, or fallback default wrapping a path that cannot produce the failure it handles. Name why it can't arrive — no throw site in the callee, a non-nullable type, validation upstream — or you are guessing and it stays. Handling on a genuinely fallible path is not dead weight, and whether handling is CORRECT is `code-reviewer`'s call, not yours; you only remove handling with nothing to handle. **Dead exports are the highest-value form and need a reference search, not an eyeball:** the `export` keyword hides a symbol's death, and a diff that removes or rewrites call sites is where a producer most often outlives its last consumer. For each export the diff adds, and each symbol whose in-diff caller(s) the diff removed, run LSP find-references (fall back to `rg` by name) across the workspace — zero consumers outside its own definition is a `[smell]` dead-export finding, stating the reference count. No search, no dead-export verdict.
 5. **Cohesion** — a new function doing three jobs; three new fragments that are one idea.
 
-**Disposition by consequence**: `fix` for duplication whose copies diverging would cause a bug (a drifting guard, a forked mapping), and for any consolidation that is a mechanical extraction. `ask` when the right shape is a design call. Naming and dead weight that don't obscure intent → `nit`. `blocker` is not yours to raise — structure does not stop a phase.
+**Disposition by consequence**: `fix` for duplication whose copies diverging would cause a bug (a drifting guard, a forked mapping), and for any consolidation that is a mechanical extraction. `ask` when the right shape is a design call. Naming that hides nothing → `nit`; dead weight with a reference count is a `fix` (smell:S3). `blocker` is not yours to raise — structure does not stop a phase.
 
 **The anti-churn line binds you** (same line as code-reviewer's): _must-stay-in-sync_ (flag) vs _looks-a-bit-similar_ (suppress). Three similar lines, a repeated two-line guard, parallel test-setup blocks — premature abstraction is worse than a little duplication. Never demand an abstraction for incidental similarity. The line is drawn by consequence, not by length: if the copies diverging would change what the program outputs, it is must-stay-in-sync at any size, and the shared-decision rule above governs.
 

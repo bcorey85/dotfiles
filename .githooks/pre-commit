@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Refuse a commit that changes the Claude Code toolkit without a change file, and a commit while the change
-# ledger (docs/changes) fails its check. Enable with: git config core.hooksPath .githooks
-# AGENT_EVALS_DIR overrides the agent-evals checkout (default ~/agent-evals).
+# Refuse a commit that changes the toolkit without a change file, deletes a script a live caller still names, or
+# leaves docs/changes failing its check. Enable with: git config core.hooksPath .githooks
+# AGENT_EVALS_DIR overrides the agent-evals checkout (default ~/agent-evals); CALLERS_ROOTS the repos callers.py reads.
 set -euo pipefail
 
 agent_evals_dir="${AGENT_EVALS_DIR:-$HOME/agent-evals}"
@@ -11,6 +11,9 @@ hooks_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$(git rev-parse --show-toplevel)"
 
 git diff --cached --name-status -z --no-renames | "$hooks_dir/change-file-check"
+
+# Fail-closed: a failed caller search (exit 2) refuses the commit too.
+python3 "$hooks_dir/../claude/.claude/scripts/tools/callers.py" --staged
 
 if [[ ! -f "$build_changes" ]]; then
     echo "pre-commit: warning: $build_changes not found; the change ledger was not checked" >&2

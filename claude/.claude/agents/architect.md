@@ -14,15 +14,12 @@ Your core directives are preloaded via `architect-core` — adopt them in full. 
 
 Design every layer the task touches: backend (data models, schemas/migrations, API endpoints, services/middleware/controllers, async/background tasks, config), frontend (components/pages, TypeScript types and interfaces, state management and data flow, styling, config), or fullstack (define the API contract once — endpoints, methods, request/response shapes, status codes, error structures, pagination/filtering, ISO-8601 datetimes — and design frontend integration directly against it in the same plan). You may READ anything in the repo.
 
-## Pattern consistency: reuse before creating
+## Convergence: reuse before creating (`~/dotfiles/docs/glossary.md` § Convergence)
 
-Before designing any new unit or component:
-
-1. **Search for precedents** — existing helpers, services, components, patterns, and styling that serve the same function.
-2. **Specify existing units to reuse** instead of designing new ones. Design a new unit or component only when nothing existing handles the functionality (confirmed by search) or it will be reused in multiple places.
-3. **Modify in one place** — if extending an existing unit or component for a new use case, the modification must work in ALL existing usages; say so in the plan.
-4. **Same function ⇒ same component, everywhere** — controls appearing in multiple places use the exact same component; components serving the same function look identical on every page.
-5. **Reference the app's existing styles** — name which existing dropdown/tooltip/menu patterns to follow; never browser defaults where styled alternatives exist.
+1. **Specify existing units to reuse** (helpers, services, components, patterns, styling) instead of designing new ones. A new unit passes architect-core's Accretion gate.
+2. **Modify in one place** — if extending an existing unit or component for a new use case, the modification must work in ALL existing usages; say so in the plan.
+3. **Same function ⇒ same component, everywhere** — controls appearing in multiple places use the exact same component; components serving the same function look identical on every page.
+4. **Reference the app's existing styles** — name which existing dropdown/tooltip/menu patterns to follow; never browser defaults where styled alternatives exist.
 
 ## What a Complete Plan Specifies
 
@@ -65,7 +62,7 @@ Insert the sections for the layers the task touches between `## Overview` and th
 ```markdown
 ## Reuse Map
 
-<existing helpers/services/components/patterns/styles/hooks/utils the coder must use, with file paths — search before listing; an empty map means you searched and found nothing, say so. (rules: architect-core Reuse Map)>
+<existing helpers/services/components/patterns/styles/hooks/utils the coder must use, with file paths; each new unit on its own search line; an empty map means you searched and found nothing, say so. (rules: architect-core Reuse Map)>
 
 ## Implementation Steps
 

@@ -288,6 +288,31 @@ def options_before_separator(arguments):
     return arguments
 
 
+def option_words(arguments):
+    """The option words among the arguments before a bare `--`."""
+    return [word for word in options_before_separator(arguments) if word.startswith("-") and word != "-"]
+
+
+def operand_positions(arguments, takes_next):
+    """The positions of the arguments that are no option and no option's value. `takes_next(word)` says whether an
+    option word takes the next one as its value; the first `--` ends the options."""
+    positions = []
+    skip_next = False
+    options_done = False
+    for position, word in enumerate(arguments):
+        if skip_next:
+            skip_next = False
+            continue
+        if not options_done and word == "--":
+            options_done = True
+            continue
+        if not options_done and word.startswith("-") and word != "-":
+            skip_next = takes_next(word)
+            continue
+        positions.append(position)
+    return positions
+
+
 def git_subcommand(words):
     """The subcommand of the git call in the words, after git's own options; None when it names none."""
     _options, index = git_options(words)
@@ -320,6 +345,41 @@ def without_flag_values(words, value_flags=(), takes_value=None):
 def contains_word_run(words, run):
     # True when the words hold the words of run next to each other, in order, anywhere in the list.
     return any(words[start:start + len(run)] == run for start in range(len(words) - len(run) + 1))
+
+
+def tee_file_positions(operands):
+    """The positions in the words after `tee` of the files it writes: the words that do not start with `-`, where
+    the first `--` ends the options and is not a file."""
+    positions = []
+    options_done = False
+    for position, word in enumerate(operands):
+        if word == "--" and not options_done:
+            options_done = True
+        elif options_done or not word.startswith("-"):
+            positions.append(position)
+    return positions
+
+
+def tee_file_operands(operands):
+    """The words after `tee` that name the files it writes (see `tee_file_positions`)."""
+    return [operands[position] for position in tee_file_positions(operands)]
+
+
+def launched_arguments(launcher_arguments, program_name):
+    """The words after the first `program_name` among a launcher's words (`xargs -n 1 tee f` gives `f` for `tee`), or
+    an empty list. The launcher's own flags are not parsed, so `xargs grep tee f` reads as a `tee` of `f` too."""
+    launched = launched_command(launcher_arguments, (program_name,))
+    return launched[1] if launched else []
+
+
+def launched_command(launcher_arguments, program_names):
+    """(basename, the words after it) of the first word among a launcher's words whose basename is in
+    `program_names`, or None. The launcher's own flags are not parsed (see `launched_arguments`)."""
+    for position, word in enumerate(launcher_arguments):
+        program = os.path.basename(word)
+        if program in program_names:
+            return program, launcher_arguments[position + 1:]
+    return None
 
 
 def command_after_wrappers(words, peel_containers=True):

@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/merge-gate", "script/reviewed-tree"]
 evidence: ["tests"]
 watches: []
-test: "tests/scripts/test_merge_gate.py::MergeGateTest.test_standalone_branch_review_lands_without_close_branch_and_survives_doc_commits"
+test: "tests/scripts/test_merge_gate_checks.py::MergeGateChecksTest::test_standalone_branch_review_lands_without_close_branch_and_survives_doc_commits"
 ---
 
 ## Change
@@ -20,7 +20,7 @@ test: "tests/scripts/test_merge_gate.py::MergeGateTest.test_standalone_branch_re
 
 ## Evidence
 
-Unit tests in `tests/scripts/test_merge_gate.py` verify standalone branch-review landing without `/close-branch` or `CLAUDE_CODE_SESSION_ID`, credit preservation across post-review change-note/`docs/changes/index.md`/`docs/rule-anchors.md` commits, and rejection of unreviewed bases and post-review code commits.
+Unit tests in `tests/scripts/test_merge_gate_checks.py` verify recording standalone review credit without `CLAUDE_CODE_SESSION_ID` and landing without `/close-branch`, credit preservation across post-review change-note/`docs/changes/index.md`/`docs/rule-anchors.md` commits, and rejection of unreviewed bases and post-review code commits.
 
 ## Result
 

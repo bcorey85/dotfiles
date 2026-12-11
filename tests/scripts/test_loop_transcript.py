@@ -113,77 +113,9 @@ class MetaReaderTest(unittest.TestCase):
                                    ("a2", folder / "agent-a2.jsonl", {"agentType": "coder"})])
 
 
-class WrittenPathsTest(unittest.TestCase):
-    def test_write_edit_multiedit_and_notebook_edit_paths_are_collected_and_bash_is_ignored(self):
-        calls = [
-            ("Write", {"file_path": "/r/a.py"}),
-            ("Edit", {"file_path": "/r/b.py"}),
-            ("MultiEdit", {"file_path": "/r/g.py"}),
-            ("NotebookEdit", {"notebook_path": "/r/c.ipynb"}),
-            ("NotebookEdit", {"file_path": "/r/d.ipynb"}),
-            ("Bash", {"command": "echo hi > /r/e.py", "file_path": "/r/f.py"}),
-        ]
-        with tempfile.TemporaryDirectory() as folder:
-            transcript = os.path.join(folder, "agent-a1.jsonl")
-            with open(transcript, "w", encoding="utf-8") as fh:
-                for name, tool_input in calls:
-                    block = {"type": "tool_use", "name": name, "input": tool_input}
-                    fh.write(json.dumps({"type": "assistant", "message": {"content": [block]}}) + "\n")
-
-            written = loop_transcript.written_paths(transcript)
-
-        self.assertEqual(written, {"/r/a.py", "/r/b.py", "/r/g.py", "/r/c.ipynb", "/r/d.ipynb"})
-
-    def test_since_keeps_only_writes_whose_record_timestamp_is_later_and_drops_unparsable_ones(self):
-        rows = [
-            ("/r/before.py", "2026-01-01T00:00:00.000Z"),
-            ("/r/after.py", "2026-01-01T00:00:20.500Z"),
-            ("/r/offset.py", "2026-01-01T02:00:30+02:00"),
-            ("/r/missing.py", None),
-            ("/r/garbled.py", "yesterday"),
-            ("/r/number.py", 1767225620),
-        ]
-        since = 1767225610  # 2026-01-01T00:00:10Z
-        with tempfile.TemporaryDirectory() as folder:
-            transcript = os.path.join(folder, "session.jsonl")
-            with open(transcript, "w", encoding="utf-8") as fh:
-                for edited, timestamp in rows:
-                    block = {"type": "tool_use", "name": "Edit", "input": {"file_path": edited}}
-                    record = {"type": "assistant", "message": {"content": [block]}}
-                    if timestamp is not None:
-                        record["timestamp"] = timestamp
-                    fh.write(json.dumps(record) + "\n")
-
-            written = loop_transcript.written_paths(transcript, since=since)
-
-        self.assertEqual(written, {"/r/after.py", "/r/offset.py"})
-
-    def test_succeeded_only_drops_a_write_whose_result_is_an_error_and_keeps_one_with_no_result(self):
-        def use(tool_use_id, name, path):
-            block = {"type": "tool_use", "id": tool_use_id, "name": name, "input": {"file_path": path}}
-            return {"type": "assistant", "message": {"content": [block]}}
-
-        def result(tool_use_id, is_error):
-            block = {"type": "tool_result", "tool_use_id": tool_use_id, "content": "x", "is_error": is_error}
-            return {"type": "user", "message": {"content": [block]}}
-
-        records = [use("t1", "Write", "/r/refused.py"), result("t1", True),
-                   use("t2", "Edit", "/r/done.py"), result("t2", False),
-                   use("t3", "Write", "/r/cut_off.py")]
-        with tempfile.TemporaryDirectory() as folder:
-            transcript = os.path.join(folder, "session.jsonl")
-            with open(transcript, "w", encoding="utf-8") as fh:
-                for record in records:
-                    fh.write(json.dumps(record) + "\n")
-
-            everything = loop_transcript.written_paths(transcript)
-            succeeded = loop_transcript.written_paths(transcript, succeeded_only=True)
-
-        self.assertEqual(everything, {"/r/refused.py", "/r/done.py", "/r/cut_off.py"})
-        self.assertEqual(succeeded, {"/r/done.py", "/r/cut_off.py"})
-
+class TornTranscriptTest(unittest.TestCase):
     def test_loop_transcript_skips_torn_jsonl_lines_without_crashing(self):
-        valid = {"type": "user", "message": {"content": "hello"}}
+        valid = assistant_record("hello")
         with tempfile.TemporaryDirectory() as folder:
             transcript = os.path.join(folder, "torn.jsonl")
             with open(transcript, "wb") as fh:
@@ -192,7 +124,7 @@ class WrittenPathsTest(unittest.TestCase):
 
             parsed = loop_transcript.LoopTranscript(transcript)
 
-        self.assertEqual(parsed.prompt, "hello")
+        self.assertEqual(parsed.last_text, "hello")
 
 
 class BackgroundForkIdTest(unittest.TestCase):

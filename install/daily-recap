@@ -30,7 +30,7 @@ fi
 # `claude` exits 127 there. Re-run this installer if claude moves. gh/date/
 # mkdir are system packages, already on the service PATH. Allowlist is the
 # minimum the skill needs to run unattended (vault writes + gh reads).
-RECAP_CMD="$(command -v claude)"' --permission-mode acceptEdits --allowedTools Read Write Edit Glob Grep "Bash(gh:*)" "Bash(date:*)" "Bash(mkdir:*)" -p "/daily-recap"'
+RECAP_CMD="env CLAUDE_CODE_ENTRYPOINT=daily-recap $(command -v claude)"' --permission-mode acceptEdits --allowedTools Read Write Edit Glob Grep "Bash(gh:*)" "Bash(date:*)" "Bash(mkdir:*)" -p "/daily-recap"'
 
 # Empty-day guard: the scheduler runs a generated wrapper, not claude directly.
 # The wrapper exits 0 without starting claude when there are no org captures

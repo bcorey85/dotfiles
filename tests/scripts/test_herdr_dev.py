@@ -127,7 +127,7 @@ esac""")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.layout_calls()
         self.assertIn(f"pane split p1 --direction right --ratio 0.4 --cwd {self.worktree} --no-focus", calls)
-        self.assertIn("pane send-text p2 hunk-review-pane", calls)
+        self.assertIn("pane send-text p2 hunk-review-pane --branch", calls)
         self.assertIn("pane focus --direction right --pane p1", calls)
 
     def test_headless_leaves_out_the_hunk_pane(self):

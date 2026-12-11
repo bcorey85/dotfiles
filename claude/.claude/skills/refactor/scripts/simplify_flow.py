@@ -1,38 +1,40 @@
 """The simplify mode of refactor_flow: `simplify-prep` (what the complexity-reviewer is asked, the slice it gets, the
-branch diff recorded before the pass) and the branch-diff comparison that `log --mode simplify` prints after it.
+branch diff measured before the pass) and `simplify-growth`, the check that runs after the fixes.
 
-The branch diff is the work tree plus untracked files against the merge base of HEAD and the base. The prep
-saves its per-file added and deleted lines in a sidecar beside the log input; `log` measures the same span again
-and ends in STOP when added lines rose.
+The branch diff is the work tree plus untracked files against the merge base of HEAD and the base. The prep takes
+the work tree as a git tree object and prints its id in the growth command; `simplify-growth` measures the work tree
+again, compares it with that tree, and ends in STOP when the branch's net lines (added minus deleted) rose. The
+files it names are those whose net lines rose, leaving out lines git's move detection marks as moved; when that leaves
+none, those whose net lines rose. Nothing is saved outside git's object store.
 """
-import json
 import os
-from pathlib import Path
 from typing import NamedTuple
 
 import change_added_ranges
 import diff_ranges
-import flow_common
+import moved_lines
 import numstat
-import script_utils
 import simplify_slices
-import untracked_listing
+import worktree_snapshot
 from flow_common import (
     NoBaseError,
     NoSharedHistoryError,
     RefactorFlowError,
     diff_output,
-    fresh_log_input,
     git,
     next_line,
     pick_base,
     ref_exists,
     require_repo,
+    run_row_line,
     target_files,
+    target_line_count,
     work_tree_merge_base,
 )
+from review_scope_names import SCOPE_STANDALONE
 
 MAX_SIMPLIFY_FILES = 25
+GROWTH_COMMAND = "python3 ~/.claude/skills/refactor/scripts/refactor_flow.py simplify-growth"
 SIMPLIFY_BOUND = ("Simplify mode: your bound is the whole existing code of `{target}`. Pre-existing shape IS "
                   "the target.")
 SIMPLIFY_DIFF_BOUND = ("Simplify mode, diff-scoped: your bound is the added lines since `{base}` (merge base "
@@ -44,6 +46,7 @@ SIMPLIFY_ASK = ("Find what could be deleted if this module were shaped different
                 "stronger invariant kills, values with more than one owner. Your oracle and magnitude floor are "
                 "hard gates (quantified disappearance, enabling change, unreachability proof, cost clause).")
 WHOLE_FILE_LABEL = "untracked, whole file"
+AFTER_RULING = "After they rule: log the rows, then hand off to /review."
 
 
 class SpanBase(NamedTuple):
@@ -55,11 +58,7 @@ class SpanBase(NamedTuple):
 class BranchStat(NamedTuple):
     merge_base: str
     files: dict  # root-relative path -> (added lines, deleted lines)
-
-
-class BranchComparison(NamedTuple):
-    lines: list  # what `log` prints
-    stop: str  # the STOP line when added lines rose, else ""
+    moved: dict  # root-relative path -> added lines git marks as moved
 
 
 def read_span_base(requested):
@@ -77,15 +76,32 @@ def read_span_base(requested):
     return SpanBase(ref, source, work_tree_merge_base(ref))
 
 
-def read_branch_stat(merge_base, root):
-    """Added and deleted lines per file of the work tree against the merge base, untracked text files counted as
-    all added. A binary file is left out."""
-    numstat_text = diff_output(merge_base, "--numstat", "-z")
-    files = numstat.changed_lines_by_path(numstat_text)
-    for entry in untracked_listing.untracked_files(root, error_type=RefactorFlowError):
-        if entry.kind == change_added_ranges.UNTRACKED_TEXT:
-            files[entry.path] = (len(entry.added_lines), 0)
-    return BranchStat(merge_base, files)
+def snapshot_tree(root):
+    """The git tree id of the work tree, untracked files included."""
+    try:
+        return worktree_snapshot.work_tree_tree(root)
+    except worktree_snapshot.WorkTreeTreeError as error:
+        raise RefactorFlowError(f"cannot snapshot the work tree: {error}") from error
+
+
+def tree_stat(root, merge_base, tree):
+    """Added and deleted lines per file of a tree against the merge base, and the added lines git marks as moved. A
+    binary file is left out."""
+    span = f"{merge_base}..{tree}"
+    numstat_text = diff_output(span, "--numstat", "-z")
+    moved = moved_lines.moved_added_lines(root, span)
+    if moved is None:
+        raise RefactorFlowError(f"`git diff --color-moved {span}` failed")
+    return BranchStat(merge_base, numstat.changed_lines_by_path(numstat_text), moved)
+
+
+def file_net(stat, name):
+    added, deleted = stat.files.get(name, (0, 0))
+    return added - deleted
+
+
+def unmoved_file_net(stat, name):
+    return file_net(stat, name) - stat.moved.get(name, 0)
 
 
 def stat_totals(stat):
@@ -94,65 +110,69 @@ def stat_totals(stat):
     return added, deleted
 
 
+def net_lines(stat):
+    added, deleted = stat_totals(stat)
+    return added - deleted
+
+
 def stat_summary(stat):
     added, deleted = stat_totals(stat)
-    return f"{len(stat.files)} file(s) changed, {added} insertion(s)(+), {deleted} deletion(s)(-)"
+    moved = sum(stat.moved.values())
+    return (f"{len(stat.files)} file(s) changed, {added} insertion(s)(+), {deleted} deletion(s)(-), net "
+            f"{added - deleted:+d}, {moved} of the insertions moved")
 
 
-def sidecar_path(input_path):
-    return Path(str(input_path) + flow_common.LOG_INPUT_SIDECAR_SUFFIX)
-
-
-def save_branch_stat(input_path, stat):
-    content = json.dumps({"merge_base": stat.merge_base, "files": stat.files})
-    script_utils.write_text_atomically(sidecar_path(input_path), content)
-
-
-def load_branch_stat(input_path):
-    """The stat the prep saved for this input, or None when the prep saved none. Raises RefactorFlowError on a file
-    that does not hold the saved form."""
-    path = sidecar_path(input_path)
-    if not path.exists():
-        return None
-    try:
-        saved = json.loads(path.read_text())
-        files = {name: (int(counts[0]), int(counts[1])) for name, counts in saved["files"].items()}
-        return BranchStat(str(saved["merge_base"]), files)
-    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
-        raise RefactorFlowError(f"cannot read {path}: {error!r}; expected {{\"merge_base\": sha, "
-                                f"\"files\": {{path: [added, deleted]}}}}; delete it to skip the comparison") from error
+def files_that_rose(before, after, measure):
+    """(path, lines gained) for each file whose `measure` rose, in path order."""
+    rose = []
+    # A file restored to its base content is only in `before`.
+    for name in sorted({*before.files, *after.files}):
+        gained = measure(after, name) - measure(before, name)
+        if gained > 0:
+            rose.append((name, gained))
+    return rose
 
 
 def grown_files(before, after):
-    """(path, added lines gained) for each file whose added lines rose, in path order."""
-    grown = []
-    for name in sorted(after.files):
-        gained = after.files[name][0] - before.files.get(name, (0, 0))[0]
-        if gained > 0:
-            grown.append((name, gained))
-    return grown
+    """The files whose net lines rose with moved lines left out. When every rise is moved lines (a deleted block that
+    comes back in another file), the files whose net lines rose."""
+    unmoved = files_that_rose(before, after, unmoved_file_net)
+    if unmoved:
+        return unmoved
+    return files_that_rose(before, after, file_net)
 
 
-def compare_branch_diff(input_path, root):
-    """Measure the branch diff again against the prep's merge base and compare. Reads only."""
-    before = load_branch_stat(input_path)
-    if before is None:
-        return BranchComparison(["Branch diff: no prep-time record for this input; before and after not compared."],
-                                "")
-    after = read_branch_stat(before.merge_base, root)
-    lines = [f"Branch diff against merge base `{before.merge_base}`:",
-             f"- at prep: {stat_summary(before)}",
-             f"- at log:  {stat_summary(after)}"]
-    added_before, _ = stat_totals(before)
-    added_after, _ = stat_totals(after)
-    if added_after <= added_before:
-        return BranchComparison(lines, "")
-
+def growth_stop_line(before, after):
     grown = ", ".join(f"{name} (+{gained})" for name, gained in grown_files(before, after))
-    stop = (f"STOP: the pass raised added lines on the branch diff from {added_before} to {added_after}; files that "
+    return (f"STOP: the pass raised net lines on the branch diff from {net_lines(before)} to "
+            f"{net_lines(after)}; files that "
             f"grew: {grown}. Tell the user, name those files, and do not report the pass as a simplification "
-            f"until they rule.")
-    return BranchComparison(lines, stop)
+            f"until they rule. {AFTER_RULING}")
+
+
+def simplify_growth(opts):
+    """Measure the work tree again against the prep's merge base and tree, and compare the branch's net lines (added
+    minus deleted)."""
+    root = require_repo()
+    if not ref_exists(opts.merge_base):
+        raise RefactorFlowError(f"--merge-base {opts.merge_base} is not a commit; re-run simplify-prep")
+    tree_check = git("cat-file", "-e", f"{opts.before_tree}^{{tree}}", check=False)
+    if tree_check.returncode != 0:
+        raise RefactorFlowError(f"--before-tree {opts.before_tree} is not a tree in this repo (git may have pruned "
+                                f"it); re-run simplify-prep")
+
+    after_tree = snapshot_tree(root)
+    before = tree_stat(root, opts.merge_base, opts.before_tree)
+    after = tree_stat(root, opts.merge_base, after_tree)
+    print(f"Branch diff against merge base `{opts.merge_base}`:")
+    print(f"- at prep: {stat_summary(before)}")
+    print(f"- now:     {stat_summary(after)}")
+
+    if net_lines(after) <= net_lines(before):
+        print(next_line("net lines did not rise; go on with step 5: log the rows, then hand off to /review."))
+        return 0
+    print(growth_stop_line(before, after))
+    return 0
 
 
 def added_line_numbers(merge_base, root):
@@ -261,7 +281,6 @@ def simplify_report(opts, files_by_target, root, span_base, base_note, ranges):
     if not 1 <= opts.slice <= len(slices):
         raise RefactorFlowError(f"--slice {opts.slice} out of range 1..{len(slices)}")
     chosen = slices[opts.slice - 1]
-    log_input = fresh_log_input()
 
     print(f"## Simplify target `{label}` ({plan.kept} source file(s))")
     print(f"Dropped as not source: {dropped_text} file(s).")
@@ -270,29 +289,31 @@ def simplify_report(opts, files_by_target, root, span_base, base_note, ranges):
               f"is slice {opts.slice} of {len(slices)} ({len(chosen.files)} files); modules: "
               f"{', '.join(chosen.modules)}; tell the user which slice runs, "
               f"re-run with `--slice N` for the others.")
-    print_branch_stat_record(log_input, span_base, base_note, root)
+    print_branch_diff_record(span_base, base_note, root)
     print()
     bound = SIMPLIFY_BOUND.format(target=label)
     if ranges:
         bound = SIMPLIFY_DIFF_BOUND.format(base=span_base.ref, merge_base=span_base.merge_base)
     print_complexity_prompt(chosen.files, bound, ranges)
+    print(run_row_line(SCOPE_STANDALONE, "complexity-reviewer", target_line_count(chosen.files)))
     print()
     print(next_line("do NOT read the files; dispatch ONE complexity-reviewer with the prompt above; triage "
                     "(drop oracle-failures, under-floor, irreducible; `[design-decision]` to the user); present "
-                    "survivors; on chosen fixes follow step 5 with the test audit mandatory; then "
-                    f"write the log input to {log_input} and call `log --mode simplify --input {log_input}` "
-                    "with `target` = the files listed in the prompt. Every finder finding "
-                    "goes in `findings`: survivors the user declined get actioned=none, triage drops get "
-                    "actioned=skipped_fp. Log empty-handed only when the finder returned nothing."))
+                    "survivors; on chosen fixes follow step 5 with the test audit mandatory and run the growth "
+                    "check above before /review; log the run row above and every finder finding "
+                    "(refactor-rows.md): declined survivors actioned=none, triage drops actioned=skipped_fp. "
+                    "Log only the run row when the finder returned nothing."))
     return 0
 
 
-def print_branch_stat_record(log_input, span_base, base_note, root):
-    """Save the branch diff as it stands before the pass, and print it."""
+def print_branch_diff_record(span_base, base_note, root):
+    """Print the branch diff as it stands before the pass, and the command that checks growth after it."""
     if span_base is None:
-        print(f"Branch diff: not recorded ({base_note}); `log` will not compare before and after.")
+        print(f"Branch diff: not recorded ({base_note}); this run has no growth check.")
         return
-    stat = read_branch_stat(span_base.merge_base, root)
-    save_branch_stat(log_input, stat)
+    tree = snapshot_tree(root)
+    stat = tree_stat(root, span_base.merge_base, tree)
     print(f"Branch diff at prep, against merge base `{span_base.merge_base}` (base `{span_base.ref}` from "
           f"{span_base.source}): {stat_summary(stat)}")
+    print(f"Growth check after the fixes: {GROWTH_COMMAND} --merge-base {span_base.merge_base} "
+          f"--before-tree {tree}")

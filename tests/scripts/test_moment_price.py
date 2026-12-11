@@ -45,8 +45,7 @@ class MomentPriceTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
         self.config = self.folder / "config"
-        self.env = {**os.environ, "PATH": os.pathsep.join([str(self.folder), "/usr/bin", "/bin"]),
-                    "CARGO_HOME": str(self.folder / "no-cargo"),
+        self.env = {**os.environ, "PATH": os.pathsep.join(["/usr/bin", "/bin"]),
                     "CLAUDE_CONFIG_DIR": str(self.config)}
 
     def run_script(self, *args):
@@ -57,11 +56,6 @@ class MomentPriceTest(unittest.TestCase):
         export_file = self.folder / "export.md"
         export_file.write_text(text)
         return export_file
-
-    def plant_ledger(self, body):
-        stub = self.folder / "ledger"
-        stub.write_text("#!/bin/sh\n" + body)
-        stub.chmod(0o755)
 
     def live_args(self, session="7f3a-2c"):
         return ["price", "--session", session, "--since", SINCE, "--until", UNTIL]
@@ -306,7 +300,7 @@ class MomentPriceTest(unittest.TestCase):
 
         self.assertEqual(1, json.loads(done.stdout)["minutes"])
 
-    def test_a_since_after_until_stops_before_the_ledger_runs(self):
+    def test_a_since_after_until_stops_with_a_reason(self):
         done = self.run_script("price", "--session", "7f3a-2c", "--since", UNTIL, "--until", SINCE)
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
@@ -337,15 +331,11 @@ class MomentPriceTest(unittest.TestCase):
         self.assertEqual((1, ""), (done.returncode, done.stdout))
         self.assertIn("no transcript calls", done.stderr)
 
-    def test_session_with_no_transcript_stops_without_starting_ledger(self):
-        ran_marker = self.folder / "ledger_ran"
-        self.plant_ledger(f'touch "{ran_marker}"\nexit 0\n')
-
+    def test_session_with_no_transcript_stops(self):
         done = self.run_script(*self.live_args("dead-beef-1234"))
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
         self.assertIn("dead-beef-1234", done.stderr)
-        self.assertFalse(ran_marker.exists())
 
     def test_a_session_id_that_could_carry_a_quote_is_refused(self):
         done = self.run_script(*self.live_args("x'; drop table t; --"))
@@ -743,7 +733,7 @@ class MomentPriceTest(unittest.TestCase):
         expected = f"moment_price price: no transcript calls for session 7f3a-2c in the window {SINCE}..{UNTIL}\n"
         self.assertEqual(expected, done.stderr)
 
-    # A session priced from its transcripts, with no ledger on PATH.
+    # A session priced from its transcripts.
 
     TRANSCRIPT_SESSION = "4eec32e2-1966-42a2-97f9-7fbdb1197ac3"
     AGENT_ID = "a1b2c3d4e5f6a7b8"
@@ -854,13 +844,74 @@ class MomentPriceTest(unittest.TestCase):
             "kind": "print", "item": "x", "page": 1, "hash": "h",
             "print_id": print_id, "session": main_session,
         }) + "\n")
-        env = {**self.env, "XDG_STATE_HOME": str(state)}
+        env = {**self.env, "XDG_CACHE_HOME": str(state)}
         done = subprocess.run([sys.executable, str(SCRIPT), "run-cost", run_id],
                               env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(0, done.returncode, done.stderr)
         expected = (f"run {run_id} cost · 805 tokens"
                     " · readers (1 calls): sonnet 20 fresh / 200 cache read / 10 output"
                     " · main (1 calls): opus 50 fresh / 500 cache read / 25 output\n")
+        self.assertEqual(expected, done.stdout)
+
+    def test_run_cost_reads_agy_readers_and_main_when_print_session_is_null(self):
+        brain = self.folder / "agy-brain"
+        main_id = "f98582d6-431f-4729-9c98-ed1043644b55"
+        reader_a = "aaaaaaaa-1111-4111-8111-111111111111"
+        reader_b = "bbbbbbbb-2222-4222-8222-222222222222"
+        started = datetime.datetime(2026, 12, 7, 1, 30, 0, tzinfo=datetime.timezone.utc).timestamp()
+
+        def write_agy(conv_id, rows):
+            log = brain / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+
+        write_agy(main_id, [
+            {"step_index": 0, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:20:00Z",
+             "model": "gemini-4-neon", "input_tokens": 999, "cache_read_tokens": 0, "output_tokens": 1},
+            {"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:30:10Z",
+             "model": "gemini-4-neon", "input_tokens": 100, "cache_read_tokens": 400, "output_tokens": 20,
+             "tool_calls": [
+                 {"name": "invoke_subagent", "args": {"Role": '"Reader t1"'}},
+                 {"name": "invoke_subagent", "args": {"Role": '"Reader t2"'}},
+             ]},
+            {"step_index": 2, "type": "GENERIC", "created_at": "2026-12-07T01:30:11Z",
+             "content": f'Created the following subagent: {{"conversationId": "{reader_a}"}}'},
+            {"step_index": 3, "type": "GENERIC", "created_at": "2026-12-07T01:30:12Z",
+             "content": f'Created the following subagent: {{"conversationId": "{reader_b}"}}'},
+        ])
+        write_agy(reader_a, [
+            {"step_index": 0, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:30:20Z",
+             "model": "gemini-4-hydrogen", "input_tokens": 10, "cache_read_tokens": 100, "output_tokens": 5},
+            {"step_index": 1, "type": "GENERIC", "created_at": "2026-12-07T01:30:21Z",
+             "content": "=== page 1 of 2 (print aaaa1111bbbb2222) ==="},
+        ])
+        write_agy(reader_b, [
+            {"step_index": 0, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:30:25Z",
+             "model": "gemini-4-hydrogen", "input_tokens": 20, "cache_read_tokens": 200, "output_tokens": 15},
+            {"step_index": 1, "type": "GENERIC", "created_at": "2026-12-07T01:30:26Z",
+             "content": "=== page 2 of 2 (print cccc3333dddd4444) ==="},
+        ])
+
+        state = self.folder / "state"
+        run_id = "abcdef000001"
+        run_dir = state / "hillclimb-reads" / run_id
+        run_dir.mkdir(parents=True)
+        (run_dir / "run.json").write_text(json.dumps({
+            "run_id": run_id, "scope": {"explicit": [main_id], "current": None},
+            "items": [], "groups": {}, "started_epoch": started,
+        }))
+        (run_dir / "reads.jsonl").write_text("\n".join(json.dumps(row) for row in (
+            {"kind": "print", "item": "x", "page": 1, "hash": "h1", "print_id": "aaaa1111bbbb2222", "session": None},
+            {"kind": "print", "item": "x", "page": 2, "hash": "h2", "print_id": "cccc3333dddd4444", "session": None},
+        )) + "\n")
+
+        env = {**self.env, "XDG_CACHE_HOME": str(state), "AGY_BRAIN_DIR": str(brain)}
+        done = subprocess.run([sys.executable, str(SCRIPT), "run-cost", run_id],
+                              env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, done.returncode, done.stderr)
+        expected = (f"run {run_id} cost · 870 tokens"
+                    " · readers (2 calls): gemini-4-hydrogen 30 fresh / 300 cache read / 20 output"
+                    " · main (1 calls): gemini-4-neon 100 fresh / 400 cache read / 20 output\n")
         self.assertEqual(expected, done.stdout)
 
 

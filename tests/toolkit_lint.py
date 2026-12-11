@@ -221,10 +221,6 @@ def all_toolkit_scripts(repo_root):
             if "__pycache__" in rel_parts or "synced" in rel_parts or any(part.startswith(".") for part in rel_parts):
                 continue
             scripts.append(p)
-    for extra in ("review/verify-log", "review/verify-prep"):
-        p = repo_root / "claude" / ".claude" / "scripts" / extra
-        if p.is_file():
-            scripts.append(p)
     return scripts
 
 

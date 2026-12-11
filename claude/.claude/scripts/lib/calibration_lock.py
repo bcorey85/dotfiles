@@ -26,7 +26,6 @@ exists (or that names no owner) is live.
 """
 import calendar
 import hashlib
-import json
 import os
 import pathlib
 import time
@@ -167,7 +166,7 @@ def write_lock(relpath, worktree, backup_copy, seed_class, line, owner_pid, run_
         "owner_pid": owner_pid,
         "run_id": run_id,
     }
-    script_utils.write_text_atomically(calibration_lock_path(), json.dumps(fields, indent=2) + "\n")
+    script_utils.write_json_atomically(calibration_lock_path(), fields)
     return recorded_hash
 
 

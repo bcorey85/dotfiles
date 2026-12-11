@@ -27,7 +27,8 @@
                                   after it (fork_review.py), or a close pass its coders ticked with no /close-branch
                                   call in the run or with a counted criteria box open (fork_close_pass.py), and reads
                                   no gate file.
-  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses a coder's whole-package check
+  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses detected Bash writes into the work tree by a
+                                  coder or code fork. Only a coder is subject to the whole-package check.
 
 A command may hold {files}, or {files:.ts,.tsx} to keep only those suffixes, and {tests} or {tests:.ts,.tsx} to keep
 only test-named files; {jest-tests} also keeps the script files under __tests__/, which jest runs. At every hand-back
@@ -36,8 +37,8 @@ directory of a leading `cd <dir> &&` or of a package manager's folder flag (`pnp
 `yarn --cwd`), else the repo root. A command whose list is empty is skipped, never passed or
 failed.
 
-set and bash-hook refuse a command that runs a whole test suite, lints a whole package or runs a build, also when
-a make target or a docker exec or run call runs it (make is read from the Makefile text; a NAME=value argument, a
+set and a coder's bash-hook refuse whole test suites, whole-package lint or builds, including through a make target
+or a docker exec or run call (make is read from the Makefile text; a NAME=value argument, a
 missing Makefile or a missing target lets the call through, and make -n, -q, -t or -h runs no recipe line except one
 marked `+` or one that names `$(MAKE)`, which is not judged). The gate runs at every hand-back and a coder runs its
 checks after every edit, and the review loop runs the full check command once, at its end.
@@ -61,7 +62,10 @@ later, or that the budget leaves no time to retry) is a setup fault: it never de
 cap, a run with only setup faults has the result "setup-fault", and the stamp names each one with its output tail.
 Two exit-0 runs still deny: one whose runner summary counts failures, and a filtered run that matched no test. A
 denial lists the failing tests above the output tail. With no gate, a gate older than 6 hours, or another agent type,
-the hand-back goes through untouched. Parallel coders take turns.
+the hand-back goes through untouched. Parallel coders take turns. The commands run in the environment
+gate_env.repo_check_env gives (the personal gate-env file and the plans' variables, the stored --env over them) and in
+the shared memory-capped slice. A tracked file that was clean before the run and is gone after it is put back from
+the index, and the stamp, the denial or the finish output names it.
 A failure whose output names a path that does not exist where the command ran (pytest's `file or directory not
 found`, python's `can't open file`, a shell or `cd` error) is a command error: the command is wrong, not the code. It
 never denies the call or counts toward the cap, a run whose only failures are command errors has the result
@@ -95,6 +99,7 @@ import hook_input
 import memory_cap_scope
 import script_utils
 import shell_command
+import worktree_snapshot
 from agent_names import FORK_AGENT_TYPE
 from ansi_text import strip_ansi
 from check_output import (
@@ -104,6 +109,8 @@ from check_output import (
     tail_with_failing_tests,
 )
 from check_scope import names_django_test_run, scanned_command
+from coder_gate_commands import retry_stale_vitest, vitest_run_without_module_cache
+from repo_file_writes import repo_file_writes
 from script_utils import changed_files
 from source_paths import is_runnable_test_file
 
@@ -132,6 +139,9 @@ SESSION_POINTER_DIR = ".claude/coder-gate-sessions"
 WHOLE_PACKAGE_REASON = ("This command runs a whole test suite, lints a whole package or runs a build. Run the "
                         "typecheck, and lint and tests for only the files you changed. The review loop runs the full "
                         "check once, at its end.")
+SHELL_WRITE_REASON = ("This command writes {paths} through the shell, which skips the Write and Edit gates. Write "
+                      "or change a repo file with Write or Edit, and move a tracked one with git mv; put a scratch "
+                      "file in your scratchpad.")
 FILES_PLACEHOLDER = re.compile(r"\{(files|tests|jest-tests)(?::([^{}]*))?\}")
 # What a command did at the gate. A coder's stored "commands" map holds {command: {"outcome": ..., "detail": ...}} for
 # each command that did not pass: the detail is the output tail of a timeout or setup fault, the missing-path line of a
@@ -184,6 +194,8 @@ NO_RESULT_STAMP_SECTIONS = (
      "were too slow. Run the repo's own test command for these files.",
      "\n  `{command}`"),
 )
+RESTORED_NOTE = ("\nHAND-BACK GATE TREE: the gate's test run deleted these tracked files, and the gate put them back "
+                 "from the index: {paths}")
 
 
 def gate_path(cwd):
@@ -347,13 +359,15 @@ def _finish_under_lock(gate_file, checked_gate):
             return None
 
         started = time.time()
-        failures, skipped, timed_out, not_started = run_commands(gate, GATE_BUDGET_SECONDS)
+        (failures, skipped, timed_out, not_started), restored = run_commands_restoring(gate, GATE_BUDGET_SECONDS)
         seconds = round(time.time() - started)
         sorted_failures = sort_failures(failures, gate["repoRoot"])
         real_failures, setup_faults, command_errors = sorted_failures
         earlier = gate.get(FINISH_KEY, {})
         finish = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
                   "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
+        if restored:
+            finish["restored"] = restored
         outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
         _apply_outcome(finish, outcome)
         gate[FINISH_KEY] = finish
@@ -389,7 +403,7 @@ def finish_gate():
     command_lists = ", ".join(f"{label}: {joined_commands(finish, outcome)}"
                               for outcome, label in CLEAR_COMMAND_OUTCOMES)
     print(f"coder gate: no coder handed back through the hook; ran the stored commands: {finish['result']} after "
-          f"{finish['runs']} run(s), {command_lists}")
+          f"{finish['runs']} run(s), {command_lists}{restored_note(finish)}")
     if finish["result"] == "deny":
         print(failure_text(report.failures))
         print("The coder ended without handing back through the gate, and these checks fail. SendMessage this output "
@@ -477,10 +491,9 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
     # (exit code, output, the timeout the last run used) of the command. A run that collided on a shared test
     # database waits and runs once more, in what the budget has left; when no time is left, or the retry collides
     # too, the collided output stands and sort_failures reads it as a setup fault.
-    # Inside the shared capped slice where the machine has one; run_process takes a list as an argv, a string as shell.
-    popen_command, _ = memory_cap_scope.shell_popen_args(command)
-    code, stdout, stderr = script_utils.run_process(popen_command, repo_root, env=environment, timeout=command_timeout)
-    output = stdout + stderr
+    if vitest_run_without_module_cache(command) is not None:
+        command += " 2>&1"
+    code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, command_timeout)
     seconds_left = float("inf")
     if budget_seconds is not None:
         seconds_left = budget_seconds - (time.monotonic() - started)
@@ -490,10 +503,8 @@ def _run_retrying_collision(command, repo_root, environment, command_timeout, bu
 
     collision_retry.wait_out_collision()
     retry_timeout = min(COMMAND_TIMEOUT_SECONDS, retry_seconds)
-    # A fresh argv: each capped run names a scope unit of its own, and the first run's unit stays loaded when it failed.
-    retry_command, _ = memory_cap_scope.shell_popen_args(command)
-    code, stdout, stderr = script_utils.run_process(retry_command, repo_root, env=environment, timeout=retry_timeout)
-    return code, stdout + stderr, retry_timeout
+    code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, retry_timeout)
+    return code, output, retry_timeout
 
 
 def run_commands(gate, budget_seconds=None):
@@ -501,7 +512,7 @@ def run_commands(gate, budget_seconds=None):
     # far, the timeout it got), never failures. With a budget, each command gets at most the budget left, and a
     # command that cannot start with MIN_COMMAND_SECONDS left is in not_started: no command runs past the budget.
     run = CommandRun([], [], [], [])
-    environment = gate_env.check_env(gate["repoRoot"], {**os.environ, **gate.get("env", {})})
+    environment = gate_env.repo_check_env(gate["repoRoot"], overrides=gate.get("env", {}))
     started = time.monotonic()
     for command in gate["commands"]:
         filled_command = fill_files(command, gate["repoRoot"])
@@ -516,6 +527,8 @@ def run_commands(gate, budget_seconds=None):
 
         code, output, used_timeout = _run_retrying_collision(filled_command, gate["repoRoot"], environment,
                                                              command_timeout, budget_seconds, started)
+        code, output = retry_stale_vitest(filled_command, gate["repoRoot"], environment,
+                                          _timeout_within_budget(budget_seconds, started), code, output)
         verdict = check_output.check_verdict(command, code, output)
         if verdict == check_output.NOT_RUN:
             run.timed_out.append((command, output, used_timeout))
@@ -525,6 +538,21 @@ def run_commands(gate, budget_seconds=None):
         if failure is not None:
             run.failures.append(failure)
     return run
+
+
+def run_commands_restoring(gate, budget_seconds):
+    # (run_commands' result, the tracked files the run deleted and the gate put back).
+    before = worktree_snapshot.take(gate["repoRoot"])
+    run = run_commands(gate, budget_seconds)
+    restored = worktree_snapshot.restore_deleted(before)
+    return run, restored
+
+
+def restored_note(coder):
+    restored = coder.get("restored", [])
+    if not restored:
+        return ""
+    return RESTORED_NOTE.format(paths=", ".join(restored))
 
 
 def missing_path_line(command, output, repo_root):
@@ -646,6 +674,7 @@ def stamped_handback(tool_input, coder):
             lines += line_format.format(command=command, detail=detail, timeout_seconds=command_timeout,
                                         tool_note=tool_note)
         stamp += heading.format(budget_seconds=GATE_BUDGET_SECONDS) + lines + advice
+    stamp += restored_note(coder)
     stamped_input = dict(tool_input)
     stamped_input["message"] = str(tool_input.get("message", "")) + stamp
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
@@ -705,7 +734,7 @@ def _run_stored_gate(gate, event, hook_started):
     # Runs the gate's commands for the coder of the event, stores the coder's result in the gate and reports the run.
     budget_seconds = GATE_BUDGET_SECONDS - (time.monotonic() - hook_started)
     started = time.time()
-    failures, skipped, timed_out, not_started = run_commands(gate, budget_seconds)
+    (failures, skipped, timed_out, not_started), restored = run_commands_restoring(gate, budget_seconds)
     seconds = round(time.time() - started)
 
     sorted_failures = sort_failures(failures, gate["repoRoot"])
@@ -716,6 +745,8 @@ def _run_stored_gate(gate, event, hook_started):
     earlier = gate["coders"].get(agent_id, {})
     coder = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
              "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
+    if restored:
+        coder["restored"] = restored
     outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
     _apply_outcome(coder, outcome)
     gate["coders"][agent_id] = coder
@@ -784,7 +815,7 @@ def run_hook():
     log_gate_run(report.gate, report.coder, report.seconds, report.counts)
 
     if report.coder["result"] == "deny":
-        hook_input.emit_decision("deny", denial(report.failures))
+        hook_input.emit_decision("deny", denial(report.failures) + restored_note(report.coder))
         return
 
     tool_input = event.get("tool_input") or {}
@@ -794,20 +825,36 @@ def run_hook():
 
 def run_bash_hook():
     event = json.load(sys.stdin)
-    if event.get("agent_type") != "coder":
+    agent_type = event.get("agent_type")
+    if agent_type not in ("coder", FORK_AGENT_TYPE):
         return
 
     command = str((event.get("tool_input") or {}).get("command", ""))
     cwd = event.get("cwd") or "."
+    # A crash here fails closed (run_gate exits 2). A missing bash parser fails open: no write is seen.
+    written_paths = repo_file_writes(command, cwd)
+    if written_paths:
+        log_bash_deny(cwd, "shell-write-deny")
+        paths = ", ".join(written_paths)
+        reason = (f"The code-fork cannot write {paths}. Dispatch a coder and run review before ticking the phase."
+                  if agent_type == FORK_AGENT_TYPE else SHELL_WRITE_REASON.format(paths=paths))
+        hook_input.emit_decision("deny", reason)
+        return
+    if agent_type == FORK_AGENT_TYPE:
+        return
+
     reason = whole_package_reason(command, cwd)
     if reason is None:
         return
 
-    repo_name = pathlib.Path(cwd).name
-    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "repo": repo_name, "result": "whole-package-deny"}
-    append_gate_log(row)
-
+    log_bash_deny(cwd, "whole-package-deny")
     hook_input.emit_decision("deny", reason)
+
+
+def log_bash_deny(cwd, result):
+    repo_name = pathlib.Path(cwd).name
+    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "repo": repo_name, "result": result}
+    append_gate_log(row)
 
 
 def _parse_set_arguments(set_arguments):

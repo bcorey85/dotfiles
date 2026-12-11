@@ -8,7 +8,6 @@ from typing import NamedTuple
 from shell_command import (
     command_after_wrappers,
     paren_depth_change,
-    parse_simple_commands,
     split_command_steps,
     split_simple_commands,
 )
@@ -138,12 +137,6 @@ class PlacedCommand(NamedTuple):
     simple_command: list
     words: list
     directory: str | None
-
-
-def has_wordless_command(command):
-    """True when a simple command of `command` names no command after its wrappers: an assignment-only or
-    redirect-only step, which placed_commands leaves out. Raises ValueError as parse_simple_commands does."""
-    return any(not command_after_wrappers(words) for words, _redirections in parse_simple_commands(command))
 
 
 def _command_words_pattern(commands):

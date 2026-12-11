@@ -22,12 +22,7 @@ from bash_ast_steps import (  # noqa: F401  (re-exported: callers import the ste
     step_runs_in_background,
     step_surely_ran,
 )
-from bash_ast_walk import (  # noqa: F401  (re-exported: callers import these from bash_ast)
-    has_error,
-    has_substitution,
-    walk_placed,
-    walk_simple_commands,
-)
+from bash_ast_walk import PlacedCommand, has_error, has_substitution, walk_scoped, walk_simple_commands  # noqa: F401
 from bash_ast_words import (  # noqa: F401  (decode_ansi_c is re-exported)
     COMMAND_WORD_KINDS,
     REDIRECT_KINDS,
@@ -330,7 +325,12 @@ def ast_placed_commands(command, start_dir="."):
     if root is None:
         return None
     out = []
-    walk_placed(root, [start_dir], False, out)
+
+    def collect(node, directory, in_subshell, words, raw_words):
+        if words:
+            out.append(PlacedCommand(words, raw_words, directory, in_subshell, node.start, node.end))
+
+    walk_scoped(root, [start_dir], False, collect)
     return out
 
 

@@ -38,8 +38,9 @@ class CallCase(unittest.TestCase):
         lib = self.home / ".local" / "lib"
         lib.mkdir(parents=True)
         (lib / "agent-script-cap.zsh").symlink_to(CAP_ZSH)
-        self.plain_zdotdir = self.root / "plain-zdotdir"
-        self.plain_zdotdir.mkdir()
+        self.plain_home = self.root / "plain-home"
+        self.plain_home.mkdir()
+        (self.plain_home / ".zshenv").symlink_to(toolkit_paths.ZSHENV_DIR / ".zshenv")
         self.bus_dir = self.root / "run"
         self.bus_dir.mkdir()
         (self.bus_dir / "bus").write_text("")
@@ -47,9 +48,7 @@ class CallCase(unittest.TestCase):
     def environment(self, zdotdir, **overrides):
         env = {key: value for key, value in os.environ.items()
                if key not in ("CLAUDECODE", "CLAUDE_PID", "AGENT_SCRIPT_MEMORY_MAX", "ZDOTDIR")}
-        # The repo's .zshenv exports RIPGREP_CONFIG_PATH; setting it here keeps the plain zsh's names the same.
-        env.update(HOME=str(self.home), ZDOTDIR=str(zdotdir), CLAUDECODE="1", CLAUDE_PID=str(os.getpid()),
-                   RIPGREP_CONFIG_PATH=str(self.home / ".config" / "ripgrep" / "config"))
+        env.update(HOME=str(self.home), ZDOTDIR=str(zdotdir), CLAUDECODE="1", CLAUDE_PID=str(os.getpid()))
         env.update(overrides)
         return {key: value for key, value in env.items() if value is not None}
 
@@ -63,8 +62,8 @@ class CallCase(unittest.TestCase):
         return self.run_zsh(toolkit_paths.ZSHENV_DIR, script, **overrides)
 
     def plain_call(self, script, zsh_args=("-c",), **overrides):
-        """Runs the same script under a zsh that reads no .zshenv of ours."""
-        return self.run_zsh(self.plain_zdotdir, script, zsh_args=zsh_args, **overrides)
+        """Read the same startup file, but from a home without the memory cap script installed."""
+        return self.run_zsh(self.plain_home, script, zsh_args=zsh_args, **{**overrides, "HOME": str(self.plain_home)})
 
 
 @unittest.skipUnless(ZSH, "zsh is not installed")

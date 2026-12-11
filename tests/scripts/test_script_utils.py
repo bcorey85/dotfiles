@@ -25,13 +25,6 @@ script_core = importlib.import_module("script_core")
 finding_paths = importlib.import_module("finding_paths")
 
 
-class ItemsMissingByKeyTest(unittest.TestCase):
-    def test_returns_the_items_whose_key_no_other_item_has(self):
-        missing = script_utils.items_missing_by_key({"a 1", "b 2"}, ["a 9"], lambda text: text[0])
-
-        self.assertEqual({"b 2"}, missing)
-
-
 class AgentEvalsDirTest(unittest.TestCase):
     def test_reads_the_variable_and_falls_back_to_the_home_checkout_when_unset_or_empty(self):
         home_checkout = pathlib.Path("~/agent-evals").expanduser()
@@ -303,28 +296,6 @@ class NextNumberedDirTest(unittest.TestCase):
             (parent / "²").mkdir()
             (parent / "٣").mkdir()
             self.assertEqual(parent / "3", script_utils.next_numbered_dir(parent))
-
-
-class CommitParentsTest(unittest.TestCase):
-    def test_a_root_commit_has_no_parents_and_a_git_failure_gives_none(self):
-        with tempfile.TemporaryDirectory() as folder:
-            repo = pathlib.Path(folder)
-            git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
-            subprocess.run([*git, "init", "-q"], cwd=repo, check=True)
-            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "one"], cwd=repo, check=True)
-            self.assertEqual([], script_utils.commit_parents(repo, "HEAD"))
-            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "two"], cwd=repo, check=True)
-            first = subprocess.run(["git", "rev-parse", "HEAD~1"], cwd=repo, capture_output=True, text=True,
-                                   check=True).stdout.strip()
-            self.assertEqual([first], script_utils.commit_parents(repo, "HEAD"))
-            self.assertIsNone(script_utils.commit_parents(repo, "no-such-ref"))
-
-
-class WithoutPathsTest(unittest.TestCase):
-    def test_a_mapping_and_a_list_each_keep_their_shape_less_the_named_paths(self):
-        self.assertEqual({"b": 2}, script_utils.without_paths({"a": 1, "b": 2}, ["a"]))
-        self.assertEqual(["b", "c"], script_utils.without_paths(["a", "b", "c"], ("a",)))
-        self.assertEqual(["a"], script_utils.without_paths(["a"], []))
 
 
 class XdgStateHomeTest(unittest.TestCase):
@@ -1778,6 +1749,47 @@ class CommittedTextTest(unittest.TestCase):
         with unittest.mock.patch.object(script_core, "git_output", side_effect=answer), \
                 unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True):
             self.assertIsNone(script_utils.committed_text(str(self.repo / "a.py")))
+
+
+class ChangedFilesTest(unittest.TestCase):
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.repo = pathlib.Path(temp_dir.name)
+        self.git("init", "-q")
+        self.write(".gitignore", "ignored.log\n")
+        self.write("kept.py", "a\n")
+        self.write("gone.py", "a\n")
+        self.write("edited.py", "a\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "init")
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True, capture_output=True)
+
+    def write(self, name, body):
+        target = self.repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body)
+
+    def test_changed_files_lists_edits_and_untracked_files_but_not_deletions_or_ignored_files(self):
+        self.write("edited.py", "b\n")
+        self.write("src/new.py", "n\n")
+        self.write("ignored.log", "x\n")
+        (self.repo / "gone.py").unlink()
+        self.assertEqual(script_utils.changed_files(self.repo), ["edited.py", "src/new.py"])
+
+    def test_changed_files_with_deleted_keeps_deletions(self):
+        self.write("src/new.py", "n\n")
+        (self.repo / "gone.py").unlink()
+        self.assertEqual(script_utils.changed_files(self.repo, with_deleted=True), ["gone.py", "src/new.py"])
+
+    def test_changed_files_against_an_earlier_commit_includes_committed_changes(self):
+        base = script_utils.git_output(self.repo, "rev-parse", "HEAD")
+        self.write("edited.py", "b\n")
+        self.git("commit", "-q", "-am", "edit")
+        self.assertEqual(script_utils.changed_files(self.repo), [])
+        self.assertEqual(script_utils.changed_files(self.repo, base), ["edited.py"])
 
 
 if __name__ == "__main__":

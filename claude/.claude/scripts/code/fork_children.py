@@ -29,6 +29,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / folder) for folder in ("lib", "review", "code")]
 
 import code_wait
+import fork_review
 import handback_store
 import hook_input
 import loop_transcript
@@ -38,7 +39,6 @@ import script_utils
 import transcript_time
 from agent_names import FORK_AGENT_TYPE
 from code_run_names import REVIEW_DRIVER_SCRIPT
-from shell_command_words import script_call_arguments
 
 KIND_TASKSTOP_DENIED = "taskstop_children_denied"
 HOOK_VERB = "hook"
@@ -111,7 +111,7 @@ def scan_fork_commands(fork_transcript):
                 calls = script_utils.record_tool_calls(record)
                 commands = [tool_input.get("command") for name, tool_input in calls if name == "Bash"]
                 commands = [command for command in commands if isinstance(command, str)]
-                starts_review = any(script_call_arguments(command, REVIEW_DRIVER_SCRIPT) for command in commands)
+                starts_review = any(fork_review.starts_review(command) for command in commands)
                 ends_on_review_start = starts_review
                 if starts_review and not ran_review_start:
                     ran_review_start = True

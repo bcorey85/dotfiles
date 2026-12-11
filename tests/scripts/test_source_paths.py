@@ -37,6 +37,25 @@ class IsCountedSourceTest(unittest.TestCase):
                 self.assertEqual(expected, source_paths.is_counted_source(path))
 
 
+class IsGateCountedTest(unittest.TestCase):
+    def test_code_counts_and_prose_and_data_files_do_not(self):
+        cases = {
+            "claude/.claude/scripts/lib/fix_churn.py": True,
+            "scripts/.local/bin/herdr-worktree": True,
+            "claude/.claude/settings.json": False,
+            "claude/.claude/skills/_shared/lane-brief.md": False,
+            "edit-watches.json": False,
+            "rows.jsonl": False,
+            ".github/workflows/script-tests.yml": False,
+            "pyproject.toml": False,
+            "tests/scripts/test_fix_churn.py": False,
+        }
+
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(expected, source_paths.is_gate_counted(path))
+
+
 class IsRunnableTestFileTest(unittest.TestCase):
     def test_only_files_a_test_runner_can_target_count_and_test_support_files_do_not(self):
         cases = {

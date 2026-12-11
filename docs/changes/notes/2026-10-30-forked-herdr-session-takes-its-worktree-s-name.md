@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/herdr-dev"]
 evidence: ["judgment"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrDevTest::test_the_fork_is_named_for_its_worktree_so_peers_can_tell_it_from_its_parent, tests/scripts/test_herdr_worktree.py::HerdrDevTest::test_a_worktree_folder_with_shell_special_characters_is_typed_as_one_name_argument"
+test: "tests/scripts/test_herdr_dev_prompt.py::HerdrDevTest::test_the_fork_is_named_for_its_worktree_so_peers_can_tell_it_from_its_parent, tests/scripts/test_herdr_dev_prompt.py::HerdrDevTest::test_a_worktree_folder_with_shell_special_characters_is_typed_as_one_name_argument"
 asked: ""
 proof: []
 unmeasured: ""

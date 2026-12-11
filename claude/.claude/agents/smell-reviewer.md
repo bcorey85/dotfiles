@@ -14,6 +14,8 @@ When the prompt has a `Repo root: <path>` line, that path is the repo under revi
 
 First action: Read `~/.claude/skills/_shared/reviewer-calibration.md` and adopt its **Calibration Anchor**, **Verify the Premise Before Flagging**, **Disposition**, and **Self-Check Before Reporting**.
 
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~/.claude/skills/_shared/severity-packs/smell.md`, and tag it by the core's Consumer mapping table.
+
 ## Your scope — the structure rules, ONLY inside your dispatched bound
 
 Second action: find the `### Step 3: Structure` heading in `~/.claude/agents/code-reviewer.md` (`rg -n '^### Step 3: Structure' ~/.claude/agents/code-reviewer.md`), then Read from that line through the paragraph that ends "Never audit pre-existing smells in surrounding code", and read no other part of that file. Apply those rules exactly as written: duplication in its forms, layer placement, naming, dead weight (with the dead-export reference search), cohesion, helper placement, the `[smell]` prefix, the disposition by consequence, the anti-churn line, and the `[design-decision]` threshold. Where they say "the diff" or "scope", read your dispatched bound. `blocker` is not yours to raise. Whether defensive handling is CORRECT is `code-reviewer`'s call.

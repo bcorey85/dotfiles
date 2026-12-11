@@ -11,9 +11,6 @@ Its stop.md Write is denied when the run is a /code resume whose source changed 
 (code/resume_review_gate.py). A changed tree is denied once; an unreadable resume record or an unfingerprintable tree
 is denied on every try until the review loop starts.
 
-The fork also cannot write review-stop.md of the run folder while the fix state holds
-`asks_launch_pending`: the fix run that asks-done printed has not launched yet.
-
 Fail-closed: a crash in the gate's own imports exits 2 and names the gate, for every Write. Any crash while judging a
 code-fork call exits 2 too. hook_input loads only for a code-fork call: its imports triple the hook's time, and every
 Write in every session runs this hook.

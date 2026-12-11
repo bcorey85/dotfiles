@@ -1,5 +1,6 @@
-"""A stub `gh` for the merge gate and land_lane tests. It answers `gh run list` and `gh workflow run` from a state file
-the test writes, and logs every call. Imported by test_merge_gate.py, test_land_lane.py and test_github_run.py."""
+"""A stub `gh` for the merge gate and land_lane tests. It answers `gh issue list` (the `issues` state),
+`gh run list`, `gh run rerun` and the workflow dispatch call from a state file the test writes, and logs every call.
+Shared by merge-gate, lane-landing, and GitHub-run tests."""
 import json
 import os
 import pathlib
@@ -33,6 +34,28 @@ def answer(response, commit):
 
 
 arguments = sys.argv[1:]
+if arguments[:2] == ["pr", "list"]:
+    index = counters.get("pr_list", 0)
+    counters["pr_list"] = index + 1
+    answers = state.get("pull_requests", [[]])
+    sys.stdout.write(json.dumps(answers[min(index, len(answers) - 1)]))
+    save()
+    sys.exit(0)
+if arguments[:2] == ["repo", "view"] and "default_branch" in state:
+    print(state.get("visibility", "PUBLIC") if "visibility" in arguments else state["default_branch"])
+    sys.exit(0)
+if arguments[:2] == ["api", "--hostname"]:
+    endpoint = next((argument for argument in arguments if argument.startswith("repos/")), "")
+    if endpoint in state.get("api", {{}}):
+        response = state["api"][endpoint]
+        if isinstance(response, dict) and "stub_error" in response:
+            sys.stderr.write(response["stub_error"])
+            sys.exit(1)
+        body = json.dumps(response)
+        if "@HEAD" in body:
+            body = body.replace("@HEAD", subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
+        print(body)
+        sys.exit(0)
 if arguments[:2] == ["run", "list"]:
     commit = arguments[arguments.index("--commit") + 1]
     counters["list"] += 1
@@ -40,8 +63,24 @@ if arguments[:2] == ["run", "list"]:
         if int(hook_number) == counters["list"]:
             subprocess.run(command, shell=True, check=True)
     sequence = state["after_dispatch"] if counters["dispatched"] and "after_dispatch" in state else state["list"]
-    index = min(counters["list"], len(sequence)) - 1
+    position = counters["list"]
+    if "rerun_from" in counters:
+        sequence, position = state["after_rerun"], counters["list"] - counters["rerun_from"]
+    index = min(position, len(sequence)) - 1
     answer(sequence[index], commit)
+if arguments[:2] == ["issue", "view"] and "viewed_issue" in state:
+    print(json.dumps(state["viewed_issue"]))
+    sys.exit(0)
+if arguments[:2] == ["issue", "list"]:
+    fields = arguments[arguments.index("--json") + 1].split(",")
+    issues = [{{name: issue[name] for name in fields if name in issue}} for issue in state.get("issues", [])]
+    sys.stdout.write(json.dumps(issues))
+    sys.stderr.write(state.get("issues_stderr", ""))
+    sys.exit(state.get("issues_exit", 0))
+if arguments[:2] == ["run", "rerun"] and "after_rerun" in state:
+    counters["rerun_from"] = counters["list"]
+    save()
+    sys.exit(0)
 if arguments[:2] == ["workflow", "run"]:
     counters["dispatched"] = state.get("dispatch_exit", 0) == 0
     counters["list"] = 0
@@ -60,10 +99,10 @@ CANCELLED = {"status": "completed", "conclusion": "cancelled"}
 PENDING = {"status": "in_progress", "conclusion": None}
 
 
-def run_entry(number, outcome, event="push", sha="@COMMIT"):
+def run_entry(number, outcome, event="push", sha="@COMMIT", attempt=1):
     """One `gh run list` entry. `sha` defaults to the commit the call asked about."""
     return {"databaseId": number, "headSha": sha, "event": event, "url": f"https://example.invalid/runs/{number}",
-            **outcome}
+            "attempt": attempt, **outcome}
 
 
 def listing(*entries):
@@ -86,7 +125,8 @@ class GhStub:
 
     def set_state(self, **state):
         """Replace the state: `list` (the answers of successive `run list` calls; the last repeats),
-        `after_dispatch` (the answers once `workflow run` succeeded), `dispatch_exit`, `dispatch_stderr` and `hooks`
+        `after_dispatch` (the answers once `workflow run` succeeded), `after_rerun` (the answers once `run rerun` ran;
+        without it `run rerun` is refused), `dispatch_exit`, `dispatch_stderr` and `hooks`
         ({call number: shell command run during that `run list` call})."""
         (self.folder / "state.json").write_text(json.dumps(state))
         (self.folder / "counter.json").unlink(missing_ok=True)

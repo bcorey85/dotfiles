@@ -55,6 +55,8 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
   - `<id>` is a later phase in Phase Status.
   - The review's full check leaves that check out until Phase `<id>` is done.
   - The plan check refuses any other form.
+- With a tracked glossary, `spec.md` has `## Domain Language`; a word ruling is ``Word ruling by <who> at <YYYY-MM-DD>: use `<word>`, not `<retired>`[, `<retired>`...][ in output]``. `plan_check.py` checks both.
+- Each new unit's `## Reuse Map` line carries its search (architect-core Reuse Map); `plan_check.py` reruns it and fails a count that differs.
 - Name every file a phase changes in a `**File**:` or `**Files**:` entry of its own section: a file only a later phase's entries name is closed to this phase's coders.
 - Manual Verification items are DRIVEABLE scenarios — exact command, request,
   or interaction plus expected result. Items only a human can judge (visual
@@ -66,7 +68,7 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
 
 ## Reading a plan
 
-Rule and mechanics: the `## Reading a plan` section of `~/.claude/skills/code/SKILL.md`.
+Rule: the `## Read the plan phase-scoped` section of `~/.claude/skills/coder-core/SKILL.md`.
 
 ## Template
 
@@ -85,15 +87,11 @@ Header links: whichever upstream artifacts exist. Do not invent links.
 
 ## Phase Status
 
-<!-- /code updates per phase. Source of truth for "which phase is next". Do not delete. -->
-
 - [ ] Phase 0: Contracts — frozen at plan approval (risk: high)
 - [ ] Phase 1: Walking skeleton — thinnest path through every Phase 0 contract (risk: low|high)
 - [ ] Phase 2: [name] (risk: low|high)
 
-<!-- Mandatory closing phase (closing-phases.md), numbered after the last feature phase: -->
-
-- [ ] Phase N: Close pass — /close-branch parallel review, one fix, fix-diff gate, recap (risk: high)
+- [ ] Phase N: Close pass — /close-branch review, full check and criteria through the review loop, recap (risk: high)
 
 ## Current State Analysis
 
@@ -154,8 +152,6 @@ Expected red: `<Quality check step>` until Phase <later id>
 #### Manual Verification:
 
 - [ ] **Manual-verified**: [scenario] — "hit [endpoint/UI flow], confirm [expected behavior]"
-
-**`/close-branch` executes these at branch end, tagging each `agent-verified` or `human-only`.**
 
 ---
 

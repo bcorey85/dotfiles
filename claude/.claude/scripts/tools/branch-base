@@ -10,6 +10,8 @@
 # origin/HEAD, origin/master or local master would give a much wider diff.
 #
 # Any other head, first existing candidate wins:
+#   0 gh-merge-base  git config branch.<head>.gh-merge-base (the base gh pr create uses)
+#   0 pr-base        the base branch of the head's open PR (gh pr view); skipped without gh
 #   1 upstream       <head>@{upstream}, unless it is the same branch on a remote
 #   2 origin-head    origin/HEAD
 #   3 origin-main    origin/main
@@ -83,6 +85,33 @@ own_upstream=""
 # other_upstream: the head's upstream (full ref) when it has another name; only
 # kept for main and master, whose upstream may be a stale name from a rename
 other_upstream=""
+
+# base_ref <branch name>: the full ref of a named base, origin copy first; empty when missing or the head
+base_ref() {
+  local name="$1" ref
+  [ -n "$name" ] || return 0
+  for ref in "refs/remotes/origin/$name" "refs/heads/$name"; do
+    ref_exists "$ref" || continue
+    is_head "$ref" && return 0
+    printf '%s\n' "$ref"
+    return 0
+  done
+}
+
+# 0. a base named for this head: gh's merge-base config, else its open PR's base
+case "$head" in
+  ""|main|master) ;;
+  *)
+    named=$(git config --get "branch.$head.gh-merge-base" 2>/dev/null || true)
+    ref=$(base_ref "$named")
+    [ -n "$ref" ] && emit "$ref" gh-merge-base
+    if command -v gh >/dev/null 2>&1; then
+      named=$(GH_PROMPT_DISABLED=1 gh pr view "$head" --json baseRefName -q .baseRefName 2>/dev/null || true)
+      ref=$(base_ref "$named")
+      [ -n "$ref" ] && emit "$ref" pr-base
+    fi
+    ;;
+esac
 
 # 1. the head's own upstream, unless it is its own remote copy
 if [ -n "$head" ] && git show-ref --verify --quiet "refs/heads/$head"; then

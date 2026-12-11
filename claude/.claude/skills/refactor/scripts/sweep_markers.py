@@ -1,9 +1,10 @@
 """The mechanical sweep of /refactor branch-prep: added lines that hold a leftover marker or commented-out code.
 
-A marker inside a single-line string literal, or inside a multi-line string held as data, is no hit; comments and
-docstrings are still swept. In a .py or .pyi file with a command-line entry point, `print(` is the report
-and is no hit either; a TODO-class marker still is.
+For known styles, the sweep searches text classified as prose unchanged and masks recognized string literals in code.
+Files with unknown suffixes are searched as raw text. In a .py or .pyi file with a command-line entry point,
+`print(` is the report and is no hit either; a TODO-class marker still is.
 """
+
 import re
 import sys
 from pathlib import Path
@@ -21,7 +22,8 @@ SWEEP_COMMENTED_CODE = re.compile(rf"^\s*{COMMENTED_CODE}")
 SWEEP_COMMENTED_CODE_ANYWHERE = re.compile(COMMENTED_CODE)
 CLI_ENTRY_POINT = re.compile(
     r"""^if\s+__name__\s*==\s*["']__main__["']|^(?:async\s+)?def main\(|^(?:import argparse|from argparse import)\b""",
-    re.MULTILINE)
+    re.MULTILINE,
+)
 PYTHON_SUFFIXES = (".py", ".pyi")
 
 
@@ -40,9 +42,7 @@ def has_cli_entry_point(path, code_text):
 def has_sweep_candidate(added_lines):
     """Whether any raw added (line, text) pair could be a hit, so the file's post-image is worth reading. The
     commented-out-code search is unanchored: a line that closes a data string is judged on its tail alone."""
-    return any(
-        SWEEP_MARKERS.search(text) or SWEEP_COMMENTED_CODE_ANYWHERE.search(text) for _line, text in added_lines
-    )
+    return any(SWEEP_MARKERS.search(text) or SWEEP_COMMENTED_CODE_ANYWHERE.search(text) for _line, text in added_lines)
 
 
 def check_post_image(path, added_lines, post_image_lines):
@@ -54,45 +54,40 @@ def check_post_image(path, added_lines, post_image_lines):
             raise PostImageMismatchError(f"{path}:{line} differs between the diff and the file read for the sweep")
 
 
-def marker_search_text(code_line, style, masks_strings):
-    """The text of a line the markers are searched in. String text is masked only in a source file of a known
-    comment style, and only when source_text.masks_string_text says so."""
-    if style is None or not masks_strings:
-        return code_line
-    return source_text.without_string_text_keeping_comment(code_line, style)
+def sweep_line_texts(added_lines, post_image_lines, style):
+    """Source text by line number. Without a post-image, classify each added line independently."""
+    if style is None:
+        lines = added_lines if post_image_lines is None else enumerate(post_image_lines, 1)
+        return {number: source_text.LineTexts("", line, "", False, False) for number, line in lines}
+    if post_image_lines is None:
+        rows = {}
+        for number, line in added_lines:
+            if source_text.comment_line_numbers([line], style):
+                rows[number] = source_text.LineTexts(line, "", "", True, False)
+            else:
+                code, comment = source_text.split_trailing_comment(line, style)
+                rows[number] = source_text.LineTexts(comment, code, "", False, False)
+        return rows
+    return dict(enumerate(source_text.line_texts(post_image_lines, style), 1))
 
 
 def sweep_added_lines(path, added_lines, post_image_lines):
     """The sweep matches, as (path, line, kind, text), among one file's added (line, text) pairs, judged against the
     file's post-image lines. With post_image_lines None (the path is a work-tree symlink), each added line stands
     alone."""
-    if post_image_lines is None:
-        code_by_line = dict(added_lines)
-    else:
+    if post_image_lines is not None:
         check_post_image(path, added_lines, post_image_lines)
-        code_by_line = source_text.code_text_by_line(path, post_image_lines)
-    code_text = "\n".join(code_by_line.values())
-    quiet_prints = has_cli_entry_point(path, code_text)
-    marker = NON_PRINT_MARKERS if quiet_prints else SWEEP_MARKERS
     style = source_text.comment_style_of(path)
-    comment_numbers = set()
-    if style is not None and post_image_lines is not None:
-        comment_numbers = set(source_text.comment_line_numbers(post_image_lines, style))
-    elif style is not None:
-        comment_numbers = {
-            line for line, text in added_lines if 1 in source_text.comment_line_numbers([text], style)
-        }
+    rows = sweep_line_texts(added_lines, post_image_lines, style)
+    code_text = "\n".join(row.code for row in rows.values())
+    marker = NON_PRINT_MARKERS if has_cli_entry_point(path, code_text) else SWEEP_MARKERS
     matches = []
     for line, text in added_lines:
-        if line not in code_by_line:
-            continue
-        code_line = code_by_line[line]
-        raw_line = text if post_image_lines is None else post_image_lines[line - 1]
-        masks_strings = source_text.masks_string_text(raw_line, code_line, line in comment_numbers)
-        search_text = marker_search_text(code_line, style, masks_strings)
-        if marker.search(search_text):
+        row = rows[line]
+        code = row.code if style is None else source_text.without_string_text(row.code)
+        if marker.search(code) or marker.search(row.prose):
             matches.append((path, line, "marker", text.strip()))
-        if SWEEP_COMMENTED_CODE.search(code_line):
+        if SWEEP_COMMENTED_CODE.search(row.code + row.prose):
             matches.append((path, line, "commented-out code", text.strip()))
     return matches
 

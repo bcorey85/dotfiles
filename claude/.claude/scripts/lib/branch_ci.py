@@ -18,18 +18,13 @@ from typing import NamedTuple
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ci_run
 import script_utils
+from github_run import COMPLETED, NO_VERDICT_CONCLUSIONS, RUN_LIMIT, SKIPPED, SUCCESS
 
 # One limit for every gh call of a run.
 GH_TOTAL_SECONDS = 6
-RUN_LIMIT = 20
 ID_FIELD = "databaseId"
 TEXT_FIELDS = ("workflowName", "status", "conclusion", "headSha")
 LIST_FIELDS = ",".join((ID_FIELD, *TEXT_FIELDS))
-COMPLETED = "completed"
-SUCCESS = "success"
-SKIPPED = "skipped"
-# A finished run with one of these conclusions says nothing about the branch.
-NO_VERDICT_CONCLUSIONS = ("cancelled", "neutral", "stale")
 SHORT_SHA_LENGTH = 9
 UNNAMED_WORKFLOW = "unnamed workflow"
 FALLBACK_DEFAULT_BRANCHES = ("master", "main")

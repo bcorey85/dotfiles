@@ -3,7 +3,7 @@
 Fails open: nothing is read at construction. `tail_lines` raises OSError when the tail cannot be read; every other fact
 catches OSError and gives its empty value (None, False, an empty tuple, 0), so each check decides what an unreadable
 transcript means. A missing file is silent; any other read error prints one stderr line per state. The newest prompt
-and the current turn's launches come from the tail when it holds them, else from one whole-file pass that also fills
+and the current turn's hand-offs come from the tail when it holds them, else from one whole-file pass that also fills
 the Bash commands. Needs no environment variable and no harness global; the agent-evals idle check imports it."""
 import functools
 import os
@@ -20,7 +20,7 @@ TAIL_BYTES = 8 << 20  # covers the largest measured distance from a notice to th
 class WholePass(NamedTuple):
     latest_prompt: object
     bash_commands: tuple
-    turn_launched_background: bool
+    turn_handed_off: bool
 
 
 EMPTY_PASS = WholePass(None, (), False)
@@ -56,7 +56,7 @@ class TurnEndState:
             return EMPTY_PASS
         latest_prompt = None
         bash_commands = []
-        launches = user_prompts.TurnLaunches()
+        hand_offs = user_prompts.TurnHandOffs()
         try:
             with open(self.transcript_path, encoding="utf-8", errors="replace") as transcript:
                 for line in transcript:
@@ -67,11 +67,11 @@ class TurnEndState:
                     if text is not None:
                         latest_prompt = text
                     bash_commands += script_state_io.record_bash_commands(record)
-                    launches.read(record)
+                    hand_offs.read(record)
         except OSError as error:
             self.report_read_error(error)
             return EMPTY_PASS
-        return WholePass(latest_prompt, tuple(bash_commands), launches.launched)
+        return WholePass(latest_prompt, tuple(bash_commands), hand_offs.handed_off)
 
     @functools.cached_property
     def latest_prompt(self):
@@ -83,13 +83,19 @@ class TurnEndState:
         return self.whole_pass.latest_prompt
 
     @functools.cached_property
-    def turn_launched_background(self):
-        """Whether the current turn launched a background Bash, Agent or forked Skill call."""
+    def turn_handed_off(self):
+        """Whether the current turn messaged a peer session or started a herdr lane."""
         records = self.tail_records
         for index in range(len(records) - 1, -1, -1):
             if user_prompts.starts_turn(records[index]):
-                return user_prompts.turn_launched_in(records[index:])
-        return self.whole_pass.turn_launched_background
+                return user_prompts.turn_handed_off_in(records[index:])
+        return self.whole_pass.turn_handed_off
+
+    @functools.cached_property
+    def work_pending(self):
+        """Whether something will start a later turn: the current turn handed work off, or background work has not
+        reported back."""
+        return self.turn_handed_off or self.open_work > 0
 
     @functools.cached_property
     def bash_commands(self):

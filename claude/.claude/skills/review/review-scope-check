@@ -89,36 +89,6 @@ refute "paths: excluded dir" "$out" "b/f.txt"
 "$scope" mode=bogus >/dev/null 2>&1 && fail "bad mode: exit 2" "exited 0" || pass "bad mode: exit 2"
 "$scope" nonsense=1 >/dev/null 2>&1 && fail "bad key: exit 2" "exited 0" || pass "bad key: exit 2"
 
-# --- family 6: invocation log -------------------------------------------------
-unset CLAUDE_TOOLKIT_TELEMETRY  # a session that exports it would turn the switch on for "switch absent" below
-fakehome="$work/home"
-mkdir -p "$fakehome/.claude"
-[ -x "$here/../../scripts/telemetry/telemetry_enabled.sh" ] || fail "helper missing" "$here/../../scripts/telemetry/telemetry_enabled.sh"
-
-if command -v ledger >/dev/null 2>&1; then
-  ledger_root="$work/ledger-root"
-  review_scope_rows() { AGENT_LEDGER_ROOT="$ledger_root" ledger query "select skill, caller from review_scope" | tail -n +2; }
-
-  # switch absent: no row
-  AGENT_LEDGER_ROOT="$ledger_root" HOME="$fakehome" "$scope" root="$work/wt" caller=review >/dev/null
-  [ -z "$(review_scope_rows)" ] && pass "log: switch absent, no row" || fail "log: switch absent, no row" "got: $(review_scope_rows)"
-  export CLAUDE_TOOLKIT_TELEMETRY=1
-
-  out=$(AGENT_LEDGER_ROOT="$ledger_root" HOME="$fakehome" "$scope" root="$work/wt" caller=review)
-  refute "log: nothing on stdout" "$out" '"skill"'
-  assert "log: scope still printed" "$out" "SHORTSTAT="
-  rows=$(review_scope_rows)
-  [ "$rows" = "$(printf 'review-loop\treview')" ] && pass "caller_writes_review_scope_row" \
-    || fail "caller_writes_review_scope_row" "got: $rows"
-
-  # no caller: no row
-  AGENT_LEDGER_ROOT="$ledger_root" HOME="$fakehome" "$scope" root="$work/wt" >/dev/null
-  [ "$(review_scope_rows | wc -l | tr -d ' ')" = 1 ] && pass "log: no caller, no row" \
-    || fail "log: no caller, no row" "got: $(review_scope_rows)"
-else
-  printf 'skip  ledger not on PATH\n'
-fi
-
 # --- family 7: pushed feature branch --------------------------------------------
 # push -u makes origin/feature the upstream; MERGE_BASE must still be the fork point
 git init -q --bare -b main "$work/origin.git"

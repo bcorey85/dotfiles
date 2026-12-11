@@ -47,6 +47,12 @@ def read_json_object(file, report_torn=False):
     return found if isinstance(found, dict) else {}
 
 
+def write_json_atomically(file, value, sort_keys=False):
+    """Replace `file` with `value` as indent-2 JSON and a final newline."""
+    text = json.dumps(value, indent=2, sort_keys=sort_keys) + "\n"
+    write_text_atomically(file, text)
+
+
 def _load_json_file(file):
     """(parsed JSON, None) for `file`, or (None, the OSError or ValueError the read or parse raised)."""
     try:
@@ -125,14 +131,6 @@ def ends_on_api_error(transcript_path):
     report. False for a transcript that is missing, unreadable, empty, or whose last such record is anything else,
     so a later record shows the agent went on."""
     return last_api_error(transcript_path) is not None
-
-
-def without_paths(files, paths):
-    """`files` (a {path: entry} mapping or a list of paths) with the paths in `paths` left out, in the same shape."""
-    left_out = set(paths)
-    if isinstance(files, dict):
-        return {path: entry for path, entry in files.items() if path not in left_out}
-    return [path for path in files if path not in left_out]
 
 
 def transcript_record(line):
@@ -566,6 +564,14 @@ def xdg_state_home():
     return pathlib.Path(state_home)
 
 
+def xdg_cache_home():
+    """`$XDG_CACHE_HOME` as a path, or `~/.cache` when it is unset, empty or relative."""
+    cache_home = os.environ.get("XDG_CACHE_HOME")
+    if not cache_home or not os.path.isabs(cache_home):
+        return pathlib.Path.home() / ".cache"
+    return pathlib.Path(cache_home)
+
+
 def state_file_path(state_dir, name, suffix):
     """`name` plus `suffix` in `state_dir`, with every character outside letters, digits, dot, dash and underscore in
     `name` replaced by an underscore, so an id from a hook event or a branch name is one safe file name."""
@@ -674,9 +680,3 @@ def is_executable_file_inside(root_directory, relative_path):
         return False
 
     return given.is_file() and os.access(given, os.X_OK)
-
-
-def items_missing_by_key(items, others, key):
-    """The items whose `key` no item of `others` has."""
-    other_keys = {key(other) for other in others}
-    return {item for item in items if key(item) not in other_keys}

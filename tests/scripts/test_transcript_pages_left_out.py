@@ -44,7 +44,6 @@ class LeftOutKindTests(unittest.TestCase):
                 rendering = pages.render_transcript(rows_bytes(row))
                 self.assertEqual(rendering.text, f"#1 {STAMP} {row['type']}\n")
                 self.assertEqual(rendering.left_out[kind], [1, len(line_of(row))])
-                self.assertEqual(rendering.block_hashes, set())
 
     def test_conversation_and_instruction_rows_beside_them_print_whole(self):
         call = {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}

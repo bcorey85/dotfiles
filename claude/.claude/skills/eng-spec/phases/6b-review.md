@@ -2,7 +2,8 @@
 
 19. **Dispatch `plan-reviewer` with paths only**: the saved `spec.md`,
     `00-ticket.md`, and `acceptance-criteria.md` when step 17 wrote one. Never
-    the ledger, research, or a conversation summary.
+    the ledger, research, or a conversation summary. First run
+    `python3 ~/.claude/scripts/code/spec_surfaces.py parity <task dir>`: each printed line is a GAP.
 
 19b. **Shard above 400 lines.**
 
@@ -26,18 +27,17 @@ never a `SendMessage` continuation. A DEEP round 2 is a NEW dispatch carrying
 the prior findings plus the repair diff — a verification pass scoped to the
 diff and what it touches, not a fresh read.
 
-    - Only BLOCKER and GAP re-dispatch. An ALT never triggers another round.
+    - Only BLOCKER and GAP re-dispatch.
     - `VERDICT: CLEAN` (no BLOCKER or GAP — a lone ALT still reads CLEAN) ends the
       loop.
-    - After the last round, outstanding BLOCKER/GAP go to the user as-is. No
-      third round.
+    - After the last round, outstanding BLOCKER/GAP go to the user as-is.
 
     **Report the delta after round 1**: findings, and how many the previous
     repair created.
 
     `BLOCKER` and `GAP` resolve like a `DESIGN GAP`: with the user, appended to `03-decisions.md`, then back to the owning architect for revised section text that you write in (step 16) — never a patch of your own design. `NIT` is yours to fix or drop.
 
-    **`ALT` goes to the user once.** Put it with the reviewer's three parts intact; never pre-filter. Accepted or declined, it becomes a decision block (declined = considered-and-rejected for `## Approaches Considered and Not Taken`). An ALT alone never triggers another round.
+    **`ALT` goes to the user once.** Put it with the reviewer's three parts intact; never pre-filter. Accepted or declined, it becomes a decision block (declined = considered-and-rejected for `## Approaches Considered and Not Taken`).
 
     A finding the user rules out of scope is resolved — log it, do not re-raise
     it next round.
@@ -50,7 +50,7 @@ diff and what it touches, not a fresh read.
 20b. **Log every real BLOCKER and GAP** — one line each. Not a NIT, not out-of-scope, **never an `ALT`** (counted on the row below). Before you pick `guard=`, read `~/.claude/skills/_shared/escape-ratchet.md` for the rung: `check` when a finalization command would catch it, else `none`.
 
     ```bash
-    ~/.claude/scripts/telemetry/log-escape stage_found=plan-review gate_missed=eng-spec class=<correctness|test-gap|security|perf|other> severity=<high|medium|low> guard=<check|none> desc="<finding gist>"
+    ~/.claude/scripts/telemetry/log-escape stage_found=plan-review gate_missed=eng-spec class=<correctness|test-gap|security|perf|other> level=<must-fix|should-fix|nit> guard=<check|none> desc="<finding gist>"
     ```
 
 21. **Log the plan.** One row, once, now that the plan is final:

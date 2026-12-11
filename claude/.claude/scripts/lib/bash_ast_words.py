@@ -82,7 +82,14 @@ def unquote_word(node, substitution_as=None):
 
 def command_words(cmd_node, include_assignments=False):
     raw_words, words = [], []
+    previous_end = None
     for child in cmd_node.children:
+        if child.start == previous_end and child.field == "argument":
+            # tree-sitter-bash splits `$S/run$n.db` after its second `$`; the halves touch, so they are one word.
+            raw_words[-1] += child.text
+            words[-1] += unquote_word(child)
+            previous_end = child.end
+            continue
         if include_assignments and child.kind == "variable_assignment":
             raw_words.append(child.text)
             words.append(child.text)
@@ -96,4 +103,7 @@ def command_words(cmd_node, include_assignments=False):
         ):
             raw_words.append(child.text)
             words.append(unquote_word(child))
+        else:
+            continue
+        previous_end = child.end
     return tuple(words), tuple(raw_words)

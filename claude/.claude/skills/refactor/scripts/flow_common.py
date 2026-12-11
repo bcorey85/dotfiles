@@ -1,31 +1,24 @@
-"""What the refactor flow's modes share: the base-error types (RefactorFlowError itself lives in
-`refactor_log_input`), git calls, the base and merge base, the target file
-listing and the log-input paths. `refactor_flow` and `simplify_flow` import from here, so
-neither imports the other."""
-import contextlib
+"""What the refactor flow's modes share: RefactorFlowError and the base-error types, git calls, the base and merge
+base, the target file listing, the line count of what a finder reads and the `Run row:` line each prep verb prints.
+`refactor_flow` and `simplify_flow` import from here, so neither imports the other."""
 import functools
 import os
 import re
-import uuid
 from pathlib import Path
-from stat import S_ISREG
 
 import script_utils
 import source_text
-from refactor_log_input import RefactorFlowError
+import untracked_listing
 
 CLAUDE = Path(os.environ.get("REFACTOR_CLAUDE_DIR", Path(__file__).resolve().parents[3]))
 BRANCH_BASE = os.environ.get("BRANCH_BASE_SCRIPT") or str(CLAUDE / "scripts" / "tools" / "branch-base")
 
-MAX_STATE_INPUTS = 50
-MAX_LOG_INPUTS = MAX_STATE_INPUTS
-LOG_INPUT_PREFIX = "refactor-flow-"
-LOG_INPUT_HEX_DIGITS = 12
-LOG_INPUT_NAME = re.compile(re.escape(LOG_INPUT_PREFIX) + rf"[0-9a-f]{{{LOG_INPUT_HEX_DIGITS}}}\.json")
-# A file kept beside a log input (the simplify prep's branch-diff record); pruned with its input.
-LOG_INPUT_SIDECAR_SUFFIX = ".simplify-stat"
-
 NO_HISTORY_STOP = "STOP: {base} and {head} share no history; ask the user for --base."
+RUN_ROW_WRITER = "~/.claude/skills/review/log-review-finding"
+
+
+class RefactorFlowError(Exception):
+    """Bad input or a failed git call: print it, exit 1."""
 
 
 class NoSharedHistoryError(RefactorFlowError):
@@ -100,52 +93,9 @@ def next_line(text):
     return f"NEXT: {text}"
 
 
-def prune_log_inputs(folder):
-    """Delete all but the newest files that leave room for one more; the model writes the new path next.
-    A log input counts with its sidecar as one file; a sidecar whose input was never written counts on its own.
-    A file another session deletes mid-prune is skipped, and so is anything that is not a regular file."""
-    keep = MAX_LOG_INPUTS - 1
-    dated = []
-    for path in folder.glob(f"{LOG_INPUT_PREFIX}*"):
-        is_sidecar = path.name.endswith(LOG_INPUT_SIDECAR_SUFFIX)
-        input_name = path.name.removesuffix(LOG_INPUT_SIDECAR_SUFFIX)
-        if not LOG_INPUT_NAME.fullmatch(input_name):
-            continue
-        if is_sidecar and (path.parent / input_name).exists():
-            continue  # pruned together with its input
-        try:
-            entry = path.lstat()
-        except OSError:
-            continue
-        if S_ISREG(entry.st_mode):
-            dated.append((entry.st_mtime, path))
-    dated.sort()
-    for _, stale in dated[:-keep]:
-        with contextlib.suppress(OSError):
-            stale.unlink()
-        with contextlib.suppress(OSError):
-            stale.with_name(stale.name + LOG_INPUT_SIDECAR_SUFFIX).unlink()
-
-
-def log_input_folder():
-    """REFACTOR_LOG_INPUT_DIR, else the repo's own git dir, which outlives the system temp folder."""
-    override = os.environ.get("REFACTOR_LOG_INPUT_DIR")
-    if override:
-        folder = Path(override)
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder
-    folder = script_utils.git_path(".", "refactor-flow")
-    if folder is None:
-        raise RefactorFlowError("git could not give the refactor-flow folder of this repo")
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
-
-
-def fresh_log_input():
-    """A path no earlier /refactor invocation used; `log` dedupes rows per input path."""
-    folder = log_input_folder()
-    prune_log_inputs(folder)
-    return str(folder / f"{LOG_INPUT_PREFIX}{uuid.uuid4().hex[:LOG_INPUT_HEX_DIGITS]}.json")
+def run_row_line(scope, gate, diff_loc):
+    """The `Run row:` line of a prep verb: the writer command with the measured size of what the finder reads."""
+    return f"Run row: {RUN_ROW_WRITER} kind=run scope={scope} iter=0 gate={gate} diff_loc={diff_loc}"
 
 
 def ls_files(targets, *flags):
@@ -162,3 +112,27 @@ def ls_files(targets, *flags):
 def target_files(target):
     """Tracked and untracked (not ignored) files under the target paths, relative to the cwd."""
     return ls_files(target, "--cached", "--others")
+
+
+def empty_tree():
+    """The empty tree id in this repo's hash algorithm (SHA-1 or SHA-256)."""
+    return git("hash-object", "-t", "tree", "/dev/null").stdout.strip()
+
+
+def untracked_line_count(live_targets):
+    """Lines in the untracked (not ignored) text files under the targets; `git diff` never sees them."""
+    total = 0
+    for name in ls_files(live_targets, "--others"):
+        total += len(untracked_listing.classify_untracked(".", name).added_lines)
+    return total
+
+
+def target_line_count(targets):
+    """The line count of the work-tree files the finder gets under the targets: tracked files plus untracked text
+    files. A target that matches no file adds nothing."""
+    live = [target for target in targets if target_files([target])]
+    if not live:
+        return 0
+    stat = diff_output(empty_tree(), "--shortstat", pathspecs=live)
+    tracked_lines = sum(int(count) for count in re.findall(r"(\d+) insertion", stat))
+    return tracked_lines + untracked_line_count(live)

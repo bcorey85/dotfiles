@@ -1,4 +1,0 @@
-{"type":"user","message":{"role":"user","content":"run the checks in the background"}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_bg","name":"Bash","input":{"command":"make test","run_in_background":true}}]}}
-{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_bg","content":"Command running in background"}]},"toolUseResult":{"backgroundTaskId":"b1a2c3d4e"}}
-{"type":"user","message":{"role":"user","content":"ok, summarize them"}}

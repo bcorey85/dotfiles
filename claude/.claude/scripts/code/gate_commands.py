@@ -14,7 +14,6 @@ import gate_env
 import plan_format
 import pytest_config
 import script_utils
-from linked_installs import VENV_FOLDERS
 from plan_verification import verification_command
 from shell_command import closed_segment_words, resolved_command_words
 from source_paths import SCRIPT_SUFFIXES, is_runnable_test_file
@@ -33,6 +32,7 @@ DEFAULT_PACKAGE_MANAGER = "npm"
 TYPECHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "tsc"]
 PYTHON_RUNNERS = (("uv.lock", ["uv", "run"]), ("poetry.lock", ["poetry", "run"]), ("pdm.lock", ["pdm", "run"]),
                   ("Pipfile.lock", ["pipenv", "run"]))
+VENV_FOLDERS = (".venv", "venv")
 SHELL_OPERATORS = {"&&", "||", ";", "|", "&"}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # `manage.py test` asks before it deletes a test database a killed run left behind; the gate has no one to answer.
@@ -593,7 +593,9 @@ def main(argv):
     if repo_dir is None:
         sys.exit("gate_commands: run it from inside the repo")
 
-    commands, _ = plan_gate_commands(repo_dir, argv[1], argv[2])
+    plan_rel = None if argv[1] == NO_PLAN else argv[1]
+    check_environment = gate_env.repo_check_env(repo_dir, plan_rel)
+    commands, _ = plan_gate_commands(repo_dir, argv[1], argv[2], check_environment)
     print("\n".join(commands))
 
 

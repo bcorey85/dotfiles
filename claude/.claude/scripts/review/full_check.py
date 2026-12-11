@@ -29,14 +29,18 @@ collision (<fix>))` when a test-database collision repeats on its one retry, or 
 30 s later, with at least 60 s of the timeout left), `not run (check-command error: <line>)` when a step of the command
 stops on a path that does not exist and did not exist at the diff base either (`--base`, HEAD by default for the
 missing-path test; a path the diff removed or moved is a failure), `not run (timeout)` when the command runs past the
-limit, `not run (CI)` when the repo's CLAUDE.md holds the line `Full suite: CI` and names no `Quality check:` command,
-`not run (skipped by the suites-on-GitHub setting)` when the user's setting leaves the check out, `not run (the change
+limit, `not run (CI)` when the machine-local CLAUDE.local.md holds the repo's `Full suite (<repo name>): CI` entry, or
+the repo's CLAUDE.md the line `Full suite: CI`, and there is no check command,
+or there is one whose every step stays in folders the change does not touch (without that entry or line the result is
+`not run (the check covers <folders>, not <parts>)` and the receipt is not satisfied),
+`not run (skipped by the suites-on-GitHub setting)` when the user's setting leaves the check out, or `failed (lint of
+the changed files; the suites-on-GitHub setting skipped the rest)` with each linter's output when the repo's linters
+(format_files.lint_problems) fail on the files changed against `--base` in that skipped run, `not run (the change
 touches no part of the discovered check)` when `--base` is given and the paths changed against it touch none of the
 discovered check's parts (no `note:` line follows), `passed (check only; CI runs the full suite)` when that repo's check
 exits 0 with no runner summary or ran no test. A `passed` or `unverified` result is followed by `summary: <the runner
 summary lines joined with " | ">` or `summary: not found`. With no check resolved the result is `not run (no check
 found; ...)`, followed by a `note:` line that says how to name one.
-`base_run` runs the same check on HEAD for the pre-existing comparison and writes no receipt.
 Every run writes the full-check receipt (lib/full_check_receipt.py): a started row before the check starts, one row per
 && step (none when there is no command to run), and a finished row with the exit and the tree fingerprint after the
 check ran (the `tree:` line). The receipt is satisfied by an exit 0, except when the runner's summary reports failures
@@ -47,7 +51,8 @@ Tracked files the command rewrote and files it created are left in place and nam
 (`rewrote edited files: <paths>`). Exit 0 with a runner summary that counts failures is a failure.
 A command past the limit is killed with its whole process group, so no test process outlives the check. A repo
 pinned by a `.python-version` file, its own or the main checkout's, runs the command with the pyenv shims first on
-PATH (gate_env.check_env); when only the main checkout pins a version, PYENV_VERSION is set to it. A failed check
+PATH, with the repo's gate-env variables set (gate_env.repo_check_env); when only the main checkout pins a
+version, PYENV_VERSION is set to it. A failed check
 whose log says `No module named X`, for an X that the repo declares as a dependency (requirements*.txt,
 pyproject.toml, setup.cfg or Pipfile, by normalized name), prints
 `not run (environment gap: No module named 'X')`. A check that exits 127 with a shell line that names the missing
@@ -67,11 +72,9 @@ import os
 import pathlib
 import posixpath
 import shlex
-import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
@@ -82,9 +85,10 @@ import check_parts
 import check_scope
 import collision_retry
 import expected_red
-import finding_paths
+import format_files
 import full_check_receipt
 import gate_env
+import github_run
 import memory_cap_scope
 import reviewed_tree
 import script_utils
@@ -92,69 +96,39 @@ import suites_on_github
 from ansi_text import strip_ansi
 from check_output import (
     FAILING_TEST_LINE,
-    failing_block_details,
-    failing_blocks,
-    failure_name_and_reason,
     is_setup_fault,
     missing_path,
     missing_tool_text,
-    normalized_log_line,
     tail_with_failing_tests,
 )
-from ci_run import unverified_reason
+from ci_run import RUN_BEHIND_TREE, RUN_VERIFIED, run_verdict
 from full_check_base import (
-    ANY_HEADING,
-    BASE_TREE_FOLDER,
     CHECK_ONLY_PASSED,
-    CI_WORD,
     DEFAULT_DIFF_BASE,
     DEFAULT_TIMEOUT_SECONDS,
     ENVIRONMENT_GAP_PREFIX,
-    ERROR_MARKER,
     FAILED_EXIT_ZERO,
+    FAILED_LINT_SETTING_SKIPPED,
     FAILED_STEPS_LINE,
-    FAULT_NOTES,
-    FULL_SUITE_HEADING,
-    FULL_SUITE_IN_CI,
-    FULL_SUITE_IN_CI_LINE,
     LINT_LOCATION_LINE,
     LINT_RULE_LINE,
     MISSING_MODULE,
-    NO_CHECK_NOTE,
-    NOT_RUN_CALLER_CI_PREFIX,
     NOT_RUN_CALLER_SKIPPED,
     NOT_RUN_CI,
     NOT_RUN_NO_CHECK,
     NOT_RUN_NO_PART,
     NOT_RUN_SETTING_SKIPPED,
     NOT_RUN_TIMEOUT,
-    NOT_RUN_WRONG_PART_PREFIX,
-    NOT_VERIFIED_SEPARATOR,
     PASSED,
-    PRE_EXISTING,
-    QUALITY_CHECK_LINE,
-    REQUIREMENT_NAME,
-    SCOPED_FAILING_PREFIX,
-    SCOPED_NOT_RUN_STOPPED,
-    SCOPED_PRE_EXISTING,
     SETUP_FAULT,
     SOURCE_DISCOVERED,
-    SOURCE_LOCAL,
-    SOURCE_REPO,
     SUMMARY_SEPARATOR,
     TAIL_LINES,
-    TIMEOUT_NOTE,
     UNFILLED_LOG_NAME,
-    UNTRACKED_DEPENDENCY_FOLDERS,
     UNVERIFIED,
-    BaseRun,
-    ResolvedCheck,
     caller_ci_result,
     changed_paths_since,
     configured_check_command,
-    declared_check_command,
-    distribution_name,
-    documents_full_suite_section_in_ci,
     fault_note,
     full_suite_runs_in_ci,
     normalized_name,
@@ -164,8 +138,6 @@ from full_check_base import (
     resolved_check,
     setup_cfg_names,
 )
-from linked_installs import holds_editable_install, import_path_enters_repo
-from number_masking import masked_numbers
 from test_run_output import MAX_RUNNER_SUMMARIES, runner_summaries
 from toml_file import read_toml
 from worktree_snapshot import CHANGE_KINDS, changes_since, take
@@ -295,15 +267,12 @@ def skip_outcome(skipped, setting_skipped):
     return None
 
 
-def pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped):
-    """(result, satisfied, is_skipped, skipped_by) when no check command should run, else None."""
-    if ci_run:
-        # With the suites-on-GitHub setting off this fails closed: the receipt is satisfied only when lib/ci_run.py
-        # finds that the run verifies the tree. With it on, an unverified run (a fix round leaves it behind the tree)
-        # falls back to the setting's skip.
-        not_verified = unverified_reason(repo, ci_run, log)
-        if not not_verified or not setting_skipped:
-            return caller_ci_result(ci_run, not_verified), not not_verified, False, ""
+def pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, setting_skipped):
+    """(result, satisfied, is_skipped, skipped_by) when no check command should run, else None. `gate` is the
+    (ci_run, verdict) of a CI gate that stands, else None."""
+    if gate:
+        gate_run, verdict = gate
+        return caller_ci_result(gate_run, verdict.reason), verdict.kind == RUN_VERIFIED, False, ""
     skip = skip_outcome(skipped, setting_skipped)
     if skip:
         skipped_result, skipped_by = skip
@@ -312,21 +281,40 @@ def pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, ski
         narrowed_away = not in_ci and not left_out and discovered_check_narrowed_away(repo, base)
         return no_command_result(in_ci, left_out, narrowed_away), True, False, ""
     mismatch = check_parts.uncovered_diff_parts(check_command, repo, changed_paths_since(repo, base))
+    if mismatch and in_ci:
+        return NOT_RUN_CI, True, False, ""
     if mismatch:
         covered, untouched = mismatch
         return not_run_wrong_part_result(covered, untouched), False, False, ""
     return None
 
 
+def standing_gate(repo, ci_run, log, setting_on):
+    """(ci_run, lib/ci_run.py's verdict) when the caller's CI gate decides this run, else None. With the
+    suites-on-GitHub setting on, a green run the tree moved past (a fix round) drops the gate: the run goes on as one
+    with no --ci-gate. Fails closed: any other unverified run keeps the gate and leaves the receipt unsatisfied."""
+    if not ci_run:
+        return None
+
+    verdict = run_verdict(repo, ci_run, log)
+    if verdict.kind == RUN_BEHIND_TREE and setting_on:
+        return None
+
+    return ci_run, verdict
+
+
 def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
-        source=None, ci_run="", skipped=False, setting_skipped=False):
+        source=None, ci_run="", skipped=False, setting_skipped=False, setting_on=False):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
     lib/ci_run.py asks GitHub about the named run, the receipt row is satisfied only when the run is green on the
     reviewed head and the work tree equals HEAD apart from the log and the notes paths, and the result is
-    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise, unless `setting_skipped`: then a run that does
-    not verify the tree gives the setting's skip below. With `skipped` (the caller turned the check
+    caller_ci_result(ci_run) with `; not verified: <reason>` otherwise, unless `setting_on` or `setting_skipped` and
+    the run is green but behind the tree: then the run goes on as one with no `ci_run` and `details["ci_gate"]` is
+    False. With `skipped` (the caller turned the check
     off) or `setting_skipped` no command runs either: a satisfied receipt marked `skipped` (only the review loop's
-    hand-back gate accepts it) and NOT_RUN_CALLER_SKIPPED, or NOT_RUN_SETTING_SKIPPED with `skipped_by: setting`.
+    hand-back gate accepts it) and NOT_RUN_CALLER_SKIPPED, or NOT_RUN_SETTING_SKIPPED with `skipped_by: setting`. A
+    `setting_skipped` run still lints the files changed against `base`: a lint failure is
+    FAILED_LINT_SETTING_SKIPPED with an unsatisfied receipt.
 
     Returns (result, the log's last lines, details). The details hold `summaries` (the
     runner's own summary lines), `changed` (tracked files the command rewrote) and `created` (files it created), all
@@ -343,14 +331,15 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     shell. With `receipt` the run writes its receipt rows and
     `details["tree"]` holds the fingerprint of the tree after the check (None without a receipt, outside a git work
     tree, or when git cannot fingerprint it)."""
-    details = {**empty_details(), "tree": None}
-    in_ci = bool(ci_run) or full_suite_runs_in_ci(repo)
+    gate = standing_gate(repo, ci_run, log, setting_on or setting_skipped)
+    details = {**empty_details(), "tree": None, "ci_gate": gate is not None}
+    in_ci = gate is not None or full_suite_runs_in_ci(repo)
     run_id = None
     if receipt:
         # Only the receipt rows read the resolution; a bare run needs no discovery.
         whole = resolved_check(repo, base)
         # A CI-gated or skipped run starts no command, so the started row names none.
-        started_command = None if ci_run or skipped or setting_skipped else check_command
+        started_command = None if gate or skipped or setting_skipped else check_command
         run_id = full_check_receipt.write_started_row(repo, whole.command, started_command, left_out,
                                                       source=source or whole.source)
 
@@ -358,18 +347,24 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         if run_id:
             details["tree"] = checked_tree_fingerprint(repo, log)
             full_check_receipt.write_finished_row(repo, run_id, result, exit_code, result == NOT_RUN_TIMEOUT, in_ci,
-                                                  satisfied, details["tree"], log, is_skipped, skipped_by)
+                                                  satisfied, details["tree"], log, is_skipped, skipped_by,
+                                                  ci_gate=gate is not None)
         return result, tail, details
 
-    early = pre_run_outcome(repo, check_command, log, base, left_out, in_ci, ci_run, skipped, setting_skipped)
+    early = pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, setting_skipped)
     if early is not None:
         early_result, satisfied, is_skipped, skipped_by = early
+        lint_output = ""
+        if skipped_by == full_check_receipt.SKIPPED_BY_SETTING:
+            lint_output = changed_files_lint_output(repo, base)
+        if lint_output:
+            return finish(FAILED_LINT_SETTING_SKIPPED, lint_output, 1)
         return finish(early_result, "", satisfied=satisfied, is_skipped=is_skipped, skipped_by=skipped_by)
 
     if run_id:
         write_step_rows(repo, run_id, check_command)
 
-    env = gate_env.check_env(repo, env)
+    env = gate_env.repo_check_env(repo, env=env)
     before = take(repo)
     exit_code = run_check_command_retrying_collision(repo, check_command, log, timeout, env, on_start)
 
@@ -390,6 +385,14 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
 
     result, failure_lines = failed_run_result(repo, base or DEFAULT_DIFF_BASE, exit_code, output, tail)
     return finish(result, failure_lines, exit_code)
+
+
+def changed_files_lint_output(repo, base):
+    """Each failing linter's command and output for the files changed against `base` (HEAD with none), or "" when
+    the repo's linters pass or none applies."""
+    changed = script_utils.changed_files(repo, base or DEFAULT_DIFF_BASE)
+    problems = format_files.lint_problems(str(repo), changed)
+    return "\n".join(f"$ {command}\n{output}" for command, output in problems)
 
 
 def clean_exit_result(verdict, output, tail, has_summaries, in_ci):
@@ -480,234 +483,12 @@ def failed_run_result(repo, base, exit_code, output, tail):
     return f"failed (exit {exit_code})", tail
 
 
-def normalized_failing_lines(log_lines):
-    """The normalized failing_step_lines of a log, as a set."""
-    return {normalized_log_line(line) for line in failing_step_lines(log_lines)}
-
-
-def log_comparison(log_lines):
-    """(the normalized failing_step_lines, the normalized lines, the normalized failing-block details) of a log: what a
-    head run and a base run are compared on."""
-    failing_lines = normalized_failing_lines(log_lines)
-    normalized_lines = {normalized_log_line(line) for line in log_lines}
-    return failing_lines, normalized_lines, failing_block_details(log_lines)
-
-
-def remove_worktree(root, tree):
-    """Remove the detached worktree `tree` of the repo at `root`, with its changes."""
-    subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", str(tree)],
-                   stdin=subprocess.DEVNULL, capture_output=True)
-
-
-def sweep_stale_base_trees(root, base_parent, max_age_seconds):
-    """Remove the children of `base_parent` last modified over `max_age_seconds` ago (a base run that was killed
-    before it cleaned up). Removes only those children, each through `git worktree remove` and then its folder."""
-    cutoff = time.time() - max_age_seconds
-    for child in base_parent.iterdir():
-        try:
-            if child.is_symlink() or not child.is_dir() or child.stat().st_mtime > cutoff:
-                continue
-        except FileNotFoundError:
-            continue
-
-        remove_worktree(root, child / "base")
-        shutil.rmtree(child, ignore_errors=True)
-
-
-def base_run_would_test_head(root, repo_path, check_command, env, gate_assignments):
-    """True when a base run would test the head tree: the repo holds an editable or linked install, the command or a
-    `gate_assignments` value names the repo's own path as a whole path, or an inherited import path enters the repo."""
-    if holds_editable_install(repo_path, env):
-        return True
-
-    own_paths = (str(repo_path), str(root))
-    gate_values = (gate_assignments or {}).values()
-    names_repo_path = any(finding_paths.names_path(path, text)
-                          for path in own_paths for text in (check_command, *gate_values))
-    return names_repo_path or import_path_enters_repo(env, own_paths, repo_path)
-
-
-def link_dependency_folders(repo_path, base_repo):
-    """Link the repo's untracked dependency folders into the base tree, where the checkout does not hold them."""
-    for folder in UNTRACKED_DEPENDENCY_FOLDERS:
-        if (repo_path / folder).is_dir() and not (base_repo / folder).exists():
-            (base_repo / folder).symlink_to(repo_path / folder, target_is_directory=True)
-
-
-def base_run(repo, check_command, log, timeout, env=None, on_start=None, live_trees=None, gate_assignments=None):
-    """The check run in a detached worktree of HEAD, made under the repo's git common dir and removed afterwards,
-    with the repo's dependency folders linked in; the log is written to `log`. Returns a BaseRun, or None when the
-    base run is not a failure (it passes, timed out, hit a setup fault or an environment gap), the repo holds an
-    editable or linked install, the command or a `gate_assignments` value (the assignments the gate adds, not the
-    inherited environment) names the repo's own path as a whole path, or an inherited PYTHONPATH or NODE_PATH entry
-    resolves inside the repo (no base run is made: it would test the head tree), or the worktree cannot be made or
-    does not hold the repo's folder (an untracked one). The user's working tree is never touched.
-    A cache the check writes through a linked folder lands in the user's folder.
-    `live_trees`, when given, is a set that holds (repo root, worktree) while the worktree exists, so a signal
-    handler can remove it. The run writes no receipt: only a run on the work tree is one."""
-    root = script_utils.repo_root(repo)
-    if root is None:
-        return None
-
-    repo_path = pathlib.Path(repo).resolve()
-    if base_run_would_test_head(root, repo_path, check_command, env, gate_assignments):
-        return None
-
-    common_dir = script_utils.git_output(root, "rev-parse", "--git-common-dir")
-    if common_dir is None:
-        return None
-
-    base_parent = (pathlib.Path(root) / common_dir / BASE_TREE_FOLDER).resolve()
-    base_parent.mkdir(parents=True, exist_ok=True)
-    sweep_stale_base_trees(root, base_parent, 2 * timeout)
-    with tempfile.TemporaryDirectory(dir=base_parent) as temp:
-        tree = pathlib.Path(temp) / "base"
-        # The user's post-checkout hook does not fire for the throwaway tree.
-        added = subprocess.run(["git", "-C", str(root), "-c", "core.hooksPath=/dev/null", "worktree", "add",
-                                "--detach", str(tree), "HEAD"], stdin=subprocess.DEVNULL, capture_output=True)
-        if added.returncode != 0:
-            return None
-
-        live_tree = (root, tree)
-        if live_trees is not None:
-            live_trees.add(live_tree)
-        try:
-            base_repo = tree / repo_path.relative_to(root.resolve())
-            # A folder the HEAD tree does not hold (an untracked package) has no copy in the base tree to run in.
-            if not base_repo.is_dir():
-                return None
-
-            link_dependency_folders(repo_path, base_repo)
-            result, _lines, _details = run(base_repo, check_command, log, timeout, env=env, on_start=on_start,
-                                           receipt=False)
-        finally:
-            remove_worktree(root, tree)
-            if live_trees is not None:
-                live_trees.discard(live_tree)
-
-    if not is_failure(result):
-        return None
-
-    # The base run's paths name the temp worktree; the head run's name the repo.
-    base_log_text = pathlib.Path(log).read_text(errors="replace")
-    base_log_text = base_log_text.replace(str(base_repo), str(repo_path)).replace(str(tree), str(root))
-    script_utils.write_text_atomically(log, base_log_text)
-    return BaseRun(result, *log_comparison(base_log_text.splitlines()))
-
-
-def failing_line_mask(line):
-    """The normalized failing line with its numbers masked in the reason after the test name only, so a numbered test
-    id (`test_x[2]`) stays exact."""
-    line = normalized_log_line(line)
-    name_and_reason = failure_name_and_reason(line)
-    if not name_and_reason:
-        return line
-    name, separator, reason = name_and_reason
-    return name + separator + masked_numbers(reason)
-
-
-def accepted_masks_in_base(accepted, base):
-    """The failing-line masks that an accepted line and a base failing line both have."""
-    accepted_masks = {failing_line_mask(line) for line in accepted}
-    base_masks = {failing_line_mask(line) for line in base.failing_lines}
-    return accepted_masks & base_masks
-
-
-def head_details_missing_from_base(head_lines, base, excused_masks):
-    """The normalized detail lines of the head log's failing blocks that the base run's failing blocks lack. A block
-    whose failing line mask is in `excused_masks` is compared with its numbers masked; every other block exactly."""
-    missing = set()
-    for failing_line, *detail_lines in failing_blocks(head_lines):
-        compare_key = masked_numbers if failing_line_mask(failing_line) in excused_masks else str
-        details = {normalized_log_line(line) for line in detail_lines}
-        missing |= script_utils.items_missing_by_key(details, base.failing_details, compare_key)
-    return missing
-
-
-def log_lines_new_to_base(head_lines, base, excused_masks, excused_names):
-    """The normalized head log lines the base run's log lacks. With no excused mask every line is compared exactly.
-    Otherwise a line is compared with its numbers masked when it sits under the `___ name ___` header of an excused
-    test (header-form name in `excused_names`), or under no header in a log with no pytest header; a line under any
-    other test's header is compared exactly."""
-    owned_lines = list(check_output.lines_by_pytest_test(head_lines))
-    log_has_header = any(owner is not None for owner, _ in owned_lines)
-    masked_group = set()
-    exact_group = set()
-    for owner, line in owned_lines:
-        normalized = normalized_log_line(line)
-        headerless_line_excused = owner is None and not log_has_header
-        if excused_masks and (headerless_line_excused or owner in excused_names):
-            masked_group.add(normalized)
-        else:
-            exact_group.add(normalized)
-    exact_missing = script_utils.items_missing_by_key(exact_group, base.log_lines, str)
-    masked_missing = script_utils.items_missing_by_key(masked_group, base.log_lines, masked_numbers)
-    return exact_missing | masked_missing
-
-
-def accepted_names_each(new_failing, accepted_in_base):
-    """True when each failing line in `new_failing` has a mask in `accepted_in_base` (the accepted_masks_in_base of the
-    accepted lines and the base run)."""
-    masks = {failing_line_mask(line) for line in new_failing}
-    return masks <= accepted_in_base
-
-
-def is_pre_existing(head_log, head_result, base, accepted=()):
-    """True when the head run fails as the base run does: the same result (exit code), failing lines that are not
-    empty and all fail in the base run too, every detail line inside a failing block is in the base run's failing
-    blocks, and no other line new to the head log holds an error marker. When every failing line is a
-    `FAILED: <steps>` summary, no line may be new to the log. `base` is from base_run; None when the base run was no
-    failure.
-
-    `accepted` holds failing lines a person accepted as failing without the diff. A head failing line the base run
-    lacks passes only when an accepted line and a base failing line both equal it with the numbers of its reason
-    masked. A failing block whose line is equal that way, changed or not, has its detail lines compared with their
-    numbers masked, and the new log lines under that test's `___ name ___` header are compared that way too, as are
-    lines under no header when the log holds no pytest header. Lines under a header whose name an unexcused failing
-    line shares stay exact, as do every other block's details and every line under another test's header. With no
-    such line, every comparison is exact."""
-    if base is None or head_result != base.result or not base.failing_lines:
-        return False
-
-    head_text_lines = pathlib.Path(head_log).read_text(errors="replace").splitlines()
-    head_lines = normalized_failing_lines(head_text_lines)
-    if not head_lines:
-        return False
-
-    accepted_in_base = accepted_masks_in_base(accepted, base)
-    new_failing = head_lines - base.failing_lines
-    if new_failing and not accepted_names_each(new_failing, accepted_in_base):
-        return False
-
-    head_failing_masks = {failing_line_mask(line) for line in head_lines}
-    excused_masks = head_failing_masks & accepted_in_base
-    if head_details_missing_from_base(head_text_lines, base, excused_masks):
-        return False
-
-    excused_names = {check_output.failing_line_test_name(line) for line in head_lines
-                     if failing_line_mask(line) in excused_masks}
-    # Fail closed: a name that an unexcused failing line shares (the same test in another file) is not excused.
-    shared_names = {check_output.failing_line_test_name(line) for line in head_lines
-                    if failing_line_mask(line) not in excused_masks}
-    excused_names -= shared_names
-    new_lines = log_lines_new_to_base(head_text_lines, base, excused_masks, excused_names)
-    # A `FAILED: <steps>` summary names steps, not what failed in them, so a new line anywhere is a new failure.
-    if all(FAILED_STEPS_LINE.match(line) for line in head_lines):
-        return not new_lines
-
-    return not any(ERROR_MARKER.search(line) for line in new_lines)
-
-
 def is_failure(result):
     return result.startswith("failed")
 
 
 def is_unverified(result):
     return result.startswith("unverified")
-
-
-def is_not_run(result):
-    return result.startswith("not run")
 
 
 def summary_text(result, summaries):
@@ -807,7 +588,9 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     parser.add_argument("--base", default=None)
     parser.add_argument("--plan")
     parser.add_argument("--phase")
-    parser.add_argument("--ci-gate", default="", help="a CI run the user ruled is the test gate; no command runs")
+    ci_gate_help = ("a CI run the user ruled is the test gate; no command runs while the gate stands (with the "
+                    "suites-on-GitHub setting on, a green run behind the tree runs as with no --ci-gate)")
+    parser.add_argument("--ci-gate", default="", help=ci_gate_help)
     separator = argv.index("--") if "--" in argv else len(argv)
     args = parser.parse_args(argv[:separator])
     if UNFILLED_LOG_NAME.search(pathlib.Path(args.log).name):
@@ -828,10 +611,13 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
         parser.error(f"--plan {args.plan}: {error.strerror}")
 
     setting = suites_on_github.read_setting(source)
-    setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo)
+    workflow = pathlib.Path(args.repo) / github_run.WORKFLOW_DIR / github_run.workflow_for(args.repo)
+    setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo,
+                                                   workflow.is_file())
     result, tail, details = run(args.repo, phase_command, args.log, args.timeout, base=args.base, left_out=left_out,
-                                ci_run=args.ci_gate, setting_skipped=setting_skipped)
-    printed_command = None if setting_skipped or args.ci_gate else phase_command
+                                ci_run=args.ci_gate, setting_skipped=setting_skipped,
+                                setting_on=setting.on and workflow.is_file())
+    printed_command = None if setting_skipped or details.get("ci_gate") else phase_command
     print_result(result, details, left_out, details["tree"], printed_command)
 
     if is_failure(result) or is_setup_fault_result(result):
@@ -842,66 +628,3 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
-
-__all__ = [
-    "ANY_HEADING",
-    "BASE_TREE_FOLDER",
-    "CHECK_ONLY_PASSED",
-    "CI_WORD",
-    "DEFAULT_DIFF_BASE",
-    "DEFAULT_TIMEOUT_SECONDS",
-    "ENVIRONMENT_GAP_PREFIX",
-    "ERROR_MARKER",
-    "FAILED_EXIT_ZERO",
-    "FAILED_STEPS_LINE",
-    "FAULT_NOTES",
-    "FULL_SUITE_HEADING",
-    "FULL_SUITE_IN_CI",
-    "FULL_SUITE_IN_CI_LINE",
-    "LINT_LOCATION_LINE",
-    "LINT_RULE_LINE",
-    "MISSING_MODULE",
-    "NOT_RUN_CALLER_CI_PREFIX",
-    "NOT_RUN_CALLER_SKIPPED",
-    "NOT_RUN_CI",
-    "NOT_RUN_NO_CHECK",
-    "NOT_RUN_NO_PART",
-    "NOT_RUN_SETTING_SKIPPED",
-    "NOT_RUN_TIMEOUT",
-    "NOT_RUN_WRONG_PART_PREFIX",
-    "NOT_VERIFIED_SEPARATOR",
-    "NO_CHECK_NOTE",
-    "PASSED",
-    "PRE_EXISTING",
-    "QUALITY_CHECK_LINE",
-    "REQUIREMENT_NAME",
-    "SCOPED_FAILING_PREFIX",
-    "SCOPED_NOT_RUN_STOPPED",
-    "SCOPED_PRE_EXISTING",
-    "SETUP_FAULT",
-    "SOURCE_DISCOVERED",
-    "SOURCE_LOCAL",
-    "SOURCE_REPO",
-    "SUMMARY_SEPARATOR",
-    "TAIL_LINES",
-    "TIMEOUT_NOTE",
-    "UNFILLED_LOG_NAME",
-    "UNTRACKED_DEPENDENCY_FOLDERS",
-    "UNVERIFIED",
-    "BaseRun",
-    "ResolvedCheck",
-    "caller_ci_result",
-    "changed_paths_since",
-    "configured_check_command",
-    "declared_check_command",
-    "distribution_name",
-    "documents_full_suite_section_in_ci",
-    "fault_note",
-    "full_suite_runs_in_ci",
-    "normalized_name",
-    "not_run_wrong_part_result",
-    "pyproject_names",
-    "requirements_txt_names",
-    "resolved_check",
-    "setup_cfg_names",
-]

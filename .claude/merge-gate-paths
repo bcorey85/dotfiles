@@ -1,9 +1,0 @@
-# Paths a lane branch lands on master through merge_gate.py with no user step. Widening this list goes to the user.
-claude/.claude/scripts/
-claude/.claude/skills/
-claude/.claude/agents/
-claude/.claude/rules/
-tests/scripts/
-docs/changes/
-docs/rule-anchors.md
-scripts/.local/bin/

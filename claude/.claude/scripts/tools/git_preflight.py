@@ -81,7 +81,8 @@ def check_commit_hooks(repo):
             check=False,
         )
         if checked.returncode != 0:
-            detail = (checked.stdout or checked.stderr).strip().splitlines()[:6]
+            lines = (checked.stdout or checked.stderr).strip().splitlines()
+            detail = lines if len(lines) <= 6 else lines[:5] + lines[-1:]
             problems.append("commit-hook: rule-anchors.sh check failed:\n  " + "\n  ".join(detail))
     return problems
 

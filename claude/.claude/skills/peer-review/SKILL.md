@@ -43,7 +43,7 @@ Set `caller`: `own-branch` when the PR author's login equals `gh api user --jq .
 ```bash
 if "$HOME/.claude/scripts/telemetry/telemetry_enabled.sh" 2>/dev/null; then
   jq -cn --arg caller "<own-branch|teammate>" '{skill: "peer-review", caller: $caller}' \
-    | "$HOME/.claude/scripts/telemetry/ledger-write" review_scope >/dev/null || true
+    | "$HOME/.claude/scripts/telemetry/append-jsonl-row" review_scope >/dev/null || true
 fi
 ```
 
@@ -80,7 +80,7 @@ Then proceed directly to the full review (step 4) — no gate, no prompt.
 
 ### 4. Dispatch the review
 
-Dispatch `code-reviewer` (no `model` with `+deep`; otherwise `model: "sonnet"`) with:
+Dispatch `code-reviewer` (no `model` with `+deep`; otherwise `model: "sonnet"`) and, in the same message, `docs-reviewer` (no `model`), each with:
 
 - The worktree path as code root + exact changed-file list (never rediscover scope). >5 files → split on the largest natural boundary, parallel dispatch.
 - PR description + ticket summary/AC when found, as intent context. (AC _reconciliation_ stays in 4b.)
@@ -98,6 +98,8 @@ While the reviewers run, reconcile each acceptance criterion against the full di
 
 Unmet ≠ automatically blocking (may be a deliberate first slice) — but an AC the description _claims_ done and the diff doesn't deliver → surface prominently.
 
+For each criterion, also answer peer:Q1 in `~/.claude/skills/_shared/severity-packs/peer.md`: can QA exercise it on a deployed build today, through the product?
+
 ### 4c. Surprise audit (always, before presenting findings)
 
 This pass answers a different question — **"does this code do something a description-trusting reviewer would not expect?"** Runs on every full review, unasked; part of the first pass.
@@ -112,6 +114,21 @@ Main-agent, over the held diff + findings (no new dispatch). The frame is descri
 **Verify every candidate against the worktree first** — read enclosing code, check for the assumed-absent guard/retry, confirm cap scope. Not optional.
 
 Merge survivors into step 5's tiers tagged `(surprise-lens)` (Blocking ones state preconditions, as in step 4). Drop refuted candidates silently.
+
+### 4d. Verify every finding (always, before step 5)
+
+Every finding goes to the user only after you check it yourself in the worktree: each reviewer finding, each AC verdict, your own surprise-lens findings, and your read of each prior-reviewer thread. A reviewer's report is a claim, not evidence.
+
+For each one:
+
+- Read the cited lines and the code around them. Look for a guard, test, doc or PR-body line that already answers it.
+- For a question that the source settles (Centerbase, the ticket, the PR body, a rule file), read the source and settle it. Ask only what the source leaves open.
+- Check each number and count the finding states.
+- Set a verdict: **CONFIRMED** (keep), **REFUTED** (drop it, and list it in one line under "Dropped after checking"), or **PLAUSIBLE** (keep it as a question and name what would settle it).
+
+Downgrade a finding whose effect turns out smaller than the reviewer said. Never present an unchecked finding.
+
+Then grade every survivor, your own included, by `~/.claude/skills/_shared/severity-core.md` and its pack, and pass it through `~/.claude/skills/_shared/severity-packs/peer.md`. A finding on its drop floor is not presented; a reroute goes under "Questions for you".
 
 ### 5. Present findings, tiered
 
@@ -140,6 +157,9 @@ Merge survivors into step 5's tiers tagged `(surprise-lens)` (Blocking ones stat
 ### ⚪ Nits (`nit`)
 
 **4. `path/file.ext:12` — <title>** <one clause.>
+
+### Questions for you (not for the author)
+**5. <title>** <the unmeasured fact or decision only the user can settle.>
 
 ### Already raised by others
 | Author | File:Line | Overlaps finding # |

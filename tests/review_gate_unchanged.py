@@ -7,8 +7,8 @@ never writes into it.
                                       read that JSON on stdin, read the folder again; exit 1 and name the file and key
                                       of each key that is new and lies under RUN_TMP, the run's temp folder
 
-A key is the top level of a repo, as reviewed_tree stores it. Files that change, vanish or arrive with only keys
-outside RUN_TMP pass.
+A key is the top level of a repo, as review_credit stores it in credits.json. Files that change, vanish or arrive with
+only keys outside RUN_TMP pass.
 
 REVIEW_GATE_CHECK_DIR overrides the folder (default: the folder reviewed_tree.review_gate_dir() names)."""
 import json
@@ -17,11 +17,12 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "claude" / ".claude" / "scripts" / "lib"))
+import review_credit
 import reviewed_tree
 import script_utils
 
 GATE_FOLDER = pathlib.Path(os.environ.get("REVIEW_GATE_CHECK_DIR") or reviewed_tree.review_gate_dir())
-RECORD_NAME_ENDINGS = (reviewed_tree.REVIEWED_SUFFIX, reviewed_tree.BASE_SUFFIX, reviewed_tree.SHARED_REVIEWED_NAME)
+RECORD_NAME_ENDINGS = (review_credit.CREDIT_FILE_NAME,)
 
 
 def read_keys(folder):

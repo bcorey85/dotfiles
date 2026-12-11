@@ -43,7 +43,6 @@ def locates_code_through_home(line):
 # fails the test, and an entry that matches no hit fails it too.
 PRINTED = "command or message printed to a person, not a lookup"
 DATA_FILE = "data file under the home folder"
-LEDGER_DIR = "makes the folder that holds the ledger files"
 ALLOWED_HITS = [
     ("scripts/lib/shell_statements.py", 'toolkit_dir = os.path.join(os.path.expanduser("~"), ".claude")',
      "names the live install folders that scripts are run from: a command's path is judged against them"),
@@ -53,6 +52,8 @@ ALLOWED_HITS = [
      "judges a loaded file's path against the main checkout's git-ignored folders"),
     ("scripts/lib/steering_files.py", 'resolved.parent == real_home / ".claude"',
      "judges a loaded file's path against the user's own rules folder"),
+    ("scripts/lib/merge_gate_paths.py", "HOOK_SCRIPT_PATTERN = ",
+     "matches the script paths written in settings.json hook commands; nothing is loaded from the home folder"),
     ("scripts/gates/inline_interpreter_hint.py", "PILOT_OFF_SWITCH = ",
      "flag file the user touches to turn the security pilot off: a marker under the home folder, not code"),
     ("scripts/gates/emit_orchestration.py", "SessionStart hook: inject", "docstring text"),
@@ -63,14 +64,18 @@ ALLOWED_HITS = [
     ("scripts/lib/plan_format.py", "PLAN_CHECK_OWNER_COMMAND = ", PRINTED),
     ("scripts/code/code_wait.py", "code_wait.py agent <agent id>", PRINTED),
     ("scripts/code/code_relay.py", "python3 ~/.claude/scripts/code/code_relay.py", PRINTED),
+    ("scripts/review/review_loop_plan.py", "graded by ~/.claude/skills/_shared/severity-core.md",
+     "reviewer prompt text, not a lookup"),
+    ("scripts/review/open_child_gate.py", "code_phase.py after-coder <agentId>", PRINTED),
     ("scripts/review/open_child_gate.py", "code_wait.py agent <agentId>", PRINTED),
     ("scripts/gates/code_launch_gate.py", "python3 ~/.claude/scripts/code/fork_children.py", PRINTED),
     ("scripts/gates/git_discipline_gate.py", "{script_name} runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
     ("scripts/lib/suites_on_github.py", "python3 ~/.claude/scripts/tools/push_branch.py {quoted}", PRINTED),
-    ("scripts/review/verify-prep", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
+    ("scripts/lib/verifier_rows.py", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
     ("scripts/telemetry/log-escape", "Run the ratchet (", PRINTED),
     ("scripts/telemetry/log-escape", "Pick the label from", PRINTED),
-    ("scripts/telemetry/log-escape-check", 'mkdir -p "$HOME/.claude"', LEDGER_DIR),
+    ("skills/refactor/scripts/flow_common.py", "RUN_ROW_WRITER = ", PRINTED),
+    ("skills/refactor/scripts/simplify_flow.py", "GROWTH_COMMAND = ", PRINTED),
     ("scripts/telemetry/log_agent_usage.py", "os.path.join(os.environ.get", DATA_FILE + ", name on the next line"),
     ("scripts/tools/claude-doctor.sh", "CLAUDE.md is newer than opencode", PRINTED),
     ("scripts/tools/claude-doctor.sh", "shellcheck reported issues", PRINTED),
@@ -78,12 +83,6 @@ ALLOWED_HITS = [
     ("scripts/tools/rule-anchors.sh", 'rel="${rel#"$HOME"/.claude/}"', "strips the home prefix to print a path"),
     ("skills/cc/claude-comments-consume", "REVIEW_FILE=", DATA_FILE + " (claude-comments.md)"),
     ("skills/review/log-perf-finding", "out=", DATA_FILE + " (backend-perf-findings.md)"),
-    ("skills/review/log-review-check", 'mkdir -p "$HOME/.claude"', LEDGER_DIR),
-    ("skills/review/log-review-check", "fallback_lines()", "names ledger data files under a fallback home"),
-    ("skills/review/log-review-check", 'wc -l <"$fallback_home', "reads ledger data files under a fallback home"),
-    ("skills/review/log-review-check", "row appended to $fallback_home", PRINTED),
-    ("skills/review/log-review-check", '[ ! -e "$HOME/.claude/$retired" ]', "checks a retired data file is absent"),
-    ("skills/review/review-scope-check", 'mkdir -p "$fakehome/.claude"', "builds a temp home for the check"),
 ]
 
 

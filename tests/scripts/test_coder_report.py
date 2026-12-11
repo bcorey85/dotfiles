@@ -25,22 +25,14 @@ class OpenQuestionsTest(unittest.TestCase):
 
 
 class ImpactBlockTest(unittest.TestCase):
-    REPORT = "Done.\nPLAN-IMPACT:\n  assumed: a\n  found: b\n"
+    REPORT = ("Done.\nPLAN-IMPACT:\n  assumed: a\n  found: b\n  changes: c\n  acceptance_criteria: none\n"
+              "  cause: plan\n")
 
     def test_the_header_and_its_indented_lines_make_the_block(self):
-        self.assertEqual(coder_report.plan_impact_block(self.REPORT), "PLAN-IMPACT:\n  assumed: a\n  found: b")
         self.assertTrue(coder_report.has_plan_impact_block(self.REPORT))
 
-    def test_unindented_key_lines_and_a_bold_header_still_make_the_block(self):
-        report = "**PLAN-IMPACT:**\nassumed: a\ncause: c\n"
-
-        self.assertEqual(coder_report.plan_impact_block(report), "PLAN-IMPACT:\n  assumed: a\n  cause: c")
-
     def test_a_yes_line_with_no_block_gives_the_fallback_that_is_not_a_found_block(self):
-        report = "PLAN-IMPACT: yes\n"
-
-        self.assertIn("block not found", coder_report.plan_impact_block(report))
-        self.assertFalse(coder_report.has_plan_impact_block(report))
+        self.assertFalse(coder_report.has_plan_impact_block("PLAN-IMPACT: yes\n"))
 
 
 class MarkerLinesTest(unittest.TestCase):

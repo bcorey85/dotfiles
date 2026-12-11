@@ -40,7 +40,6 @@ WORKER_NICENESS = 10
 SHARDS = {
     "test_git_discipline_gate.py": 3,
     "test_gate_commands.py": 2,
-    "test_verify_branch_script.py": 2,
 }
 # Names the file where a test process writes how many tests the file holds and how many it took.
 SHARD_REPORT_VARIABLE = "PARALLEL_TESTS_SHARD_REPORT"
@@ -50,7 +49,6 @@ SUMMARY_FILE_VARIABLE = "SUITE_SUMMARY_FILE"
 HEAVY_FIRST = [
     "test_git_discipline_gate.py",
     "test_gate_commands.py",
-    "test_verify_branch_script.py",
     "test_herdr_lane_resume.py",
     "test_herdr_worktree_prune.py",
     "test_quality_check_cap.py",
@@ -253,12 +251,10 @@ def run_jobs(jobs):
     # Returns {file name: entry} for the jobs; "shards" and "shard_runs" hold one item per process, in job order.
     workers = slot_count()
     per_file = {}
-    # The guard puts a failing `ledger` first on PATH and an empty CARGO_HOME in this process's environment, which every
-    # test process inherits, so no test reaches the ledger this machine installed.
-    # The guard comes from this file's own tree: a REPO_ROOT suite need not hold toolkit_paths.
+    # Importing toolkit_paths sets the guards in this process's environment, which every test process inherits.
+    # It comes from this file's own tree: a REPO_ROOT suite need not hold toolkit_paths.
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "scripts"))
-    toolkit_paths = importlib.import_module("toolkit_paths")
-    toolkit_paths.guard_real_ledger()
+    importlib.import_module("toolkit_paths")
     with tempfile.TemporaryDirectory() as config_folder:
         fixed_git_config = write_fixed_git_config(config_folder)
         environment = fixed_git_environment(fixed_git_config)

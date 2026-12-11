@@ -16,12 +16,10 @@ for _folder in (_TESTS_DIR, _SCRIPTS_DIR / "lib", _SCRIPTS_DIR / "tools", _SCRIP
         sys.path.insert(0, str(_folder))
 
 import merge_gate_state
-import script_utils
-import test_merge_gate
-import verify_common
+import merge_gate_test_support as fixtures
 from gh_stub import GIT_ENV, GREEN, GhStub, listing, run_entry
 
-REVERT_RELATIVE = f"{test_merge_gate.SCRIPTS_RELATIVE}/tools/merge_gate_revert.py"
+REVERT_RELATIVE = f"{fixtures.SCRIPTS_RELATIVE}/tools/merge_gate_revert.py"
 
 
 class MergeGateRevertTest(unittest.TestCase):
@@ -31,7 +29,7 @@ class MergeGateRevertTest(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.seed = pathlib.Path(temp.name) / "seed"
         with unittest.mock.patch.dict(os.environ, GIT_ENV):
-            test_merge_gate.build_seed(cls.seed)
+            fixtures.build_seed(cls.seed)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -41,8 +39,8 @@ class MergeGateRevertTest(unittest.TestCase):
         config_dir = self.tmp / "claude-config"
         (config_dir / "sessions").mkdir(parents=True)
         self.agent_evals = self.tmp / "agent-evals"
-        test_merge_gate.write(self.agent_evals, "bin/build_changes.py", test_merge_gate.STUB_BUILD_CHANGES)
-        test_merge_gate.write(self.agent_evals, "exit-code", "0")
+        fixtures.write(self.agent_evals, "bin/build_changes.py", fixtures.STUB_BUILD_CHANGES)
+        fixtures.write(self.agent_evals, "exit-code", "0")
         self.gh = GhStub(self.tmp / "gh")
         self.gh.set_state(list=[listing(run_entry(1, GREEN))])
         environment = {
@@ -50,7 +48,7 @@ class MergeGateRevertTest(unittest.TestCase):
             **self.gh.environment(),
             "CLAUDE_CONFIG_DIR": str(config_dir),
             "CLAUDE_CODE_SESSION_ID": "self-id",
-            "VERIFY_STATE_DIR": str(self.tmp / "verify"),
+            "REVIEW_GATE_DIR": str(self.tmp / "review-gate"),
             "AGENT_EVALS_DIR": str(self.agent_evals),
             "SUITE_MARKER": str(self.tmp / "suite-ran"),
             "MERGE_GATE_RUN_TIMEOUT": "0",
@@ -61,18 +59,18 @@ class MergeGateRevertTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         os.environ.pop("RULE_ANCHORS", None)
         self.remote = self.tmp / "origin.git"
-        test_merge_gate.git(self.tmp, "clone", "-q", "--bare", str(self.seed), str(self.remote))
+        fixtures.git(self.tmp, "clone", "-q", "--bare", str(self.seed), str(self.remote))
         self.main = self.tmp / "main"
-        test_merge_gate.git(self.tmp, "clone", "-q", str(self.remote), str(self.main))
+        fixtures.git(self.tmp, "clone", "-q", str(self.remote), str(self.main))
         self.lane = self.tmp / "lane"
-        test_merge_gate.git(self.main, "worktree", "add", "-q", "-b", "lane", str(self.lane))
-        test_merge_gate.write(self.agent_evals, "expected-lane", os.path.realpath(self.lane))
+        fixtures.git(self.main, "worktree", "add", "-q", "-b", "lane", str(self.lane))
+        fixtures.write(self.agent_evals, "expected-lane", os.path.realpath(self.lane))
 
     def origin_master(self):
-        return test_merge_gate.git(self.remote, "rev-parse", "master")
+        return fixtures.git(self.remote, "rev-parse", "master")
 
     def run_gate(self, *extra):
-        script = self.main / test_merge_gate.GATE_RELATIVE
+        script = self.main / fixtures.GATE_RELATIVE
         return subprocess.run(
             [sys.executable, str(script), str(self.lane), *extra],
             capture_output=True,
@@ -92,17 +90,12 @@ class MergeGateRevertTest(unittest.TestCase):
         )
 
     def ready_lane(self, name):
-        test_merge_gate.write(self.lane, name, "new\n")
-        test_merge_gate.git(self.lane, "add", name)
-        test_merge_gate.write(self.lane, test_merge_gate.NOTE_PATH, "A note.\n")
-        test_merge_gate.git(self.lane, "add", test_merge_gate.NOTE_PATH)
-        test_merge_gate.git(self.lane, "commit", "-qm", f"lane {name}")
-        lane = str(self.lane)
-        merge_base = test_merge_gate.git(self.lane, "merge-base", "HEAD", "origin/master")
-        context = {"top": lane, "mergeBase": merge_base, "excludeRel": None}
-        context[verify_common.REVIEW_LOGGED_TREE] = verify_common.context_fingerprint(context, pathlib.Path(lane))
-        path = verify_common.context_path(script_utils.repo_name(lane), "lane")
-        verify_common.save_context(path, context)
+        fixtures.write(self.lane, name, "new\n")
+        fixtures.git(self.lane, "add", name)
+        fixtures.write(self.lane, fixtures.NOTE_PATH, "A note.\n")
+        fixtures.git(self.lane, "add", fixtures.NOTE_PATH)
+        fixtures.git(self.lane, "commit", "-qm", f"lane {name}")
+        fixtures.write_lane_credit(self.lane)
 
     def test_revert_last_merge_pushes_revert_and_pauses_gate(self):
         self.ready_lane("tests/scripts/added.txt")
@@ -113,13 +106,57 @@ class MergeGateRevertTest(unittest.TestCase):
         reverted = self.run_revert("--main", str(self.main))
         self.assertEqual(reverted.returncode, 0, reverted.stdout + reverted.stderr)
         self.assertFalse((self.main / "tests/scripts/added.txt").exists())
-        self.assertEqual(self.origin_master(), test_merge_gate.git(self.main, "rev-parse", "HEAD"))
+        self.assertEqual(self.origin_master(), fixtures.git(self.main, "rev-parse", "HEAD"))
         pause_file = self.state_dir / merge_gate_state.PAUSE_FILE_NAME
         self.assertTrue(pause_file.exists())
         self.assertIn(str(pause_file), reverted.stdout)
 
         second = self.run_revert("--main", str(self.main))
         self.assertEqual(second.returncode, 1)
+
+    def test_revert_without_main_uses_the_checkout_the_merge_row_records(self):
+        self.ready_lane("tests/scripts/added.txt")
+        landed = self.run_gate()
+        self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
+        reverted = self.run_revert()
+        self.assertEqual(reverted.returncode, 0, reverted.stdout + reverted.stderr)
+        self.assertFalse((self.main / "tests/scripts/added.txt").exists())
+
+    def test_revert_for_a_checkout_passes_over_a_newer_row_of_another_checkout(self):
+        self.ready_lane("tests/scripts/added.txt")
+        landed = self.run_gate()
+        self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
+        merge_gate_state.record_merge("f" * 40, "master", self.tmp / "elsewhere")
+        reverted = self.run_revert("--main", str(self.main))
+        self.assertEqual(reverted.returncode, 0, reverted.stdout + reverted.stderr)
+        self.assertFalse((self.main / "tests/scripts/added.txt").exists())
+
+    def append_legacy_merge_row(self):
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        history_file = self.state_dir / merge_gate_state.HISTORY_FILE_NAME
+        row = {"at": "2026-01-01T00:00:00.000Z", "base": "master", "commit": self.origin_master(), "event": "merge"}
+        history_file.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    def test_revert_of_a_legacy_row_without_main_asks_for_main_and_pushes_nothing(self):
+        self.append_legacy_merge_row()
+        before = self.origin_master()
+        refused = self.run_revert()
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+        self.assertIn("rerun with --main", refused.stdout)
+        self.assertEqual(self.origin_master(), before)
+
+    def test_revert_of_a_legacy_row_with_main_given_succeeds(self):
+        self.ready_lane("tests/scripts/added.txt")
+        landed = self.run_gate()
+        self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
+        history_file = self.state_dir / merge_gate_state.HISTORY_FILE_NAME
+        rows = [json.loads(line) for line in history_file.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            row.pop("main", None)
+        history_file.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+        reverted = self.run_revert("--main", str(self.main))
+        self.assertEqual(reverted.returncode, 0, reverted.stdout + reverted.stderr)
+        self.assertFalse((self.main / "tests/scripts/added.txt").exists())
 
     def test_paused_gate_refuses_and_names_pause_file(self):
         paused = self.run_revert("pause", "--reason", "broken deploy")
@@ -213,12 +250,12 @@ class MergeGateRevertTest(unittest.TestCase):
         self.ready_lane("tests/scripts/push-fail.txt")
         landed = self.run_gate()
         self.assertEqual(landed.returncode, 0, landed.stdout + landed.stderr)
-        head_before = test_merge_gate.git(self.main, "rev-parse", "HEAD")
+        head_before = fixtures.git(self.main, "rev-parse", "HEAD")
 
-        test_merge_gate.git(self.main, "remote", "set-url", "--push", "origin", str(self.tmp / "missing.git"))
+        fixtures.git(self.main, "remote", "set-url", "--push", "origin", str(self.tmp / "missing.git"))
         failed = self.run_revert("--main", str(self.main))
         self.assertEqual(failed.returncode, 1)
-        self.assertEqual(test_merge_gate.git(self.main, "rev-parse", "HEAD"), head_before)
+        self.assertEqual(fixtures.git(self.main, "rev-parse", "HEAD"), head_before)
 
 
 if __name__ == "__main__":

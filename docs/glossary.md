@@ -62,7 +62,7 @@ Ask outcome: accepted, and the change is already made.
 
 ### protected file
 
-_noun_ · `HARNESS_PROTECTED_FILES` in `claude/.claude/scripts/review/review_driver.py`
+_noun_ · `HARNESS_PROTECTED_FILES` in `claude/.claude/scripts/review/harness_call.py`
 
 A file a coder edits only after the user's own ruling, such as a CLAUDE.md or `settings.json`.
 
@@ -130,7 +130,7 @@ An ask that only the user can accept; a session may reject one that asks for a w
 
 ### AC
 
-_noun_ · `ID_LINE` in `claude/.claude/scripts/review/verify_common.py`
+_noun_ · `ID_LINE` in `claude/.claude/scripts/lib/plan_criteria.py`
 
 One numbered acceptance criterion of a ticket.
 
@@ -152,7 +152,7 @@ One numbered step of a plan, built by one coder pass and checked by one review.
 
 ### plan impact
 
-_noun_ · `has_plan_impact_block` in `claude/.claude/scripts/code/coder_report.py`
+_noun_ · `PlanImpact` in `claude/.claude/scripts/lib/plan_impact.py`
 
 A coder finding whose fix changes the plan.
 
@@ -176,13 +176,13 @@ Avoid: "full suite run" (a check-only repo runs no suite)
 
 ### full-check receipt
 
-_noun_ · `valid_receipt` in `claude/.claude/scripts/lib/full_check_receipt.py`
+_noun_ · `receipt_problem` in `claude/.claude/scripts/lib/full_check_receipt.py`
 
 The record that a full check passed on one tree.
 
 ### reviewed tree
 
-_noun_ · `record_reviewed` in `claude/.claude/scripts/lib/reviewed_tree.py`
+_noun_ · `write_credit` in `claude/.claude/scripts/lib/review_credit.py`
 
 The tree a clean review covered, so a push of that same tree passes.
 
@@ -202,12 +202,6 @@ The forked agent that runs the `/code` and `/fix` steps.
 
 Avoid: "fork" alone (also a herdr worktree fork)
 
-### ledger
-
-_noun_ · `claude/.claude/scripts/telemetry/ledger-write`
-
-The optional store of past session and metric rows.
-
 ### run folder
 
 _noun_ · `PHASE_DIR_NAME` in `claude/.claude/scripts/code/code_wait.py`
@@ -218,7 +212,7 @@ The folder where a code-fork keeps its state and stop files.
 
 _noun_ · `TurnEndState` in `claude/.claude/scripts/lib/turn_end_state.py`
 
-What a session's transcript says when a turn ends: the newest typed prompt, whether the turn launched background work, the open background work, its Bash commands and its tail. Every Stop check reads it once.
+What a session's transcript says when a turn ends: the newest typed prompt, whether the turn messaged a peer session or started a herdr lane, the open background work, its Bash commands and its tail. Every Stop check reads it once.
 
 ### stop file
 
@@ -247,6 +241,30 @@ _noun_ · `CLAUDE.md`, section "Stow Packages"
 A stowed herdr or starship file that `theme-mode` turns into the real machine-local file.
 
 Avoid: "config" alone (the generated file is the config)
+
+## Architecture and direction
+
+### Accretion
+
+_noun_ · `churn_summary` in `claude/.claude/scripts/lib/fix_churn.py`; reviewer tag `[accretion]`
+
+Growth that adds code, rules, flags or parallel paths without removing or unifying existing ones, raising complexity per unit of behavior. A plan's Reuse Map search and a file's fix-commit churn are its checks.
+
+Avoid: "entropy", "drift" (also means plan-to-code divergence), "slop"
+
+### Collapse pass
+
+_noun_ · `/refactor simplify`; `gate_line` in `claude/.claude/scripts/code/concentration.py`; reviewer tag `[collapse]`
+
+A discrete reset on a heavily patched or bloated surface that replaces accumulated patches or overlapping modules with one simpler abstraction and deletes the old ones.
+
+Avoid: "garbage collection", "simplify pass" (use the command name `/refactor simplify` or "collapse pass")
+
+### Convergence
+
+_noun_ · `TAO.md` § Principles in agent-evals
+
+Ongoing work that moves a codebase or toolkit toward a simpler, minimal shape aligned with its spec and invariants rather than adding special cases: reuse before creating.
 
 ## Open naming questions
 

@@ -4,6 +4,7 @@
 `fork_is_running` reads the tail of a fork's own transcript. The meta file and task notifications are never read:
 both can still say finished after SendMessage resumed the fork."""
 import os
+from typing import NamedTuple
 
 import transcript_lines
 from api_error_stop import record_epoch
@@ -21,36 +22,42 @@ def is_code_skill(skill):
     return isinstance(skill, str) and skill in CODE_SKILLS
 
 
-def plan_path(args, cwd):
-    """The real path of the plan a `code` launch names: the first word after an optional `resume` and any `+` words,
-    when it ends in `.md` once trailing periods are stripped. `~` is expanded and a relative path is read from `cwd`.
-    None for anything else."""
+class LaunchArgs(NamedTuple):
+    resume: bool
+    plan: str | None = None
+    explicit_checkout: bool = False
+
+
+def parse_launch_args(args, cwd):
+    """Read the optional resume prefix, modifiers and first operand of a code Skill call."""
     if not isinstance(args, str):
-        return None
-    words = args.split()
-    resume_skipped = False
-    index = 0
-    while index < len(words):
-        word = words[index]
+        return LaunchArgs(False)
+    resume = False
+    for word in args.split():
         if word.startswith("+"):
-            index += 1
-        elif word == RESUME_WORD and not resume_skipped:
-            resume_skipped = True
-            index += 1
-        else:
-            break
-    if index >= len(words):
-        return None
-    plan_word = words[index].rstrip(".")
+            continue
+        if word == RESUME_WORD and not resume:
+            resume = True
+            continue
+        break
+    else:
+        return LaunchArgs(resume)
+
+    plan_word = word.rstrip(".")
     if not plan_word.endswith(PLAN_SUFFIX):
-        return None
+        return LaunchArgs(resume, explicit_checkout=resume and os.path.isabs(word))
 
     expanded = os.path.expanduser(plan_word)
     if not os.path.isabs(expanded):
         if not isinstance(cwd, str) or not cwd:
-            return None
+            return LaunchArgs(resume)
         expanded = os.path.join(cwd, expanded)
-    return os.path.realpath(expanded)
+    return LaunchArgs(resume, os.path.realpath(expanded))
+
+
+def plan_path(args, cwd):
+    """The real path of the plan named by a code launch, or None."""
+    return parse_launch_args(args, cwd).plan
 
 
 def launched_plans(mapped):

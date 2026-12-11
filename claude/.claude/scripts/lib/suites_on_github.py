@@ -198,10 +198,11 @@ def may_run_locally(command, cwd):
     return bool(steps)
 
 
-def skips_check(setting, in_ci, command, cwd):
-    """True when the setting leaves the check out. A repo whose suite runs in CI (`in_ci`) keeps its local check when
-    `may_run_locally` holds for it, and an empty check stays as it is."""
-    if not setting.on:
+def skips_check(setting, in_ci, command, cwd, workflow_present):
+    """True when the setting leaves the check out. A repo with no workflow to run its suite (`workflow_present` False)
+    keeps its local check. A repo whose suite runs in CI (`in_ci`) keeps its local check when `may_run_locally` holds
+    for it, and an empty check stays as it is."""
+    if not setting.on or not workflow_present:
         return False
     if not in_ci:
         return True

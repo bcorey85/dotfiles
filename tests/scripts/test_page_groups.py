@@ -17,22 +17,20 @@ def pages_of(groups):
 
 
 class PageGroupsTests(unittest.TestCase):
-    def test_a_group_holds_at_most_eight_pages(self):
-        items = [ItemPages("a", "t", (10,) * 20)]
+    def test_a_group_holds_at_most_four_pages(self):
+        items = [ItemPages("a", "t", (10,) * 10)]
         groups = page_groups.add_groups({}, items)
-        self.assertEqual(groups, {"t1": [["a", 1, 8]], "t2": [["a", 9, 16]], "t3": [["a", 17, 20]]})
+        self.assertEqual(groups, {"t1": [["a", 1, 4]], "t2": [["a", 5, 8]], "t3": [["a", 9, 10]]})
 
-    def test_a_group_holds_at_most_180000_characters(self):
-        items = [ItemPages("a", "s", (100000, 80000, 1, 100000))]
+    def test_a_group_holds_at_most_96000_characters(self):
+        items = [ItemPages("a", "s", (50000, 46000, 1, 50000))]
         groups = page_groups.add_groups({}, items)
         self.assertEqual(groups, {"s1": [["a", 1, 2]], "s2": [["a", 3, 4]]})
 
     def test_short_items_pack_together_and_kinds_never_mix(self):
-        items = [ItemPages("a", "t", (5,)), ItemPages("b", "s", (5,)), ItemPages("c", "t", (5,)),
-                 ItemPages("d", "shared", (5,))]
+        items = [ItemPages("a", "t", (5,)), ItemPages("b", "s", (5,)), ItemPages("c", "t", (5,))]
         groups = page_groups.add_groups({}, items)
-        self.assertEqual(groups, {"shared1": [["d", 1, 1]], "t1": [["a", 1, 1], ["c", 1, 1]],
-                                  "s1": [["b", 1, 1]]})
+        self.assertEqual(groups, {"t1": [["a", 1, 1], ["c", 1, 1]], "s1": [["b", 1, 1]]})
 
     def test_every_page_is_in_exactly_one_group(self):
         items = [ItemPages("a", "t", (50000,) * 9), ItemPages("b", "s", (170000, 170000, 3)),
@@ -63,14 +61,9 @@ class PageGroupsTests(unittest.TestCase):
         self.assertEqual(groups, {"t1": [["a", 1, 1]], "t2": [["a", 2, 2]], "t3": [["a", 3, 3]]})
 
     def test_a_transcript_that_fits_one_group_is_never_split(self):
-        items = [ItemPages("a", "s", (10,) * 5), ItemPages("b", "s", (10,) * 4)]
+        items = [ItemPages("a", "s", (10,) * 3), ItemPages("b", "s", (10,) * 2)]
         groups = page_groups.add_groups({}, items)
-        self.assertEqual(groups, {"s1": [["a", 1, 5]], "s2": [["b", 1, 4]]})
-
-    def test_a_long_transcript_splits_at_a_turn_start_page(self):
-        items = [ItemPages("a", "t", (10,) * 12, turn_pages=(5, 10))]
-        groups = page_groups.add_groups({}, items)
-        self.assertEqual(groups, {"t1": [["a", 1, 4]], "t2": [["a", 5, 12]]})
+        self.assertEqual(groups, {"s1": [["a", 1, 3]], "s2": [["b", 1, 2]]})
 
 
 if __name__ == "__main__":

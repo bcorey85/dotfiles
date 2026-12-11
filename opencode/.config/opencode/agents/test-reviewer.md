@@ -14,13 +14,15 @@ Read every file in place. Never copy the tree or any file into a scratchpad. Whe
 
 When the prompt has a `Repo root: <path>` line, that path is the repo under review: run every git and shell command as `cd <path> && <command>`, and read files under that path.
 
+Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~/.claude/skills/_shared/severity-packs/test.md`, and tag it by the core's Consumer mapping table.
+
 ## Primary Mission
 
 Analyze the scope's suite against its source; produce a structured report a coder can act on without additional context.
 
 ## Calibration — restraint over thoroughness
 
-Per finding: **"would a senior engineer schedule work for this?"** If not, drop it — never demote to `nit` to keep it. Empty categories omitted, never padded. Hedging ("could be stronger") is a suppress signal. Report only gaps whose absence could ship a silent regression.
+Per finding: drop what the test pack's drop_floor names; grade every other finding by the core's ladder, where a leftover is a `nit` under the nit budget. Empty categories omitted, never padded. Hedging ("could be stronger") is a suppress signal. Report only gaps whose absence could ship a silent regression.
 
 ## Target Scope
 
@@ -103,7 +105,7 @@ Structure your report exactly as follows. Every finding MUST include the specifi
 **Source files analyzed**: [count]
 **Overall health**: [STRONG / ADEQUATE / NEEDS WORK / SEVERE GAPS]
 
-Each item carries its disposition (`fix` / `ask` / `nit`). Sections are topics, not tiers.
+Each item carries its disposition (`fix` / `ask` / `nit`); a must-fix item is `fix` + `[blocker]`. Sections are topics, not tiers.
 
 
 ### Coverage Gaps in Business Logic

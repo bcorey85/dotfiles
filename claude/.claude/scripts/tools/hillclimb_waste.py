@@ -2,12 +2,14 @@
 """hillclimb_waste.py: print each mechanical waste moment of the transcripts of a hillclimb run, and save each as a
 `mechanical` row of the run's moments file through `reader_moments`.
 
-  hillclimb_waste.py <run>
+  hillclimb_waste.py <run> [--collapse-file PATH]...
 
 A moment is a call repeated with the same result, a failed call and its retry, a poll, an oversized result, a file
-read again after a compaction, or a report delivered more than once. Moments the harness causes print in their own
-section. Each line gives the transcript, the rows and times (as the pages print them) and the moment's own cost. The
-last line names the moments file and how many rows were new; a moment already saved is not saved again.
+read again after a compaction, or a report delivered more than once. Each `--collapse-file` (the live path of a toolkit
+file, as the skill writes it) adds a `collapse` moment at the first call of each transcript that names it.
+Moments the harness causes print in their own section. Each line gives the transcript, the rows and times (as the
+pages print them) and the moment's own cost. The last line names the moments file and how many rows were new; a
+moment already saved is not saved again.
 Exit codes: 0 done (also with no moment), 1 the run or a transcript of it cannot be read, or the moments could not be
 saved (named on stderr; the rest still prints), 2 a bad command line."""
 import argparse
@@ -69,7 +71,7 @@ class RunScan(NamedTuple):
     unreadable: list
 
 
-def scan_run(run):
+def scan_run(run, collapse_files=()):
     """The RunScan of a run."""
     window = run_rendering.run_window(run)
     labelled = []
@@ -78,7 +80,7 @@ def scan_run(run):
     for entry in run_rendering.transcript_entries(run):
         label = run_rendering.entry_label(entry)
         try:
-            scan = transcript_waste.transcript_moments(pathlib.Path(entry["path"]), window)
+            scan = transcript_waste.transcript_moments(pathlib.Path(entry["path"]), window, collapse_files)
         except OSError as error:
             unreadable.append(f"{label}: {error}")
             continue
@@ -135,6 +137,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog=SCRIPT, description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("run")
+    parser.add_argument("--collapse-file", action="append", default=[], dest="collapse_files")
     args = parser.parse_args(argv)
     try:
         run = read_run_store.load_run(args.run)
@@ -142,7 +145,7 @@ def main(argv=None):
         error_text = transcript_pages.escape_text(str(error))
         print(f"{SCRIPT}: {error_text}", file=sys.stderr)
         return STOPPED
-    scanned = scan_run(run)
+    scanned = scan_run(run, args.collapse_files)
     saved_line, save_problem = save_moments(args.run, scanned)
     report = "\n".join(waste_report_lines(scanned))
     print(transcript_pages.escape_text(report))

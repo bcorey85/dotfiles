@@ -3,7 +3,10 @@ rules every gate reads: `is_test_path` (the file belongs to the tests) and `is_r
 can take it alone as a target). It also owns `is_index_file` (a folder's re-export file) and `is_style_file` (a
 stylesheet), which simplify slicing leaves out of its counts. It also owns the check-part path kinds
 `is_package_path` (JS/TS/CSS/HTML/JSON), `is_shared_path` (HTML and JSON, which both kinds of code read) and
-`is_python_path` (.py and Python project config), which check discovery narrows the full check by."""
+`is_python_path` (.py and Python project config), which check discovery narrows the full check by, and
+`is_code_path` (code, not prose or data/config), which the concentration gate, fix churn and the collapse check read."""
+import pathlib
+
 import notes_paths
 
 LOCKFILE_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock",
@@ -15,6 +18,7 @@ UI_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".html", ".htm", *STYLE_SUFFIX
 UI_FOLDERS = frozenset({"frontend", "web", "client", "ui", "components", "pages", "views"})
 SHARED_SUFFIXES = (".html", ".json")
 PACKAGE_SUFFIXES = (*SCRIPT_SUFFIXES, ".cjs", ".cts", *SHARED_SUFFIXES)
+DATA_CONFIG_SUFFIXES = (".json", ".jsonl", ".yml", ".yaml", ".toml")
 PYTHON_CONFIG_NAMES = {"pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini", "Pipfile"}
 
 
@@ -73,6 +77,21 @@ def is_test_name(name):
             or name in ("test.py", "tests.py"))
 
 
+def test_subject_stem(name):
+    """The name a test file is named for (test_x.py, x_test.py, test-x.py, x.test.ts, x.spec.ts all give x), or None
+    when the name is no test name of those forms."""
+    base = name.split(".", 1)[0]
+    if ".test." in name or is_spec_name(name):
+        return base
+    for prefix in ("test_", "test-"):
+        if base.startswith(prefix):
+            return base[len(prefix):]
+    for suffix in ("_test", "-test"):
+        if base.endswith(suffix):
+            return base[: -len(suffix)]
+    return None
+
+
 def is_spec_name(name):
     return ".spec." in name.lower()
 
@@ -128,13 +147,21 @@ def is_counted_source(path):
     return not is_test_path(path) and not is_uncounted_path(path)
 
 
-# A change that adds this many lines to files that count toward size (`counts_toward_size`) is large: it gets the
-# structure pass.
-LARGE_ADDED_LINES = 40
+def is_code_path(path):
+    """Whether a file is code: not a lockfile or generated file, not under any docs folder (plans, ADRs), and not
+    Markdown or a data/config file. Extensionless scripts are code. Test files can be code."""
+    if is_uncounted_path(path) or is_doc_path(path):
+        return False
+    return not path.lower().endswith(DATA_CONFIG_SUFFIXES)
+
+
+def is_gate_counted(path):
+    # Source the concentration gate and fix churn count: code that is not a test file.
+    return is_code_path(path) and not is_test_path(path)
 
 
 def counts_toward_size(path):
-    """Whether a changed file's added lines count toward the LARGE_ADDED_LINES bar: counted source, and not a doc."""
+    """Whether a changed file counts as source for added-line counts and lens choice: counted source, and not .md."""
     return is_counted_source(path) and not path.endswith(".md")
 
 
@@ -145,7 +172,6 @@ def is_doc_path(path):
     return path.startswith(notes_paths.DOCS_FOLDER) or f"/{notes_paths.DOCS_FOLDER}" in path
 
 
-def is_large_change(added_lines, new_paths):
-    """Whether a change is large: it adds LARGE_ADDED_LINES lines to files that count toward size, or it creates a
-    new counted source file (untracked or added to the index)."""
-    return added_lines >= LARGE_ADDED_LINES or any(is_counted_source(path) for path in new_paths)
+def module_of(path):
+    # A module is the directory a file sits in; a file at the repo root is the module ".".
+    return str(pathlib.PurePosixPath(path).parent)

@@ -1,10 +1,11 @@
-"""Reading a coder hand-back report: the plan-impact block, the open questions, the eng-spec marker, the why and
-behavior notes, and the issue skips and the issues that cover them."""
+"""Reading a coder hand-back report: whether it holds a plan-impact record, the open questions, the eng-spec marker,
+the why and behavior notes, and the issue skips and the issues that cover them."""
 import pathlib
 import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import plan_impact
 import script_utils
 
 OPEN_QUESTIONS_LINE = re.compile(r"^[ \t>*`_-]*OPEN QUESTIONS[*`_]*:[*`_]*[ \t]*(.*)$", re.M)
@@ -32,47 +33,13 @@ def open_questions(report):
     return [f"the OPEN QUESTIONS line could not be read as a JSON list of strings: {quoted}"]
 
 
-PLAN_IMPACT_BLOCK_HEADER = "PLAN-IMPACT:\n"
-PLAN_IMPACT_HEADER = re.compile(r"^[ \t>*`_-]*PLAN-IMPACT[*`_]*:?[*`_]*[ \t]*$")
-PLAN_IMPACT_KEY = re.compile(r"^[ \t>*`_-]*(?:assumed|found|changes|acceptance_criteria|cause)[*`_]*:", re.I)
-
-
-def plan_impact_body(lines_after_header):
-    # The indented lines, or lines that start with one of the three keys, under a PLAN-IMPACT header. Blank lines may
-    # sit between the header and the first line.
-    body = []
-    for later in lines_after_header:
-        if not later.strip():
-            if body:
-                break
-            continue
-        if later[0] in " \t":
-            body.append(later.rstrip())
-        elif PLAN_IMPACT_KEY.match(later):
-            body.append("  " + later.strip())
-        else:
-            break
-    return body
-
-
-def plan_impact_block(report):
-    # The block is the header line `PLAN-IMPACT:` (bold or backticked is fine) and the lines under it.
-    lines = report.splitlines()
-    for index, line in enumerate(lines):
-        if not PLAN_IMPACT_HEADER.match(line):
-            continue
-        body = plan_impact_body(lines[index + 1:])
-        if body:
-            return PLAN_IMPACT_BLOCK_HEADER + "\n".join(body)
-    if re.search(r"^PLAN-IMPACT:\s*yes\s*$", report, re.M):
-        return "PLAN-IMPACT: yes (block not found in the report; read the report)"
-    return None
-
-
 def has_plan_impact_block(report):
-    # True when the report holds a found block, not the `PLAN-IMPACT: yes (block not found…)` fallback.
-    block = plan_impact_block(report)
-    return block is not None and block.startswith(PLAN_IMPACT_BLOCK_HEADER)
+    # True when the report holds at least one PLAN-IMPACT record; a report the reader refuses holds none.
+    try:
+        records = plan_impact.read(report)
+    except plan_impact.PlanImpactFormatError:
+        return False
+    return bool(records)
 
 
 ENG_SPEC_MARKER_LINE = re.compile(r"^[ \t>*`_-]*RECOMMEND[*`_]*:[ \t]*/?eng-spec[*`_.]*[ \t]*$", re.M | re.I)

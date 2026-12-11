@@ -9,7 +9,7 @@ kind: "user-rule"
 components: ["script/herdr-worktree", "script/herdr-dev", "rule/orchestration", "script/herdr-worktree-watch", "script/herdr-lane-sweep", "shared/lane-brief"]
 evidence: ["rule meter", "tests"]
 watches: []
-test: "tests/scripts/test_herdr_worktree.py::HerdrWorktreeTest::test_a_brief_without_fork_opens_a_headless_lane_on_an_empty_session_id_with_entry_and_watcher"
+test: "tests/scripts/test_herdr_worktree_lane_start.py::HerdrWorktreeLaneStartTest::test_a_brief_without_fork_opens_a_headless_lane_on_an_empty_session_id_with_entry_and_watcher"
 asked: "2026-11-27: the user asked for the forked-lane issue to be fixed"
 proof: []
 unmeasured: "Tokens and compactions of a fresh lane against a forked one: the bench pair the orchestrator runs after the branch lands."

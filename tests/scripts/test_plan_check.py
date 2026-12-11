@@ -1,5 +1,6 @@
 """Tests for plan_check.py: the argument handling of the check verb. The acceptance-criteria rows of
 check are tested in test_spec_ac_check.py."""
+import errno
 import json
 import os
 import pathlib
@@ -14,6 +15,7 @@ sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import plan_format
 
 PLAN_CHECK = toolkit_paths.CODE_DIR / "plan_check.py"
+ISSUE_SOURCE = "https://github.com/o/r/issues/1 labels: chore"
 PLAN = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n- [x] Phase 2: Second (risk: low)\n\n"
         "## Phase 1: First\n\nx\n")
 
@@ -42,6 +44,38 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("usage: plan_check.py", done.stderr)
 
+    def test_check_fails_a_reuse_map_search_whose_count_differs_from_the_rerun(self):
+        (self.folder / "flatten.py").write_text("def strip_markdown(text):\n    return text\n")
+        line = "- New `to_plain_text`: none listed. Searched: `rg -n 'markdown|plain text'` → {} hits\n"
+
+        self.plan.write_text("# Spec\n\n## Reuse Map\n\n" + line.format(1))
+        honest = self.run_plan_check("check", str(self.plan))
+        self.plan.write_text("# Spec\n\n## Reuse Map\n\n" + line.format(0))
+        false = self.run_plan_check("check", str(self.plan))
+
+        self.assertEqual(honest.returncode, 0, honest.stdout + honest.stderr)
+        self.assertEqual(false.returncode, 1, false.stdout + false.stderr)
+
+    def check_reuse_line(self, search_part):
+        self.plan.write_text(f"# Spec\n\n## Reuse Map\n\n- New `to_plain_text`: none listed.{search_part}\n")
+        return self.run_plan_check("check", str(self.plan))
+
+    def test_check_never_runs_another_program_named_by_a_reuse_map_search(self):
+        marker = self.folder / "ran"
+        script = self.folder / "run.sh"
+        script.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+        script.chmod(0o755)
+        (self.folder / "flatten.py").write_text("markdown\n")
+        searches = ((f"{script} markdown", 0), (f"rg markdown; {script}", 0), (f"rg --pre {script} markdown", 0),
+                    ("rg -z markdown", 1))
+
+        for command, claimed_hits in searches:
+            with self.subTest(command):
+                done = self.check_reuse_line(f" Searched: `{command}` → {claimed_hits} hits")
+
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertFalse(marker.exists())
+
     def test_owner_prints_the_owner_of_the_ticket_beside_the_plan_as_json(self):
         ticket = self.folder / "00-ticket.md"
         ticket.write_text("# T-1: Thing\n\n## Background\n\nWords.\n")
@@ -55,39 +89,21 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertEqual(owner["rule"], plan_format.CRITERIA_OWNER_RULES["plan"])
         self.assertIsNone(owner["source"])
 
-    def test_owner_prints_session_and_the_queue_source_for_a_session_written_ticket(self):
-        home = self.folder / "home"
-        queue_dir = home / "agent-evals" / "queue"
-        queue_dir.mkdir(parents=True)
-        (queue_dir / "item.md").write_text('---\ngenerated: {"by": "claude-code/x", "at": "2026-11-01"}\n---\n')
-        (self.folder / "00-ticket.md").write_text(
-            "# T-1: Thing\n\nSource: ~/agent-evals/queue/item.md\n\n## Acceptance Criteria\n\n- Words.\n")
-
-        done = self.run_plan_check("owner", str(self.plan), env={**os.environ, "HOME": str(home)})
-
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        owner = json.loads(done.stdout)
-        self.assertEqual(owner["owner"], "session")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-        self.assertEqual(owner["rule"], plan_format.CRITERIA_OWNER_RULES["session"])
-
     def test_owner_given_the_plan_folder_reads_the_ticket_inside_it(self):
-        _home, env = self.queue_home("claude-code/x")
         (self.folder / "00-ticket.md").write_text(
-            "# T-1: Thing\n\nSource: ~/agent-evals/queue/item.md\n\n## Acceptance Criteria\n\n- Words.\n")
+            f"# T-1: Thing\n\nSource: {ISSUE_SOURCE}\n\n## Acceptance Criteria\n\n- Words.\n")
 
-        done = self.run_plan_check("owner", str(self.folder), env=env)
+        done = self.run_plan_check("owner", str(self.folder))
 
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(json.loads(done.stdout)["owner"], "session")
 
     def test_owner_given_a_folder_with_a_ticket_and_no_plan_file_reads_the_ticket(self):
-        _home, env = self.queue_home("claude-code/x")
         self.plan.unlink()
         (self.folder / "00-ticket.md").write_text(
-            "# T-1: Thing\n\nSource: ~/agent-evals/queue/item.md\n\n## Acceptance Criteria\n\n- Words.\n")
+            f"# T-1: Thing\n\nSource: {ISSUE_SOURCE}\n\n## Acceptance Criteria\n\n- Words.\n")
 
-        done = self.run_plan_check("owner", str(self.folder), env=env)
+        done = self.run_plan_check("owner", str(self.folder))
 
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(json.loads(done.stdout)["owner"], "session")
@@ -112,6 +128,20 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertNotIn("Traceback", on_folder.stderr)
         self.assertEqual((on_folder.returncode, on_folder.stdout), (on_file.returncode, on_file.stdout))
         self.assertIn(str(plan_file), on_file.stdout)
+    def test_check_missing_spec_reports_path_without_traceback(self):
+        self.plan.unlink()
+        (self.folder / "00-ticket.md").write_text("Ticket only\n")
+        missing = self.plan
+        result = self.run_plan_check("check", str(missing))
+
+        self.assertEqual(result.returncode, 1)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 1)
+        prefix = f"{missing}:"
+        self.assertTrue(lines[0].startswith(prefix), lines[0])
+        self.assertIn(os.strerror(errno.ENOENT), lines[0].removeprefix(prefix))
+        self.assertNotIn("Traceback", result.stderr)
+
 
     def test_check_given_a_folder_with_no_plan_file_names_the_expected_plan_files_and_fails(self):
         plan_folder = self.folder / "empty"
@@ -123,155 +153,12 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertNotIn("Traceback", done.stderr)
         self.assertIn("spec.md, plan.md or *-05-plan.md", done.stdout)
 
-    def write_queue_item(self, home, name, author):
-        queue_dir = home / "agent-evals" / "queue"
-        queue_dir.mkdir(parents=True, exist_ok=True)
-        (queue_dir / name).write_text(f'---\ngenerated: {{"by": "{author}", "at": "2026-11-01"}}\n---\n')
-
-    def queue_home(self, author, home_name="home"):
-        home = self.folder / home_name
-        self.write_queue_item(home, "item.md", author)
-        return home, {**os.environ, "HOME": str(home)}
-
-    def owner_with_source(self, author, source, home_name="home"):
-        return self.owner_with_brief_text(author, f"Source: {source}\n\nBrief restated.", home_name)
-
-    def test_owner_prints_session_when_the_source_line_spells_the_queue_path_with_the_home_folder(self):
-        owner = self.owner_with_source("claude-code/x", "<home>/agent-evals/queue/item.md")
-
-        self.assertEqual(owner["owner"], "session")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_owner_reads_a_home_folder_path_that_holds_an_underscore(self):
-        owner = self.owner_with_source("claude-code/x", "**<home>/agent-evals/queue/item.md**", "home_dir")
-
-        self.assertEqual(owner["owner"], "session")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_owner_stays_user_for_a_human_written_queue_item_in_either_spelling(self):
-        for source in ("<home>/agent-evals/queue/item.md", "~/agent-evals/queue/item.md"):
-            with self.subTest(source):
-                self.assertEqual(self.owner_with_source("human:brandon", source)["owner"], "user")
-
     def test_owner_stays_user_for_a_ticket_with_no_queue_source(self):
-        self.queue_home("claude-code/x")
         (self.folder / "00-ticket.md").write_text("# Lane\n\n## Done when\n\n- The user's words.\n")
 
         done = self.run_plan_check("owner", str(self.plan))
 
         self.assertEqual(json.loads(done.stdout)["owner"], "user")
-
-    def owner_with_brief_text(self, author, brief_text, home_name="home", extra_items=()):
-        home, env = self.queue_home(author, home_name)
-        for name, extra_author in extra_items:
-            self.write_queue_item(home, name, extra_author)
-        (self.folder / "00-ticket.md").write_text(
-            f"# Lane\n\n{brief_text.replace('<home>', str(home))}\n\n## Done when\n\n- Words.\n")
-        done = self.run_plan_check("owner", str(self.plan), env=env)
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        return json.loads(done.stdout)
-
-    def test_owner_prints_session_for_a_queue_path_named_in_free_text_in_either_spelling(self):
-        for brief_text in ("Read ~/agent-evals/queue/item.md.", "Read `<home>/agent-evals/queue/item.md` first."):
-            with self.subTest(brief_text):
-                owner = self.owner_with_brief_text("claude-code/x", brief_text)
-
-                self.assertEqual(owner["owner"], "session")
-                self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_owner_stays_user_for_a_human_written_queue_item_named_in_free_text(self):
-        owner = self.owner_with_brief_text("human:brandon", "Read ~/agent-evals/queue/item.md.")
-
-        self.assertEqual(owner["owner"], "user")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_owner_ignores_a_queue_path_in_free_text_whose_file_does_not_exist(self):
-        owner = self.owner_with_brief_text("claude-code/x", "Read ~/agent-evals/queue/missing-item.md.")
-
-        self.assertEqual(owner["owner"], "user")
-        self.assertIsNone(owner["source"])
-
-    def test_owner_skips_only_the_missing_path_when_free_text_names_a_missing_and_an_existing_item(self):
-        owner = self.owner_with_brief_text(
-            "claude-code/x", "Read ~/agent-evals/queue/missing-item.md and ~/agent-evals/queue/item.md.")
-
-        self.assertEqual(owner["owner"], "session")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_owner_ignores_a_queue_path_in_free_text_that_continues_past_the_md_extension(self):
-        brief_texts = (
-            "Read ~/agent-evals/queue/item.mdx",
-            "Read ~/agent-evals/queue/item.md-old",
-            "Read ~/agent-evals/queue/item.md.orig",
-        )
-        for brief_text in brief_texts:
-            with self.subTest(brief_text):
-                owner = self.owner_with_brief_text("claude-code/x", brief_text)
-
-                self.assertEqual(owner["owner"], "user")
-                self.assertIsNone(owner["source"])
-
-    def test_owner_ignores_a_queue_path_in_free_text_that_has_a_folder_or_word_before_the_tilde(self):
-        brief_texts = (
-            "Read ../~/agent-evals/queue/item.md",
-            "Read .~/agent-evals/queue/item.md",
-            "Read ~~/agent-evals/queue/item.md",
-            "Read a-~/agent-evals/queue/item.md",
-            "Read x~/agent-evals/queue/item.md",
-        )
-        for brief_text in brief_texts:
-            with self.subTest(brief_text):
-                owner = self.owner_with_brief_text("claude-code/x", brief_text)
-
-                self.assertEqual(owner["owner"], "user")
-                self.assertIsNone(owner["source"])
-
-    def test_owner_is_user_when_free_text_names_a_human_item_beside_a_session_source_line(self):
-        owner = self.owner_with_brief_text(
-            "claude-code/x",
-            "Source: ~/agent-evals/queue/item.md\n\nAlso see ~/agent-evals/queue/other.md.",
-            extra_items=(("other.md", "human:brandon"),))
-
-        self.assertEqual(owner["owner"], "user")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/other.md")
-
-    def test_owner_is_session_with_the_source_line_when_free_text_names_only_session_items(self):
-        owner = self.owner_with_brief_text(
-            "claude-code/x",
-            "Source: ~/agent-evals/queue/item.md\n\nAlso see ~/agent-evals/queue/other.md and "
-            "~/agent-evals/queue/item.md.",
-            extra_items=(("other.md", "claude-code/x"),))
-
-        self.assertEqual(owner["owner"], "session")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_owner_is_user_with_the_first_human_path_when_free_text_names_several_items(self):
-        owner = self.owner_with_brief_text(
-            "claude-code/x", "Read ~/agent-evals/queue/item.md and ~/agent-evals/queue/other.md.",
-            extra_items=(("other.md", "human:brandon"),))
-
-        self.assertEqual(owner["owner"], "user")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/other.md")
-
-    def test_owner_prints_session_for_a_ticket_with_no_criteria_heading_that_names_a_session_item(self):
-        _home, env = self.queue_home("claude-code/x")
-        (self.folder / "00-ticket.md").write_text("# Lane\n\nRead ~/agent-evals/queue/item.md.\n")
-
-        done = self.run_plan_check("owner", str(self.plan), env=env)
-
-        owner = json.loads(done.stdout)
-        self.assertEqual(owner["owner"], "session")
-        self.assertEqual(owner["source"], "~/agent-evals/queue/item.md")
-
-    def test_owner_prints_the_error_and_fails_for_a_free_text_queue_item_with_no_author(self):
-        home, env = self.queue_home("claude-code/x")
-        (home / "agent-evals" / "queue" / "item.md").write_text("---\ntitle: x\n---\n")
-        (self.folder / "00-ticket.md").write_text("# Lane\n\nRead ~/agent-evals/queue/item.md.\n")
-
-        done = self.run_plan_check("owner", str(self.plan), env=env)
-
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("generated", done.stdout)
 
     def test_owner_with_no_path_or_two_paths_prints_the_usage_and_fails(self):
         for args in (("owner",), ("owner", str(self.plan), str(self.plan))):
@@ -286,15 +173,6 @@ class PlanCheckCliTest(unittest.TestCase):
 
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(json.loads(done.stdout)["owner"], "user")
-
-    def test_owner_prints_the_error_and_fails_on_a_ticket_it_cannot_read(self):
-        ticket = self.folder / "00-ticket.md"
-        ticket.write_text("# T-1\n\nSource: ~/agent-evals/queue/no-such-item-here.md\n")
-
-        done = self.run_plan_check("owner", str(self.plan))
-
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("no-such-item-here.md", done.stdout)
 
     def test_owner_prints_the_error_and_fails_when_several_tickets_sit_beside_the_plan(self):
         (self.folder / "A-00-ticket.md").write_text("# T-1\n")
@@ -323,7 +201,7 @@ class PlanCheckCliTest(unittest.TestCase):
         self.assertIn(f"{self.plan}:5: missing-section: Phase 3 is in Phase Status", done.stdout)
 
 
-def phase_plan(first_mark, second_mark, first_items="", second_items="", extra=""):
+def phase_plan(first_mark, second_mark, first_items="- [ ] N/A — test", second_items="- [ ] N/A — test", extra=""):
     return (f"## Phase Status\n\n- [{first_mark}] Phase 1: First (risk: low)\n"
             f"- [{second_mark}] Phase 2: Second (risk: low)\n\n"
             f"## Phase 1: First\n\n#### Automated Verification:\n\n{first_items}\n\n"
@@ -379,13 +257,18 @@ class PlanCheckVerdictTest(unittest.TestCase):
                               capture_output=True, text=True, check=False)
 
     def test_a_clean_plan_with_any_heading_level_and_indented_notes_passes(self):
-        done = self.check("## Phase Status\n\n- [ ] Phase 1: A\n  - [ ] note under one\n- [ ] Phase 2: B\n"
-                          "- [ ] Phase 3.5: C\n\n## Phase 1: A\n\n### Phase 2: B\n\n#### Phase 3.5: C\n")
+        done = self.check(
+            "## Phase Status\n\n- [ ] Phase 1: A\n  - [ ] note under one\n- [ ] Phase 2: B\n"
+            "- [ ] Phase 3.5: C\n\n"
+            "## Phase 1: A\n\n#### Automated Verification:\n\n- [ ] N/A — test\n\n"
+            "### Phase 2: B\n\n#### Automated Verification:\n\n- [ ] N/A — test\n\n"
+            "#### Phase 3.5: C\n\n#### Automated Verification:\n\n- [ ] N/A — test\n"
+        )
 
         self.assertEqual((0, ""), (done.returncode, done.stdout), done.stderr)
 
     def test_an_expected_red_line_that_holds_passes_also_from_a_repo_subfolder(self):
-        text = phase_plan(" ", " ", first_items="Expected red: `npx vitest run` until Phase 2")
+        text = phase_plan(" ", " ", first_items="Expected red: `npx vitest run` until Phase 2\n- [ ] N/A — test")
 
         for cwd in (self.repo, self.repo / "backend"):
             with self.subTest(cwd=cwd.name):
@@ -439,6 +322,15 @@ class PlanCheckVerdictTest(unittest.TestCase):
         self.assertIn(f"{self.plan}:8: Phase 1: heading `#### Automated Tests Verification:` is not a verification "
                       "heading", done.stdout)
 
+    def test_an_open_phase_with_no_automated_verification_heading_fails_and_names_the_phase(self):
+        text = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n"
+                "## Phase 1: First\n\n#### Verification:\n\n- [ ] **Check**: lists - `ls -l`\n")
+
+        done = self.check(text)
+
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("Phase 1:", done.stdout)
+
     def test_items_under_a_verification_heading_of_any_level_are_checked(self):
         for level in range(1, 7):
             with self.subTest(level=level):
@@ -459,6 +351,117 @@ class PlanCheckVerdictTest(unittest.TestCase):
 
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn(f"{self.plan}:{bad_line}:", done.stdout)
+
+
+CLEAN_SPEC = ("## Phase Status\n\n- [ ] Phase 1: A\n\n"
+              "## Phase 1: A\n\n#### Automated Verification:\n\n- [ ] N/A — test\n")
+
+
+class DomainLanguageCheckTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = pathlib.Path(folder.name).resolve()
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        (self.repo / "docs").mkdir()
+        self.glossary = self.repo / "docs" / "glossary.md"
+        self.glossary.write_text("# Glossary\n")
+        subprocess.run(["git", "-C", str(self.repo), "add", "docs/glossary.md"], check=True)
+        self.spec = self.repo / "spec.md"
+
+    def check(self, spec_text):
+        self.spec.write_text(spec_text)
+        return subprocess.run([sys.executable, str(PLAN_CHECK), "check", str(self.spec)], cwd=self.repo,
+                              capture_output=True, text=True, check=False)
+
+    def test_a_word_ruling_line_off_the_form_fails(self):
+        spec_text = CLEAN_SPEC + "\n## Domain Language\n\nNone: no concept touched.\n"
+        (self.repo / "03-decisions.md").write_text("- Word ruling: say delivery from now on\n")
+
+        done = self.check(spec_text)
+
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("03-decisions.md:1:", done.stdout)
+
+    def test_a_spec_with_a_missing_or_empty_domain_language_section_fails_in_a_glossary_repo(self):
+        empty_section = (
+            CLEAN_SPEC
+            + "\n## Domain Language\n\n"
+            + "| Concept | Use | Retired | Output word | Contract-bound keys |\n"
+            + "| --- | --- | --- | --- | --- |\n"
+        )
+        specs = {"no heading": CLEAN_SPEC, "empty section": empty_section}
+
+        for label, spec in specs.items():
+            with self.subTest(label):
+                done = self.check(spec)
+
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn("Domain Language", done.stdout)
+
+
+CRITERIA_SPEC = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n"
+                 "## Phase 1: First\n\n#### Automated Verification:\n\n- [ ] N/A — test\n\n"
+                 "## Acceptance Criteria\n\nSee the criteria file.\n")
+NUMBERED = "1. **AC1** — the first thing.\n2. **AC2** — the second thing.\n"
+BULLETED = "- **AC1** — the first thing.\n- **AC2** — the second thing.\n"
+SUFFIXED = "- **AC12** — base.\n- **AC12a** — first part.\n- **AC7b** — other.\n"
+UNBOLDED = "1. AC1 — the first thing.\n"
+
+
+class CriteriaGrammarTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name)
+        (self.folder / "spec.md").write_text(CRITERIA_SPEC)
+
+    def final_check(self, criteria_text):
+        (self.folder / plan_format.CRITERIA_FILE_NAME).write_text(criteria_text)
+        return subprocess.run([sys.executable, str(PLAN_CHECK), "check", "--final", str(self.folder / "spec.md")],
+                              capture_output=True, text=True, check=False)
+
+    def test_plan_check_final_refuses_a_numbered_list(self):
+        done = self.final_check(NUMBERED)
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("acceptance-criteria.md:1:", done.stdout + done.stderr)
+
+    def test_plan_check_final_refuses_a_list_that_holds_no_id(self):
+        done = self.final_check(UNBOLDED)
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("holds no", done.stdout + done.stderr)
+
+    def test_plan_check_final_passes_a_bulleted_list(self):
+        done = self.final_check(BULLETED)
+
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIsNone(plan_format.criteria_file_failure(BULLETED))
+
+    def test_a_letter_suffixed_id_passes_plan_check(self):
+        done = self.final_check(SUFFIXED)
+
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        ids = list(plan_format.criteria_by_id(SUFFIXED))
+        self.assertEqual(sorted(ids, key=plan_format.criterion_id_order), [ids[2], ids[0], ids[1]])
+        self.assertEqual(plan_format.criterion_ids_in("covers AC12a and ticket AC4"), ["AC12a"])
+        self.assertEqual(plan_format.criteria_by_id(SUFFIXED)["AC12a"], "first part.")
+
+
+class OrdinaryPlanOwnerTest(unittest.TestCase):
+    def test_plan_check_owner_still_names_user_for_a_plan_beside_an_ordinary_ticket(self):
+        folder_handle = tempfile.TemporaryDirectory()
+        self.addCleanup(folder_handle.cleanup)
+        folder = pathlib.Path(folder_handle.name)
+        (folder / "00-ticket.md").write_text("# T\n\n## Acceptance\n\n- one\n")
+        (folder / "spec.md").write_text("# Spec\n")
+
+        done = subprocess.run([sys.executable, str(PLAN_CHECK), "owner", str(folder / "spec.md")],
+                              capture_output=True, text=True, env={**os.environ})
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(plan_format.CRITERIA_OWNER_USER, json.loads(done.stdout)["owner"])
 
 
 if __name__ == "__main__":

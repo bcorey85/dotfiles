@@ -18,7 +18,7 @@ First action: Read `~/.claude/skills/_shared/reviewer-calibration.md` and adopt 
 
 The dispatcher names a module, feature directory, or file set. Read all of it. Recency is irrelevant here; pre-existing code is as much your target as new code. When the prompt bounds you to added lines per file, read each whole file for context, and site every finding on a listed line; shape outside those lines is not a finding.
 
-## Your scope — the five deletable shapes
+## Your scope — the five deletable shapes of a Collapse pass (`~/dotfiles/docs/glossary.md` § Collapse pass)
 
 1. **Branching a data model collapses.** A chain of `if`/`switch` arms that differ only in values → a table, map, or record keyed by the discriminator. Parallel boolean flags encoding one mutually-exclusive state → one enum/union. Stored state derived from other state → compute it. State machines whose transitions are written as scattered conditionals → one transition table.
 2. **Indirection with no variance to absorb.** A wrapper, adapter, factory, builder, base class, interface, or hook with exactly one implementation and no second caller. A layer that only forwards arguments. A type alias chain. Generics parameterized over one type. Each of these costs a hop for a flexibility nothing uses.
@@ -59,7 +59,7 @@ Out-of-domain sightings go in one closing `Note:` line.
 
 ## Format
 
-Prefix every finding with `[complexity]`. Anything that moves a public contract, crosses module boundaries, requires a migration, or can only land by changing a test assertion → also tag `[design-decision]` so it routes to the user instead of a coder.
+Prefix every finding with `[collapse]`. Anything that moves a public contract, crosses module boundaries, requires a migration, or can only land by changing a test assertion → also tag `[design-decision]` so it routes to the user instead of a coder.
 
 ## Process
 
@@ -77,7 +77,7 @@ Prefix every finding with `[complexity]`. Anything that moves a public contract,
 **Shape**: [2-4 lines — the module's states, layers, and branch points as you mapped them]
 
 ### Findings
-[file:line — [complexity] what exists → what disappears (quantified) — the enabling change — why the removed code becomes unreachable — cost: what it makes harder]
+[file:line — [collapse] what exists → what disappears (quantified) — the enabling change — why the removed code becomes unreachable — cost: what it makes harder]
 
 ### Notes
 [single line for out-of-domain observations; skip if none]

@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# append-jsonl-row — append one telemetry row to its local jsonl file, the one place the metrics writers share.
+#
+# usage: append-jsonl-row [--strict] <type>   (the row is read from stdin)
+#        append-jsonl-row --local-path <type>   (prints the file of <type>; exit 1 with no file)
+#
+# --strict: a row it drops (HOME unset, invalid JSON, failed append) exits 3 in place of 0; the
+# stderr line stays. Without --strict a dropped row still exits 0.
+#
+# Appends the row as one JSON line to the file of its type, with date (UTC ISO), schema_version,
+# repo and session added, and prints one stderr line naming the file. Numeric-looking strings are
+# stored as numbers, one object level down too (specialists, fixed_classes). Keys ending in _id, and
+# head, dirty, snapshot, desc, file, commit, branch and ticket, stay strings. A result is stored with
+# spaces (PASS WITH WARNINGS). A review_scope row is {ts, skill, via, session, repo, caller}, the
+# shape the skill-usage file always held. If the append fails, or HOME is unset, it prints one stderr
+# line and exits 0 (3 with --strict): a telemetry write never blocks the workflow. A type with no
+# file is dropped with one stderr line.
+#
+# Files, each overridden by the variable beside it:
+#   review_finding, review_run  ~/.claude/review-findings.jsonl  REVIEW_FINDINGS_FILE
+#   escape_text                 ~/.claude/escape-text.jsonl      ESCAPE_TEXT_FILE
+#     (a review_escape row's catch text and its miss_reason, written by log-escape)
+#   review_metrics              ~/.claude/review-metrics.jsonl   REVIEW_METRICS_FILE
+#   review_escape               ~/.claude/review-escapes.jsonl   REVIEW_ESCAPES_FILE
+#   spec_run                    ~/.claude/spec-runs.jsonl        SPEC_RUNS_FILE
+#   scan_run                    ~/.claude/scan-runs.jsonl        SCAN_RUNS_FILE
+#   review_scope                ~/.claude/skill-usage.jsonl      SKILL_USAGE_FILE
+# review_run rows carry kind=run and review_finding rows kind=finding.
+#
+# The caller owns the telemetry switch.
+set -euo pipefail
+
+script_dir=$(dirname -- "${BASH_SOURCE[0]}")
+# shellcheck source=../lib/_kv.sh
+source "$script_dir/../lib/_kv.sh"
+kv_help_exit "${BASH_SOURCE[0]}" "$@"
+
+drop_exit=0
+if [ "${1:-}" = "--strict" ]; then
+  drop_exit=3
+  shift
+fi
+
+path_only=""
+if [ "${1:-}" = "--local-path" ]; then
+  path_only=1
+  shift
+fi
+
+if [ $# -lt 1 ]; then
+  echo "append-jsonl-row: usage: append-jsonl-row [--strict | --local-path] <type>" >&2
+  exit 2
+fi
+
+row_type="$1"
+if [ -z "${HOME:-}" ]; then
+  [ -z "$path_only" ] || exit 1
+  echo "append-jsonl-row: HOME is unset, row dropped" >&2
+  exit "$drop_exit"
+fi
+
+case "$row_type" in
+  review_finding) log_file="${REVIEW_FINDINGS_FILE:-$HOME/.claude/review-findings.jsonl}"; schema_version=3; kind=finding ;;
+  review_run) log_file="${REVIEW_FINDINGS_FILE:-$HOME/.claude/review-findings.jsonl}"; schema_version=3; kind=run ;;
+  review_metrics) log_file="${REVIEW_METRICS_FILE:-$HOME/.claude/review-metrics.jsonl}"; schema_version=2; kind="" ;;
+  review_escape) log_file="${REVIEW_ESCAPES_FILE:-$HOME/.claude/review-escapes.jsonl}"; schema_version=2; kind="" ;;
+  escape_text) log_file="${ESCAPE_TEXT_FILE:-$HOME/.claude/escape-text.jsonl}"; schema_version=2; kind="" ;;
+  spec_run) log_file="${SPEC_RUNS_FILE:-$HOME/.claude/spec-runs.jsonl}"; schema_version=1; kind="" ;;
+  scan_run) log_file="${SCAN_RUNS_FILE:-$HOME/.claude/scan-runs.jsonl}"; schema_version=2; kind="" ;;
+  review_scope) log_file="${SKILL_USAGE_FILE:-$HOME/.claude/skill-usage.jsonl}"; schema_version=null; kind="" ;;
+  *)
+    [ -z "$path_only" ] || exit 1
+    echo "append-jsonl-row: $row_type has no jsonl file, row dropped" >&2
+    exit 0 ;;
+esac
+
+if [ -n "$path_only" ]; then
+  printf '%s\n' "$log_file"
+  exit 0
+fi
+
+# The checkout is not the repo: repo-name names a linked worktree by its main checkout.
+repo=$("$script_dir/../tools/repo-name" 2>/dev/null || true)
+
+input_row=$(cat)
+
+# Ids, the head commit and free-text or name keys (desc, file, commit, branch, ticket) are strings:
+# a 16-hex id such as 12e4567890123456 reads as a number.
+if ! jsonl_row=$(printf '%s\n' "$input_row" | jq -c --argjson sv "$schema_version" --arg kind "$kind" --arg repo "$repo" \
+  --arg session "${CLAUDE_CODE_SESSION_ID:-}" --arg row_type "$row_type" '
+  def number_like: if type == "string" then (tonumber? // .) else . end;
+  def typed($key):
+    if ($key | endswith("_id")) or ($key | IN("head", "dirty", "snapshot", "desc", "file", "commit", "branch", "ticket")) then .
+    elif type == "object" then map_values(number_like)
+    else number_like end;
+  def spaced_result:
+    if type == "string" and . == "PASS_WITH_WARNINGS" then "PASS WITH WARNINGS"
+    elif type == "string" and . == "NEEDS_CHANGES" then "NEEDS CHANGES"
+    elif type == "string" and . == "NOT_DISPATCHED" then "NOT DISPATCHED"
+    else . end;
+  del(.date, .schema_version, .repo, .session)
+  | with_entries(.key as $key | .value |= typed($key))
+  | (if has("result") then .result |= spaced_result else . end)
+  | (if $row_type == "review_scope" then {ts: (now | todate)} else {date: (now | todate)} end)
+    + (if $sv != null then {schema_version: $sv} else {} end)
+    + (if $row_type == "review_scope" then {via: "agent"} else {} end)
+    + (if $session != "" then {session: $session} else {} end)
+    + (if $repo != "" then {repo: $repo} else {} end)
+    + (if $kind != "" then {kind: $kind} else {} end)
+    + .' 2>/dev/null); then
+  echo "append-jsonl-row: $row_type row is not valid JSON, row dropped" >&2
+  exit "$drop_exit"
+fi
+
+if ! { mkdir -p -- "$(dirname -- "$log_file")" && printf '%s\n' "$jsonl_row" >> "$log_file"; } 2>/dev/null; then
+  echo "append-jsonl-row: could not append $row_type row to $log_file, row dropped" >&2
+  exit "$drop_exit"
+fi
+
+echo "append-jsonl-row: row appended to $log_file" >&2

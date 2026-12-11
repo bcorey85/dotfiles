@@ -15,6 +15,7 @@ import toolkit_paths
 for folder in (toolkit_paths.REVIEW_DIR, toolkit_paths.LIB_DIR, toolkit_paths.CODE_DIR):
     sys.path.insert(0, str(folder))
 import coder_report  # noqa: E402
+import plan_impact  # noqa: E402
 
 PACKETS_DIR = pathlib.Path(__file__).resolve().parent / "fixtures" / "packets"
 
@@ -39,14 +40,15 @@ class CaptureFolderTest(unittest.TestCase):
 
 class CoderReportTest(unittest.TestCase):
     def test_the_plan_impact_capture_yields_its_block(self):
-        block = coder_report.plan_impact_block(captured("coder-plan-impact"))
-        self.assertTrue(block.startswith("PLAN-IMPACT:\n"), block)
-        for key in ("assumed:", "found:", "changes:"):
-            self.assertIn(key, block)
+        records = plan_impact.read(captured("coder-plan-impact"))
+        self.assertGreaterEqual(len(records), 1)
+        for record in records:
+            for key in ("assumed", "found", "changes"):
+                self.assertTrue(getattr(record, key), key)
 
     def test_a_report_without_the_block_yields_none(self):
-        self.assertIsNone(coder_report.plan_impact_block(captured("coder-behavior")))
-        self.assertIsNone(coder_report.plan_impact_block(captured("coder-why")))
+        self.assertEqual(plan_impact.read(captured("coder-behavior")), [])
+        self.assertEqual(plan_impact.read(captured("coder-why")), [])
 
     def test_the_behavior_line_is_read_and_none_is_dropped(self):
         behavior = coder_report.behavior_lines(captured("coder-behavior"))

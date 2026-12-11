@@ -55,8 +55,9 @@ GO-LEAN skips phases 4 and 5. Research always runs before design.
 Each phase runs this sequence:
 
 1. `coder` implements the phase and writes its tests.
-2. the review loop script runs review → fix until it converges: `code-reviewer`, which
-   covers correctness, security, query cost and structure.
+2. the review loop script runs review → fix until it converges, with `test-reviewer` alone, when
+   tests changed. `code-reviewer` and `docs-reviewer` (each round) and `smell-reviewer` (round one, on a large diff
+   or a new file) run in `/close-branch`'s whole-branch review loop, after its Step 2 smell finder.
 3. Phase gates: drift gate, then `test-intent-reviewer` (when tests changed).
 4. `/stage` stages the mechanical SAFE tier and orders the rest as a read queue.
 5. The phase line in `## Phase Status` is checked off.
@@ -80,8 +81,9 @@ With the suites-on-GitHub setting on, a lone plain `git push` to `origin` of a l
 
 ### 4. Closing phase — after the last `/code` phase
 
-`/close-branch` runs the whole closing pass once: scripts, four report-only reviewers on the branch diff, one coder
-that fixes every finding, a gate on the fix diff, then a coder round for the gate's findings, then the recap sheet.
+`/close-branch` runs the whole closing pass once: scripts, two report-only reviewers on the branch diff, one coder
+that fixes their blocking findings, then the review loop in `skills/_shared/review-loop.md` over the whole branch
+(review rounds, full check, credit and plan-verifier verdicts), then the recap sheet.
 
 Read the residue queue, stage it, then `/commit`.
 

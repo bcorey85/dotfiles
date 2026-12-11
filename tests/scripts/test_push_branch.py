@@ -1,4 +1,4 @@
-"""Checks for tools/push_branch.py: protected-branch refusal, review credit, clean merge, notes-only, and pull+push."""
+"""Checks for tools/push_branch.py: protected-branch refusal, review credit, clean merge, and pull+push."""
 import importlib.util
 import json
 import os
@@ -38,7 +38,7 @@ class PushBranchBase(unittest.TestCase):
         self.env = {
             **os.environ,
             "HOME": str(self.home),
-            "TOOLKIT_STATE_DIR": str(self.state_dir),
+            "REVIEW_GATE_DIR": str(self.state_dir),
             "SUITES_ON_GITHUB_OFF": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_SYSTEM": os.devnull,
@@ -105,7 +105,7 @@ class PushBranchCli(PushBranchBase):
         self.assertEqual(code, 1)
         self.assertFalse(res["allowed"])
 
-    def test_blocks_unreviewed_code_change_and_allows_after_review_and_clean_merge(self):
+    def test_reminds_on_unreviewed_code_change_and_has_none_after_review_and_clean_merge(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/demo")
         self.write_file("app.py", "v1\n")
         self.run_git(self.repo, "add", "app.py")
@@ -116,9 +116,10 @@ class PushBranchCli(PushBranchBase):
         self.run_git(self.repo, "add", "app.py")
         self.run_git(self.repo, "commit", "-q", "-m", "v2")
 
-        code, res = self.run_push(str(self.repo))
-        self.assertEqual(code, 1)
-        self.assertFalse(res["allowed"])
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertTrue(res["allowed"])
+        self.assertTrue(res["reminder"])
 
         self.record_credit()
         other = pathlib.Path(self.directory) / "other"
@@ -137,25 +138,206 @@ class PushBranchCli(PushBranchBase):
         self.assertTrue(res["pushed"])
         self.assertEqual(res["reason"], "reviewed")
 
-    def test_allows_notes_only_push_after_code_review(self):
-        self.run_git(self.repo, "checkout", "-q", "-b", "feature/notes")
-        self.write_file("app.py", "v1\n")
-        self.run_git(self.repo, "add", "app.py")
-        self.run_git(self.repo, "commit", "-q", "-m", "v1")
+    def test_a_branch_that_changes_code_with_no_review_record_is_pushed_with_a_reminder(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/unreviewed")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["pushed"])
+        self.assertTrue(res["reminder"])
+        listed = self.run_git(self.remote, "branch", "--list", "sprint/unreviewed").stdout
+        self.assertIn("sprint/unreviewed", listed)
+
+    def test_an_entry_lets_only_its_own_repos_listed_branch_push_unreviewed(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/listed")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+        local_file = self.home / ".claude" / "CLAUDE.local.md"
+        local_file.parent.mkdir(parents=True, exist_ok=True)
+
+        local_file.write_text("Push without review (some-other-repo): sprint/listed\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "unreviewed")
+        self.assertTrue(res["reminder"])
+
+        local_file.write_text(f"Push without review ({self.repo.name}): sprint/other\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "unreviewed")
+        self.assertTrue(res["reminder"])
+
+        local_file.write_text(f"Push without review ({self.repo.name}): sprint/listed\n", encoding="utf-8")
+        code, res = self.run_push(str(self.repo), "--dry-run")
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["allowed"])
+        self.assertEqual(res["reason"], "listed-unreviewed-branch")
+
+    def test_an_unreviewed_branch_that_changes_no_code_is_pushed(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/notes")
+        self.write_file("docs/changes/notes/a-note.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "notes only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(res["reason"], "no-code-change")
+
+    def test_an_unreviewed_branch_is_judged_on_what_the_push_adds_over_its_upstream(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "bench-base")
+        self.write_file("app.py", "already on the remote\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "code pushed earlier")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "bench-base")
+        self.write_file("docs/notes.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "docs only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "no-code-change")
+
+    def test_an_unreviewed_branch_that_merges_master_does_not_count_masters_code(self):
+        self.push_bench_base_then_advance_master()
+        self.run_git(self.repo, "merge", "-q", "--no-edit", "origin/master")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["pushed"])
+
+    def push_bench_base_then_advance_master(self):
+        """Push an unreviewed `bench-base` branch, then land a code commit on master and fetch it."""
+        self.run_git(self.repo, "checkout", "-q", "-b", "bench-base")
+        self.write_file("app.py", "already on the remote\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "code pushed earlier")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "bench-base")
+        other = pathlib.Path(self.directory) / "other"
+        self.run_git(self.directory, "clone", "-q", "-b", "master", str(self.remote), str(other))
+        (other / "other.py").write_text("landed on master\n", encoding="utf-8")
+        self.run_git(other, "commit", "-q", "-a", "-m", "master code")
+        self.run_git(other, "push", "-q", "origin", "master")
+        self.run_git(self.repo, "fetch", "-q", "origin")
+
+    def test_new_code_after_a_merge_of_master_is_pushed_with_a_reminder_on_a_pushed_branch(self):
+        self.push_bench_base_then_advance_master()
+        self.run_git(self.repo, "merge", "-q", "--no-edit", "origin/master")
+        self.write_file("app.py", "new and unreviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["pushed"])
+        self.assertTrue(res["reminder"])
+
+    def test_a_branch_that_changes_no_code_is_pushed_in_a_repo_with_a_credit_row(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/reviewed")
+        self.write_file("app.py", "reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "reviewed code")
         self.record_credit()
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/notes", "master")
+        self.write_file("docs/changes/notes/a-note.md", "a note\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "notes only")
+
+        code, res = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "no-code-change")
+
+    def test_an_unreviewed_branch_whose_base_does_not_resolve_is_pushed_with_a_reminder(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "sprint/bad-base")
+        self.write_file("app.py", "never reviewed\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "unreviewed code")
+
+        code, res = self.run_push(str(self.repo), "--base", "no-such-ref")
+
+        self.assertEqual(code, 0, res)
+        self.assertTrue(res["pushed"])
+        self.assertTrue(res["reminder"])
+
+    def push_feature_x(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/x")
+        self.write_file("app.py", "v1\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "v1")
+        self.run_git(self.repo, "push", "-q", "-u", "origin", "feature/x")
+
+    def peer_pushes(self, file_name, content):
+        peer = pathlib.Path(self.directory) / "peer"
+        self.run_git(self.directory, "clone", "-q", str(self.remote), str(peer))
+        self.run_git(peer, "checkout", "-q", "feature/x")
+        (peer / file_name).write_text(content, encoding="utf-8")
+        self.run_git(peer, "add", file_name)
+        self.run_git(peer, "commit", "-q", "-m", "peer commit")
+        self.run_git(peer, "push", "-q", "origin", "feature/x")
+        return self.run_git(peer, "rev-parse", "HEAD").stdout.strip()
+
+    def test_a_conflicting_remote_branch_stops_at_the_preflight(self):
+        self.push_feature_x()
+        peer_head = self.peer_pushes("app.py", "from peer\n")
+        self.write_file("app.py", "from local\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "local change")
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 1)
+        self.assertIn("would conflict in: app.py", res["reason"])
+        remote_head = self.run_git(self.remote, "rev-parse", "feature/x").stdout.strip()
+        self.assertEqual(remote_head, peer_head)
+
+    def test_a_tracked_edit_with_a_moved_remote_stops_and_leaves_no_stash(self):
+        self.push_feature_x()
+        peer_head = self.peer_pushes("peer.py", "from peer\n")
+        self.write_file("app.py", "uncommitted edit\n")
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 1)
+        self.assertIn("commit your work, then rerun", res["reason"])
+        self.assertEqual(self.run_git(self.repo, "stash", "list").stdout, "")
+        self.assertEqual((self.repo / "app.py").read_text(encoding="utf-8"), "uncommitted edit\n")
+        remote_head = self.run_git(self.remote, "rev-parse", "feature/x").stdout.strip()
+        self.assertEqual(remote_head, peer_head)
+
+    def test_an_unreachable_remote_refuses_the_push(self):
+        self.run_git(self.repo, "checkout", "-q", "-b", "feature/x")
+        self.write_file("app.py", "v1\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "v1")
+        missing = pathlib.Path(self.directory) / "missing.git"
+        self.run_git(self.repo, "remote", "set-url", "origin", str(missing))
+
+        code, res = self.run_push(str(self.repo))
+        self.assertEqual(code, 1)
+        self.assertFalse(res["pushed"])
+        self.assertIn("git fetch origin feature/x failed", res["reason"])
+
+    def test_a_direct_edit_repo_pushes_master(self):
+        self.write_file("CLAUDE.md", "This is a direct-edit repo.\n")
+        self.write_file("app.py", "changed\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "direct edit")
 
         code, res = self.run_push(str(self.repo))
         self.assertEqual(code, 0)
         self.assertTrue(res["pushed"])
+        head = self.run_git(self.repo, "rev-parse", "HEAD").stdout.strip()
+        remote_master = self.run_git(self.remote, "rev-parse", "master").stdout.strip()
+        self.assertEqual(remote_master, head)
 
-        self.write_file("docs/plan.md", "# updated\n")
-        self.run_git(self.repo, "add", "docs/plan.md")
-        self.run_git(self.repo, "commit", "-q", "-m", "docs update")
+    def test_a_direct_edit_repo_with_a_stale_credit_row_pushes_master(self):
+        self.record_credit()
+        self.write_file("CLAUDE.md", "This is a direct-edit repo.\n")
+        self.write_file("app.py", "changed\n")
+        self.run_git(self.repo, "add", ".")
+        self.run_git(self.repo, "commit", "-q", "-m", "direct edit")
 
         code, res = self.run_push(str(self.repo))
-        self.assertEqual(code, 0)
-        self.assertTrue(res["pushed"])
-        self.assertEqual(res["reason"], "notes-only")
+
+        self.assertEqual(code, 0, res)
+        self.assertEqual(res["reason"], "default-branch")
 
     def test_pulls_upstream_and_pushes_in_one_call(self):
         self.run_git(self.repo, "checkout", "-q", "-b", "feature/shared")
@@ -167,19 +349,21 @@ class PushBranchCli(PushBranchBase):
         peer = pathlib.Path(self.directory) / "peer"
         self.run_git(self.directory, "clone", "-q", str(self.remote), str(peer))
         self.run_git(peer, "checkout", "-q", "feature/shared")
-        (peer / "peer.py").write_text("from peer\n", encoding="utf-8")
-        self.run_git(peer, "add", "peer.py")
+        (peer / "docs").mkdir()
+        (peer / "docs" / "peer.md").write_text("from peer\n", encoding="utf-8")
+        self.run_git(peer, "add", "docs/peer.md")
         self.run_git(peer, "commit", "-q", "-m", "peer commit")
         self.run_git(peer, "push", "-q", "origin", "feature/shared")
 
         self.write_file("local.py", "from local\n")
         self.run_git(self.repo, "add", "local.py")
         self.run_git(self.repo, "commit", "-q", "-m", "local commit")
+        self.record_credit()
 
         code, res = self.run_push(str(self.repo))
         self.assertEqual(code, 0)
         self.assertTrue(res["pushed"])
-        self.assertTrue((self.repo / "peer.py").exists())
+        self.assertTrue((self.repo / "docs" / "peer.md").exists())
 
 
 class SuitesOnGithubLaneTest(PushBranchBase):
@@ -221,11 +405,17 @@ class SuitesOnGithubLaneTest(PushBranchBase):
         self.run_git(self.repo, "checkout", "-q", "-b", "lane/a")
         self.commit_stale_credit(self.repo, "main")
         lane_entries.add_entry("lane-a", str(self.repo), str(self.repo), "lane/a", "brief", "")
-        self.assertFalse(self.judge(self.repo, "lane/a").allowed)
+        decision = self.judge(self.repo, "lane/a")
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.reason, "unreviewed")
+        self.assertTrue(decision.reminder)
 
     def test_a_lane_entry_that_names_another_branch_does_not_exempt_the_push(self):
         worktree = self.lane_worktree("lane/other")
-        self.assertFalse(self.judge(worktree, "lane/a").allowed)
+        decision = self.judge(worktree, "lane/a")
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.reason, "unreviewed")
+        self.assertTrue(decision.reminder)
 
 
 if __name__ == "__main__":

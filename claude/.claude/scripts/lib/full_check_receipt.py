@@ -12,12 +12,13 @@ Every row carries the `run_id` of one run and a `kind`:
             text), runs_tests, scope (its lib/check_scope.py scope; a test step with scope "targeted"
             voids the receipt).
   finished  ts, result (full_check's result string), exit (of the whole command), timed_out, ci (the repo leaves its
-            full suite to CI, or a caller ruled a CI run the test gate), satisfied (the run met the full check this
-            phase owes: the command exited 0, there was no command to run, or a caller ruled a CI run the test gate
+            full suite to CI, or a caller's CI gate stood: full_check.standing_gate), satisfied (the run met the full
+            check this phase owes: the command exited 0, there was no command to run, or a caller's CI gate stood
             (`not run (CI gate: <run>)`, only when lib/ci_run.py finds that the run verifies the tree; else
             `...; not verified: <reason>` and unsatisfied), or a caller or the suites-on-GitHub setting turned the check
             off (`not run (skipped by the caller)`, `not run (skipped by the suites-on-GitHub setting)`); a runner
             summary that reports failures voids an exit 0),
+            ci_gate (present, true, only on a run where a caller's CI gate stood: full_check.standing_gate),
             skipped (present, true, only on a run the caller or the setting turned off; the review loop
             (review_driver, review_core) alone accepts such a receipt, so every other reader treats it as not run:
             SKIPPED_PROBLEM), skipped_by (`setting` on a
@@ -53,6 +54,8 @@ SKIPPED_PROBLEM = "the caller skipped the full check"
 # The finished row's `skipped_by` for a run the suites-on-GitHub setting turned off, and the reader's text for it.
 SKIPPED_BY_SETTING = "setting"
 SETTING_SKIPPED_PROBLEM = "the suites-on-GitHub setting skipped the full check"
+# The finished row's result when the repo leaves its full suite to CI and the check ran nothing.
+NOT_RUN_CI = "not run (CI)"
 
 
 def receipts_path(repo):
@@ -130,7 +133,7 @@ def write_step_row(repo, run_id, index, step, runs_tests, scope):
 
 
 def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied, tree, log, skipped=False,
-                       skipped_by=""):
+                       skipped_by="", ci_gate=False):
     """Write the finished row. `tree` is the fingerprint of the work tree after the check and its rewrites; `head` is
     the commit HEAD names when the row is written, which the fingerprint does not cover; `skipped` marks a run the
     caller or the setting turned off and `skipped_by` is `setting` for the latter; `notes_tree` is the same tree
@@ -145,6 +148,8 @@ def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied
         row["skipped"] = True
     if skipped_by:
         row["skipped_by"] = skipped_by
+    if ci_gate:
+        row["ci_gate"] = True
     append(repo, row)
 
 
@@ -160,6 +165,37 @@ def latest_run(repo):
     return started, [row for row in rows[starts[-1] + 1:] if row.get("run_id") == started.get("run_id")]
 
 
+def latest_run_id(repo):
+    """The run id of the latest started run, or None."""
+    started, _rows = latest_run(repo)
+    return started.get("run_id") if started else None
+
+
+def rows_of_run_since(repo, run_id_before):
+    """The rows after the started row of the latest run, or None when no run started after `run_id_before`."""
+    started, rows = latest_run(repo)
+    if started is None or started.get("run_id") == run_id_before:
+        return None
+    return rows
+
+
+def finished_row(rows):
+    """The finished row among one run's rows, or None when the run never finished."""
+    return next((row for row in reversed(rows) if row.get("kind") == FINISHED), None)
+
+
+def run_tested_tree(repo, run_id_before):
+    """Whether the full check run started after `run_id_before` finished satisfied, not skipped, with a step that runs
+    tests; None when no run started since (the check is not full_check.py)."""
+    rows = rows_of_run_since(repo, run_id_before)
+    if rows is None:
+        return None
+    finished = finished_row(rows)
+    if finished is None or finished.get("skipped") or not finished.get("satisfied"):
+        return False
+    return any(row.get("kind") == STEP and row.get("runs_tests") for row in rows)
+
+
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the
     latest run, or None when it never finished). Reads the receipts file once. A run the caller or the setting skipped
@@ -168,7 +204,7 @@ def latest_receipt(repo, accepts_skipped=False):
     if started is None:
         return "no full check has run in this work tree", None
 
-    finished = next((row for row in reversed(rows) if row.get("kind") == FINISHED), None)
+    finished = finished_row(rows)
     if finished is None:
         return "the latest full check run never finished (it was killed or is still running)", None
     if finished.get("skipped") and not accepts_skipped:
@@ -206,16 +242,12 @@ def tree_change_problem(repo, finished):
     return None
 
 
+def defers_to_ci(finished):
+    """True when the finished row of a run (None for a run that never finished) left the full check to CI."""
+    return finished is not None and finished.get("result") == NOT_RUN_CI
+
+
 def receipt_problem(repo, accepts_skipped=False):
     """Why no receipt is valid for the work tree of `repo` as it stands, or None when one is."""
     problem, _finished = latest_receipt(repo, accepts_skipped)
     return problem
-
-
-def valid_receipt(repo):
-    """The finished row of the latest full check run when it is a valid receipt for the work tree of `repo` as it
-    stands, else None. `receipt_problem` says why none is valid."""
-    problem, finished = latest_receipt(repo)
-    if problem is not None:
-        return None
-    return finished

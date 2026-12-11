@@ -631,15 +631,31 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(done.stdout.strip(), git(self.repo, "rev-parse", "HEAD"))
         self.assertIn("not an ancestor of HEAD", done.stderr)
 
-    def test_refuses_when_another_live_session_holds_the_checkout_and_allows_a_linked_worktree(self):
+    def register_other_session(self, edited_file):
+        """A live session named holder-alpha whose cwd is the repo and whose transcript edits `edited_file`."""
         sessions = self.home / ".claude" / "sessions"
         sessions.mkdir(parents=True, exist_ok=True)
         holder_pid = os.getpid()
         (sessions / f"{holder_pid}.json").write_text(json.dumps(
             {"pid": holder_pid, "sessionId": "holder-session", "name": "holder-alpha", "cwd": str(self.repo)}
         ))
-        env = {**ENV, "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.home / ".claude"),
-               "CLAUDE_CODE_SESSION_ID": "second-session"}
+        project = self.home / ".claude" / "projects" / "-repo"
+        project.mkdir(parents=True, exist_ok=True)
+        edit = {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "t1", "name": "Edit", "input": {"file_path": str(edited_file)}}]}}
+        (project / "holder-session.jsonl").write_text(json.dumps(edit) + "\n")
+        return {**ENV, "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.home / ".claude"),
+                "CLAUDE_CODE_SESSION_ID": "second-session"}
+
+    def test_a_live_session_that_only_edits_outside_the_checkout_does_not_hold_it(self):
+        env = self.register_other_session(self.home / "peer-review-worktree" / "app.py")
+
+        allowed = subprocess.run([sys.executable, str(PHASE_START), "--new-run"], cwd=self.repo,
+                                 capture_output=True, text=True, env=env)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+    def test_refuses_when_another_live_session_holds_the_checkout_and_allows_a_linked_worktree(self):
+        env = self.register_other_session(self.repo / "app.py")
 
         refused = subprocess.run([sys.executable, str(PHASE_START), "--new-run"], cwd=self.repo,
                                  capture_output=True, text=True, env=env)

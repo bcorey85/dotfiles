@@ -495,6 +495,17 @@ class StopLoopBranchTest(unittest.TestCase):
         self.assertFalse(commands.ends_on_review_start)
         self.assertEqual(commands.first_start_timestamp, first["timestamp"])
 
+    def test_only_a_code_wait_review_call_with_driver_flags_is_a_start(self):
+        wait_call = "python3 ~/.claude/scripts/code/code_wait.py review /repo"
+        for command, is_start in ((f"{wait_call} -- --harness claude", True), (wait_call, False)):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as folder:
+                transcript = os.path.join(folder, "fork.jsonl")
+                with open(transcript, "w", encoding="utf-8") as handle:
+                    handle.write(json.dumps(stamped(bash_record(command), 0)) + "\n")
+                commands = self.module.scan_fork_commands(transcript)
+
+                self.assertEqual(commands.ran_review_start, is_start, command)
+
     def test_a_command_that_only_names_the_review_start_script_is_not_a_start(self):
         naming_commands = [
             "cat <<EOF\npython3 review_driver.py --harness claude\nEOF",

@@ -1,11 +1,13 @@
 """Where the toolkit files under test live: the claude/.claude folder of the tree these tests sit in, or the folder
 TOOLKIT_CLAUDE_DIR names.
 
-Importing it also guards the real ledger (see guard_real_ledger) and sets MISE_OFFLINE (see set_mise_offline)."""
+Importing it also guards the real review row files (see guard_real_review_files), and sets MISE_OFFLINE (see
+set_mise_offline)."""
 import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 
 TREE_CLAUDE_DIR = pathlib.Path(__file__).resolve().parents[2] / "claude" / ".claude"
@@ -23,12 +25,9 @@ LIB_DIR = SCRIPTS_DIR / "lib"
 TOOLS_DIR = SCRIPTS_DIR / "tools"
 GATES_DIR = SCRIPTS_DIR / "gates"
 LAND_LANE_SCRIPT = pathlib.Path(os.environ.get("LAND_LANE_SCRIPT") or TOOLS_DIR / "land_lane.py")
-MERGE_GATE_PATHS_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_PATHS_SCRIPT") or LIB_DIR / "merge_gate_paths.py")
 MERGE_GATE_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_SCRIPT") or TOOLS_DIR / "merge_gate.py")
 MERGE_GATE_REVERT_SCRIPT = pathlib.Path(
     os.environ.get("MERGE_GATE_REVERT_SCRIPT") or TOOLS_DIR / "merge_gate_revert.py")
-FIX_DIFF_SCRIPT = pathlib.Path(os.environ.get("FIX_DIFF_PATH")
-                               or CLAUDE_DIR / "skills" / "close-branch" / "scripts" / "fix_diff.py")
 CODE_SKILL_FILE = CLAUDE_DIR / "skills" / "code" / "SKILL.md"
 CODE_PHASE_END_FILE = CLAUDE_DIR / "skills" / "code" / "phase-end-block.md"
 CODE_FORK_AGENT_FILE = CLAUDE_DIR / "agents" / "code-fork.md"
@@ -45,22 +44,25 @@ HOOK_INPUT_LIB_MODULES = (
 )
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = (
-    "criteria_verdict.py", "shell_command.py", "shell_options.py",
+    "criteria_verdict.py", "coder_gate_commands.py", "shell_command.py", "shell_options.py",
     "shell_directory.py", "shell_quoting.py",
                           "makefile_text.py",
                           "test_run_output.py", "check_output.py", "check_scope.py", "numstat.py", "source_paths.py",
-                          "linked_installs.py", "worktree_snapshot.py", "expected_red.py", "full_check_receipt.py",
+                          "worktree_snapshot.py", "expected_red.py", "full_check_receipt.py",
                           "reviewed_tree.py", "review_credit.py", "file_lock.py", "git_raw_diff.py",
                           "pytest_config.py", "notes_paths.py",
                           "ansi_text.py", "path_list.py", "code_text.py",
                           "gate_env.py", "plan_format.py", "plan_sections.py", "plan_criteria.py",
                           "source_text.py", "collision_retry.py",
                           "ask_outcome_words.py", "import_guard.py", "shell_command_words.py", "code_run_names.py",
-                          "fork_review.py", "loop_transcript.py", "transcript_time.py", "iso_time.py",
+                          "fork_review.py", "stored_result.py", "loop_transcript.py", "transcript_time.py",
+                          "iso_time.py",
                           "stop_file_names.py", "shell_statements.py", "shell_expansion.py", "memory_cap_scope.py",
                           "message_text.py", "agent_names.py", "fork_close_pass.py", "close_pass_boxes.py",
                           "session_registry.py", "process_group.py", "file_lock.py", "bash_ast.py",
-                          "bash_ast_steps.py", "bash_ast_words.py", "bash_ast_walk.py", "tree_sitter_xml.py")
+                          "bash_ast_steps.py", "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_file_writes.py",
+                          "repo_file_writes.py", "command_file_writes.py", "inline_python_writes.py",
+                          "python_calls.py", "tree_sitter_xml.py")
 
 
 def first_python_that_starts(names):
@@ -83,6 +85,9 @@ def first_python_that_starts(names):
 # A Python older than 3.14, or None: its pathlib raises on a path test of a word longer than a file name may be, where
 # 3.14 returns False, so a long-text test runs the script under it.
 PRE_314_PYTHON = first_python_that_starts(("python3.13", "python3.12", "python3.11"))
+# The interpreter running the tests, never a version-manager shim: sys.executable is the shim when Python found itself
+# through one on PATH, and a test's python3 stub that execs the shim loops back into itself.
+REAL_PYTHON = str(pathlib.Path(sys.base_prefix) / "bin" / f"python{sys.version_info.major}.{sys.version_info.minor}")
 # The sweeps that parse every real plan under ~/dev run only with REAL_PLANS=1: a stale plan in some worktree is not a
 # toolkit break, so it never fails the default suite.
 REAL_PLANS_ENABLED = os.environ.get("REAL_PLANS") == "1"
@@ -109,34 +114,24 @@ def scripts_copy_with_sentinel_boxes(source, target):
         reader_file.write(SENTINEL_BOX_READER)
 
 
-# The env var that names the guard folder, so a reload or a child test process reuses it.
-LEDGER_GUARD_VARIABLE = "TOOLKIT_TEST_LEDGER_GUARD"
-# The exit code of the guard's `ledger`: EX_SOFTWARE, so a script that reaches it reports a failed ledger call.
-LEDGER_GUARD_EXIT = 70
-LEDGER_GUARD_SOURCE = f"""#!/bin/sh
-echo "ledger: a test reached the real ledger; install fake_ledger or hide the ledger from PATH" >&2
-exit {LEDGER_GUARD_EXIT}
-"""
+# The env var that names the folder of the review row files, so a child test process reuses it.
+REVIEW_FILES_GUARD_VARIABLE = "TOOLKIT_TEST_REVIEW_FILES_GUARD"
 
 
-def guard_real_ledger():
-    """Put a `ledger` that always fails first on PATH and point CARGO_HOME at a folder with no ledger, so a test that
-    plants no stand-in can never write rows to the ledger this machine installed. A stand-in from fake_ledger.install
-    goes ahead of the guard on PATH. Runs once per process tree: a child process inherits the guard."""
-    guard_folder = os.environ.get(LEDGER_GUARD_VARIABLE)
-    if guard_folder and os.path.isfile(os.path.join(guard_folder, "ledger")):
-        return pathlib.Path(guard_folder)
+def guard_real_review_files():
+    """Point REVIEW_FINDINGS_FILE and REVIEW_METRICS_FILE at files in a temp folder, so a test that runs a review row
+    writer with the real HOME never appends to the real ~/.claude files. A value the caller set stays. Runs once per
+    process tree: a child process inherits the guard."""
+    guard_folder = os.environ.get(REVIEW_FILES_GUARD_VARIABLE)
+    if not guard_folder or not os.path.isdir(guard_folder):
+        global _review_files_guard
+        _review_files_guard = tempfile.TemporaryDirectory(prefix="review-files-guard-")
+        guard_folder = _review_files_guard.name
+        os.environ[REVIEW_FILES_GUARD_VARIABLE] = guard_folder
 
-    global _ledger_guard
-    _ledger_guard = tempfile.TemporaryDirectory(prefix="ledger-guard-")
-    guard_ledger = pathlib.Path(_ledger_guard.name) / "ledger"
-    guard_ledger.write_text(LEDGER_GUARD_SOURCE)
-    guard_ledger.chmod(0o755)
-
-    os.environ[LEDGER_GUARD_VARIABLE] = _ledger_guard.name
-    os.environ["PATH"] = f"{_ledger_guard.name}{os.pathsep}{os.environ.get('PATH', '')}"
-    os.environ["CARGO_HOME"] = _ledger_guard.name
-    return pathlib.Path(_ledger_guard.name)
+    os.environ.setdefault("REVIEW_FINDINGS_FILE", os.path.join(guard_folder, "review-findings.jsonl"))
+    os.environ.setdefault("REVIEW_METRICS_FILE", os.path.join(guard_folder, "review-metrics.jsonl"))
+    return pathlib.Path(guard_folder)
 
 
 SETTING_OFF_ENV = {"SUITES_ON_GITHUB_OFF": "1"}
@@ -165,7 +160,7 @@ def set_mise_offline():
     os.environ.setdefault("MISE_OFFLINE", "1")
 
 
-guard_real_ledger()
+guard_real_review_files()
 force_suites_setting_off()
 absolutize_import_paths()
 set_mise_offline()

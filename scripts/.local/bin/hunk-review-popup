@@ -9,13 +9,15 @@
 #
 # Env (PATH shims, EDITOR) is the caller's job — see the prefix+d binding.
 #
-# Usage: hunk-review-popup [hunk diff args...]
+# Usage: hunk-review-popup [--branch] [hunk diff args...]
 
 set -u
 
 # $0 is a stow symlink, so the library is found from the script's real path.
 # shellcheck source-path=SCRIPTDIR/../lib source=handoff-command.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/handoff-command.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=branch-review-base.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/branch-review-base.bash"
 
 runtime_dir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 mkdir -p "$runtime_dir"
@@ -26,6 +28,14 @@ trap cleanup EXIT
 trap 'cleanup; trap - EXIT HUP; kill -HUP $$' HUP
 trap 'cleanup; trap - EXIT INT; kill -INT $$' INT
 trap 'cleanup; trap - EXIT TERM; kill -TERM $$' TERM
+
+# --branch: review the whole branch against the merge base of its base branch
+# (its PR's base, else what branch-base finds), uncommitted work included.
+if [ "${1:-}" = "--branch" ]; then
+  shift
+  merge_base=$(branch_review_merge_base) || exit 1
+  set -- "$merge_base" "$@"
+fi
 
 # Past the untracked-file limit, leave them out; lazygit (C) still lists them.
 untracked_flag=()

@@ -554,5 +554,28 @@ class DomainSourcesTest(unittest.TestCase):
         self.assertEqual([plan], sources)
 
 
+
+class ReviewerBriefPlanPathTest(unittest.TestCase):
+    def test_an_absolute_plan_path_briefs_the_same_as_its_repo_relative_form(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        repo = pathlib.Path(folder.name).resolve()
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        plan_folder = f"{plan_format.PLANS_DIR}feature/"
+        spec = repo / plan_folder / plan_format.SPEC_FILE_NAME
+        spec.parent.mkdir(parents=True, exist_ok=True)
+        spec.write_text("# Spec\n\n## Phase 1: Build\n\nDo it.\n")
+        (repo / plan_folder / plan_format.DECISION_LOG_NAME).write_text("# Decisions\n")
+        (repo / plan_folder / plan_format.CRITERIA_FILE_NAME).write_text("# AC\n")
+        relative = f"{plan_folder}{plan_format.SPEC_FILE_NAME}"
+        absolute = str(repo / relative)
+        header = {"phase": "1"}
+        self.assertEqual(
+            review_loop_plan.reviewer_brief({**header, "plan": relative}, "HANDOFF", str(repo)),
+            review_loop_plan.reviewer_brief({**header, "plan": absolute}, "HANDOFF", str(repo)))
+        self.assertEqual(
+            review_loop_plan.fix_plan_lines(str(repo), relative, "1"),
+            review_loop_plan.fix_plan_lines(str(repo), absolute, "1"))
+
 if __name__ == "__main__":
     unittest.main()

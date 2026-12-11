@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""The /fix commands that run after the review loop ends, over the state file review_core.py keeps:
+"""The /fix commands that run after the review loop ends, over the loop-end file /fix writes from the loop's result:
+
+  {"repo": "<absolute root>", "reason": "<loop end reason>", "blocker": "<text>" | null,
+   "findings": [{"file": "<repo path>", "line": <n>, "title": "<title>",
+                 "status": "fixed|skipped|rejected|open|advisory", "reason": "<skip or reject reason>"}]}
 
   escape  --state FILE --escape "file=<p>|class=<c>|level=<l>[|rule_id=<r>]|gate_missed=<g>|guard=<r>|desc=<text>"...
           [--lane LANE]        log an escape row per fixed file, once
@@ -13,8 +17,7 @@ import os
 import pathlib
 import sys
 
-sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code")]
-import review_core
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
 import script_utils
 from review_row_vocab import LEVEL_KEY, RULE_ID_KEY, field_problem
 
@@ -23,6 +26,39 @@ GRADE_KEYS = (LEVEL_KEY, RULE_ID_KEY)
 LEGACY_SEVERITY_KEY = "severity"
 LOG_ESCAPE = pathlib.Path(__file__).resolve().parents[1] / "telemetry" / "log-escape"
 DEFAULT_ESCAPE_LANE = "code"
+FIXED = "fixed"
+SKIPPED = "skipped"
+REJECTED = "rejected"
+STATUSES = (FIXED, SKIPPED, REJECTED, "open", "advisory")
+FINDING_KEYS = ("file", "line", "title", "status")
+
+
+class LoopEndError(Exception):
+    """The loop-end file is missing, unreadable or not in the documented shape."""
+
+
+def load_loop_end(path):
+    """The loop-end file's object; raises LoopEndError naming the file and the first field out of shape."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            loop_end = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise LoopEndError(f"{path}: {error}") from error
+    if not isinstance(loop_end, dict) or not isinstance(loop_end.get("repo"), str) or not loop_end.get("reason"):
+        raise LoopEndError(f"{path}: expected an object with \"repo\" and \"reason\"")
+    findings = loop_end.get("findings")
+    if not isinstance(findings, list):
+        raise LoopEndError(f"{path}: \"findings\" must be a list")
+    for index, item in enumerate(findings):
+        missing = [key for key in FINDING_KEYS if not isinstance(item, dict) or key not in item]
+        if missing:
+            raise LoopEndError(f"{path}: findings[{index}] lacks {', '.join(missing)}")
+        if item["status"] not in STATUSES:
+            allowed = ", ".join(STATUSES)
+            raise LoopEndError(f"{path}: findings[{index}] status {item['status']!r} is not one of {allowed}")
+        if not isinstance(item["line"], int):
+            raise LoopEndError(f"{path}: findings[{index}] line must be a number")
+    return loop_end
 
 
 def escape_spec(spec):
@@ -63,7 +99,7 @@ def aikido_target(spec):
 def log_escape(state, fields, lane):
     """One note on the escape row for a fixed file: logged, already logged, not fixed, or the log failure."""
     named_file = script_utils.normalize_path(fields["file"])
-    fixed = {item["file"] for item in state["findings"] if item["status"] == review_core.FIXED}
+    fixed = {script_utils.normalize_path(item["file"]) for item in state["findings"] if item["status"] == FIXED}
     if named_file not in fixed:
         return f"escape for {named_file} not logged: no fixed finding names that file (not applied)."
     logged = state.setdefault("escapes_logged", [])
@@ -94,17 +130,15 @@ def command_escape(state, args):
 
 def aikido_reply(state, target):
     """The reply text for one Aikido comment: fixed, ignored with the skip or ruling reason, or not fixed."""
-    loop_end = state.get("done_reason") or state["phase"]
+    loop_end = state["reason"]
     for item in state["findings"]:
-        if (item["file"], item["line"]) != (target["path"], target["line"]):
+        if (script_utils.normalize_path(item["file"]), item["line"]) != (target["path"], target["line"]):
             continue
-        if item["status"] == review_core.FIXED:
+        if item["status"] == FIXED:
             return f"Fixed — {script_utils.one_line(item['title'], 160)}"
-        if item["status"] == review_core.REJECTED:
-            reason = item.get("ruling_reason") or "ruled reject"
+        if item["status"] in (REJECTED, SKIPPED):
+            reason = item.get("reason") or f"{item['status']} in review"
             return f"@AikidoSec ignore: {script_utils.one_line(reason, 200)}"
-        if item["status"] == review_core.SKIPPED:
-            return f"@AikidoSec ignore: {script_utils.one_line(item['skip_reason'], 200)}"
         return f"Not fixed in this pass: {loop_end} — {script_utils.one_line(item['title'], 160)}"
     return f"Not fixed in this pass: {loop_end} — no matching finding"
 
@@ -131,10 +165,7 @@ def pr_slug_and_number(gh, repo, pr_number):
 
 
 def command_reply(state, args):
-    """The replies and failures, or None when the loop has not ended."""
-    if review_core.next_action(state)["action"] != "done":
-        print("reply: the loop has not ended; reply once review_driver.py ends on action done", file=sys.stderr)
-        return None
+    """The replies and failures."""
     posted = state.setdefault("aikido_posted", {})
     replies = [f"{posted[t['comment_id']]} (already posted)" for t in args.aikido if t["comment_id"] in posted]
     pending = [target for target in args.aikido if target["comment_id"] not in posted]
@@ -177,11 +208,13 @@ def main(argv=None):
     p_reply.set_defaults(func=command_reply)
 
     args = parser.parse_args(argv)
-    state = review_core.load_state(args.state)
-    payload = args.func(state, args)
-    if payload is None:
+    try:
+        state = load_loop_end(args.state)
+    except LoopEndError as error:
+        print(f"fix_loop_end: {error}", file=sys.stderr)
         return 2
-    review_core.save_state(args.state, state)
+    payload = args.func(state, args)
+    script_utils.write_text_atomically(args.state, json.dumps(state, indent=2) + "\n")
     print(json.dumps(payload, indent=2))
     return 0
 

@@ -11,11 +11,13 @@ allowed-tools: [Agent, Bash, Read, Write]
 
 ## Instructions
 
-Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **End the run only at a STOP or at the end of the run.**
+Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End the run only at a STOP or at the end of the run.**
+
+`<run folder>` is the fork-runner's run folder. Your run-folder files are `fix-findings.json`, `fix-loop.md` (the loop's `<state>`), `fix-loop-end.json` and `review-stop.md`. `<repo>` is the repo's absolute root: the args' `--repo <absolute path>`, else your starting directory's repo.
 
 1. With no findings in args and no `resume`: end the run at once with one line asking for the findings, and start no loop. If `~/.claude/claude-comments.md` may hold inline comments, that line points the user at `/cc` rather than parsing that file here.
 
-   **Start the loop**, unless the task text starts with `resume`. Write the findings to `<run folder>/fix-findings.json` in `review_core` JSON format:
+   **Start the loop**, unless the task text starts with `resume`. Write the findings to `<run folder>/fix-findings.json`:
 
    ```json
    {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>"}]}
@@ -25,34 +27,42 @@ Read `~/.claude/skills/_shared/review-fork-run.md` whole first and follow it. **
 
    Take them from the args: `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), a `/review` report, or findings the caller pasted.
 
-   When a finding names no file, resolve its target file before you write the findings file or start the loop: search the repo for the symptom and symbols in the finding, read the candidate it names, and put that repo-relative path in the finding. If the search finds no candidate, end with one line naming the finding and saying no file matched; never guess a path to fill the findings JSON. Then run this in the foreground; it starts `review_driver.py` detached, with its result in `<run folder>/review-result.json` and its log in `<run folder>/review-driver.log`:
+   When a finding names no file, resolve its target file before you write the findings file or start the loop: search the repo for the symptom and symbols in the finding, read the candidate it names, and put that repo-relative path in the finding. If the search finds no candidate, end with one line naming the finding and saying no file matched; never guess a path to fill the findings JSON.
 
-   ```bash
-   python3 ~/.claude/scripts/code/code_wait.py review <repo> -- --harness claude --full-check --max-rounds 2 --rule-asks --findings <run folder>/fix-findings.json --lane <lane> --scope <scope> [flags]
-   ```
+   Then run the review loop in `~/.claude/skills/_shared/review-loop.md` with these inputs, and make no edit in the repo until it ends:
+   - `<repo>`; `<state>` is `<run folder>/fix-loop.md`; the seeded findings are `<run folder>/fix-findings.json`.
+   - `<base>`: `base=<ref>` from the args, else the newest branch commit you reviewed before (none: the merge base with the default branch, `git merge-base HEAD main`, else `master`), uncommitted work included.
+   - `<scope>`: `branch-exit` with `base=`, else `standalone`.
+   - Lane: the args' lane, else `eng-spec` when `plan=` names an eng-spec `spec.md`, else `code`.
+   - `plan=<path>`: the plan.
+   - `no-review`: `<max rounds>` 1; else 2.
+   - `+fast`: coder model `haiku`.
 
-   While it prints `Still working`, run the command that line names.
+2. **Handle the loop's result block** when it ends.
+   - `action: ask`: write each ask (id, `file:line`, title, detail) to `<run folder>/review-stop.md` and STOP. Never rule a user-handed ask yourself.
+   - `action: done`: write `<run folder>/fix-loop-end.json` from the result block and `<state>`, then run each of these that applies; a failure never blocks:
 
-   `<lane>` is the args' lane, else `eng-spec` when `plan=` names an eng-spec `spec.md`, else `code`. `<scope>` is `branch-exit` with `base=`, else `standalone`.
+     ```json
+     {"repo": "<repo>", "reason": "<reason>", "blocker": "<blocker text>" | null, "findings": [{"file": "<path>", "line": 1, "title": "<title>", "status": "<fixed|skipped|rejected|open|advisory>", "reason": "<skip or reject reason>"}]}
+     ```
 
-   Flags from the args:
-   - `base=<ref>`: `--base <ref>`
-   - `plan=<path>`: `--plan <path>`
-   - `no-review`: `--max-rounds 1`
-   - `+fast`: `--fix-model haiku`
-   - `--repo <absolute path>`: that path is `<repo>`
+     ```bash
+     python3 ~/.claude/scripts/review/fix_loop_end.py escape --state <run folder>/fix-loop-end.json --escape "file=<path>|class=<class>|level=<must-fix|should-fix|nit>[|rule_id=<pack>:<rule>]|gate_missed=<review|drift-gate|test-intent|stage|coder|eng-spec>|guard=<type|convention|gotcha|rule|check|none|n-a>|desc=<one line>" [--escape ...] [--lane <lane>]
+     python3 ~/.claude/scripts/review/fix_loop_end.py reply --state <run folder>/fix-loop-end.json --aikido "<path>:<line>=<comment_id>" [--aikido ...] [--pr <number>]
+     ```
 
-2. **Handle `<run folder>/review-result.json`** when it exits, per `~/.claude/skills/_shared/review-fork-run.md`. On `action: "done"`, first run each of these that applies and put its `notes`, `replies` and `failures` in the stop; a failure never blocks:
-
-   ```bash
-   python3 ~/.claude/scripts/review/fix_loop_end.py escape --state <run folder>/review-core-state.json --escape "file=<path>|class=<class>|level=<must-fix|should-fix|nit>[|rule_id=<pack>:<rule>]|gate_missed=<review|drift-gate|test-intent|stage|coder|eng-spec>|guard=<type|convention|gotcha|rule|check|none|n-a>|desc=<one line>" [--escape ...] [--lane <lane>]
-   python3 ~/.claude/scripts/review/fix_loop_end.py reply --state <run folder>/review-core-state.json --aikido "<path>:<line>=<comment_id>" [--aikido ...] [--pr <number>]
-   ```
+     Then write their `notes`, `replies` and `failures`, `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit` to `<run folder>/review-stop.md`. When `credit` is not `recorded`, say that the push check will remind about this tree when it changes code (it never blocks the push) and why, and that merge needs the credit.
 
    - `--escape`, one per distinct defect: only for findings the caller pasted in the args, when the args say the user reported it, on code a prior `/review` on this branch already passed, and it is a defect, not a new requirement or a change of direction. Before you log it, read `~/.claude/skills/_shared/escape-ratchet.md` and pick `guard`, without pausing. `--lane <lane>` when the args name one. When the user reports the defect after the run, run the same command then; a repeat logs nothing twice.
    - `--aikido`, one per finding that is an Aikido PR comment (`author` is `aikido-pr-checks[bot]`, or the body carries `@AikidoSec` / `app.aikido.dev`, and it has a `comment_id`). With them, `--pr` with the PR number the findings came with. A repeat posts nothing twice.
 
    State a proposed escape guard in your closing line; on resume, a coder applies it when the user accepts it.
+
+3. **End the run.** Per `fork-runner.md`, make `<run folder>/review-stop.md` your final reply. A STOP that waits on the user (an `ask`, a `blocker`, a `failed_check`, or `open` findings) ends with `To go on: /fix resume <your feedback>`; a finished run with `credit: recorded` has no `To go on:` line.
+
+4. **Resume** (the task text starts with `resume`; the rest is the user's reply to `<run folder>/review-stop.md`). Read `<run folder>/review-stop.md` and `<state>`.
+   - The loop stopped on `action: ask`: apply each ruling to its ask in `<state>` (accept: it becomes a fix; reject: it stays as is), then go on at the review loop's Step 6 with the rulings made, and go on at step 2.
+   - The loop ended `action: done`: rewrite `<run folder>/fix-findings.json` from the reply in the step 1 format, one finding per file or change the reply names, and start a new loop at step 1 with a fresh `<state>`. A reply that names no finding starts no loop: run step 2's `escape` command for a defect it reports, and end with the last stop.
 
 ## Arguments
 

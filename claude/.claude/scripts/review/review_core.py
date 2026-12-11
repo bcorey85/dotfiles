@@ -14,8 +14,6 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
   verify  --state FILE [--skipped SKIPS_JSON]
   check-final --state FILE
   schema
-
-fix_loop_end.py runs /fix's escape and reply commands over this state.
 """
 
 import argparse

@@ -19,6 +19,10 @@ The caller gives you:
 - A lane, for the rows below, when the caller names one.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
 - `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
+- Seeded findings (/fix): a findings file the caller wrote, each finding with `file`, `line`, `severity` (`fix`, `ask`
+  or `advisory`), `title`, `detail`, `level`, `rule_id` and `class`.
+- `<max rounds>`: 2, or 1 when the caller names 1.
+- A coder model, when the caller names one: pass it as `model` to every coder you dispatch.
 
 Keep `<state>`: write the round number, the reviewers sent, every finding
 with its status (`fix`, `ask`, `advisory`, `fixed`, `skipped: <reason>`, `rejected: <reason>`) and every check result
@@ -29,10 +33,13 @@ to it with the Write tool after each step, so a stop or a resume can rebuild whe
 Run `git -C <repo> diff --stat <base>`, `git -C <repo> diff --numstat <base>` and `git -C <repo> status --short`.
 The round's files are every changed tracked file plus every untracked file. Added lines are the sum of the numstat
 first column over every file. A file is a test file when its basename holds `test` or it sits under `tests/`. A file
-is new when it is untracked or added. An empty diff ends the loop: reason `empty_diff`.
+is new when it is untracked or added. An empty diff ends the loop: reason `empty_diff`, except in round 1 with
+seeded findings.
 
 ## Step 2: choose the reviewers
 
+- Round 1 with seeded findings: no reviewer. The seeded findings are the round's findings, each under the heading its
+  `severity` names; go to Step 4.
 - `phase` scope: `test-reviewer` when any test file changed, else no reviewer at all (go to Step 5's check).
 - Other scopes, round 1: `code-reviewer` and `docs-reviewer`; plus `test-reviewer` when any test file changed; plus
   `domain-language-reviewer` when the repo tracks a glossary (`git ls-files ':(icase,glob)**/glossary.md'`); plus,
@@ -110,6 +117,7 @@ same three), with its reviewer, `file:line`, level and rule id.
 - `fix` → status `fix`, except a fix on `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` or `settings.json`, which becomes
   an `ask`.
 - `ask` → status `ask`. Nit → `advisory`: never sent to a coder.
+- A seeded finding is marked `seeded` in `<state>`.
 - A finding with a `PLAN-IMPACT:` block goes to the caller's plan-impact rules with the block whole.
 
 ## Step 5: fix, then verify
@@ -178,9 +186,9 @@ Then verify, in this order:
    lines after the result line, then verify again. After two failing check passes in a row, end the loop:
    reason `check_still_failing`. A `setup fault` result ends the loop: reason `check_setup_fault`.
 5. **Round.** Mark each fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When the pass changed
-   nothing, end the loop: `all_fixes_skipped` when it skipped every fix, else `no_code_change`. When this was round 2,
-   end the loop: reason `max_rounds_reached` (the round-2 fix is checked, never reviewed again). Else start round 2 at
-   Step 1.
+   nothing, end the loop: `all_fixes_skipped` when it skipped every fix, else `no_code_change`. When this was round
+   `<max rounds>`, end the loop: reason `max_rounds_reached` (its fix is checked, never reviewed again). Else start
+   round 2 at Step 1.
 
 When no `fix` is open after a review: run the full check (Step 5.4) once on the tree, then go to Step 6. With no ask
 open either, end the loop: reason `no_actionable_findings`.
@@ -218,8 +226,9 @@ NA when it could not check. List the gaps, the deferred rows and the human-only 
 
 ## Rows
 
-When the caller names a lane (`code` or `eng-spec` for /code, `verify` for /close-branch), write the rows from
-`<state>` at the loop's end, one plain Bash call per row, each path and free-text value single-quoted:
+When the caller names a lane (`code` or `eng-spec` for /code and /fix, `verify` for /close-branch), write the rows
+from `<state>` at the loop's end, one plain Bash call per row, each path and free-text value single-quoted. A seeded
+finding gets no row:
 
 - Each reviewer of each round: `~/.claude/skills/review/log-review-finding kind=run 'root=<repo>' lane=<lane>
   scope=<scope> iter=<round> gate=<reviewer> source=round diff_base=<base> n_findings=<n> result=<PASS|PASS WITH

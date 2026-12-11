@@ -12,33 +12,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from toolkit_paths import REVIEW_DIR
 
-CORE_SCRIPT = os.environ.get("REVIEW_CORE_SCRIPT", str(REVIEW_DIR / "review_core.py"))
 SCRIPT = os.environ.get("FIX_LOOP_END_SCRIPT", str(REVIEW_DIR / "fix_loop_end.py"))
-
-
-def run_core(*args):
-    proc = subprocess.run([sys.executable, CORE_SCRIPT, *args], capture_output=True, text=True)
-    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
-    return proc.returncode, payload, proc.stderr
 
 
 def write_text(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text)
-
-
-GRADES = {"advisory": ("nit", "core:N", "other")}
-DEFAULT_GRADE = ("should-fix", "core:S4", "bug")
-
-
-def graded(finding):
-    level, rule_id, finding_class = GRADES.get(finding["severity"], DEFAULT_GRADE)
-    return {"level": level, "rule_id": rule_id, "class": finding_class, **finding}
-
-
-def write_findings(path, findings):
-    write_text(path, json.dumps({"findings": [graded(finding) for finding in findings]}))
 
 
 class FixFollowUpTest(unittest.TestCase):
@@ -63,15 +43,10 @@ class FixFollowUpTest(unittest.TestCase):
 
     def fixed_state(self):
         root, repo = self.make_repo()
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        state = os.path.join(root, "state.json")
-        run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--max-rounds", "1")
-        fpath = os.path.join(root, "f.json")
-        write_findings(fpath, [{"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"}])
-        run_core("record", "--state", state, "--in", fpath)
-        write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return b + a\n")
-        _, ver, _ = run_core("verify", "--state", state)
-        self.assertEqual([item["file"] for item in ver["next"]["fixed"]], ["app.py"])
+        state = os.path.join(root, "fix-loop-end.json")
+        fixed = {"file": "app.py", "line": 2, "title": "Wrong op", "status": "fixed"}
+        loop_end = {"repo": repo, "reason": "max_rounds_reached", "blocker": None, "findings": [fixed]}
+        write_text(state, json.dumps(loop_end))
         return root, state
 
     def run_core_env(self, env, *args):

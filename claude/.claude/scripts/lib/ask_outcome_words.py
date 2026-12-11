@@ -11,7 +11,7 @@ WANTED_CHANGE_KEY = "wanted_change"
 SESSION_MAY_REJECT_WANTED = "a session may reject a wanted change itself; only an accept needs the user"
 # The ask entry key that lists the AC ids a user-only phase ask names.
 CRITERIA_KEY = "criteria"
-APPROVAL_REASON = "a fix coder edited an approval-only file"
+APPROVAL_REASON = "a fix coder edited a protected file"
 # The mark a listing prints in front of or after a `user_only` ask.
 USER_ONLY_MARK = "[user only]"
 REJECTED = "rejected"

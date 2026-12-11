@@ -6,7 +6,7 @@ One concept, one word. Use the canonical term; never a name it lists under Avoid
 
 ### dispatch
 
-_verb_ · `Agent` tool call; `FORK_AGENT_TYPE` in `claude/.claude/scripts/lib/agent_names.py`
+_verb_ · `Agent` tool call
 
 Start a subagent with a prompt.
 
@@ -36,7 +36,7 @@ Merge a finished branch into the main branch and push it.
 
 ### ticket
 
-_noun_ · `TICKET_FILE_NAME` in `claude/.claude/scripts/lib/plan_format.py`
+_noun_ · `TICKET_FILE_NAME` in `claude/.claude/scripts/lib/plan_criteria.py`
 
 The work item a branch builds, from a tracker or the queue, with its ACs.
 
@@ -144,7 +144,7 @@ A question a coder's report leaves open on its `OPEN QUESTIONS:` line.
 
 _noun_ · `claude/.claude/scripts/lib/signoff_lines.py`
 
-The plan's record of rulings and sign-offs (eng-spec's `03-decisions.md`); `signoff_lines.py` is its one reader.
+The plan's record of rulings and sign-offs (eng-spec's `03-decisions.md`); `signoff_lines.py` parses its sign-off lines.
 
 Avoid: "decision ledger"
 
@@ -222,7 +222,7 @@ Avoid: "criterion"
 
 _noun_ · `claude/.claude/scripts/code/coder_packet.py`
 
-The block /code puts in the coder brief for one plan phase.
+The block /code puts in the coder's prompt for one plan phase.
 
 Avoid: "brief" for the coder's prompt (a brief starts a lane)
 
@@ -310,7 +310,7 @@ The identity of a tree's content against its base; the work tree uses `work_tree
 
 _noun_ · `FORK_AGENT_TYPE` in `claude/.claude/scripts/lib/agent_names.py`
 
-The forked agent that runs the `/code`, `/review` and `/fix` steps.
+The forked agent that runs the `/code` and `/fix` steps.
 
 Avoid: "fork" alone (also a herdr worktree fork), "code fork"
 

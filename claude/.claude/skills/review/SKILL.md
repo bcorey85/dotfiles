@@ -14,7 +14,7 @@ allowed-tools: [Agent, Bash, Read, Write]
    - a `handoff:` block or a brief file in the session scratchpad: Write its text to `<run folder>/review-notes.txt`; it is the loop's notes
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
    - `base=<ref>`: `<base>` is that ref and `<scope>` is `branch-exit`; else `<scope>` is `standalone`
-   - With no `base=`, `<base>` is the newest branch commit you reviewed before (none: the merge base with the default branch, `git merge-base HEAD main`, else `master`), uncommitted work included.
+   - With no `base=`, `<base>` is the newest branch commit you reviewed before (none: the merge base with the default branch, `git merge-base HEAD <ref>`, with `<ref>` the remote's default branch, else the first that exists of `origin/master`, `origin/main`, `master`, `main`), uncommitted work included.
    - `plan=<path>`: the plan
    - `+fast`: pass `model: "haiku"` to every reviewer and coder you dispatch
    - `--repo <absolute path>` when the work lives outside your cwd's repo: that path is `<repo>`
@@ -24,7 +24,7 @@ allowed-tools: [Agent, Bash, Read, Write]
 
    With `findings=`, do step 1a first. Then run the review loop in `~/.claude/skills/_shared/review-loop.md` with those inputs. Make no edit in the repo until it ends.
 
-1a. **Seed the findings** (`findings=` only). With no `base=`, `<base>` is the merge base with the default branch (`git merge-base HEAD <ref>`, with `<ref>` the remote's default branch, else the first that exists of `origin/master`, `origin/main`, `master`, `main`), uncommitted work included. Write a fresh `<state>` at `<run folder>/review-loop.md`. `<stamp>` is this run's `date -u +%Y%m%dT%H%M%SZ`, so a second seeded run never overwrites the first run's files. Write the findings to `<run folder>/seeded-findings-<stamp>.json`; they are the loop's seeded findings, fixed in round 1 before any reviewer runs:
+1a. **Seed the findings** (`findings=` only). With no `base=`, `<base>` is step 1's merge base with the default branch, never the newest reviewed commit. Write a fresh `<state>` at `<run folder>/review-loop.md`. `<stamp>` is this run's `date -u +%Y%m%dT%H%M%SZ`, so a second seeded run never overwrites the first run's files. Write the findings to `<run folder>/seeded-findings-<stamp>.json`; they are the loop's seeded findings, fixed in round 1 before any reviewer runs:
 
    ```json
    {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>"}]}

@@ -37,11 +37,11 @@ FINDING_KEYS = ("file", "line", "title", "status")
 
 
 class LoopEndError(Exception):
-    """The loop-end.json file is missing, unreadable or not in the documented shape."""
+    """The loop-end file is missing, unreadable or not in the documented shape."""
 
 
 def load_loop_end(path):
-    """The loop-end.json object; raises LoopEndError naming the file and the first field out of shape."""
+    """The loop-end file's object; raises LoopEndError naming the file and the first field out of shape."""
     try:
         with open(path, encoding="utf-8") as handle:
             loop_end = json.load(handle)

@@ -45,9 +45,7 @@ CODE_FORK_DENY_REASON = (
     "active. For /code's phase coder, run `python3 ~/.claude/scripts/code/code_phase.py after-coder <agentId>`; for "
     "every other child, run `python3 ~/.claude/scripts/code/code_wait.py agent <agentId>`. Set the Bash timeout to "
     "600000, run it again while it prints `Still working`, then go on with the step that waits on its report. After "
-    "the wait, write "
-    "your stop file again before you hand back: a waited-on /review run writes a newer stop file of its "
-    "own."
+    "the wait, write your stop file again before you hand back."
 )
 
 

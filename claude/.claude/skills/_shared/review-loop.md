@@ -24,7 +24,7 @@ The caller gives you:
 - `<round budget>`: 2, or 1 when the caller names 1.
 - A coder model, when the caller names one: pass it as `model` to every coder you dispatch.
 
-Keep `<state>`: write the round number, the reviewers sent, every finding
+Keep `<state>`: write the round number, the reviewers sent, every stray file with its diff path, every finding
 with its status (`fix`, `ask`, `advisory`, `fixed`, `skipped: <reason>`, `rejected: <reason>`) and every check result
 to it with the Write tool after each step, so a stop or a resume can rebuild where the loop stands.
 
@@ -177,7 +177,7 @@ Then verify, in this order:
    `<run folder>/round<r>-strays.diff`, and carry the file and that path to the result block's `strays`.
 3. **Guards.** When the pass removed a non-test line that opens or ends a transaction or takes a lock (`transaction(`,
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
-   put every file of the pass back from `<pre-pass tree>` and end the loop: reason `fix_removed_guard`. When the diff at the loop's start added lines
+   put every file of the pass back from `<pre-pass tree>`, drop only the `strays` entries this pass added (those with this round's `round<r>-strays.diff`), and end the loop: reason `fix_removed_guard`. When the diff at the loop's start added lines
    and the passes together removed half or more of them, end the loop: reason `fix_gutted_change`.
 4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
    <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,

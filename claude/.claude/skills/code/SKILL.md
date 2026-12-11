@@ -136,10 +136,9 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. Its lane is `eng-spec` for an eng-spec plan, else `code`. When the user ruled that a CI run is the test gate, name that run as its CI gate. Make no edit in the repo until it ends.
 
    e. **Route its result.**
-      - Every route: name each `strays` line that is not `none` in `<run folder>/stop.md` or the phase-end report.
-      - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.
-      - A blocker, a failing check, or an open finding → STOP: the phase does not end; name each reason and the open findings.
-      - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, with a plan file, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>`; with none, skip the tick. Then go to the phase end.
+      - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) and each `strays` line that is not `none` in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.
+      - A blocker, a failing check, or an open finding → STOP: the phase does not end; name each reason, the open findings and each `strays` line that is not `none`.
+      - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `strays` line that is not `none`, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, with a plan file, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>`; with none, skip the tick. Then go to the phase end.
 
    With two parallel coders, run a-c for each before d.
 

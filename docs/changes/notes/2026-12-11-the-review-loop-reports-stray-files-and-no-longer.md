@@ -19,8 +19,9 @@ queue: "432"
 ## Change
 
 - `_shared/review-loop.md` Step 5.2 (Strays) no longer puts a stray file back. It appends each stray's diff to `<run folder>/round<r>-strays.diff` and carries the file and that path to the result block.
+- Strays are kept in `<state>`, and a `fix_removed_guard` put-back drops that pass's own entries from `strays`.
 - The result block gains `strays: <one line each: file, and the diff path; none when no pass left one>`.
-- The fix-coder prompt line that said an out-of-scope edit may be put back after the pass is gone.
+- The fix-coder prompt line that said a stray file may be put back after the pass is gone.
 - The pre-pass tree stays: Step 5.3 (Guards) puts every file of the pass back on `fix_removed_guard`, and the stray listing diffs against it.
 - `/review`, `/code`, `/close-branch` and `/fix` show each `strays` line that is not `none` in their report (`/code`'s `stop.md` or phase-end report, `/close-branch`'s recap, `/fix`'s `review-stop.md`). No new route or stop.
 
@@ -34,7 +35,7 @@ user rule
 
 ## Result
 
-A fix pass's out-of-scope edit stays in the tree and the user sees it named with its diff. No rule-meter run: see `unmeasured`.
+A fix pass's stray file stays in the tree and the user sees it named with its diff. No rule-meter run: see `unmeasured`.
 
 ## Watch
 

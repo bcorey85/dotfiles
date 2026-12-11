@@ -227,6 +227,28 @@ class ConcentrationGateTest(unittest.TestCase):
 
         self.assertEqual([finding.path for finding in findings], ["src/big.py"])
 
+    def test_collapse_findings_flag_lines_moved_from_a_flagged_file_into_a_new_file(self):
+        body = [f"value_number_{number} = compute_the_value({number})\n" for number in range(810)]
+        self.write("src/big.py", "".join(body))
+        self.git("add", "-A")
+        self.git(*GIT_IDENTITY, "commit", "-q", "-m", "big")
+        for number in range(5):
+            body.append(f"fix_line_{number} = compute_the_value({number})\n")
+            self.write("src/big.py", "".join(body))
+            self.git("add", "-A")
+            self.git(*GIT_IDENTITY, "commit", "-q", "-m", f"fix: patch {number}")
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+        self.write("src/big.py", "".join(body[150:]))
+        self.write("src/part.py", "".join(body[:150]))
+        self.git("add", "-A")
+        self.git(*GIT_IDENTITY, "commit", "-q", "-m", "split")
+
+        findings = concentration.collapse_findings(self.repo, base)
+
+        self.assertEqual([finding.path for finding in findings], ["src/big.py", "src/part.py"])
+        part = findings[1]
+        self.assertGreaterEqual(part.fix_commits, concentration.COLLAPSE_THRESHOLD)
+
     def test_churn_counts_only_fix_commits_after_the_last_collapse_merge(self):
         day_ago = int(time.time()) - 86_400
         moment = iter(range(day_ago, day_ago + 3_600, 60))

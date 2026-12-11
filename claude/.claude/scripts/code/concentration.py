@@ -29,7 +29,7 @@ from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 from fix_churn import COLLAPSE_THRESHOLD, churn_summary, fix_commit_counts
-from moved_lines import moved_added_lines
+from moved_lines import moved_added_lines, moved_pairs
 from numstat import added_lines_by_group, changed_lines_by_path
 from script_utils import git_output, rounded_percent
 from source_paths import is_code_path, is_doc_path, is_gate_counted, is_test_path, is_uncounted_path, module_of
@@ -98,6 +98,10 @@ class GrownFile(NamedTuple):
     limit: int
 
 
+def _limit_of(path):
+    return TEST_HELPER_SINK_LIMIT if is_test_helper_sink(path) else GODFILE_LINE_LIMIT
+
+
 def net_grown_files(repo_dir, numstat_text, new_paths):
     """The existing counted files the diff grows by net lines, with each one's committed line count and limit."""
     grown = []
@@ -111,7 +115,7 @@ def net_grown_files(repo_dir, numstat_text, new_paths):
         text = committed_file_text(repo_dir, path)
         if text is None:
             continue
-        limit = TEST_HELPER_SINK_LIMIT if is_test_helper_sink(path) else GODFILE_LINE_LIMIT
+        limit = _limit_of(path)
         grown.append(GrownFile(path, net_growth, len(text.splitlines()), limit))
     return grown
 
@@ -132,25 +136,89 @@ class CollapseFinding(NamedTuple):
         return self.fix_commits >= COLLAPSE_THRESHOLD
 
 
+def _moved_to_new(pairs, new_paths):
+    """({source: lines moved to a new file}, {new path: {source: lines}}) for the unambiguous moved pairs."""
+    moved_out = {}
+    moved_in = {}
+    for (source, destination), count in pairs.items():
+        if destination not in new_paths or source in new_paths or source == destination:
+            continue
+        moved_out[source] = moved_out.get(source, 0) + count
+        moved_in.setdefault(destination, {})[source] = count
+    return moved_out, moved_in
+
+
+def _effective_grown(path, net_growth, moved_out_lines, line_count):
+    """A GrownFile whose growth and line count still include the lines moved out of it to a new file."""
+    return GrownFile(path, net_growth + moved_out_lines, line_count + moved_out_lines, _limit_of(path))
+
+
+def _moved_source_files(repo_dir, changed, moved_out, grown_paths):
+    """The effective GrownFile of each existing file that moved lines to a new file without itself net-growing."""
+    sources = []
+    for path in sorted(moved_out):
+        if path in grown_paths or path not in changed or not is_code_path(path):
+            continue
+        text = committed_file_text(repo_dir, path)
+        if text is None:
+            continue
+        added, deleted = changed[path]
+        sources.append(_effective_grown(path, added - deleted, moved_out[path], len(text.splitlines())))
+    return sources
+
+
+def _inherited_findings(repo_dir, destinations, moved_in, flagged, counts):
+    """The findings of the new files that received lines from a flagged source: the fix count is the largest of
+    those sources' counts and the new file's own, so a split inherits churn instead of resetting it to zero."""
+    findings = []
+    for path in destinations:
+        from_flagged = {source: lines for source, lines in moved_in[path].items() if source in flagged}
+        if not from_flagged:
+            continue
+        text = committed_file_text(repo_dir, path)
+        if text is None:
+            continue
+        inherited = max([counts.get(source, 0) for source in from_flagged] + [counts.get(path, 0)])
+        finding = CollapseFinding(path, sum(from_flagged.values()), len(text.splitlines()), _limit_of(path),
+                                  inherited)
+        if finding.oversized or finding.churned:
+            findings.append(finding)
+    return findings
+
+
 def collapse_findings(repo_dir, base):
     """The CollapseFinding of each file the diff `base...HEAD` grows by net lines that is over its line limit or has
-    COLLAPSE_THRESHOLD fix commits since its last collapse pass, or None when git cannot read the diff or the log."""
+    COLLAPSE_THRESHOLD fix commits since its last collapse pass, or None when git cannot read the diff or the log.
+    Lines git unambiguously moved from an existing file to a new file count as growth of the source, and a new file
+    that received lines from a flagged source inherits its fix count, so moving a flagged file's lines into a new
+    file cannot dodge the check. A moved block whose text is duplicated on either side is unattributed."""
     numstat_text = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", f"{base}...HEAD")
     new_files_numstat = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=A",
                                    f"{base}...HEAD")
-    if numstat_text is None or new_files_numstat is None:
+    pairs = moved_pairs(repo_dir, "--no-renames", f"{base}...HEAD")
+    if numstat_text is None or new_files_numstat is None or pairs is None:
         return None
 
     new_paths = set(changed_lines_by_path(new_files_numstat))
+    moved_out, moved_in = _moved_to_new(pairs, new_paths)
     grown = net_grown_files(repo_dir, numstat_text, new_paths)
-    if not grown:
+    grown = [_effective_grown(file.path, file.net_growth, moved_out.get(file.path, 0), file.line_count)
+             for file in grown]
+    changed = changed_lines_by_path(numstat_text)
+    sources = grown + _moved_source_files(repo_dir, changed, moved_out, {file.path for file in grown})
+    destinations = [path for path in sorted(moved_in) if is_code_path(path)]
+    candidates = [file.path for file in sources] + destinations
+    if not candidates:
         return []
-    counts = fix_commit_counts(repo_dir, paths=[file.path for file in grown])
+    counts = fix_commit_counts(repo_dir, paths=candidates)
     if counts is None:
         return None
 
-    findings = [CollapseFinding(*file, counts.get(file.path, 0)) for file in grown]
-    return [finding for finding in findings if finding.oversized or finding.churned]
+    findings = [CollapseFinding(*file, counts.get(file.path, 0)) for file in sources]
+    findings = [finding for finding in findings if finding.oversized or finding.churned]
+    flagged = {finding.path for finding in findings}
+    findings += _inherited_findings(repo_dir, destinations, moved_in, flagged, counts)
+    return sorted(findings, key=lambda finding: finding.path)
 
 
 def rust_test_fanout_warnings(repo_dir, new_paths):

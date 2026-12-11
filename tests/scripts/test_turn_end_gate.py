@@ -560,11 +560,7 @@ class PermissionQuestionTest(GateRepoCase):
     def test_a_question_about_an_outward_or_lasting_step_passes(self):
         for message in ("The fix is ready. Do you want me to commit it?", "Tests pass. Should I push the branch?",
                         "The build is green. Want me to deploy it to production?",
-                        "The old rows are unused. Shall I delete them from the database?",
-                        "Found a duplicate from the earlier run. Want me to stop the duplicate local process?",
-                        "A server is still holding the port. Want me to kill the leftover server?",
-                        "The ruleset still allows force pushes. Want me to update it through the GitHub API?",
-                        "Protection is off. Should I change the branch protection ruleset via the API?"):
+                        "The old rows are unused. Shall I delete them from the database?"):
             with self.subTest(message=message):
                 self.assert_passes(message)
 

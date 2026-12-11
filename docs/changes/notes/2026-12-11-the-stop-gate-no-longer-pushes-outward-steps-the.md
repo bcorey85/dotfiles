@@ -19,7 +19,7 @@ permission_question's OUTWARD_STEP gains three narrow branches: stopping, killin
 
 ## Evidence
 
-Two sightings: a stop-gate push to stop a duplicate local process the classifier denies as destructive, and a block on a reply ending before a GitHub ruleset change via the API that leaves the machine. In a scratch replay before the fix, closing_question returned the offer for stop-the-duplicate-process, kill-the-leftover-server, restart-the-worker-process, update-it-through-the-GitHub-API and change-the-branch-protection-ruleset messages; after the fix all five are exempt while local controls (fix the report, stop the test runner) are still sent back. tests/lint.sh passed on both edited files; test_turn_end_gate.py (82 tests, four cases added to the outward-step test) passed through tests/parallel_tests.py from the edited worktree.
+Two sightings: a stop-gate push to stop a duplicate local process the classifier denies as destructive, and a block on a reply ending before a GitHub ruleset change via the API that leaves the machine. In a scratch replay before the fix, closing_question returned the offer for stop-the-duplicate-process, kill-the-leftover-server, restart-the-worker-process, update-it-through-the-GitHub-API and change-the-branch-protection-ruleset messages; after the fix all five are exempt while local controls (fix the report, stop the test runner) are still sent back. tests/lint.sh passed on both edited files; test_permission_question.py (2 tests) and test_turn_end_gate.py (82 tests) passed through tests/parallel_tests.py from the edited worktree.
 
 ## Result
 

@@ -11,15 +11,16 @@ evidence: ["user rule", "agent-evals#443"]
 watches: []
 test: ""
 asked: "2026-12-11: fold the fix skill into the review skill as a findings input that seeds the loop, keep the pathless-file resolve step and the escape and Aikido reply logging, route the comment skill to review, and delete the fix skill"
-unmeasured: "A fold of existing procedure steps from /fix into /review with no new judgment line; the rule meter has no cell for a skill move. Ships on the user ruling."
+proof: ["user ruling 2026-12-11: fold /fix into /review findings= and delete /fix", "orchestrating session ruling 2026-12-11: each seeded run gets its own findings file", "change note 2026-12-11-fix-runs-the-review-loop-from-skill-prose"]
 impact: {"metric": "", "before": "", "after": "", "unit": "", "finding": ""}
 queue: "443"
 ---
 
 ## Change
 
-- `claude/.claude/skills/review/SKILL.md`: new `findings=` input (step 1a) writes `<run folder>/seeded-findings.json`, grades by severity-core, resolves a pathless finding's file first, and seeds round 1 with no reviewer; `lane:`, `no-review` (round budget 1) and `+fast` map as /fix mapped them. New step 2a writes `<run folder>/loop-end.json` and runs `fix_loop_end.py escape` and `reply` with /fix's escape, Aikido and escape-ratchet rules. The seeded mode runs inline in the main session, as plain /review does.
+- `claude/.claude/skills/review/SKILL.md`: new `findings=` input (step 1a) writes `<run folder>/seeded-findings-<stamp>.json`, one file per run so a second seeded run in the same worktree never overwrites the first, grades by severity-core, resolves a pathless finding's file first, and seeds round 1 with no reviewer; `lane:`, `no-review` (round budget 1) and `+fast` map as /fix mapped them. New step 2a writes `<run folder>/loop-end-<stamp>.json` and runs `fix_loop_end.py escape` and `reply` with /fix's escape, Aikido and escape-ratchet rules. The seeded mode runs inline in the main session, as plain /review does.
 - `claude/.claude/skills/fix/` deleted.
+- Rule files edited: `claude/.claude/skills/review/SKILL.md`, `claude/.claude/skills/fix/SKILL.md` (deleted), `claude/.claude/skills/cc/SKILL.md`, `claude/.claude/skills/test-audit/SKILL.md`, `claude/.claude/skills/pr-comments/SKILL.md`, `claude/.claude/skills/peer-review/SKILL.md`, `claude/.claude/skills/escape/SKILL.md`, `claude/.claude/skills/debug/SKILL.md`, `claude/.claude/skills/close-branch/SKILL.md`, `claude/.claude/skills/_shared/escape-ratchet.md`, `claude/.claude/skills/_shared/fork-runner.md`, `claude/.claude/agents/code-fork.md`, `claude/.claude/agents/test-intent-reviewer.md`.
 - `claude/.claude/skills/cc/SKILL.md` hands change entries to `/review findings=`.
 - `/fix` references now name `/review findings=` in `skills/test-audit`, `skills/pr-comments`, `skills/peer-review`, `skills/escape`, `skills/debug`, `skills/close-branch`, `skills/_shared/escape-ratchet.md`, `skills/_shared/fork-runner.md`, `agents/code-fork.md`, `agents/test-intent-reviewer.md` and their opencode ports.
 - Script text only: `scripts/agent-model-guard.sh` deny reason names skill `code` alone; `scripts/review/deferred_push_check.py` closing line, `scripts/review/fix_loop_end.py` docstring and help, and docstrings or comments in `scripts/gates/wait_loop_gate.py`, `scripts/gates/fork_write_scope.py`, `scripts/lib/agent_names.py`, `scripts/code/code_relay.py`, `scripts/review/open_child_gate.py` and `scripts/review/review_driver.py`. `fix_loop_end.py`'s file contract is unchanged.

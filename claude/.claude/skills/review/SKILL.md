@@ -24,7 +24,7 @@ allowed-tools: [Agent, Bash, Read, Write]
 
    With `findings=`, do step 1a first. Then run the review loop in `~/.claude/skills/_shared/review-loop.md` with those inputs. Make no edit in the repo until it ends.
 
-1a. **Seed the findings** (`findings=` only). With no `base=`, `<base>` is the merge base with the default branch (`git merge-base HEAD <ref>`, with `<ref>` the remote's default branch, else the first that exists of `origin/master`, `origin/main`, `master`, `main`), uncommitted work included. Write a fresh `<state>` at `<run folder>/review-loop.md` and remove any `<run folder>/loop-end.json` left from an earlier run. Write the findings to `<run folder>/seeded-findings.json`; they are the loop's seeded findings, fixed in round 1 before any reviewer runs:
+1a. **Seed the findings** (`findings=` only). With no `base=`, `<base>` is the merge base with the default branch (`git merge-base HEAD <ref>`, with `<ref>` the remote's default branch, else the first that exists of `origin/master`, `origin/main`, `master`, `main`), uncommitted work included. Write a fresh `<state>` at `<run folder>/review-loop.md`. `<stamp>` is this run's `date -u +%Y%m%dT%H%M%SZ`, so a second seeded run never overwrites the first run's files. Write the findings to `<run folder>/seeded-findings-<stamp>.json`; they are the loop's seeded findings, fixed in round 1 before any reviewer runs:
 
    ```json
    {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>"}]}
@@ -38,15 +38,15 @@ allowed-tools: [Agent, Bash, Read, Write]
    - `action: done`: with `findings=`, run step 2a first. Report `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit`. When `credit` is not `recorded`, say that the push check will remind about this tree when it changes code (it never blocks the push) and why, and that merge needs the credit.
    - `action: ask`: put each ask to the user (id, file:line, title, detail) and stop. Never rule an ask yourself. Once the user rules, go on at step 3: `/review resume <ruling>`.
 
-2a. **Log escapes and Aikido replies** (`findings=` only). Write `<run folder>/loop-end.json` from the result block and `<state>`, then run each of these that applies; a failure never blocks:
+2a. **Log escapes and Aikido replies** (`findings=` only). Write `<run folder>/loop-end-<stamp>.json` from the result block and `<state>`, then run each of these that applies; a failure never blocks:
 
    ```json
    {"repo": "<repo>", "reason": "<reason>", "blocker": "<blocker text>" | null, "findings": [{"file": "<path>", "line": 1, "title": "<title>", "status": "<fixed|skipped|rejected|open|advisory>", "reason": "<skip or reject reason>"}]}
    ```
 
    ```bash
-   python3 ~/.claude/scripts/review/fix_loop_end.py escape --state <run folder>/loop-end.json --escape "file=<path>|class=<class>|level=<must-fix|should-fix|nit>[|rule_id=<pack>:<rule>]|gate_missed=<review|drift-gate|test-intent|stage|coder|eng-spec>|guard=<type|convention|gotcha|rule|check|none|n-a>|desc=<one line>" [--escape ...] [--lane <lane>]
-   python3 ~/.claude/scripts/review/fix_loop_end.py reply --state <run folder>/loop-end.json --aikido "<path>:<line>=<comment_id>" [--aikido ...] [--pr <number>]
+   python3 ~/.claude/scripts/review/fix_loop_end.py escape --state <run folder>/loop-end-<stamp>.json --escape "file=<path>|class=<class>|level=<must-fix|should-fix|nit>[|rule_id=<pack>:<rule>]|gate_missed=<review|drift-gate|test-intent|stage|coder|eng-spec>|guard=<type|convention|gotcha|rule|check|none|n-a>|desc=<one line>" [--escape ...] [--lane <lane>]
+   python3 ~/.claude/scripts/review/fix_loop_end.py reply --state <run folder>/loop-end-<stamp>.json --aikido "<path>:<line>=<comment_id>" [--aikido ...] [--pr <number>]
    ```
 
    Report their `notes`, `replies` and `failures` with step 2's report.

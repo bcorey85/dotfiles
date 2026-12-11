@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""The /review findings= commands that run after the review loop ends, over the `loop-end.json` file /review writes:
+"""The /review findings= commands that run after the review loop ends.
+
+They read the `loop-end-<stamp>.json` file /review writes:
 
   {"repo": "<absolute root>", "reason": "<loop end reason>", "blocker": "<text>" | null,
    "findings": [{"file": "<repo path>", "line": <n>, "title": "<title>",

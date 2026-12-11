@@ -1,4 +1,8 @@
-"""Live processes by working directory, for herdr-worktree-prune: who is inside a worktree, and a bounded wait."""
+"""Live processes by working directory, for herdr-worktree-prune: who is inside a worktree, and a bounded wait.
+
+A Claude Code bg-spare (its command line carries `--bg-spare`) is an idle spare no session writes from;
+it is marked `bg_spare` and never holds its tree.
+"""
 from __future__ import annotations
 
 import dataclasses
@@ -18,6 +22,7 @@ class Process:
     pid: int
     name: str
     cwd: str
+    bg_spare: bool = False
 
 
 def proc_is_usable():
@@ -35,6 +40,20 @@ def process_name(pid):
         return "?"
 
 
+def cmdline_args(pid):
+    """The process's command-line arguments from /proc, or () when it cannot be read."""
+    try:
+        raw = pathlib.Path(f"{PROC_ROOT}/{pid}/cmdline").read_bytes()
+    except OSError:
+        return ()
+    return tuple(part.decode(errors="replace") for part in raw.split(b"\0") if part)
+
+
+def is_bg_spare(args):
+    """Whether command-line `args` mark a Claude Code idle spare (`--bg-spare`)."""
+    return any(arg == "--bg-spare" or arg.startswith("--bg-spare=") for arg in args)
+
+
 def processes_from_proc():
     processes = []
     for entry in os.listdir(PROC_ROOT):
@@ -46,7 +65,7 @@ def processes_from_proc():
             continue  # another user's process, or one that just ended
         name = process_name(entry)
         cwd = real(target)
-        processes.append(Process(int(entry), name, cwd))
+        processes.append(Process(int(entry), name, cwd, is_bg_spare(cmdline_args(entry))))
     return processes
 
 
@@ -89,7 +108,7 @@ def wait_for_processes_to_leave(tree_path, seconds):
         processes = read_processes()
         if processes is None:
             return
-        if not any(inside(process.cwd, tree_real) for process in processes):
+        if not any(inside(process.cwd, tree_real) and not process.bg_spare for process in processes):
             return
         remaining = deadline - time.monotonic()
         if remaining <= 0:

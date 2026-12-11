@@ -317,7 +317,22 @@ class AppendJsonlRowTest(unittest.TestCase):
         self.assertEqual(appended_row["commit"], "1234e56")
         self.assertEqual(appended_row["ticket"], "77")
         self.assertEqual(appended_row["branch"], "2026")
-        self.assertEqual(appended_row["schema_version"], 2)
+        self.assertEqual(appended_row["schema_version"], 3)
+
+    def test_a_branch_recap_row_keeps_digit_only_shas_as_strings_in_its_own_file_at_schema_version_1(self):
+        string_keys = ("base", "line_commit", "diff_base", "credit_at", "patch_id")
+        row_fields = dict.fromkeys(string_keys, "1234567")
+        done = self.run_script(APPEND_JSONL_ROW, ["branch_recap"], stdin=json.dumps({**row_fields, "iter": "3"}))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        appended_row = self.logged_rows("branch-recap-receipts.jsonl")[-1]
+        for key in string_keys:
+            self.assertEqual(appended_row[key], "1234567", key)
+        self.assertEqual((appended_row["iter"], appended_row["schema_version"]), (3, 1))
+
+    def test_review_escape_rows_are_written_at_schema_version_3(self):
+        done = self.run_script(APPEND_JSONL_ROW, ["review_escape"], stdin='{"class":"bug"}')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.logged_rows("review-escapes.jsonl")[-1]["schema_version"], 3)
 
     def test_numbers_inside_object_values_are_typed_and_dirty_and_a_dash_stay_strings(self):
         row_text = json.dumps(

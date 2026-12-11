@@ -36,6 +36,7 @@
 #         |security-reviewer|security-reviewer-deep|perf-reviewer
 #         |perf-reviewer-deep|complexity-reviewer|complexity-reviewer-deep
 #         |test-intent-reviewer|test-reviewer|plan-verifier|drift-gate|stage
+#         |plan-reviewer|cc|pr-human|pr-bot|prod
 #       The literal agent name dispatched, so the sonnet and opus tiers of the
 #       same reviewer stay separable. Never collapse them.
 #
@@ -55,7 +56,10 @@
 #     diff_base=<ref>             in place of diff_loc: this script measures it, from
 #       the merge-base of <ref> and HEAD to the working tree, untracked files
 #       included. Refused with diff_loc, on a finding row, or for a ref git cannot
-#       resolve. Never stored.
+#       resolve. The row stores diff_base as that merge-base sha.
+#
+#   The branch: read from git; on a detached HEAD, lib/branch_identity.py names it. When that
+#   fails too, the row is written with failed=["branch"] and the script exits 0.
 #     result=PASS|PASS WITH WARNINGS|NEEDS CHANGES|NOT DISPATCHED   (optional)
 #       Case and -/_ spelling are normalized, and the words gates reach for when
 #       none of the four fit are folded in: clean and intent-aligned are PASS,
@@ -160,20 +164,30 @@ command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 head=$(git rev-parse HEAD 2>/dev/null || true)
 dirty=""
 [[ -n "$head" ]] && { [[ -n "$(git status --porcelain 2>/dev/null)" ]] && dirty=1 || dirty=0; }
+
+branch=$(git branch --show-current 2>/dev/null || true)
+branch_failed=""
+if [ -z "$branch" ]; then
+  if ! branch=$(python3 "$script_dir/../../scripts/lib/branch_identity.py" "$(pwd)"); then
+    branch=""
+    branch_failed=1
+  fi
+fi
 json=$(jq -cn \
-  --arg b "$(git branch --show-current 2>/dev/null || true)" \
+  --arg b "$branch" --arg bf "$branch_failed" \
   --arg h "$head" --arg d "$dirty" \
   '{}
    + (if $b != "" then {branch: $b} else {} end)
+   + (if $bf != "" then {failed: ["branch"]} else {} end)
    + (if $h != "" then {head: $h, dirty: $d} else {} end)')
 
 work_tree_tree() {
   python3 "$script_dir/../../scripts/lib/worktree_snapshot.py" | jq -er .
 }
 
-# Prints insertions + deletions from the merge-base of $1 and HEAD to the working tree.
-measure_diff_loc() {
-  local merge_base tree checkout
+# Prints the merge-base sha of $1 and HEAD.
+resolve_merge_base() {
+  local merge_base checkout
   if ! git rev-parse --verify -q "$1^{commit}" >/dev/null; then
     checkout=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
     echo "refusing to log: cannot measure diff_loc: diff_base=$1 names no commit in $checkout." >&2
@@ -184,6 +198,12 @@ measure_diff_loc() {
     echo "refusing to log: cannot measure diff_loc from diff_base=$1 (no merge-base with HEAD)." >&2
     return 1
   }
+  printf '%s\n' "$merge_base"
+}
+
+# Prints insertions + deletions from the merge-base sha $1 to the working tree.
+measure_diff_loc() {
+  local merge_base="$1" tree
   tree=$(work_tree_tree) || {
     echo "refusing to log: cannot measure diff_loc: the working tree could not be read." >&2
     return 1
@@ -235,6 +255,9 @@ fold_writer_special_values() {
 kv_fold "desc result file" fold_writer_special_values "$@"
 kv_require_whole_numbers "iter line n_findings diff_loc"
 redirected=$kv_out_seen
+
+# A caller's own branch= settles the branch, so the lookup failure no longer applies.
+json=$(jq -c 'if (.branch // "") != "" then del(.failed) else . end' <<< "$json")
 
 kind=$(jq -r '.kind // ""' <<< "$json")
 gate=$(jq -r '.gate // ""' <<< "$json")
@@ -341,10 +364,13 @@ if [ -n "$diff_base" ]; then
     echo "refusing to log: pass diff_base=<ref> or diff_loc=<n>, not both." >&2
     exit 1
   fi
-  if ! diff_loc=$(measure_diff_loc "$diff_base"); then
+  if ! merge_base=$(resolve_merge_base "$diff_base"); then
     exit 1
   fi
-  json=$(jq -c --arg n "$diff_loc" 'del(.diff_base) | .diff_loc = $n' <<< "$json")
+  if ! diff_loc=$(measure_diff_loc "$merge_base"); then
+    exit 1
+  fi
+  json=$(jq -c --arg n "$diff_loc" --arg m "$merge_base" '.diff_base = $m | .diff_loc = $n' <<< "$json")
 fi
 
 # file=unlocated says the finding names no file; a guessed file would join it to the wrong code.

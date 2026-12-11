@@ -8,8 +8,9 @@ fresh-process latency.
 
     python3 tests/scripts/gate_replay.py [--ref <git ref>]
 
---ref replays the gates as they stand at that ref beside the working tree and prints one `differs:` line per call the
-two sides decide differently and one `not compared:` line per gate the ref has no file for (the run then exits 1).
+--ref replays the gates as they stand at that ref beside the working tree and prints one
+`<gate> <id>: <ref> deny|allow -> working tree deny|allow` line per call the two sides decide differently and one
+`not compared:` line per gate the ref has no file for (the run then exits 1).
 Exits 1 when the working tree bypasses a must-deny call or decides a call against its
 label, and names each such call.
 """
@@ -401,8 +402,8 @@ def metrics_table(results_by_side):
 
 
 def differing_decisions(ref, ref_results, working_tree_results):
-    """One line per call the ref and the working tree decide differently, and one `not compared:` line per gate the ref
-    has no file for."""
+    """One `<gate> <id>: <ref> deny|allow -> working tree deny|allow` line per call the ref and the working tree
+    decide differently, and one `not compared:` line per gate the ref has no file for."""
     lines = []
     for gate, ref_outcomes in ref_results.items():
         tree_outcomes = working_tree_results[gate]
@@ -414,7 +415,8 @@ def differing_decisions(ref, ref_results, working_tree_results):
                 continue
             ref_decision = decision_word(ref_outcome)
             tree_decision = decision_word(tree_outcome)
-            lines.append(f"differs: {ref_outcome.call['id']}: {ref} {ref_decision}, {WORKING_TREE} {tree_decision}")
+            call = ref_outcome.call
+            lines.append(f"{gate} {call['id']}: {ref} {ref_decision} -> {WORKING_TREE} {tree_decision}")
     return lines
 
 

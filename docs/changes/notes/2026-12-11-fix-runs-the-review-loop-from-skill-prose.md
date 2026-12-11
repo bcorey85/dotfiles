@@ -23,6 +23,8 @@ queue: "395"
 - `scripts/review/fix_loop_end.py` reads `fix-loop-end.json`, which /fix writes from the loop's result block, and no longer imports `review_core`, so #395 phase 2 can delete review_core without breaking /fix's escape and reply steps. Its test builds that file in place of a review_core run.
 - `scripts/CLAUDE.md` owner lines no longer name /fix as the driver's caller (orchestrating session go-ahead, 2026-12-11).
 
+Rule files edited: `claude/.claude/skills/fix/SKILL.md`, `claude/.claude/skills/_shared/review-loop.md`, `claude/.claude/skills/_shared/review-fork-run.md` (deleted), `claude/.claude/skills/audit/review.md` (the smell trigger's pointer moves from `review_core.py` to the loop's Step 2).
+
 `review_driver.py`, `review_core.py`, `code_phase.py` and `code_wait.py` stay on disk for #395 phase 2.
 
 ## Evidence

@@ -93,6 +93,7 @@ import memory_cap_scope
 import reviewed_tree
 import script_utils
 import suites_on_github
+import unittest_scope
 from ansi_text import strip_ansi
 from check_output import (
     FAILING_TEST_LINE,
@@ -335,20 +336,28 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     details = {**empty_details(), "tree": None, "ci_gate": gate is not None}
     in_ci = gate is not None or full_suite_runs_in_ci(repo)
     run_id = None
+    start = None
+    check_env = None
     if receipt:
         # Only the receipt rows read the resolution; a bare run needs no discovery.
         whole = resolved_check(repo, base)
         # A CI-gated or skipped run starts no command, so the started row names none.
         started_command = None if gate or skipped or setting_skipped else check_command
+        eligible = started_command == whole.command and not (in_ci or ci_run or left_out or source)
+        start, check_env = comparison_start(repo, log, started_command, eligible, env)
+        comparison_tree = start[1] if start else None
         run_id = full_check_receipt.write_started_row(repo, whole.command, started_command, left_out,
-                                                      source=source or whole.source)
+                                                      source=source or whole.source, comparison_tree=comparison_tree)
+
+    signature = None
 
     def finish(result, tail, exit_code=0, satisfied=False, is_skipped=False, skipped_by=""):
         if run_id:
             details["tree"] = checked_tree_fingerprint(repo, log)
             full_check_receipt.write_finished_row(repo, run_id, result, exit_code, result == NOT_RUN_TIMEOUT, in_ci,
                                                   satisfied, details["tree"], log, is_skipped, skipped_by,
-                                                  ci_gate=gate is not None)
+                                                  ci_gate=gate is not None, failure_signature=signature,
+                                                  base_failure=details.get("base_failure"))
         return result, tail, details
 
     early = pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, setting_skipped)
@@ -364,9 +373,9 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     if run_id:
         write_step_rows(repo, run_id, check_command)
 
-    env = gate_env.repo_check_env(repo, env=env)
+    check_env = check_env if check_env is not None else gate_env.repo_check_env(repo, env=env)
     before = take(repo)
-    exit_code = run_check_command_retrying_collision(repo, check_command, log, timeout, env, on_start)
+    exit_code = run_check_command_retrying_collision(repo, check_command, log, timeout, check_env, on_start)
 
     record_changes(details, before, log)
 
@@ -384,7 +393,38 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         return finish(result, result_tail, 0, satisfied=result != FAILED_EXIT_ZERO)
 
     result, failure_lines = failed_run_result(repo, base or DEFAULT_DIFF_BASE, exit_code, output, tail)
+    signature = failure_evidence(repo, check_command, log, base, start, result, output, details)
     return finish(result, failure_lines, exit_code)
+
+
+def comparison_start(repo, log, command, eligible, env):
+    """The input tree for an eligible check and its resolved environment, when already read."""
+    if not eligible or not command or not check_output.UNITTEST_COMMAND.fullmatch(command):
+        return None, None
+    check_env = gate_env.repo_check_env(repo, env=env)
+    python_settings = {key for key in check_env if key.startswith("PYTHON") and check_env[key]}
+    if python_settings - {"PYTHONDONTWRITEBYTECODE", "PYTHONUNBUFFERED"}:
+        return None, check_env
+    log_path = pathlib.Path(log).resolve()
+    if log_path.suffix == ".py" and pathlib.Path(repo).resolve() in log_path.parents:
+        return None, check_env
+    start = script_utils.head_commit(repo), full_check_receipt.current_tree(repo, log)
+    return start, check_env
+
+
+def failure_evidence(repo, command, log, base, start, result, output, details):
+    """Only a complete local check on a stable checkout with known discovery scope can supply a comparison."""
+    if not start or not all(start) or result != "failed (exit 1)" or any(details[kind] for kind in CHANGE_KINDS):
+        return None
+    signature = check_output.failure_signature(repo, command, output)
+    if not signature or start != (script_utils.head_commit(repo), full_check_receipt.current_tree(repo, log)):
+        return None
+    if unittest_scope.dependencies(repo) is None:
+        return None
+    match = full_check_receipt.matching_base_run(repo, base, command, signature)
+    if match:
+        details["base_failure"] = match
+    return signature
 
 
 def changed_files_lint_output(repo, base):
@@ -562,6 +602,8 @@ def print_result(result, details, left_out, tree=None, command=None):
     """The result lines: the result, the tree the check covered, the command run, each Expected red entry left out,
     the summary and the files the check touched."""
     print(f"full check: {result}")
+    if details.get("base_failure"):
+        print(f"pre-existing failure: {details['base_failure']['commit']}")
     if tree:
         print(f"tree: {tree}")
     print(f"command: {command or 'none'}")

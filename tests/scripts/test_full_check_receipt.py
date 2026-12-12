@@ -88,6 +88,32 @@ class ReceiptValidityTest(ReceiptTestCase):
         subprocess.run([*git, "add", "-A"], check=True)
         subprocess.run([*git, "commit", "-q", "-m", message], check=True)
 
+    def test_review_credit_requires_the_same_failure_not_just_the_same_test_on_base(self):
+        root = pathlib.Path(self.repo)
+        (root / "CLAUDE.md").write_text("Quality check: `python3 -m unittest discover`\n")
+        (root / "test_old.py").write_text(
+            "import unittest, app\nclass Old(unittest.TestCase):\n"
+            "    def test_old(self):\n        self.assertEqual(app.x, 0)\n")
+        self.commit_all("already failing")
+        base = script_utils.head_commit(self.repo)
+        env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+        env.update(REVIEW_GATE_DIR=str(pathlib.Path(self.log).parent), PYTHONDONTWRITEBYTECODE="1")
+        check = [sys.executable, str(SCRIPT), self.repo, "--log", self.log]
+        credit = [sys.executable, str(SCRIPT.with_name("loop_credit.py")), "record", self.repo,
+                  "--base", base, "--reason", "no_actionable_findings"]
+        subprocess.run(check, capture_output=True, env=env)
+        (root / "other.py").write_text("unrelated = True\n")
+        self.commit_all("unrelated change")
+        subprocess.run([*check, "--base", base], capture_output=True, env=env)
+        allowed = subprocess.run(credit, capture_output=True, text=True, env=env)
+        self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+        self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
+
+        self.edit("x = 3\n")
+        subprocess.run([*check, "--base", base], capture_output=True, env=env)
+        refused = subprocess.run(credit, capture_output=True, text=True, env=env)
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+
     def test_a_commit_that_changes_code_after_the_run_voids_the_receipt(self):
         self.commit_all("one")
         receipt_repo.plant_receipt(self.repo)

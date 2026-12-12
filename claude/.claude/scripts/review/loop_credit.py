@@ -64,6 +64,8 @@ def reason_refusal(repo, reason, criteria_run=False, base_ref=None):
         if handoff:
             return f"{problem}: the full check defers to CI and {ci_problem}{handoff}"
         return problem
+    if full_check_receipt.confirmed_base_failure(repo, base_ref):
+        return None
     problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
     if problem:
         return f"no valid full check covers the final tree: {problem}"

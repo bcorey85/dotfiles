@@ -16,7 +16,7 @@ queue: "437"
 
 ## Change
 
-In the shared review loop, Step 1 saves the branch ticket's criteria before dispatch, including seeded fixes. Step 5 checks the resulting files and blocks credit on a contradiction or missing evidence for an affected criterion.
+In `claude/.claude/skills/_shared/review-loop.md`, Step 1 saves the branch ticket's criteria before dispatch, including seeded fixes. Step 5 checks the resulting files and blocks credit on a contradiction or missing evidence for an affected criterion.
 
 ## Evidence
 

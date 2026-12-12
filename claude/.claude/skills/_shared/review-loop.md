@@ -14,7 +14,8 @@ The caller gives you:
 - `<base>`: the commit the review diffs against.
 - `<scope>`: `phase` (/code phase or `/review plan=<path> phase=<N>`), `branch-exit` (/close-branch or /review with `base=`), otherwise `standalone`.
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
-- Notes: run notes or caller notes, when any.
+- Notes: in `phase` scope read `<run folder>/run-notes.txt` when present. This is the run notes file `/code`
+  passes, not a second set of caller notes. Keep any separate caller notes.
 - A CI gate: a CI run the user ruled is the test gate, when the caller names one.
 - A lane, for the rows below, when the caller names one.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
@@ -27,6 +28,15 @@ The caller gives you:
 Keep `<state>`: write the round number, the reviewers sent, every stray file with its diff path, every finding
 with its status (`fix`, `ask`, `advisory`, `fixed`, `skipped: <reason>`, `rejected: <reason>`) and every check result
 to it with the Write tool after each step, so a stop or a resume can rebuild where the loop stands.
+
+Build `<notes>` for every reviewer and fix coder, including retries and accepted-ask passes. On resume refresh the
+phase notes from disk before dispatch. Include each nonempty block once, with or without a plan:
+
+- `Run notes from the user. They bind this run; the plan stays the spec:` then the phase run notes verbatim,
+  including all resume feedback.
+- `Caller notes:` then the caller's other notes verbatim.
+- `Standing rulings:` then each ask ruled in this loop with its outcome and reason. Start with no ruled asks
+  on a fresh loop; restore them from `<state>` only on resume of that loop.
 
 ## Step 1: the diff of this round
 
@@ -85,7 +95,9 @@ Then, with a plan: `plan: <plan>`, `phase: <N>` (phase scope), the line `Phase <
 plan, lines <a>-<b>. Read only that section of it.`, then `Exclude the plan from review. Only for a plan under
 docs/plans/<task>/, exclude that task folder too. Of its files, open only the named plan section, acceptance-criteria.md,
 00-ticket.md and 03-decisions.md.` and, when `03-decisions.md` exists, `A question that a ruling recorded in 03-decisions.md or in
-the plan answers is not an ask: do not file it.` With no plan: `Caller notes: <notes>` when there are notes.
+the plan answers is not an ask: do not file it.`
+
+Then `<notes>`.
 
 Then, for the test-reviewer with a plan: `The plan's test strategy binds every phase. File a fix for each changed
 source the diff leaves without the tests it asks for:` followed by the plan's Testing Strategy section.
@@ -180,8 +192,7 @@ Run only the tests for the files you changed. Do not run lint suites, the full t
 
 Files in scope: <the round's files plus the files the findings name>
 
-[Run notes from the user. They bind this run; the plan stays the spec:
-<notes>]
+<notes>
 
 When a finding says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. Never change code behavior to make a comment true. When a finding says the code is wrong and the comment is right, the finding is about the code: fix the code.
 ```

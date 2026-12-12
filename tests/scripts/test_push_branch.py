@@ -1,8 +1,10 @@
 """Checks for tools/push_branch.py: protected-branch refusal, review credit, clean merge, and pull+push."""
 import importlib.util
+import io
 import json
 import os
 import pathlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -10,6 +12,7 @@ import tempfile
 import unittest
 import unittest.mock
 
+import row_files
 import toolkit_paths
 from suites_setting_file import setting_source
 
@@ -277,6 +280,60 @@ class PushBranchCli(PushBranchBase):
         self.run_git(peer, "push", "-q", "origin", "feature/x")
         return self.run_git(peer, "rev-parse", "HEAD").stdout.strip()
 
+    def test_the_branch_row_records_the_head_sent_to_the_remote_on_final_push(self):
+        self.push_feature_x()
+        base = self.run_git(self.repo, "rev-parse", "master").stdout.strip()
+        self.env.update(row_files.install(self.directory), CLAUDE_TOOLKIT_TELEMETRY="1")
+        logger = toolkit_paths.TELEMETRY_DIR / "log_branch_row.py"
+        subprocess.run(
+            [sys.executable, str(logger), "--repo", str(self.repo), "--base", base],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        (before,) = row_files.file_rows(self.env, "BRANCH_RECAP_FILE")
+        self.peer_pushes("peer.py", "from peer\n")
+        self.write_file("app.py", "final local change\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "final local change")
+
+        code, result = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, result)
+        remote_head = self.run_git(self.remote, "rev-parse", "feature/x").stdout.strip()
+        self.assertNotEqual(remote_head, before["head"])
+        self.assertEqual(row_files.file_rows(self.env, "BRANCH_RECAP_FILE")[-1]["head"], remote_head)
+
+    def test_commit_and_push_to_a_sibling_worktree_refreshes_agent_attribution(self):
+        self.push_feature_x()
+        base = self.run_git(self.repo, "rev-parse", "master").stdout.strip()
+        sibling = pathlib.Path(self.directory) / "sibling"
+        self.run_git(self.repo, "checkout", "master")
+        self.run_git(self.repo, "worktree", "add", str(sibling), "feature/x")
+        self.env.update(row_files.install(self.directory), CLAUDE_TOOLKIT_TELEMETRY="1")
+        logger = toolkit_paths.TELEMETRY_DIR / "log_branch_row.py"
+        subprocess.run([sys.executable, str(logger), "--repo", str(sibling), "--base", base],
+                       env=self.env, capture_output=True, text=True)
+        (before,) = row_files.file_rows(self.env, "BRANCH_RECAP_FILE")
+
+        (sibling / "app.py").write_text("final agent change\n")
+        commit = ["git", "-C", str(sibling), "commit", "-am", "final"]
+        push = [sys.executable, str(PUSH_SCRIPT), str(sibling)]
+        command = f"{shlex.join(commit)} && {shlex.join(push)}"
+        hook = toolkit_paths.TELEMETRY_DIR / "branch_facts.py"
+        payload = {"tool_name": "Bash", "tool_use_id": "toolu_sibling", "session_id": "agent",
+                   "cwd": str(self.repo), "tool_input": {"command": command}}
+        for mode, event in (("pre", "PreToolUse"), ("commit", "PostToolUse")):
+            if mode == "commit":
+                for argv in (commit, push):
+                    subprocess.run(argv, cwd=self.repo, env=self.env, capture_output=True, check=True)
+            subprocess.run([sys.executable, str(hook), mode], input=json.dumps({**payload, "hook_event_name": event}),
+                           cwd=self.repo, env=self.env, capture_output=True, text=True, check=True)
+
+        latest = row_files.file_rows(self.env, "BRANCH_RECAP_FILE")[-1]
+        self.assertEqual((latest["agent_commits"], latest["user_commits"]),
+                         (before["agent_commits"] + 1, before["user_commits"]))
+
     def test_a_conflicting_remote_branch_stops_at_the_preflight(self):
         self.push_feature_x()
         peer_head = self.peer_pushes("app.py", "from peer\n")
@@ -416,6 +473,65 @@ class SuitesOnGithubLaneTest(PushBranchBase):
         self.assertTrue(decision.allowed)
         self.assertEqual(decision.reason, "unreviewed")
         self.assertTrue(decision.reminder)
+
+
+class BranchRowRefreshTest(unittest.TestCase):
+    """A refresh is appended after a push using the prior row's base, and a failure never fails the push."""
+
+    def setUp(self):
+        self.directory = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+        self.rows_file = self.directory / "rows.jsonl"
+        patcher = unittest.mock.patch.object(push_branch.script_utils, "repo_name", return_value="repo-x")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write_rows(self, rows):
+        self.rows_file.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    def fake_run(self, log_result):
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            if str(push_branch.branch_row_store.APPEND_ROW) in argv:
+                return subprocess.CompletedProcess(argv, 0, stdout=f"{self.rows_file}\n", stderr="")
+            return log_result
+
+        return calls, run
+
+    def log_calls(self, calls):
+        return [argv for argv in calls if str(push_branch.LOG_BRANCH_ROW) in argv]
+
+    def test_a_prior_row_of_the_branch_reruns_the_logger_with_its_base(self):
+        self.write_rows([{"repo": "repo-x", "branch": "feat", "base": "old"},
+                         {"repo": "repo-x", "branch": "feat", "base": "abc123"}])
+        calls, run = self.fake_run(subprocess.CompletedProcess([], 0, stdout="", stderr=""))
+        with unittest.mock.patch.object(push_branch.subprocess, "run", side_effect=run):
+            push_branch.rerun_branch_row(pathlib.Path("/top"), "feat")
+
+        logger_calls = self.log_calls(calls)
+        self.assertEqual(len(logger_calls), 1)
+        self.assertEqual(logger_calls[0][-2:], ["--base", "abc123"])
+
+    def test_a_prior_row_of_another_branch_writes_nothing(self):
+        self.write_rows([{"repo": "repo-x", "branch": "other", "base": "abc123"}])
+        calls, run = self.fake_run(subprocess.CompletedProcess([], 0, stdout="", stderr=""))
+        with unittest.mock.patch.object(push_branch.subprocess, "run", side_effect=run):
+            push_branch.rerun_branch_row(pathlib.Path("/top"), "feat")
+
+        self.assertEqual(self.log_calls(calls), [])
+
+    def test_a_failing_logger_prints_one_line_and_does_not_raise(self):
+        self.write_rows([{"repo": "repo-x", "branch": "feat", "base": "abc123"}])
+        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="boom\n")
+        _, run = self.fake_run(failed)
+        stderr = io.StringIO()
+        with unittest.mock.patch.object(push_branch.subprocess, "run", side_effect=run), \
+                unittest.mock.patch.object(sys, "stderr", stderr):
+            push_branch.rerun_branch_row(pathlib.Path("/top"), "feat")
+
+        self.assertIn("branch row not refreshed: boom", stderr.getvalue())
 
 
 if __name__ == "__main__":

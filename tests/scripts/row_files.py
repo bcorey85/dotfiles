@@ -16,6 +16,7 @@ ROW_FILES = {
     "SCAN_RUNS_FILE": "scan-runs.jsonl",
     "SKILL_USAGE_FILE": "skill-usage.jsonl",
     "SECOND_DRAFT_FILE": "second-draft.jsonl",
+    "BRANCH_RECAP_FILE": "branch-recap-receipts.jsonl",
 }
 
 

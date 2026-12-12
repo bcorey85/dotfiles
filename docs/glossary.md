@@ -102,6 +102,13 @@ _state_ · `CHECK_SETUP_FAULT` in `claude/.claude/scripts/review/review_core.py`
 
 Done reason: the check could not run on this machine.
 
+### stray
+
+_noun_ · Step 5.2 and the `strays:` result line in `claude/.claude/skills/_shared/review-loop.md`
+
+A file a fix pass changed outside the round's files that no finding names. The loop reports it and never puts it
+back.
+
 ## Asks and rulings
 
 ### accepted
@@ -287,7 +294,7 @@ The identity of a tree's content against its base; the work tree uses `work_tree
 
 _noun_ · `FORK_AGENT_TYPE` in `claude/.claude/scripts/lib/agent_names.py`
 
-The forked agent that runs the `/code` and `/fix` steps.
+The forked agent that runs the `/code` and `/review findings=` steps.
 
 Avoid: "fork" alone (also a herdr worktree fork), "code fork"
 
@@ -307,7 +314,7 @@ What a session's transcript says when a turn ends: the newest typed prompt, whet
 
 _noun_ · `STOP_FILES` in `claude/.claude/scripts/lib/stop_file_names.py`
 
-The file a code-fork writes when it stops: `stop.md` from /code, `review-stop.md` from /fix.
+The file a code-fork writes when it stops: `stop.md` from /code, `review-stop.md` from /review findings=.
 
 ## Dotfiles
 

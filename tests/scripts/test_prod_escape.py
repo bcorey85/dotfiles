@@ -77,10 +77,13 @@ class ProdEscapeTest(unittest.TestCase):
     def run_script(self, *args):
         env = {**os.environ, "REVIEW_FINDINGS_FILE": str(self.findings), "PROD_ESCAPE_VERDICTS": str(self.verdicts)}
         return subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo), *args], env=env,
-                              capture_output=True, text=True, check=False)
+                              capture_output=True, text=True, check=False, cwd=self.repo.parent)
 
-    def attribute(self, merge):
-        ran = self.run_script("attribute", "--merge", merge, "--test", self.test_cmd, "--branch", BRANCH)
+    def escape_json(self, merge):
+        return json.loads((self.repo.parent / f"prod-escape-{merge[:12]}.json").read_text())
+
+    def attribute(self, merge, branch_args=("--branch", BRANCH)):
+        ran = self.run_script("attribute", "--merge", merge, "--test", self.test_cmd, *branch_args)
         self.assertEqual(0, ran.returncode, ran.stderr)
         self.assertEqual(1, len(git(self.repo, "worktree", "list").splitlines()), "a worktree was left behind")
         rows = [json.loads(line) for line in self.verdicts.read_text().splitlines()]
@@ -100,7 +103,7 @@ class ProdEscapeTest(unittest.TestCase):
         verdict, output = self.attribute(merge)
 
         self.assertEqual("later-change", verdict)
-        self.assertNotIn("log-escape fields", output)
+        self.assertNotIn("escape findings", output)
 
     def test_refactor_that_moved_our_faulty_line_is_ours(self):
         self.start_branch()
@@ -113,7 +116,32 @@ class ProdEscapeTest(unittest.TestCase):
         verdict, output = self.attribute(merge)
 
         self.assertEqual("ours", verdict)
-        self.assertIn(f"log-escape fields: stage_found=prod commit={merge} file=feature.txt", output)
+        payload = self.escape_json(merge)
+        self.assertEqual(("prod", merge, "feature.txt"),
+                         (payload["stage"], payload["line_commit"], payload["findings"][0]["file"]))
+        self.assertIn("prod-escape-", output)
+
+    def test_branch_comes_from_the_merge_subject_when_not_named(self):
+        self.start_branch()
+        self.write("feature.txt", "unchecked\n")
+        self.add_review_row(self.commit("feature"))
+        merge = self.merge_branch("Merge pull request #7 from org/feature")
+
+        verdict, _ = self.attribute(merge, branch_args=())
+
+        self.assertEqual("ours", verdict)
+        self.assertEqual(BRANCH, self.escape_json(merge)["branch"])
+
+    def test_branch_is_absent_when_the_merge_subject_names_none(self):
+        self.start_branch()
+        self.write("feature.txt", "unchecked\n")
+        self.add_review_row(self.commit("feature"))
+        merge = self.merge_branch("Ship the export")
+
+        verdict, _ = self.attribute(merge, branch_args=())
+
+        self.assertEqual("ours", verdict)
+        self.assertNotIn("branch", self.escape_json(merge))
 
     def test_missing_check_already_faulty_at_merge_is_ours(self):
         self.start_branch()
@@ -124,7 +152,9 @@ class ProdEscapeTest(unittest.TestCase):
         verdict, output = self.attribute(merge)
 
         self.assertEqual("ours", verdict)
-        self.assertIn(f"stage_found=prod commit={merge}", output)
+        payload = self.escape_json(merge)
+        self.assertEqual(("prod", merge, BRANCH), (payload["stage"], payload["line_commit"], payload["branch"]))
+        self.assertIn("prod-escape-", output)
 
     def test_lock_file_change_after_merge_is_outside_cause(self):
         self.start_branch()
@@ -137,7 +167,7 @@ class ProdEscapeTest(unittest.TestCase):
         verdict, output = self.attribute(merge)
 
         self.assertEqual("outside-cause", verdict)
-        self.assertNotIn("log-escape fields", output)
+        self.assertNotIn("escape findings", output)
 
     def test_hand_edit_after_last_reviewed_head_is_undetermined(self):
         self.start_branch()
@@ -150,7 +180,7 @@ class ProdEscapeTest(unittest.TestCase):
         verdict, output = self.attribute(merge)
 
         self.assertEqual("undetermined", verdict)
-        self.assertNotIn("log-escape fields", output)
+        self.assertNotIn("escape findings", output)
 
     def test_candidate_for_a_feature_ticket_prints_nothing(self):
         ticket = self.repo.parent / "ticket.md"

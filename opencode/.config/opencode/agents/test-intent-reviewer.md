@@ -89,7 +89,7 @@ Two passes over the tests the branch **added or modified**:
    - **Hand-fed loop** — the loop's expected values are computed by the same expression the code under test uses.
 2. **Absence pass** — the shape pass's blind spot: walk the plan's success criteria and named contract values — per promise, **which assertion pins it?** A promised value no assertion holds (a field never asserted, a documented third case never exercised, a contract shape pinned only as "some object") is a WEAK finding of class `absent`, cited to the plan line. Cross-phase artifacts — goldens, equivalence tests, cache round-trips — get this pass explicitly; they are where per-phase eyes never land.
 
-Every WEAK finding cites the plan line it under-pins. **No plan citation → UNVERIFIABLE, not WEAK.** Recommended fix names the exact stronger assertion — route is `/fix`.
+Every WEAK finding cites the plan line it under-pins. **No plan citation → UNVERIFIABLE, not WEAK.** Recommended fix names the exact stronger assertion — route is `/review findings=`.
 
 ## Step 6 — Cull all (`scope: cull-all` only)
 
@@ -137,7 +137,7 @@ A bug in the **spec itself** (wrong intent on paper) is out of scope — test, p
 [Each: test file:line, the exact mutation to apply, which test you expect to kill it, and what the cull verdict becomes under each outcome. Route to `mutation-tester`. Empty section omitted.]
 
 ### WEAK — assertion covers the behavior but under-pins the plan
-[Each: test file:line, the assertion, its shape (one of the six, or `absent`), the plan line it under-pins, and the exact stronger/missing assertion. Route to `/fix`. Empty section omitted; always report `WEAK: <n>` in the header counts.]
+[Each: test file:line, the assertion, its shape (one of the six, or `absent`), the plan line it under-pins, and the exact stronger/missing assertion. Route to `/review findings=`. Empty section omitted; always report `WEAK: <n>` in the header counts.]
 
 ### INTENT-ALIGNED (summary count)
 [Just a count + one line. Do not enumerate — these are fine.]

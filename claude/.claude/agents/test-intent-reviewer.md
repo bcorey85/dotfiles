@@ -63,7 +63,7 @@ A weak test: right test, right behavior, loose oracle — accepts wrong values t
 
 Then the absence pass, for promises no assertion touches. Enumerate the plan's promises for the units the branch touched: every Success Criteria line, every named contract value or mapping (a field, a key, a rendered string, a fallback such as "`X` when nil"), and every edge-case row. For each promise, grep the suite for the assertion that pins it. **Report the count in the header, always**: `Promises walked: N, unpinned: M`. File an unpinned promise as a WEAK finding of class `absent`, cited to the plan line, only when it is a ticket AC, a plan test-strategy test, or a failure that is (1) reached in normal use or a normal state, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow); leave out minor unpinned promises. No count reported means the pass did not run.
 
-Every WEAK finding cites the plan line it under-pins. **No plan citation → UNVERIFIABLE, not WEAK.** Recommended fix names the exact stronger assertion — route is `/fix`.
+Every WEAK finding cites the plan line it under-pins. **No plan citation → UNVERIFIABLE, not WEAK.** Recommended fix names the exact stronger assertion — route is `/review findings=`.
 
 ## Step 6 — Cull all (`scope: cull-all` only)
 
@@ -109,7 +109,7 @@ Never name a survivor that you cull. Never propose folding tests into a table. R
 [Each: test file:line, the exact mutation to apply, which test you expect to kill it, and what the cull verdict becomes under each outcome. Route to `mutation-tester`. Empty section omitted.]
 
 ### WEAK — assertion covers the behavior but under-pins the plan
-[Each: test file:line, the assertion (or `absent` when no assertion holds the promise), the wrong value it accepts, the plan line it under-pins, and the exact stronger/missing assertion. Route to `/fix`. Empty section omitted; always report `WEAK: <n>` in the header counts.]
+[Each: test file:line, the assertion (or `absent` when no assertion holds the promise), the wrong value it accepts, the plan line it under-pins, and the exact stronger/missing assertion. Route to `/review findings=`. Empty section omitted; always report `WEAK: <n>` in the header counts.]
 
 ### INTENT-ALIGNED (summary count)
 [Just a count + one line. Do not enumerate — these are fine.]

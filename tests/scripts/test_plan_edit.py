@@ -56,6 +56,27 @@ class PlanEditAndRelayCountsTests(unittest.TestCase):
             check=False,
         )
 
+    def _start_phase(self, plan):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, env=self.env, check=True)
+        subprocess.run(["git", "add", plan.name], cwd=self.root, env=self.env, check=True)
+        subprocess.run(["git", "commit", "-qm", "plan"], cwd=self.root, env=self.env, check=True)
+        started = self._run(CODE_DIR / "phase_start.py", "--phase", str(plan), "1")
+        self.assertEqual(started.returncode, 0, started.stderr)
+        return started.stdout.strip()
+
+    def test_tick_refuses_resume_edits_after_review(self):
+        plan = self.root / "spec.md"
+        plan.write_text(SAMPLE_PLAN)
+        base = self._start_phase(plan)
+        source = self.root / "app.py"
+        source.write_text("value = 1\n")
+        credit = self._run(CODE_DIR.parent / "lib" / "review_credit.py", "record", str(self.root), "--base", base)
+        self.assertEqual(credit.returncode, 0, credit.stderr)
+        source.write_text("value = 2\n")
+        tick = self._run(PLAN_EDIT, "tick", str(plan), "1")
+        self.assertNotEqual(tick.returncode, 0)
+        self.assertEqual(plan.read_text(), SAMPLE_PLAN)
+
     def test_plan_edit_adds_deviation_ticks_phase_and_refuses_bad_edits(self):
         plan = self.root / "spec.md"
         plan.write_text(SAMPLE_PLAN)
@@ -70,6 +91,7 @@ class PlanEditAndRelayCountsTests(unittest.TestCase):
         bad_multiline = self._run(PLAN_EDIT, "deviation", str(plan), "line one\nline two")
         self.assertEqual(bad_multiline.returncode, 2)
 
+        self._start_phase(plan)
         tick_res = self._run(PLAN_EDIT, "tick", str(plan), "1")
         self.assertEqual(tick_res.returncode, 0, tick_res.stderr)
         self.assertIn("- [x] Phase 1: Core setup (risk: low)", plan.read_text())

@@ -10,8 +10,8 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
 
 ## Modifiers
 
-- `+fix` means auto-dispatch the /fix skill with valid findings after triage.
-- `+fast` and `+deep` pass through to the fix skill, with `+fix` only.
+- `+fix` means auto-dispatch `/review findings=` with the valid findings after triage.
+- `+fast` and `+deep` pass through to `/review`, with `+fix` only.
 
 ## Instructions
 
@@ -23,7 +23,7 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
    bash "${CLAUDE_SKILL_DIR}/fetch-pr-comments"
    ```
 
-   Outputs pr, url, inline, reviews JSON, deduped to latest per file-line-author with non-empty bodies. A no-PR exit means tell the user and stop. Never re-fetch or re-dedup by hand.
+   Save its output to `<run folder>/pr-comments.json`. Its `inline` entries exclude replies and keep the latest comment per file, line and author. Its `reviews` entries are nonempty review bodies, sorted by submission time. A no-PR exit means tell the user and stop. Never re-fetch or re-dedup by hand.
 
 2. **Triage each comment** by reading the file at the referenced path and line:
    - **Already fixed** (code moved past it)
@@ -53,24 +53,23 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
    | ...    | ...  | ...  | ...   | ...    |
    ```
 
-4. **Log escapes** — one line per **Valid (Actionable)** finding, before any fix. Nothing else logs: Already Fixed never escaped, Invalid is not a defect, Low Priority is calibrated suppression, new-requirement comments are not escapes.
+4. **Log Valid (Actionable) defects** before any fix. The writer distinguishes escapes from pre-credit findings. Do not log Already Fixed, Invalid, Low Priority or new requirements.
 
-   Before you log each escape, read `~/.claude/skills/_shared/escape-ratchet.md` and pick the rung, including the ADR addendum, batched by class; then per finding:
+   Write the Valid defects to `<run folder>/pr-findings.json` in the format from `~/.claude/skills/review-findings/SKILL.md` step 1, each with `user_reported: true`. Use `comment_id` only for an inline comment and `review_id` only for a review body, using the entry's `id`. Locate each defect at a real file and positive line before seeding. `class`: a comment that says a comment, doc or description is false or stale about the code is `docs`, never `smell` or `other`. Then run in the PR's checkout:
 
    ```bash
-   ~/.claude/scripts/telemetry/log-escape stage_found=<pr-human|pr-bot> gate_missed=<review|test-intent|eng-spec> class=<bug|smell|duplication|complexity|plan-drift|test-gap|docs|other> level=<must-fix|should-fix|nit> [rule_id=<pack>:<rule>] lane=<eng-spec|code|other> guard=<...> miss_reason=<...> desc="<comment gist>" file=<repo-relative path> line=<comment line; omit when the comment names none> commit=<comment commit_id>
+   python3 ~/.claude/scripts/review/fix_loop_end.py seed --findings <run folder>/pr-findings.json --pr-comments <run folder>/pr-comments.json
+   python3 ~/.claude/scripts/telemetry/log_escape.py --findings <run folder>/pr-findings.json [--lane <eng-spec|code|other>]
    ```
 
-   If the user reverses a Valid rating after it was logged, retract that row in the same session: `~/.claude/scripts/telemetry/log-escape --retract desc="<same gist>" file=<path> reason="<why reversed>"`. Escape counts skip withdrawn rows.
-
-`class`: a comment that says a comment, doc or description is false or stale about the code is `docs`, never `smell` or `other`. `stage_found`: human commenter means pr-human, automated reviewer means pr-bot. `gate_missed`: faithful-to-wrong-plan means eng-spec, test-pinning-behavior means test-intent, else review. `lane` from planning artifacts; ask when ambiguous. `miss_reason` per the ratchet file. Surface proposed guard with the table; apply on approval.
+   On seed exit 2, fix the file and rerun. `lane` from planning artifacts; ask when ambiguous. If the user reverses a Valid rating and a live escape (not a pre-credit finding) was written, retract it in the same checkout: `python3 ~/.claude/scripts/telemetry/log_escape.py --retract --file <path> --line <n> --reason "<why reversed>"`. Escape counts skip withdrawn rows.
 
    **Reply to every Aikido comment, always, with or without `+fix`.** An Aikido comment has author `aikido-pr-checks[bot]` (or its body carries `@AikidoSec` / `app.aikido.dev`). Every one gets exactly one reply, by its `id` from the fetch output. Post the triage replies right after this step:
 
    - **Already Fixed** → `Fixed.` plus a one-line note naming what changed.
    - **Invalid** → `@AikidoSec ignore: <the Why Invalid reason>`.
    - **Low Priority** → `@AikidoSec ignore: low priority — <the Reason>`.
-   - **Valid** → no triage reply. The fix skill replies after the fix (`+fix`, or a later `/fix` given the `comment_id`). When `+fix` is absent, pass the `comment_id`s in the step-6 line so a later `/fix` carries them.
+   - **Valid** → no triage reply. `/review findings=` replies after the fix (`+fix`, or a later `/review findings=` given the `comment_id`). When `+fix` is absent, pass the `comment_id`s in the step-6 line so a later `/review findings=` carries them.
 
    A hook blocks every mutating `gh api` call from a session, so never run the replies yourself. Under `### Aikido replies`, list each reply and hand the user one `!` line that posts them all, with the literal `<owner>/<name>` from `gh repo view --json nameWithOwner --jq '.nameWithOwner'` run in the PR's checkout:
 
@@ -81,10 +80,10 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
    Best-effort: an unposted reply never blocks the triage or the fix.
 
 5. **If `+fix` modifier is present** and there are valid actionable items:
-   - Format valid findings as review feedback (paths, lines, findings, author). Aikido findings also pass each comment's `id` from the fetch output as `comment_id` for thread replies in the fix skill, and the fetch output's `pr` number once.
-   - Invoke the fix skill, passing through +fast or +deep; nothing valid means say so.
+   - For Aikido thread replies, pass the fetch output’s `pr` number. Keep each inline `comment_id` in the seeded JSON.
+   - Invoke `/review` with args that start with `findings=`, then the seeded `<run folder>/pr-findings.json` and `<run folder>/pr-comments.json`. Pass `--repo <absolute PR checkout>` and any +fast or +deep modifier. If step 0 reused an earlier triage, pass that triage’s seeded artifacts; if they are unavailable, start at step 1.
 6. **If `+fix` is NOT present**, end with:
-   > Run `/pr-comments +fix` to auto-fix the valid items, or `/fix` manually after reviewing.
+   > Run `/pr-comments +fix` to auto-fix the valid items, or `/review findings=<the valid items>` manually after reviewing.
 
 ## Arguments
 

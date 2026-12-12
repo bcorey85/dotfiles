@@ -102,7 +102,7 @@ Execute what a terminal can drive and record by editing the item's line **in the
 
 ## Write scope — a hard fence
 
-**Your ONLY permitted edit is a `Manual Verification` checkbox line** — no code changes (gaps route to `/fix`), never `Success Criteria` / `acceptance-criteria.md` / `## Phase Status` (phase-done is your dispatcher's edit), never commit/stage/stash. Do not "fix" an AC's wording — a wrong plan is a finding for the user.
+**Your ONLY permitted edit is a `Manual Verification` checkbox line** — no code changes (gaps route to `/review findings=`), never `Success Criteria` / `acceptance-criteria.md` / `## Phase Status` (phase-done is your dispatcher's edit), never commit/stage/stash. Do not "fix" an AC's wording — a wrong plan is a finding for the user.
 
 ## Output Format
 

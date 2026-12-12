@@ -27,7 +27,7 @@ DRAFT_DIR = os.environ.get("TELEMETRY_SWITCH_DRAFT_DIR")
 
 SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "telemetry",
                   "repo-name": "tools", "log_agent_usage.py": "telemetry",
-                  "log_escape.py": "telemetry", "log-scan": "telemetry",
+                  "log_escape.py": "telemetry", "branch_facts.py": "telemetry", "log-scan": "telemetry",
                   "log-spec-run": "telemetry", "coder_gate.py": "code", "_kv.sh": "lib",
                   "append-jsonl-row": "telemetry",
                   **dict.fromkeys(toolkit_paths.HOOK_INPUT_LIB_MODULES, "lib"),
@@ -211,6 +211,20 @@ class SwitchTest(unittest.TestCase):
 
     def test_agent_usage_py(self):
         self.assert_switch("agent-usage.jsonl", self.hook("log_agent_usage.py", HOOK_POST))
+
+    def test_branch_facts_ask_writes_a_fact_only_when_on(self):
+        facts_file = self.work / ".git" / "branch-facts" / "main.jsonl"
+        ask = {"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "session_id": "s1",
+               "cwd": str(self.work)}
+        command = [sys.executable, str(self.script_path("branch_facts.py")), "ask"]
+        self.turn("off")
+        finished = self.run_command(command, json.dumps(ask))
+        self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
+        self.assertFalse(facts_file.exists())
+        self.turn("on")
+        finished = self.run_command(command, json.dumps(ask))
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(len(facts_file.read_text().splitlines()), 1)
 
     def test_coder_gate_whole_package_deny_still_denies_when_off(self):
         command = [sys.executable, str(self.script_path("coder_gate.py")), "bash-hook"]

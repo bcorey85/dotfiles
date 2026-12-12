@@ -143,10 +143,10 @@ def workflow_for(lane):
     return WORKFLOW
 
 
-def list_runs_output(lane, repo, workflow, sha, clock, retry_until):
+def list_runs_output(lane, repo, workflow, sha, clock, retry_until, filters=()):
     """The standard output of `gh run list` of `workflow` for `sha`. A 5xx or network failure is tried again after each
     pause of GH_RETRY_SECONDS that ends by the clock time `retry_until`; any other failure raises at once."""
-    arguments = ("run", "list", "--repo", repo, "--workflow", workflow, "--commit", sha, "--json", RUN_FIELDS)
+    arguments = ("run", "list", "--repo", repo, "--workflow", workflow, "--commit", sha, "--json", RUN_FIELDS, *filters)
     pauses = iter(GH_RETRY_SECONDS)
     while True:
         listed = gh_call(lane, *arguments, check=False)
@@ -160,9 +160,9 @@ def list_runs_output(lane, repo, workflow, sha, clock, retry_until):
         clock.sleep(pause)
 
 
-def kept_runs(lane, repo, workflow, sha, clock, retry_until):
-    """The runs on `sha` for a counted event, newest first. Output that is not the expected JSON raises."""
-    stdout = list_runs_output(lane, repo, workflow, sha, clock, retry_until)
+def kept_runs(lane, repo, workflow, sha, clock, retry_until, *, filters=()):
+    """Counted runs on `sha`, newest first, with optional additional `gh run list` filters."""
+    stdout = list_runs_output(lane, repo, workflow, sha, clock, retry_until, filters)
     try:
         items = json.loads(stdout)
         return [parse_run(item) for item in counted_runs(items, sha)]

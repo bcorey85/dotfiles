@@ -172,21 +172,23 @@ def reopen_source_issue(main, pr_url):
     return f"{match.group(1)}#{match.group(2)}" if opened.returncode == 0 else ""
 
 
-def _await_merged_run(main, repo, workflow, commit, timeouts, clock):
+def _await_merged_run(main, repo, workflow, commit, filters, timeouts, clock):
     """Wait for the dispatched run on <commit>: ("green", ""), ("red", "") or ("inconclusive", phrase)."""
     started = clock.now()
     rerun = None
     while True:
         waited = clock.now() - started
         try:
-            runs = github_run.kept_runs(main, repo, workflow, commit, clock, started + timeouts.run)
+            runs = github_run.kept_runs(main, repo, workflow, commit, clock, started + timeouts.run, filters=filters)
         except github_run.GithubRunError as error:
             return "inconclusive", f"master CI watch inconclusive ({error})"
-        awaiting = (rerun is not None and runs and runs[0].number == rerun.number
-                    and runs[0].attempt <= rerun.attempt)
-        if runs and runs[0].status == github_run.COMPLETED and not awaiting:
+        if rerun is not None:
+            runs = [run for run in runs if run.number == rerun.number and run.attempt > rerun.attempt]
+        if runs and runs[0].status == github_run.COMPLETED:
             if runs[0].conclusion == github_run.SUCCESS:
                 return "green", ""
+            if runs[0].conclusion != "failure":
+                return "inconclusive", f"master CI watch inconclusive ({runs[0].conclusion})"
             if rerun is None:
                 rerun = runs[0]
                 try:
@@ -217,11 +219,13 @@ def watch_merged_head(main, remote, base, commit, pr_url=""):
     try:
         repo = github_run.remote_repo(main, remote)
         workflow = github_run.workflow_for(main)
+        since = merge_gate_state.utc_now().strftime("%Y-%m-%dT%H:%M:%SZ")
         github_run.dispatch_run(main, repo, workflow, base)
         timeouts = github_run.read_timeouts()
     except github_run.GithubRunError as error:
         return f"master CI watch skipped ({error})", "skipped"
-    outcome, phrase = _await_merged_run(main, repo, workflow, commit, timeouts, github_run.SYSTEM_CLOCK)
+    filters = ("--branch", base, "--event", "workflow_dispatch", "--created", f">={since}")
+    outcome, phrase = _await_merged_run(main, repo, workflow, commit, filters, timeouts, github_run.SYSTEM_CLOCK)
     if outcome == "green":
         return f"{workflow} green on {base} {commit[:7]}", "green"
     if outcome == "inconclusive":

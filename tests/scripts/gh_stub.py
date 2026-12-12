@@ -59,8 +59,9 @@ if arguments[:2] == ["api", "--hostname"]:
 if arguments[:2] == ["run", "list"]:
     commit = arguments[arguments.index("--commit") + 1]
     counters["list"] += 1
+    counters["total_lists"] = counters.get("total_lists", 0) + 1
     for hook_number, command in state.get("hooks", {{}}).items():
-        if int(hook_number) == counters["list"]:
+        if int(hook_number) == counters["total_lists"]:
             subprocess.run(command, shell=True, check=True)
     sequence = state["after_dispatch"] if counters["dispatched"] and "after_dispatch" in state else state["list"]
     position = counters["list"]

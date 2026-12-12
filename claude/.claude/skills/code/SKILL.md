@@ -47,7 +47,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    Multi-phase plan:
 
    - The next phase is the one a number after the plan path names, else the first unchecked `- [ ]` entry under `## Phase Status`. Without that section, fall back to `git status` plus per-phase success criteria and tell the user to backfill it.
-   - A closing phase (`~/.claude/skills/_shared/closing-phases.md`) runs its named skill in place of steps 3 and 4: invoke that skill with the Skill tool. For the Refactor pass, run the concentration gate first, as `closing-phases.md` says. When the skill reports an open finding, STOP with it. Otherwise dispatch a `coder` to write the evidence lines `closing-phases.md` names, then tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>`.
+   - For a closing phase (`~/.claude/skills/_shared/closing-phases.md`), record the phase base as in step 3, then invoke its named skill instead of the remaining steps 3 and 4. For the Refactor pass, run the concentration gate first, as `closing-phases.md` says. When the skill reports an open finding, STOP with it. Otherwise dispatch a `coder` to write the evidence lines `closing-phases.md` names, then tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>`.
    - Before every phase's coder, confirm `acceptance-criteria.md` exists beside the plan and is non-empty. Missing on a task with behavioral criteria → STOP, do not dispatch, report a plan defect to the user; never write the criteria and never dispatch an agent to. Missing on pure config or mechanical work → proceed. Never pass AC ids into a dispatch prompt. Log a failed check first:
 
      ```bash
@@ -74,7 +74,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    Before the dispatch, from the repo root:
 
    - Make `<run folder>` with `mkdir -p`. On a fresh run (not a resume), run `python3 ~/.claude/scripts/code/coder_gate.py clear`.
-   - Record the phase base: run `python3 ~/.claude/scripts/code/phase_start.py`, with `--new-run` for the first phase of a fresh run, `--resume` for a resume that goes on with the phase that stopped, and no flag for every other start. On a non-zero exit, STOP with its output. Write the sha it prints to `<run folder>/phase-base`.
+   - Record the phase base: run `python3 ~/.claude/scripts/code/phase_start.py --phase <plan> <N>` (omit `--phase <plan> <N>` without a plan file). Add `--new-run` for the first phase of a fresh run or `--resume` to continue a stopped phase. On a non-zero exit, STOP with its output. Write the sha it prints to `<run folder>/phase-base`.
    - Set the hand-back gate: run `python3 ~/.claude/scripts/code/gate_commands.py <plan> <N>` (skip with no plan file). When it prints commands, run `python3 ~/.claude/scripts/code/coder_gate.py set <each command, quoted>`. On a non-zero exit from either, STOP with its output.
    - Find the phase's line range: `rg -n '^## ' <plan>`.
 

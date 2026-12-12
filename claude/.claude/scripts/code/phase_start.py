@@ -2,7 +2,9 @@
 """Record the tree a /code run starts from (kept across the run's phases at one HEAD), and print the phase base (HEAD,
 or the kept record's head under --resume).
 
-    python3 ~/.claude/scripts/code/phase_start.py [--new-run | --resume]
+    python3 ~/.claude/scripts/code/phase_start.py [--new-run | --resume] [--phase PLAN N]
+
+With --phase, bind phase.json to the plan, phase and base for plan_edit.py tick.
 
 Run from the repo root before the phase's coder dispatch. Refuses when another live session holds the checkout
 (session_registry.checkout_holder_refusal; linked worktrees are their own checkouts). Writes
@@ -38,6 +40,7 @@ hand-off as this phase's; loop-dir goes to loop-dir.prev, so a wait never return
 this phase's review starts. `--new-run` also renames run-notes.txt to run-notes.prev.txt; `--resume` and a plain
 start leave it.
 """
+import argparse
 import json
 import os
 import pathlib
@@ -345,15 +348,12 @@ def report_to_refusal(repo):
 
 
 def parse_phase_start_args(argv):
-    flags = ("--new-run", "--resume")
-    unknown = [arg for arg in argv if arg not in flags]
-    if unknown:
-        sys.exit(f"phase_start: unknown argument {unknown[0]}\nusage: phase_start.py [--new-run | --resume]")
-    is_new_run = "--new-run" in argv
-    is_resume = "--resume" in argv
-    if is_new_run and is_resume:
-        sys.exit("phase_start: --new-run and --resume exclude each other\nusage: phase_start.py [--new-run | --resume]")
-    return is_new_run, is_resume
+    parser = argparse.ArgumentParser(allow_abbrev=False, usage="%(prog)s [--new-run | --resume] [--phase PLAN N]")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--new-run", action="store_true")
+    mode.add_argument("--resume", action="store_true")
+    parser.add_argument("--phase", nargs=2, metavar=("PLAN", "N"))
+    return parser.parse_args(argv)
 
 
 def prepare_run_folder(repo, is_new_run, is_resume):
@@ -394,7 +394,8 @@ def read_kept_record(repo):
 
 
 def main():
-    is_new_run, is_resume = parse_phase_start_args(sys.argv[1:])
+    args = parse_phase_start_args(sys.argv[1:])
+    is_new_run, is_resume = args.new_run, args.resume
 
     repo = script_utils.repo_root(pathlib.Path.cwd())
     if repo is None:
@@ -408,21 +409,22 @@ def main():
     run_folder, record = prepare_run_folder(repo, is_new_run, is_resume)
 
     kept = read_kept_record(repo)
-    if is_resume:
-        base = resume_base(repo, kept)
-        if base is not None:
-            record_resume_or_exit(run_folder, repo)
-            print(base)
-            return 0
+    base = resume_base(repo, kept) if is_resume else None
     same_run = not is_new_run and kept is not None and kept["head"] == record["head"]
-    if same_run:
-        print(kept["head"])
-        return 0
-
-    write_record(repo, record)
+    if base is None:
+        base = record["head"]
+        if not same_run:
+            write_record(repo, record)
     if is_resume:
         record_resume_or_exit(run_folder, repo)
-    print(record["head"])
+    phase_file = run_folder / "phase.json"
+    phase_file.unlink(missing_ok=True)
+    (run_folder / "after-coder.json").unlink(missing_ok=True)
+    if args.phase:
+        plan, phase = args.phase
+        script_utils.write_json_atomically(phase_file, {"plan": str(pathlib.Path(plan).resolve()),
+                                                        "phase": phase, "base": base})
+    print(base)
     return 0
 
 

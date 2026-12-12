@@ -12,7 +12,11 @@ import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import code_wait
+import iso_time
 import plan_format
+import review_credit
+import reviewed_tree
 import script_utils
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
@@ -46,6 +50,32 @@ def _find_phase_status_line(lines, phase_id):
     return matches
 
 
+def _require_review(plan, phase_id):
+    repo = script_utils.repo_root(plan.parent)
+    folder = code_wait.phase_dir_or_none(repo) if repo else None
+    if folder is None:
+        raise ValueError(f"{plan}: no /code run; start the phase in the plan's checkout")
+    phase_file = folder / "phase.json"
+    phase = script_utils.read_json_object(phase_file)
+    base = phase.get("base")
+    saved = phase.get("plan")
+    if not (phase.get("phase") == phase_id and isinstance(saved, str) and saved
+            and plan_format.plan_file_of(repo / saved).resolve() == plan
+            and isinstance(base, str) and review_credit.compute_merge_base(repo, base) == base):
+        raise ValueError(f"{phase_file}: no matching run; start phase_start.py --phase {plan} {phase_id} before coding")
+
+    # Check the live work tree, not HEAD or a previous loop's result. A branch review can cover a narrower phase.
+    if reviewed_tree.tree_fingerprint(repo, base=base) == reviewed_tree.NO_CHANGE_FINGERPRINT:
+        return
+    credit = review_credit.check_credit(repo, target=None).record
+    if credit and isinstance(credit.get("at"), str) and isinstance(credit.get("merge_base"), str):
+        reviewed_at = iso_time.parse_zoned_iso_timestamp(credit["at"])
+        if (reviewed_at.timestamp() >= phase_file.stat().st_mtime
+                and script_utils.is_ancestor(repo, credit["merge_base"], base)):
+            return
+    raise ValueError(f"Phase {phase_id} lacks current review credit; run the review loop against {base} before tick")
+
+
 def _edit_tick(plan_path, phase_id):
     resolved = plan_format.plan_file_of(plan_path)
     text = resolved.read_text()
@@ -58,6 +88,7 @@ def _edit_tick(plan_path, phase_id):
     line_index, mark = matches[0]
     if mark != " ":
         raise ValueError(f"Phase {phase_id} in {resolved} is already marked [{mark}], not [ ]")
+    _require_review(resolved.resolve(), phase_id)
     lines[line_index] = lines[line_index].replace("[ ]", "[x]", 1)
     script_utils.write_text_atomically(resolved, "".join(lines))
     print(f"plan_edit: ticked Phase {phase_id} in {resolved}")
@@ -84,7 +115,7 @@ def main(argv=None):
             _edit_deviation(args.plan, args.line)
         elif args.verb == "tick":
             _edit_tick(args.plan, args.phase)
-    except (plan_format.PlanFormatError, ValueError, OSError) as error:
+    except (plan_format.PlanFormatError, reviewed_tree.TreeFingerprintError, ValueError, OSError) as error:
         print(f"plan_edit: {error}", file=sys.stderr)
         return 2
     return 0

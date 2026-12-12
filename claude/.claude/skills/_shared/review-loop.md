@@ -103,13 +103,20 @@ End every reviewer prompt with:
 
 ```
 You are read-only: do NOT edit any files and do NOT dispatch subagents.
-Every finding carries file:line, its level and rule_id, graded by ~/.claude/skills/_shared/severity-core.md and your pack (form core:M3, code:S1).
+Every finding carries file:line, class, level and rule_id. Grade by ~/.claude/skills/_shared/severity-core.md and your pack (form core:M3, code:S1). The classes are listed by `python3 ~/.claude/scripts/lib/review_row_vocab.py check-labels --help`.
 ```
 
 ## Step 4: sort the findings
 
-From each report, take every finding under `### Fix`, `### Ask` and `### Nit` (or the reviewer's own headings for the
-same three), with its reviewer, `file:line`, level and rule id.
+Before sorting, check each reviewer report with findings separately (one call per dispatch). Run
+`python3 ~/.claude/scripts/lib/review_row_vocab.py check-labels --finding <severity> <level> <rule_id> <class>`
+with `--finding` repeated for every finding. Map Fix, Ask and Nit (or the reviewer's equivalent headings) to
+`fix`, `ask` and `advisory`. Copy only label tokens (letters, digits, colon and hyphen); use `missing` for any
+other or absent field. Seeded findings skip this check.
+
+On failure, send the error to that reviewer once for a corrected full report. Only excess nits may be omitted.
+Recheck it. If absent, still invalid or missing any other finding, STOP with the report and error, without credit.
+Keep the reviewer, `file:line` and checked labels with each finding.
 
 - A finding on a file that does not exist in the repo is dropped.
 - The same file and nearly the same title as a finding already in `<state>` is one finding: keep the first, unless the
@@ -195,11 +202,18 @@ open either, end the loop: reason `no_actionable_findings`.
 
 ## Step 6: asks
 
+When resuming `action: ask`, run Step 5's three tree commands before acting on any ruling. Continue only if
+the resulting `<current tree>` matches `ask_tree` in `<state>`. Otherwise end with `action: done`, reason
+`resume_refused`, and a blocker requesting a fresh review. List the paths from
+`git -C '<repo>' diff --name-only <ask_tree> <current tree>` in the
+blocker, or name the missing snapshot or failed command. Leave the work tree and `ask_tree` untouched.
+
 Rule each open ask yourself, read-only, on its own merits from the code, the diff and the plan: `accept` (fix it),
 `reject` (leave it), or `user` only for a product, scope or acceptance-criteria choice the code and the plan do not
 answer. An ask on a protected file (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `settings.json`) is always `user`.
 Write each ruling with its reason to `<state>`. Accepted asks become fixes: run one more fix pass and verify (Step 5)
-even past round 2, then end. Any ask left for the user ends the loop with `action: ask` and the asks listed.
+even past round 2, then end. Before returning `action: ask` with the remaining user asks, run Step 5's three tree
+commands and save the id as `ask_tree` in `<state>`. If the snapshot fails, end with the failed command as a blocker.
 All asks rejected ends the loop: reason `all_asks_rejected`.
 
 ## Step 7 (branch-exit with criteria): plan-verifier
@@ -212,8 +226,10 @@ repo: <repo>
 head: <HEAD sha>
 ticket: <criteria label>
 plan: <plan or none>
+decision log: <task dir>/03-decisions.md (when present; read for sign-offs)
 diff scope: base <base>; `git diff <base>` covers committed and uncommitted changes
-criteria file ids: <each id of acceptance-criteria.md beside the plan>; one row each, its `item` starting with the id
+ticket labels: <Ticket #n per ticket criterion, ACn instead when the ticket lacks a criteria section; Comment #n per comment; omit without a ticket>
+criteria file ids: <each remaining id in acceptance-criteria.md>; one row per label or id, starting `item` with it
 run rules:
 - Run each Automated Verification command the plan lists, as written. Beyond those, run only the file of a covering test that the plan's commands do not run. Run no other test and no suite sweep of your own.
 - Outside the plan's own commands, never run a test or command that snapshots, edits, creates or deletes files outside this checkout (the home config folders, sibling repos). A tool reading its own config (git, npm) is fine. A covering test file this forbids is not run: its AC can still be covered by reading the test; note that it was not run. A Manual Verification item whose command does this is human-only: do not run it.

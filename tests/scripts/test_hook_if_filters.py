@@ -1,4 +1,5 @@
 """Checks the `if` filters on the PreToolUse(Bash) hooks in settings.json that run behind one."""
+
 import json
 import re
 import unittest
@@ -10,7 +11,7 @@ SETTINGS = toolkit_paths.CLAUDE_DIR / "settings.json"
 WHY_LEADING_STAR = (
     "The leading * matters: a measured headless run showed an anchored filter such as Bash(git *) "
     "skips the hook for `env git`, `/usr/bin/git`, `time git`, `command git`, `nice git`, "
-    "`timeout 5 git` and `eval \"git ...\"`, while Bash(*git*) reached all of them."
+    '`timeout 5 git` and `eval "git ..."`, while Bash(*git*) reached all of them.'
 )
 
 EXPECTED_FILTERS = {
@@ -37,6 +38,7 @@ ALWAYS_FIRING = {
     "code/coder_gate.py",
     "gates/wait_loop_gate.py",
     "gates/git_discipline_gate.py",
+    "telemetry/branch_facts.py",
 }
 
 # command -> scripts behind an `if` filter that fire for it (the always-firing ones are added in the test).
@@ -64,14 +66,13 @@ def filter_matches(if_filter, command):
     """Claude Code's `Bash(<glob>)` filter: `*` matches any text over the whole command string."""
     if if_filter is None:
         return True
-    glob = if_filter[len("Bash("):-1]
+    glob = if_filter[len("Bash(") : -1]
     pattern = ".*".join(re.escape(part) for part in glob.split("*"))
     return re.fullmatch(pattern, command, re.DOTALL) is not None
 
 
 def scripts_that_fire(command):
-    return {script_of(handler) for handler in bash_pretooluse_handlers()
-            if filter_matches(handler.get("if"), command)}
+    return {script_of(handler) for handler in bash_pretooluse_handlers() if filter_matches(handler.get("if"), command)}
 
 
 class HookIfFiltersTest(unittest.TestCase):
@@ -84,14 +85,17 @@ class HookIfFiltersTest(unittest.TestCase):
         handlers = bash_pretooluse_handlers()
         for script, expected in EXPECTED_FILTERS.items():
             with self.subTest(script=script):
-                filters = [handler.get("if") for handler in handlers
-                           if handler.get("command", "").endswith(script)]
-                self.assertEqual(len(filters), len(expected),
-                                 f"{script}: expected {len(expected)} handlers, found {len(filters)}. "
-                                 + WHY_LEADING_STAR)
-                self.assertEqual(set(filters), set(expected),
-                                 f"{script}: `if` values {filters} differ from {expected}. "
-                                 + WHY_LEADING_STAR)
+                filters = [handler.get("if") for handler in handlers if handler.get("command", "").endswith(script)]
+                self.assertEqual(
+                    len(filters),
+                    len(expected),
+                    f"{script}: expected {len(expected)} handlers, found {len(filters)}. " + WHY_LEADING_STAR,
+                )
+                self.assertEqual(
+                    set(filters),
+                    set(expected),
+                    f"{script}: `if` values {filters} differ from {expected}. " + WHY_LEADING_STAR,
+                )
 
 
 if __name__ == "__main__":

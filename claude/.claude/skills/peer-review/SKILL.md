@@ -118,7 +118,7 @@ Answer these three questions. Use a short table only for ACs.
 2. **Maintainability** — for each, name the next change and the work or risk this structure adds.
 3. **Critical omissions** — for each, name the entry point, triggering input or event, and the concrete consequence.
 
-Number findings across the report, blockers first within each section. Give each once, in short prose with a `file:line` anchor. Put any question beside the finding it affects. Link an existing thread instead of repeating its comment.
+Number findings across the report, blockers first within each section. Give each once, in short prose with a `file:line` anchor. Put each ask beside the finding it affects. Link an existing thread instead of repeating its comment.
 
 If nothing warrants a comment, give the AC verdicts, say so and go to step 7. Otherwise offer **Walk through the findings** (step 6) or **Done for now** (step 7).
 

@@ -17,7 +17,7 @@ unmeasured: "The report replay does not measure discovery in a live review, actu
 
 `claude/.claude/skills/peer-review/SKILL.md` replaces the search for surprising edge cases and the five feedback tiers with AC verdicts, concrete maintenance costs and critical failures. After checking all three, a reviewer can report that nothing warrants a comment.
 
-`claude/.claude/skills/_shared/severity-packs/peer.md` applies the same standard to reviewers, the main agent and questions. Recommendations must justify their added complexity. This does not change the automated review loop.
+`claude/.claude/skills/_shared/severity-packs/peer.md` applies the same standard to reviewers, the main agent and asks. Recommendations must justify their added complexity. This does not change the automated review loop.
 
 ## Evidence
 
@@ -25,11 +25,11 @@ User rule. The rule meter compared the old and new review instructions on two Ty
 
 ## Result
 
-With the new scope off, 16/16 reports asked for a harmless comment to be deleted. With it on, 0/16 did. Both versions kept the missing filters and the critical failures: a write that changed stored names and an error reported as an empty workload.
+With the new scope off, 16/16 reports flagged a harmless comment. With it on, 0/16 did. Both versions kept the missing filters and the critical failures: a write that changed stored names and an error reported as an empty workload.
 
 The combined check also required a maintenance finding. It passed in 0/8 off and 8/8 on for client badges, and 0/8 off and 7/8 on for workload bands. The last report identified all three copies of the threshold rule in words the grader missed.
 
-A separate clean endpoint check returned no findings despite a suggestion to add an exception handler for a value the endpoint cannot produce.
+A separate clean endpoint check returned no findings despite a suggestion to add an exception handler for a value the endpoint cannot produce. After aligning the term `ask` with the glossary, a separate client badge check passed 0/1 off and 1/1 on.
 
 ## Watch
 

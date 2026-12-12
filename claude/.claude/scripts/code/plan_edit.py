@@ -7,6 +7,7 @@
 """
 
 import argparse
+import json
 import pathlib
 import re
 import sys
@@ -18,6 +19,7 @@ import plan_format
 import review_credit
 import reviewed_tree
 import script_utils
+from review_scope_names import SCOPE_PHASE
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
@@ -132,7 +134,7 @@ def _review_base(plan_path, phase_id):
     _require_review_section(plan, phase_id)
     base, _ = _require_phase_run(repo, plan, phase_id)
     _require_committed_phase(repo, base)
-    print(base)
+    print(json.dumps({"base": base, "plan": str(plan.relative_to(repo)), "phase": phase_id, "scope": SCOPE_PHASE}))
 
 
 def _plan_edit_parser():
@@ -147,7 +149,7 @@ def _plan_edit_parser():
     tick.add_argument("plan", help="path to the plan file or task folder")
     tick.add_argument("phase", help="phase id (e.g. 1, 2, 5b)")
 
-    review_base = sub.add_parser("review-base", help="print the saved base of a committed phase")
+    review_base = sub.add_parser("review-base", help="print the committed phase's review inputs as JSON")
     review_base.add_argument("plan", help="path to the plan file or task folder")
     review_base.add_argument("phase", help="phase id (e.g. 1, 2, 5b)")
     return parser

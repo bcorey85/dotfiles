@@ -17,10 +17,10 @@ allowed-tools: [Agent, Bash, Read, Write, Skill]
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
    - `phase=<N>` re-reviews a committed `/code` phase. Require `plan=<path>` and no `base=`; otherwise stop.
      From `<repo>` run `python3 ~/.claude/scripts/code/plan_edit.py review-base '<path>' '<N>'`. Stop on error.
-     Use the printed SHA as `<base>` and `phase` as `<scope>`. Keep the scope, base, plan and `<N>` in `<run folder>/review-loop.md` for resume.
+     Use the JSON `base`, `scope`, `plan` and `phase` as `<base>`, `<scope>`, `<plan>` and `<N>`. Keep them in `<run folder>/review-loop.md` for resume.
    - `base=<ref>`: `<base>` is that ref and `<scope>` is `branch-exit`.
    - Otherwise use `standalone` scope. `<base>` is the newest branch commit you reviewed before (none: the merge base with the default branch, `git merge-base HEAD <ref>`, with `<ref>` the remote's default branch, else the first that exists of `origin/master`, `origin/main`, `master`, `main`), uncommitted work included.
-   - `plan=<path>`: the plan
+   - `plan=<path>` without `phase=`: the plan
    - `+fast`: pass `model: "haiku"` to every reviewer and coder you dispatch
    - `--repo <absolute path>` when the work lives outside your cwd's repo: that path is `<repo>`
 

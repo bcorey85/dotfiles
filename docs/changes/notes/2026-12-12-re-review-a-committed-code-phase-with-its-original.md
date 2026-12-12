@@ -10,13 +10,15 @@ components: ["skill/review", "agent/review-loop"]
 evidence: ["reproduction"]
 watches: []
 asked: "2026-12-12: The user approved issue 338 to retain phase reviewer selection after commit."
-proof: ["2026-12-12: In a temporary Git checkout phase_start.py --phase plan.md 1 and plan_edit.py review-base plan.md 1 printed 5c8709517b919aeabd42db822c1e04b15675889e before and after the phase commit. The diff named plan.md and test_app.py. Phase 2 returned 02ff15a3606c63966947aa74625ba90a5726fd05 and its diff named plan.md and readme.md. A close pass was refused."]
+proof: ["2026-12-12: plan_edit.py review-base with plan.md and with its folder returned the same phase scope, plan.md and the saved base c954e66244911712d9013c15b709ba1cf8f924fe for Phase 1 (plan.md and test_app.py), eba12e9aad2d8f682819aa829b670c14fdd03d6d for Phase 2 (plan.md and readme.md). Both full_check.py runs passed one unittest; a close pass was refused."]
 queue: "338"
 ---
 
 ## Change
 
 `claude/.claude/skills/review/SKILL.md` accepts `/review plan=<path> phase=<N>` for a committed `/code` phase. `claude/.claude/scripts/code/plan_edit.py review-base` checks the saved run and returns its base. `claude/.claude/skills/_shared/review-loop.md` uses phase scope: only the test reviewer when a test changed, otherwise no reviewer. The full check and credit steps still apply.
+
+The JSON supplies the resolved plan file even for a task-folder argument. A root-level plan does not exclude the whole repository from the reviewer prompt.
 
 ## Evidence
 

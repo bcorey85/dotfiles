@@ -70,9 +70,9 @@ the coder changed since the first review; read it, and review only the owned fil
 followed by the fix diff, which you save to `<run folder>/round1-fix.diff` from `git diff` before and after the fix.
 
 Then, with a plan: `plan: <plan>`, `phase: <N>` (phase scope), the line `Phase <N> is the <heading> section of the
-plan, lines <a>-<b>. Read only that section of it.`, then `The files under <plan folder> are plan documents, not the
-change: do not review them, and open none of them but the plan section named here, acceptance-criteria.md, 00-ticket.md
-and 03-decisions.md.` and, when `03-decisions.md` exists, `A question that a ruling recorded in 03-decisions.md or in
+plan, lines <a>-<b>. Read only that section of it.`, then `Exclude the plan from review. Only for a plan under
+docs/plans/<task>/, exclude that task folder too. Of its files, open only the named plan section, acceptance-criteria.md,
+00-ticket.md and 03-decisions.md.` and, when `03-decisions.md` exists, `A question that a ruling recorded in 03-decisions.md or in
 the plan answers is not an ask: do not file it.` With no plan: `Caller notes: <notes>` when there are notes.
 
 Then, for the test-reviewer with a plan: `The plan's test strategy binds every phase. File a fix for each changed

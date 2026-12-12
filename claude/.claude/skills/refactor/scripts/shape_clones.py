@@ -19,6 +19,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_lines
+import python_calls
 import script_utils
 import sequence_similarity
 import shape_rust_sql
@@ -65,6 +66,7 @@ class FunctionShape(NamedTuple):
     first_line: int
     last_line: int
     tokens: tuple
+    operations: frozenset = frozenset()
 
 
 class ShapePair(NamedTuple):
@@ -146,7 +148,10 @@ def python_functions(path, source_bytes):
             continue
         signature = f"{node.name}({ast.unparse(node.args)})"
         shapes.append(FunctionShape(path, node.name, signature, node.lineno, node.end_lineno,
-                                    python_body_tokens(node)))
+                                    python_body_tokens(node), frozenset(
+                                        name for statement in node.body for call in ast.walk(statement)
+                                        if isinstance(call, ast.Call) and (name := python_calls.called_name(call))
+                                    )))
     return shapes
 
 
@@ -202,6 +207,15 @@ def ts_signature(name, element, lines):
     return f"{name}{text}"
 
 
+def ts_calls(element):
+    for call in element.iter("call_expression"):
+        callee = tree_sitter_xml.field_child(call, "function")
+        if callee is not None and callee.tag == "member_expression":
+            callee = tree_sitter_xml.field_child(callee, "property")
+        if callee is not None and callee.tag in ("identifier", "property_identifier") and callee.text:
+            yield callee.text
+
+
 def ts_functions(path, source_element, lines):
     """The FunctionShape of every named function, method and arrow function in one `<source>` element."""
     shapes = []
@@ -217,7 +231,8 @@ def ts_functions(path, source_element, lines):
         signature = ts_signature(name, element, lines)
         first_line = int(element.get("srow")) + 1
         last_line = int(element.get("erow")) + 1
-        shapes.append(FunctionShape(path, name, signature, first_line, last_line, ts_body_tokens(element)))
+        shapes.append(FunctionShape(path, name, signature, first_line, last_line, ts_body_tokens(element),
+                                    frozenset(ts_calls(element))))
     return shapes
 
 
@@ -421,33 +436,56 @@ def find_pairs(changed_functions, functions):
                                            pair.other.path, pair.other.first_line))
 
 
-def nearest_helpers(added, counts_by_function):
-    """(FunctionShape, similarity) of the closest catalog entries to `added`, closest first."""
-    added_counts = sequence_similarity.ngram_counts(added.tokens, NGRAM_SIZE)
+def neighbour_priority(added, neighbour):
+    """Keep the shape score for display and admission. Rank stronger evidence of shared work first."""
+    other, score = neighbour
+    shared = len(added.operations & other.operations)
+    if shared < 2:
+        return score
+    # Discount tiny sets: two shared calls in a wrapper are weaker than six in a calculation.
+    return score + 2 * shared / (len(added.operations) + len(other.operations) + 6)
+
+
+def nearest_helpers(added, catalog, postings):
+    """Accumulate the multiset intersection only where a bigram occurs, not by scanning every other body."""
+    counts = sequence_similarity.ngram_counts(added.tokens, NGRAM_SIZE)
+    shared = [0] * len(catalog)
+    for gram, count in counts.items():
+        for index, occurrences in postings.get(gram, ()):
+            shared[index] += min(count, occurrences)
+
+    total = sum(counts.values())
     scored = []
-    for other, other_counts in counts_by_function:
-        if same_place(added, other):
-            continue
-        score = sequence_similarity.multiset_similarity(added_counts, other_counts)
-        if score >= NEIGHBOUR_FLOOR:
+    for overlap, (other, size) in zip(shared, catalog, strict=True):
+        score = 2 * overlap / (total + size)
+        if score >= NEIGHBOUR_FLOOR and not same_place(added, other):
             scored.append((other, score))
-    scored.sort(key=lambda entry: (-entry[1], entry[0].path, entry[0].first_line))
+    scored.sort(key=lambda entry: (-neighbour_priority(added, entry), function_key(entry[0])))
     return scored[:MAX_NEIGHBOURS]
 
 
 def catalog_listings(added_functions, functions, branch_added_keys):
-    """A CatalogListing for each added function (all comparable) that has a neighbour among the non-test
-    functions of the repo that the branch did not add (`branch_added_keys` holds the (path, first line)
-    of each function it added, every line of it)."""
-    catalog = [(function, sequence_similarity.ngram_counts(function.tokens, NGRAM_SIZE)) for function in functions
-               if is_comparable(function) and not source_paths.is_test_path(function.path)
-               and function_key(function) not in branch_added_keys]
+    """Rank every eligible addition against pre-existing helpers before limiting the report."""
+    if not added_functions:
+        return []
+    catalog = []
+    postings = {}
+    for function in functions:
+        if (not is_comparable(function) or source_paths.is_test_path(function.path)
+                or function_key(function) in branch_added_keys):
+            continue
+        counts = sequence_similarity.ngram_counts(function.tokens, NGRAM_SIZE)
+        for gram, count in counts.items():
+            postings.setdefault(gram, []).append((len(catalog), count))
+        catalog.append((function, sum(counts.values())))
+
     listings = []
     for added in added_functions:
-        neighbours = nearest_helpers(added, catalog)
+        neighbours = nearest_helpers(added, catalog, postings)
         if neighbours:
             listings.append(CatalogListing(added, neighbours))
-    return listings
+    return sorted(listings, key=lambda row: (-neighbour_priority(row.added, row.neighbours[0]),
+                                             function_key(row.added)))
 
 
 class ChangeRead(NamedTuple):
@@ -481,14 +519,11 @@ def unlisted_result(root_dir):
 def result_of(change, pairs):
     """The ShapeResult of a ChangeRead: `pairs`, and the catalog neighbours of each added function."""
     added_keys = {function_key(function) for function in change.added}
-    # A function under the token floor can never get a listing, so it takes no place under the cap.
-    # A test function is never in the catalog's neighbours, so it takes no place either.
-    listable = sorted((function for function in change.added
-                       if is_comparable(function) and not source_paths.is_test_path(function.path)),
-                      key=function_key)
-    listings = catalog_listings(listable[:MAX_CATALOG_FUNCTIONS], change.functions, added_keys)
-    uncataloged = max(0, len(listable) - MAX_CATALOG_FUNCTIONS)
-    return ShapeResult(pairs, listings, change.notes, uncataloged=uncataloged)
+    listable = [function for function in change.added
+                if is_comparable(function) and not source_paths.is_test_path(function.path)]
+    listings = catalog_listings(listable, change.functions, added_keys)
+    uncataloged = max(0, len(listings) - MAX_CATALOG_FUNCTIONS)
+    return ShapeResult(pairs, listings[:MAX_CATALOG_FUNCTIONS], change.notes, uncataloged=uncataloged)
 
 
 def catalog_shapes(diff_files, untracked, root_dir):
@@ -523,7 +558,8 @@ def site_text(function):
 
 
 def uncataloged_text(count):
-    return f"{count} added function(s) past the first {MAX_CATALOG_FUNCTIONS} not cataloged"
+    return (f"{count} added function(s) past the first {MAX_CATALOG_FUNCTIONS} not cataloged "
+            "(ranked by best match; all eligible functions searched)")
 
 
 def shape_summary_line(result):
@@ -556,6 +592,7 @@ def catalog_lines(result, heading):
     lines = []
     if result.listings:
         lines.append(heading)
+        lines.append("Ranked by shape similarity and shared operations; scores show shape similarity only.")
     for listing in result.listings:
         lines.append(f"- {site_text(listing.added)} shape: {shape_text(listing.added)}")
         for neighbour, score in listing.neighbours:

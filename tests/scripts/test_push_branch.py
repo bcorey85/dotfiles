@@ -26,7 +26,7 @@ lane_entries = push_branch.lane_entries
 
 
 class PushBranchBase(unittest.TestCase):
-    """A clone of a bare remote with a committed master, and the helpers that drive git and the credit script."""
+    """A clone of a bare remote with a committed master, plus helpers to run Git and seed review credit."""
 
     def setUp(self):
         self.directory = tempfile.mkdtemp()

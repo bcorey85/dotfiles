@@ -7,8 +7,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-CODE_DIR = pathlib.Path(os.environ.get("CODE_SCRIPT_DIR") or REPO_ROOT / "claude" / ".claude" / "scripts" / "code")
+import toolkit_paths
+
+CODE_DIR = pathlib.Path(os.environ.get("CODE_SCRIPT_DIR") or toolkit_paths.CODE_DIR)
 PLAN_EDIT = CODE_DIR / "plan_edit.py"
 CODE_RELAY = CODE_DIR / "code_relay.py"
 sys.path.insert(0, str(CODE_DIR.parent / "lib"))

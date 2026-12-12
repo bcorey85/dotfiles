@@ -93,7 +93,7 @@ class ReviewCreditCli(unittest.TestCase):
         attempt = subprocess.run([sys.executable, str(SCRIPT), "record", str(self.repo)],
                                  env=self.env, capture_output=True, text=True)
 
-        self.assertNotEqual(attempt.returncode, 0)
+        self.assertEqual(attempt.returncode, 2)
         _, checked = self.run_cli("check", str(self.repo), "--worktree")
         self.assertEqual(checked["status"], "no-record")
 

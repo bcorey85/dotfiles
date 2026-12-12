@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/fix-loop-end", "script/prod-escape", "skill/pr-comments"]
 evidence: ["tests"]
 watches: []
-test: "tests/scripts/test_fix_loop_end.py::test_two_defects_in_one_file_log_two_rows_filled_from_the_seeded_findings"
+test: "tests/scripts/test_fix_loop_end.py::SeedAndEscapeTest.test_two_defects_in_one_file_log_two_rows_filled_from_the_seeded_findings"
 ---
 
 ## Change

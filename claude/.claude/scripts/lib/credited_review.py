@@ -1,15 +1,12 @@
-"""credited_review.py: the review credit an escaped defect got past, and the review runs that earned it.
+"""The review credit an escaped defect got past, and the review runs that earned it.
 
-`lookup(repo, branch, before, line_commit=None)` walks every credit in the store, under every worktree top, newest
-first, and returns the first that proves it belongs to the branch:
-  {"credit_at", "run_id": [...]}      the credit and the credited session's run rows on the branch, in its window
-  {"credit_at", "failed": ["run_id"]} a qualifying credit with no run rows in its window
-  {"pre_credit": True}                no credit qualifies
-Times compare at second precision, as run rows hold seconds and credits milliseconds.
+Run windows use second precision; credit eligibility compares the stored credit timestamp and escape edge at their
+available precision. The seed saves the chosen run ids and window so credit replacement cannot change attribution.
 """
 import datetime
 import pathlib
 import sys
+from collections import defaultdict
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
@@ -18,10 +15,7 @@ import review_credit
 import script_utils
 from review_findings_file import findings_path
 
-RUN_KIND = "run"
-FINDING_KIND = "finding"
 SECOND_KEY = "_second"
-PRE_CREDIT = {"pre_credit": True}
 
 
 class StoredCredit(NamedTuple):
@@ -30,88 +24,60 @@ class StoredCredit(NamedTuple):
     by: str
     merge_base: str
     previous_at: datetime.datetime | None
+    by_label: bool
 
 
 class Window(NamedTuple):
-    """The credit's run window: after `start` (None: open), up to and including `end`."""
+    """After start (None: open), up to and including end."""
     start: datetime.datetime | None
     end: datetime.datetime
 
 
-
-
 def whole_second(text):
-    """The datetime of an ISO text cut to the second; None when the text is not a zoned timestamp."""
+    """The second of an ISO timestamp, or None when the text is not a zoned timestamp."""
     if not isinstance(text, str):
         return None
-
     try:
         return iso_time.parse_zoned_iso_timestamp(text).replace(microsecond=0)
     except iso_time.IsoTimestampError:
         return None
 
 
-def dated_rows(kind):
-    """The review-findings rows of `kind` whose `date` reads, each with its second under SECOND_KEY."""
-    rows = []
-    for row in script_utils.read_jsonl(findings_path()):
-        if row.get("kind") != kind:
-            continue
-
-        moment = whole_second(row.get("date"))
-        if moment is None:
-            continue
-
-        rows.append({**row, SECOND_KEY: moment})
-    return rows
-
-
 def parse_top(rows):
-    """The StoredCredits of one worktree top's rows, oldest first, each with the credit before it."""
+    """A worktree top's credits, oldest first, each with the credit before it."""
     parsed = []
     for row in rows:
-        if not isinstance(row, dict):
-            continue
+        at_text, by, merge_base = row["at"], row["by"], row["merge_base"]
+        if not all(isinstance(value, str) and value for value in (at_text, by, merge_base)):
+            raise ValueError("at, by and merge_base must be nonempty strings")
+        moment = iso_time.parse_zoned_iso_timestamp(at_text)
+        label = review_credit.is_credit_label(row)
+        parsed.append(StoredCredit(at_text, moment, by, merge_base, None, label))
+    parsed.sort(key=lambda credit: credit.at)
 
-        at_text, by, merge_base = row.get("at"), row.get("by"), row.get("merge_base")
-        if not (isinstance(at_text, str) and isinstance(by, str) and isinstance(merge_base, str)):
-            continue
-
-        try:
-            moment = iso_time.parse_zoned_iso_timestamp(at_text)
-        except iso_time.IsoTimestampError:
-            continue
-
-        parsed.append((moment, at_text, by, merge_base))
-    parsed.sort(key=lambda entry: entry[0])
-
-    credits = []
-    previous_at = None
-    for moment, at_text, by, merge_base in parsed:
-        credits.append(StoredCredit(at_text, moment, by, merge_base, previous_at))
-        previous_at = moment
-    return credits
+    previous = None
+    for credit in parsed:
+        yield credit._replace(previous_at=previous)
+        previous = credit.at
 
 
 def stored_credits():
-    """Every credit of every top, newest first."""
-    store = script_utils.read_json_object(review_credit.credit_store_path())
+    """Every credit of every top, newest first; raises on a damaged store."""
+    store = script_utils.read_json_object(review_credit.credit_store_path(), strict=True)
     credits = []
-    for rows in store.values():
-        if isinstance(rows, list):
+    for top, rows in store.items():
+        if not isinstance(rows, list):
+            raise ValueError(f"{top}: expected a list of credits")
+        try:
             credits.extend(parse_top(rows))
-
-    credits.sort(key=lambda credit: credit.at, reverse=True)
-    return credits
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise ValueError(f"{top}: invalid credit: {error}") from error
+    return sorted(credits, key=lambda credit: credit.at, reverse=True)
 
 
 def merge_base_fits(repo, merge_base, target):
-    """Whether the credit's merge base exists in `repo` and is an ancestor of `target`."""
     known = script_utils.git_output(repo, "rev-parse", "--verify", "--quiet", f"{merge_base}^{{commit}}")
-    if not known:
-        return False
-
-    return script_utils.is_ancestor(repo, merge_base, target)
+    return bool(known and script_utils.is_ancestor(repo, merge_base, target))
 
 
 def window_of(credit):
@@ -121,91 +87,129 @@ def window_of(credit):
 
 def in_window(row, window):
     moment = row[SECOND_KEY]
-    if window.start is not None and moment <= window.start:
-        return False
-
-    return moment <= window.end
+    return moment <= window.end and (window.start is None or moment > window.start)
 
 
-def on_branch(row, repo_name, branch):
-    return row.get("repo") == repo_name and row.get("branch") == branch
+class ReviewRows:
+    """One read of the review-findings stream, shared by all lookups and miss reasons in a command."""
 
+    def __init__(self, repo):
+        self.repo_name = script_utils.repo_name(repo)
+        self.runs_by_session = defaultdict(list)
+        self.runs_by_branch = defaultdict(list)
+        self.runs_by_id = {}
+        self.findings_by_branch = defaultdict(list)
+        self.findings_by_id = {}
+        self.problem = None
+        path = findings_path()
+        if not path.is_absolute():
+            path = repo / path
+        try:
+            rows = script_utils.read_jsonl(path, strict_read=True)
+        except OSError as error:
+            self.problem = f"{path}: {error}"
+            return
+        for row in rows:
+            self.index_row(row)
 
-def credit_runs(credit, runs, repo_name, branch):
-    """None when the credit is not proven to belong to the branch; else its run rows on the branch, in its window."""
-    window = window_of(credit)
-    own = [row for row in runs if row.get("session") == credit.by]
-    candidates = runs
-    if own:
-        until_credit = [row for row in own if row[SECOND_KEY] <= window.end]
-        if not until_credit:
+    def index_row(self, row):
+        branch = row.get("branch")
+        moment = whole_second(row.get("date"))
+        if row.get("kind") == "run" and moment is not None:
+            run = {**row, SECOND_KEY: moment}
+            self.runs_by_session[row.get("session")].append(run)
+            if row.get("repo") == self.repo_name:
+                self.runs_by_branch[branch].append(run)
+                self.runs_by_id[(branch, row.get("run_id"))] = run
+        if row.get("kind") == "finding" and row.get("repo") == self.repo_name:
+            if row.get("finding_id"):
+                self.findings_by_id[(branch, row["finding_id"])] = row
+            if moment is not None:
+                self.findings_by_branch[branch].append({**row, SECOND_KEY: moment})
+
+    def credit_runs(self, credit, branch):
+        """None when the credit cannot be tied to the branch; otherwise the runs in its window."""
+        window = window_of(credit)
+        own = self.runs_by_session.get(credit.by, [])
+        candidates = self.runs_by_branch.get(branch, [])
+        if own:
+            until_credit = [row for row in own if row[SECOND_KEY] <= window.end]
+            if not until_credit:
+                return None
+            newest = max(until_credit, key=lambda row: row[SECOND_KEY])
+            if (newest.get("repo"), newest.get("branch")) != (self.repo_name, branch):
+                return None
+            candidates = [row for row in own if row.get("repo") == self.repo_name and row.get("branch") == branch]
+        elif not credit.by_label:
             return None
 
-        newest = max(until_credit, key=lambda row: row[SECOND_KEY])
-        if not on_branch(newest, repo_name, branch):
+        found = [row for row in candidates if in_window(row, window)]
+        if not own and not found:
             return None
+        return sorted(found, key=lambda row: row[SECOND_KEY])
 
-        candidates = own
+    def credited_runs(self, branch, run_ids):
+        return [self.runs_by_id[(branch, run_id)] for run_id in run_ids if (branch, run_id) in self.runs_by_id]
 
-    found = [row for row in candidates if on_branch(row, repo_name, branch) and in_window(row, window)]
-    if not own and not found:
-        return None
+    def window_findings(self, branch, credit, runs):
+        """The latest finding rows from the credited sessions within the selected run window."""
+        sessions = {row.get("session") for row in runs}
+        end = iso_time.parse_zoned_iso_timestamp(credit["credit_at"]).replace(microsecond=0)
+        window = Window(whole_second(credit.get("window_start")), end)
+        newest = {}
+        for index, row in enumerate(self.findings_by_branch.get(branch, [])):
+            if row.get("session") in sessions and in_window(row, window):
+                newest[row.get("finding_id") or f"row-{index}"] = row
+        return list(newest.values())
 
-    return sorted(found, key=lambda row: row[SECOND_KEY])
+
+class CreditLookup:
+    def __init__(self, repo, rows):
+        self.repo = repo
+        self.rows = rows
+        self.credits = []
+        self.selected = {}
+        self.problem = None
+        try:
+            self.credits = stored_credits()
+        except (OSError, ValueError) as error:
+            self.problem = f"{review_credit.credit_store_path()}: {error}"
+
+    def lookup(self, branch, before, line_commit):
+        key = (branch, before, line_commit)
+        if key not in self.selected:
+            self.selected[key] = self.select(branch, before, line_commit)
+        return self.selected[key]
+
+    def select(self, branch, before, line_commit):
+        if self.problem:
+            return {"failed": ["credit"], "problem": self.problem}
+        target = line_commit or "HEAD"
+        for credit in self.credits:
+            if credit.at >= before or not merge_base_fits(self.repo, credit.merge_base, target):
+                continue
+            if self.rows.problem:
+                return {"failed": ["credit", "run_id"], "problem": self.rows.problem}
+            runs = self.rows.credit_runs(credit, branch)
+            if runs is not None:
+                return credit_fields(credit, runs)
+        return {"pre_credit": True}
+
+
+def credit_fields(credit, runs):
+    fields = {"credit_at": credit.at_text}
+    if credit.previous_at is not None:
+        fields["window_start"] = credit.previous_at.isoformat()
+    run_ids = [row["run_id"] for row in runs if row.get("run_id")]
+    if run_ids:
+        fields["run_id"] = run_ids
+    else:
+        fields["failed"] = ["run_id"]
+        fields["problem"] = f"credit {credit.at_text} has no run ids in its window"
+    return fields
 
 
 def lookup(repo, branch, before, line_commit=None):
-    """The credit escape-row fields for a defect on `branch` seen at `before`, a zoned datetime; the credit's merge
-    base must be an ancestor of `line_commit` (HEAD when None)."""
-    target = line_commit or "HEAD"
-    repo_name = script_utils.repo_name(repo)
-    runs = dated_rows(RUN_KIND)
-    for credit in stored_credits():
-        if credit.at >= before:
-            continue
-
-        if not merge_base_fits(repo, credit.merge_base, target):
-            continue
-
-        found = credit_runs(credit, runs, repo_name, branch)
-        if found is None:
-            continue
-
-        run_ids = [row["run_id"] for row in found if row.get("run_id")]
-        if not run_ids:
-            return {"credit_at": credit.at_text, "failed": ["run_id"]}
-
-        return {"credit_at": credit.at_text, "run_id": run_ids}
-    return dict(PRE_CREDIT)
-
-
-def credit_window(credit_at):
-    """The Window of the stored credit written at `credit_at`; open at the start when the store no longer holds it."""
-    for credit in stored_credits():
-        if credit.at_text == credit_at:
-            return window_of(credit)
-
-    return Window(None, whole_second(credit_at))
-
-
-def credited_runs(credit):
-    """The run rows `lookup` named in `credit`."""
-    wanted = set(credit.get("run_id", []))
-    return [row for row in dated_rows(RUN_KIND) if row.get("run_id") in wanted]
-
-
-def window_findings(repo, branch, credit):
-    """The newest row per finding of the credited loop: the sessions of its run rows, on `branch`, in its window."""
-    sessions = {row.get("session") for row in credited_runs(credit)}
-    window = credit_window(credit["credit_at"])
-    repo_name = script_utils.repo_name(repo)
-    newest = {}
-    for index, row in enumerate(dated_rows(FINDING_KIND)):
-        if row.get("session") not in sessions or not on_branch(row, repo_name, branch):
-            continue
-
-        if not in_window(row, window):
-            continue
-
-        newest[row.get("finding_id") or f"row-{index}"] = row
-    return list(newest.values())
+    """Look up one defect's credit. Batch callers share a CreditLookup instead."""
+    root = pathlib.Path(repo)
+    return CreditLookup(root, ReviewRows(root)).lookup(branch, before, line_commit)

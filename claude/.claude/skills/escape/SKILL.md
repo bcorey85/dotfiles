@@ -1,12 +1,12 @@
 ---
 name: escape
-description: Log a defect that escaped the automated loop — caught by human PR reading, in production, or anywhere downstream of the gates. Writes a `review_escape` row through `log_escape.py`, the ground-truth side of the review flywheel (aggregated by /audit review). Triggers on "log escape", "the loop missed this", "this got past review", "/escape", and "log these over-engineering findings".
+description: Log a user-reported defect found in PR reading, in production, or after a qualifying review credit on the branch. Triggers on "log escape", "the loop missed this", "this got past review", "/escape", and "log these over-engineering findings".
 allowed-tools: [Bash, Read, Glob, Grep, Edit]
 ---
 
 # Log an Escape
 
-One escape = one defect found downstream of its gate. `/cc`, `/pr-comments` and `/review findings=` log their own through `log_escape.py`; this is the manual channel for everything else (PR reads, prod bugs, late-noticed smells). `/refactor` and `/close-branch` no longer log escapes.
+An escape is a user-reported defect found after a qualifying review credit on the branch. Without that credit, the writer logs a pre-credit finding instead. `/cc`, `/pr-comments` and `/review findings=` log their own through `log_escape.py`; this is the manual channel for everything else (PR reads, prod bugs, late-noticed smells). `/refactor` and `/close-branch` no longer log escapes.
 
 ## Instructions
 
@@ -34,7 +34,7 @@ One escape = one defect found downstream of its gate. `/cc`, `/pr-comments` and 
    python3 ~/.claude/scripts/telemetry/log_escape.py --findings <file> [--lane <lane>]
    ```
 
-   Exit 4 means the row is written with `failed` named: report the stderr reason.
+   Exit 4 means a source or write failed. Report stderr; confirm a write only when the output confirms it.
 
 4. **Confirm** by echoing the logged fields, then stop. Never fixes — route through `/review findings=`.
 

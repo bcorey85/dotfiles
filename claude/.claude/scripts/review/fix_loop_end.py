@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The /review findings= commands that run around the review loop.
 
-  seed    --findings FILE [--pr-comments FILE]
+  seed    --findings FILE [--repo PATH] [--pr-comments FILE]
                                stamp the escape findings JSON (seeded_at, line_commit, each item's stage and, for a PR
-                               comment or review, its own commit) and rewrite FILE once; writes nothing on a bad file
+                               comment or review, its own commit), and capture prior review credit before the loop;
+                               rewrite FILE once, or write nothing on bad input
   escape  --state FILE [--lane LANE]
                                log the seeded findings through log_escape.py; exits with the writer's code
   reply   --state FILE --aikido "<path>:<line>=<comment id>"... [--pr N]
@@ -29,7 +30,10 @@ import pathlib
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../telemetry")]
+import branch_identity
+import credited_review
 import escape_findings
+import iso_time
 import log_escape
 import script_utils
 import worktree_snapshot
@@ -82,6 +86,8 @@ def load_loop_end(path):
         if item["status"] not in STATUSES:
             allowed = ", ".join(STATUSES)
             raise LoopEndError(f"{path}: findings[{index}] status {item['status']!r} is not one of {allowed}")
+        if not isinstance(item["file"], str):
+            raise LoopEndError(f"{path}: findings[{index}] file must be a string")
         if not isinstance(item["line"], int):
             raise LoopEndError(f"{path}: findings[{index}] line must be a number")
     return loop_end
@@ -144,6 +150,7 @@ def stamp_item(index, raw, inline, reviews):
     """Sets the item's stage, and its line_commit when it names a PR comment or review."""
     entry = pr_entry(index, raw, inline, reviews)
     if entry is None:
+        raw.pop("line_commit", None)
         raw["stage"] = STAGE_CC
         return
 
@@ -155,38 +162,72 @@ def stamp_item(index, raw, inline, reviews):
     raw["line_commit"] = commit
 
 
-def command_seed(args):
-    """Stamps the findings file in place. Everything that can refuse runs before the snapshot and the write."""
+def seed_payload(args):
+    payload = escape_findings.read_payload(args.findings)
+    escape_findings.check_top_level(payload)
+    comments = read_pr_comments(args.pr_comments)
+    inline = entries_by_id(comments, "inline")
+    reviews = entries_by_id(comments, "reviews")
+    for index, raw in enumerate(payload["findings"]):
+        escape_findings.parse_item(index, raw)
+        stamp_item(index, raw, inline, reviews)
+    return payload
+
+
+def stamp_snapshot(payload, root, now):
+    ref = SEED_REF_PREFIX + now.strftime("%Y%m%dT%H%M%S%fZ")
+    payload.pop("line_commit_failure", None)
+    payload.pop("line_commit", None)
     try:
-        escape_findings.load(args.findings)
-        with open(args.findings, encoding="utf-8") as handle:
-            payload = json.load(handle)
-        comments = read_pr_comments(args.pr_comments)
-        inline = entries_by_id(comments, "inline")
-        reviews = entries_by_id(comments, "reviews")
-        for index, raw in enumerate(payload["findings"]):
-            stamp_item(index, raw, inline, reviews)
-    except (escape_findings.EscapeFindingsError, SeedError, OSError, ValueError) as error:
+        payload["line_commit"] = worktree_snapshot.save_snapshot(root, ref)
+    except (worktree_snapshot.WorkTreeTreeError, script_utils.GitCallError, OSError) as error:
+        payload["line_commit_failure"] = str(error)
+        print(f"fix_loop_end seed: line_commit: {error}", file=sys.stderr)
+
+
+def stamp_credit(payload, root, edge):
+    for raw in payload["findings"]:
+        raw.pop("seed_credit", None)
+    reported = [raw for raw in payload["findings"] if raw["user_reported"]]
+    if not reported or not script_utils.telemetry_switch_on():
+        return
+    try:
+        branch = payload.get("branch") or branch_identity.branch_of(root)
+    except branch_identity.BranchUnresolvedError as error:
+        for raw in reported:
+            raw["seed_credit"] = {"failed": ["credit"], "problem": str(error)}
+        return
+    rows = credited_review.ReviewRows(root)
+    lookup = credited_review.CreditLookup(root, rows)
+    for raw in reported:
+        line_commit = raw.get("line_commit") or payload.get("line_commit")
+        credit = lookup.lookup(branch, edge, line_commit)
+        raw["seed_credit"] = {**credit, "repo": rows.repo_name, "branch": branch}
+
+
+def command_seed(args):
+    """Stamps the findings file in place after validating the input."""
+    try:
+        payload = seed_payload(args)
+    except (escape_findings.EscapeFindingsError, SeedError) as error:
         print(f"fix_loop_end seed: {args.findings}: {error}", file=sys.stderr)
         return EXIT_BAD_INPUT
 
-    root = script_utils.repo_root(pathlib.Path.cwd())
+    repo = pathlib.Path(args.repo) if args.repo else pathlib.Path.cwd()
+    root = script_utils.repo_root(repo)
     if root is None:
-        print("fix_loop_end seed: not inside a git work tree", file=sys.stderr)
+        print(f"fix_loop_end seed: {repo}: not inside a git work tree", file=sys.stderr)
         return EXIT_BAD_INPUT
 
     now = datetime.datetime.now(datetime.timezone.utc)
-    ref = SEED_REF_PREFIX + now.strftime("%Y%m%dT%H%M%SZ")
-    try:
-        line_commit = worktree_snapshot.save_snapshot(root, ref)
-    except (worktree_snapshot.WorkTreeTreeError, script_utils.GitCallError, OSError) as error:
-        print(f"fix_loop_end seed: line_commit: {error}", file=sys.stderr)
-        return EXIT_BAD_INPUT
-
     payload["seeded_at"] = now.isoformat(timespec="milliseconds")
-    payload["line_commit"] = line_commit
+    stamp_snapshot(payload, root, now)
+    stamp_credit(payload, root, iso_time.parse_zoned_iso_timestamp(payload["seeded_at"]))
     script_utils.write_json_atomically(args.findings, payload)
-    print(json.dumps({"seeded": len(payload["findings"]), "line_commit": line_commit}))
+    report = {"seeded": len(payload["findings"]), "line_commit": payload.get("line_commit")}
+    if "line_commit_failure" in payload:
+        report["failed"] = ["line_commit"]
+    print(json.dumps(report))
     return 0
 
 
@@ -313,6 +354,7 @@ def main(argv=None):
 
     p_seed = sub.add_parser("seed", help="/review findings=: stamp the escape findings file")
     p_seed.add_argument("--findings", required=True)
+    p_seed.add_argument("--repo", help="the reviewed checkout; defaults to the current checkout")
     p_seed.add_argument("--pr-comments", default=None, help="the fetch-pr-comments output the items' ids refer to")
     p_seed.set_defaults(func=command_seed)
 

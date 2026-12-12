@@ -129,8 +129,7 @@ def _integrate_remote_branch(top, remote, branch):
 
 
 def rerun_branch_row(top, branch):
-    """After a push, count the final commit: rewrite the branch row when the branch already has one. A failure prints
-    one line and never fails the push."""
+    """After a push, append a recap when a prior row supplies a base. A failure never fails the push."""
     try:
         prior = branch_row_store.newest_row(top, branch)
         base = prior.get("base") if prior else None
@@ -147,8 +146,11 @@ def rerun_branch_row(top, branch):
         return
 
     stderr_lines = [line for line in done.stderr.splitlines() if line.strip()]
-    reason = stderr_lines[-1] if stderr_lines else f"exit {done.returncode}"
-    print(f"push_branch: branch row not refreshed: {reason}", file=sys.stderr)
+    appended = [line for line in stderr_lines if line.startswith("append-jsonl-row: row appended")]
+    reasons = [line for line in stderr_lines if line not in appended]
+    reason = "; ".join(reasons) if reasons else f"exit {done.returncode}"
+    outcome = "branch row refreshed with source failures" if appended else "branch row not refreshed"
+    print(f"push_branch: {outcome}: {reason}", file=sys.stderr)
 
 
 def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False, dry_run=False,

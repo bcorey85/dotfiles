@@ -15,7 +15,6 @@ import verifier_rows
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 REAL_CLAUDE = REPO_ROOT / "claude" / ".claude"
-VERIFIER_ROWS_SCRIPT = toolkit_paths.LIB_DIR / "verifier_rows.py"
 RESOLVER = pathlib.Path(
     os.environ.get("RESOLVE_TASK_DIR_SCRIPT") or REAL_CLAUDE / "scripts" / "tools" / "resolve-task-dir.sh"
 )

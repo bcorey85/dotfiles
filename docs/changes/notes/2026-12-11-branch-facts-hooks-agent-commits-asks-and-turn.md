@@ -14,7 +14,7 @@ test: "tests/scripts/test_branch_facts.py::BranchFactsTest.test_a_commit_made_in
 
 ## Change
 
-The new hook script telemetry/branch_facts.py appends to the per-branch facts file under the git common dir. It records every commit an agent Bash call makes (full sha and stable patch id, scripts included), each AskUserQuestion ask, and per-turn token usage per model with start, end and version. A SessionStart sweep recovers the turn of a crashed session. A user commit that an agent rebased, and a commit pulled from a remote (read from the branch's reflog when the same call also commits), are not recorded as agent commits. Hook failures go to _failed.jsonl and the hook always exits 0. Readers use lib/branch_facts.py read_facts; the hook writes through append_fact.
+The new hook script telemetry/branch_facts.py appends to the per-branch facts file under the git common dir. It records each non-merge commit an agent Bash call makes (full sha and stable patch id, scripts included), each AskUserQuestion ask, and per-turn token usage per model with start, end and version. A SessionStart sweep recovers the turn of a crashed session. A user commit that an agent rebased, and a commit pulled from a remote (read from the branch's reflog when the same call also commits), are not recorded as agent commits. The hook always exits 0. It prints failures and records them in `_failed.jsonl` when it knows the Git directory. Readers use lib/branch_facts.py read_facts; the hook writes through append_fact.
 
 ## Evidence
 
@@ -22,7 +22,7 @@ census: the fixtures under tests/scripts/fixtures/hook_events are built from exi
 
 ## Result
 
-Tests cover a commit made inside a script, a rebased user commit, a swept crashed turn and a tail-only turn read. Known limit: a fast-forward pull of a branch that the same call also changed can count the pulled commits as agent commits. The median latency over 20 runs is not yet measured.
+Tests cover a commit made inside a script, a rebased user commit, a swept crashed turn and a tail-only turn read. The same-call fast-forward pull case is covered by the branch-reflog test. The [hook latency note](2026-12-11-branch-facts-hooks-run-in-about-40-ms-per-bash.md) records the before/after timing.
 
 ## Watch
 

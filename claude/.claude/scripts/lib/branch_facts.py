@@ -1,16 +1,15 @@
 """branch_facts.py: the per-branch facts file, `<git-common-dir>/branch-facts/<quoted branch>.jsonl`.
 
 Each line is one fact with `at`, `kind` and `session`: a `turn` (agent, start, end, usage per model, version), an `ask`
-or a `commit` (full sha, patch id). Hook failures go to `branch-facts/_failed.jsonl`. `append_fact` writes one line
-with a single O_APPEND write, so concurrent hooks never interleave a line. `turn_usage` folds transcript records into
-the usage of one turn. Standard library and script_core only."""
+or a `commit` (full sha, patch id). Hook failures go to `branch-facts/_failed.jsonl`. Facts are appended as JSONL.
+`turn_usage` folds transcript records into the usage of one turn."""
 import json
-import os
 import pathlib
 import subprocess
 import urllib.parse
 
 import script_core
+from script_state_io import append_jsonl
 
 FACTS_DIR_NAME = "branch-facts"
 FAILED_NAME = "_failed.jsonl"
@@ -33,28 +32,22 @@ def facts_dir(repo):
 
 
 def facts_path(repo, branch):
+    return facts_file(facts_dir(repo), branch)
+
+
+def facts_file(directory, branch):
     name = urllib.parse.quote(branch, safe="")
-    return facts_dir(repo) / f"{name}.jsonl"
-
-
-def append_line(path, entry):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    line = json.dumps(entry, separators=(",", ":"), ensure_ascii=False) + "\n"
-    descriptor = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
-    try:
-        os.write(descriptor, line.encode("utf-8"))
-    finally:
-        os.close(descriptor)
+    return pathlib.Path(directory) / f"{name}.jsonl"
 
 
 def append_fact(repo, branch, fact):
     """Appends `fact` to the branch's facts file as one line."""
-    append_line(facts_path(repo, branch), fact)
+    append_jsonl(facts_path(repo, branch), fact)
 
 
 def append_failure(repo, entry):
     """Appends a hook failure (`at`, `mode`, `reason`, and `branch` when known) to `_failed.jsonl`."""
-    append_line(facts_dir(repo) / FAILED_NAME, entry)
+    append_jsonl(facts_dir(repo) / FAILED_NAME, entry)
 
 
 def facts_in_file(path):
@@ -67,9 +60,12 @@ def facts_in_file(path):
         if not line.strip():
             continue
         try:
-            facts.append(json.loads(line))
+            fact = json.loads(line)
         except ValueError as error:
-            raise BranchFactsError(f"{path}:{number}: not JSON ({error})") from None
+            raise BranchFactsError(f"{path}:{number}: not JSON ({error})") from error
+        if not isinstance(fact, dict):
+            raise BranchFactsError(f"{path}:{number}: expected a JSON object")
+        facts.append(fact)
     return facts
 
 

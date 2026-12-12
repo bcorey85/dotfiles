@@ -29,8 +29,8 @@ Tests for the writer and the row appenders: `tests/scripts/test_log_escape.py`,
 
 ## Result
 
-An escape found after review is logged as a row tied to the branch's credited review, so the escape
-ratchet can count it against that review.
+An escape found after review is logged as a row tied to the branch's credited review, so it can be counted
+against that review.
 
 ## Watch
 

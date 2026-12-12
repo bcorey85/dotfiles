@@ -4,7 +4,7 @@
 usage: log_branch_row.py --repo <root> --base <sha> [--task-dir <dir>] [--check]
 
 Sources: the per-branch facts file (and the files of the branch's earlier names), the review-findings rows of the
-branch, the verifier state, the full-check receipt, the task dir's ticket and plan, and git. No transcript is read.
+branch, the verifier state, the full-check receipt, the plan folder's ticket and plan, and git. No transcript is read.
 A fact whose source failed is named in the row's `failed`; the row is still written with everything else.
 
 --check prints the row and writes nothing, whatever the telemetry switch says. With telemetry off it prints
@@ -42,10 +42,8 @@ import worktree_snapshot
 BRANCH_ROW = "branch_recap"
 EXIT_FAILED = 4
 CLOSE_LANE = "verify"
-TICKET_FILE = "00-ticket.md"
-PLAN_FILE = "spec.md"
-CRITERIA_FILE = "acceptance-criteria.md"
-FAILED_ORDER = ("session", "hook", "full_check", "criteria_state", "review_rows", "branch")
+FAILED_ORDER = ("session", "hook", "full_check", "criteria_state", "review_rows", "branch",
+                "size", "commits", "plan", "ticket", "prior_recap")
 LEVEL_SUFFIXES = tuple((level, level.replace("-", "_")) for level in review_row_vocab.LEVELS)
 MODEL_FAMILIES = ("opus", "sonnet", "haiku")
 OTHER_FAMILY = "other"
@@ -74,11 +72,12 @@ class BuiltRow(NamedTuple):
     problems: list
 
 
-def attempt(problems, source, *arguments):
+def attempt(label, failed, problems, source, *arguments):
     try:
         return source(*arguments)
-    except SourceProblemError as error:
-        problems.append(str(error))
+    except (SourceProblemError, OSError, ValueError, plan_criteria.PlanFormatError) as error:
+        failed.append(label)
+        problems.append(f"{label}: {error}")
         return {}
 
 
@@ -86,7 +85,7 @@ def attempt(problems, source, *arguments):
 
 def diff_numstat(repo, base, tree):
     """(added, deleted, path) per changed file; binary files have None counts."""
-    listing = script_utils.git_output(repo, "diff", "--numstat", "-z", "--no-renames", base, tree)
+    listing = script_utils.git_output(repo, "diff", "--numstat", "-z", base, tree)
     if listing is None:
         raise SourceProblemError(f"git diff --numstat {base} failed")
 
@@ -94,11 +93,11 @@ def diff_numstat(repo, base, tree):
 
 
 def new_file_count(repo, base, tree):
-    listing = script_utils.git_output(repo, "diff", "--diff-filter=A", "--name-only", "--no-renames", base, tree)
+    listing = script_utils.git_output(repo, "diff", "--diff-filter=A", "--name-only", "-z", base, tree)
     if listing is None:
         raise SourceProblemError(f"git diff --name-only {base} failed")
 
-    return len(listing.splitlines())
+    return len(listing.split("\0")) - 1
 
 
 def size_fields(repo, base):
@@ -109,7 +108,7 @@ def size_fields(repo, base):
         raise SourceProblemError(f"work tree: {error}") from error
 
     rows = diff_numstat(repo, base, tree)
-    counted = [(added, deleted, path) for added, deleted, path in rows if added is not None]
+    counted = [(added, deleted, path) for added, deleted, path in rows if added is not None and deleted is not None]
     test_lines = sum(added for added, _deleted, path in counted if source_paths.is_test_path(path))
     code_lines = sum(added for added, _deleted, path in counted if source_paths.is_gate_counted(path))
     return {"diff_loc": sum(added + deleted for added, deleted, _path in counted), "files_changed": len(rows),
@@ -117,13 +116,21 @@ def size_fields(repo, base):
             "tests_per_code": round(test_lines / code_lines, 2) if code_lines else None}
 
 
-def full_check_result(repo, failed):
-    _problem, finished = full_check_receipt.latest_receipt(repo)
-    if finished is None:
-        failed.append("full_check")
-        return None
+def full_check_fields(repo, failed, problems):
+    try:
+        problem, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
+        if finished and finished.get("result") and recorded_check_result(finished, problem):
+            return {"full_check": finished["result"]}
+        reason = problem or "the finished receipt recorded no result"
+    except (OSError, ValueError) as error:
+        reason = str(error)
+    failed.append("full_check")
+    problems.append(f"full check: {reason}")
+    return {"full_check": None}
 
-    return finished.get("result")
+
+def recorded_check_result(finished, problem):
+    return not problem or finished.get("skipped") or not finished.get("satisfied")
 
 
 # ---- branch names and facts
@@ -145,13 +152,12 @@ def earlier_names(repo, branch):
 
 def read_all_facts(repo, names, failed, problems):
     facts = []
-    try:
-        for name in names:
+    for name in names:
+        try:
             facts.extend(branch_facts.read_facts(repo, name))
-    except (branch_facts.BranchFactsError, OSError) as error:
-        failed.append("session")
-        problems.append(f"facts: {error}")
-        return []
+        except (branch_facts.BranchFactsError, OSError, ValueError) as error:
+            failed.append("session")
+            problems.append(f"facts for {name}: {error}")
 
     return sorted(facts, key=lambda fact: fact.get("at") or "")
 
@@ -182,10 +188,10 @@ def failure_marks_branch(entry, names, window):
     return window[0] <= moment <= window[1]
 
 
-def hook_failed(repo, names, facts):
+def latest_hook_failure(repo, names, facts):
     failures = branch_facts.facts_in_file(branch_facts.facts_dir(repo) / branch_facts.FAILED_NAME)
     window = fact_window(facts)
-    return any(failure_marks_branch(entry, names, window) for entry in failures)
+    return next((entry for entry in reversed(failures) if failure_marks_branch(entry, names, window)), None)
 
 
 # ---- session facts
@@ -256,7 +262,7 @@ def commit_split(repo, base, facts):
 # ---- review rows
 
 def branch_review_rows(repo_name, names):
-    rows = script_utils.read_jsonl(review_findings_file.findings_path())
+    rows = script_utils.read_jsonl(review_findings_file.findings_path(), strict_read=True)
     return [row for row in rows if row.get("repo") == repo_name and row.get("branch") in names]
 
 
@@ -325,26 +331,33 @@ def review_fields(repo, names, failed, problems):
 
 # ---- criteria, plan and ticket
 
-def criteria_fields(repo, branch, task_dir, failed):
-    """The verdict of the verifier state, when the state's head is HEAD or one of its ancestors."""
-    state = script_utils.read_json_object(verifier_rows.state_path(script_utils.repo_name(repo), branch)) or {}
-    head = state.get("head")
-    if head and script_utils.is_ancestor(repo, head, "HEAD"):
-        return {"criteria": state.get("result") or NO_CRITERIA, "criteria_gaps": len(state.get("gaps") or []),
-                "criteria_head": head}
-
-    if not state and task_dir is not None and (task_dir / CRITERIA_FILE).is_file():
+def criteria_fields(repo, branch, plan_folder, failed, problems):
+    """The verifier verdict when the recorded head is HEAD or its ancestor."""
+    path = verifier_rows.state_path(script_utils.repo_name(repo), branch)
+    try:
+        state = script_utils.read_json_object(path, strict=True)
+        head = state.get("head")
+        if head and script_utils.is_ancestor(repo, head, "HEAD"):
+            return {"criteria": state.get("result") or NO_CRITERIA, "criteria_gaps": len(state.get("gaps") or []),
+                    "criteria_head": head}
+        if plan_folder is not None and plan_folder.criteria:
+            failed.append("criteria_state")
+            problems.append(f"criteria: no verdict for the current ancestry in {path}")
+    except (OSError, ValueError) as error:
         failed.append("criteria_state")
+        problems.append(f"criteria: {path}: {error}")
     return {"criteria": NO_CRITERIA, "criteria_gaps": 0, "criteria_head": None}
 
 
-def phase_count(task_dir):
-    plan = task_dir / PLAN_FILE if task_dir is not None else None
-    if plan is None or not plan.is_file():
-        return None
+def phase_fields(plan_folder):
+    plan = plan_folder.plan
+    if not plan.is_file():
+        return {"phases": None}
 
-    matches = (plan_sections.PHASE_HEADING.match(line) for line in plan.read_text(encoding="utf-8").splitlines())
-    return len({match.group(2) for match in matches if match})
+    spans, failures = plan_sections.phase_spans(plan.read_text(encoding="utf-8").splitlines())
+    if failures:
+        raise SourceProblemError(f"plan {plan}: {failures[0]['detail']}")
+    return {"phases": len(spans)}
 
 
 def kind_of_labels(labels):
@@ -379,11 +392,11 @@ def kind_of_prefix(branch):
     return None
 
 
-def ticket_kind(task_dir, branch):
+def ticket_kind(plan_folder, branch):
     """Labels, then the Jira type line, then the branch prefix, then `unknown`."""
-    ticket = task_dir / TICKET_FILE if task_dir is not None else None
-    if ticket is not None and ticket.is_file():
-        lines = ticket.read_text(encoding="utf-8").splitlines()
+    text = plan_folder.ticket_text if plan_folder is not None else None
+    if text is not None:
+        lines = text.splitlines()
         labels = [label for _number, _url, issue_labels in plan_criteria.issue_source_lines(lines)
                   for label in issue_labels]
         found = kind_of_labels(labels) or kind_of_jira_type(lines)
@@ -395,38 +408,54 @@ def ticket_kind(task_dir, branch):
 
 # ---- the row
 
-def branch_fields(repo, branch, base, task_dir, failed, problems):
-    names = earlier_names(repo, branch)
+def session_and_commit_fields(repo, names, base, failed, problems):
     facts = read_all_facts(repo, names, failed, problems)
     fields = session_fields(facts)
     if not any(fact.get("kind") == "turn" for fact in facts) and "session" not in failed:
         failed.append("session")
+        problems.append(f"session: no turn facts for {', '.join(names)}")
 
-    fields.update(attempt(problems, commit_split, repo, base, facts))
+    if base:
+        fields.update(attempt("commits", failed, problems, commit_split, repo, base, facts))
     try:
-        if hook_failed(repo, names, facts):
+        hook_failure = latest_hook_failure(repo, names, facts)
+        if hook_failure:
             failed.append("hook")
-    except (branch_facts.BranchFactsError, OSError) as error:
+            failure_log = branch_facts.facts_dir(repo) / branch_facts.FAILED_NAME
+            problems.append(f"hook: {hook_failure.get('mode')}: {hook_failure.get('reason')} (see {failure_log})")
+    except (branch_facts.BranchFactsError, OSError, ValueError) as error:
         failed.append("hook")
         problems.append(f"hook failures: {error}")
-
-    fields.update(review_fields(repo, names, failed, problems))
-    fields.update(criteria_fields(repo, branch, task_dir, failed))
-    if task_dir is None:
-        fields.update(plan_fields_of_prior_row(repo, branch, fields, failed))
-        return fields
-
-    fields["phases"] = phase_count(task_dir)
-    fields["ticket_kind"] = ticket_kind(task_dir, branch)
     return fields
 
 
-def plan_fields_of_prior_row(repo, branch, fields, failed):
-    """A rerun with no task folder, as after a push: the plan facts of the branch's newest row, which a later commit
-    does not change, and its criteria_state failure while the verifier state is still missing."""
+def branch_fields(repo, branch, base, plan_folder, failed, problems):
+    names = earlier_names(repo, branch)
+    fields = session_and_commit_fields(repo, names, base, failed, problems)
+    fields.update(review_fields(repo, names, failed, problems))
+    fields.update(criteria_fields(repo, branch, plan_folder, failed, problems))
+    if plan_folder is None:
+        prior_fields = attempt("prior_recap", failed, problems, plan_fields_of_prior_row,
+                               repo, branch, fields, failed, problems)
+        fields.update(prior_fields)
+    else:
+        fields.update(attempt("plan", failed, problems, phase_fields, plan_folder))
+        try:
+            fields["ticket_kind"] = ticket_kind(plan_folder, branch)
+        except (OSError, ValueError, plan_criteria.PlanFormatError) as error:
+            failed.append("ticket")
+            problems.append(f"ticket: {error}")
+            fields["ticket_kind"] = ticket_kind(None, branch)
+    return fields
+
+
+def plan_fields_of_prior_row(repo, branch, fields, failed, problems):
+    """Carry plan facts from the branch's newest row when a refresh did not pass --task-dir."""
     prior = branch_row_store.newest_row(repo, branch) or {}
-    if "criteria_state" in (prior.get("failed") or []) and fields.get("criteria_head") is None:
+    missing_criteria = fields.get("criteria_head") is None and "criteria_state" not in failed
+    if missing_criteria and "criteria_state" in (prior.get("failed") or []):
         failed.append("criteria_state")
+        problems.append("criteria: the previous recap had no current verifier verdict")
     return {"phases": prior.get("phases"), "ticket_kind": prior.get("ticket_kind") or ticket_kind(None, branch)}
 
 
@@ -434,22 +463,28 @@ def failed_in_order(failed):
     return [name for name in FAILED_ORDER if name in failed]
 
 
-def build_row(repo, base, task_dir):
+def build_row(repo, base_ref, plan_folder):
     problems = []
     failed = []
-    row = {"base": base, "head": script_utils.head_commit(repo)}
-    row.update(attempt(problems, size_fields, repo, base))
-    row["full_check"] = full_check_result(repo, failed)
+    head = script_utils.head_commit(repo)
+    base = script_utils.git_output(repo, "merge-base", "--", "HEAD", base_ref)
+    row: dict = {"base": base, "head": head}
+    if base:
+        row.update(attempt("size", failed, problems, size_fields, repo, base))
+    else:
+        failed.extend(("size", "commits"))
+        problems.append(f"git merge-base HEAD {base_ref} failed; cannot measure size or count commits")
+    row.update(full_check_fields(repo, failed, problems))
     try:
         branch = branch_identity.branch_of(repo)
-    except branch_identity.BranchUnresolvedError as error:
+    except (branch_identity.BranchUnresolvedError, OSError, ValueError) as error:
         failed.append("branch")
         problems.append(f"branch: {error}")
         branch = None
 
     if branch is not None:
         row["branch"] = branch
-        row.update(branch_fields(repo, branch, base, task_dir, failed, problems))
+        row.update(branch_fields(repo, branch, base, plan_folder, failed, problems))
     if failed:
         row["failed"] = failed_in_order(failed)
     return BuiltRow(row, problems)
@@ -465,8 +500,8 @@ def run(args):
         print(f"log_branch_row: {args.repo} is not inside a git work tree", file=sys.stderr)
         return EXIT_FAILED
 
-    task_dir = (root / args.task_dir) if args.task_dir else None
-    built = build_row(root, args.base, task_dir)
+    plan_folder = plan_criteria.PlanFolder(root / args.task_dir) if args.task_dir else None
+    built = build_row(root, args.base, plan_folder)
     for problem in built.problems:
         print(f"log_branch_row: {problem}", file=sys.stderr)
     if args.check:
@@ -480,7 +515,7 @@ def run(args):
 def branch_row_parser():
     parser = argparse.ArgumentParser(prog="log_branch_row.py", description="Append the branch row of a branch.")
     parser.add_argument("--repo", required=True, help="the repo root")
-    parser.add_argument("--base", required=True, help="the merge-base sha the branch's diff is measured from")
+    parser.add_argument("--base", required=True, help="a ref or commit used to resolve the branch's merge base")
     parser.add_argument("--task-dir", help="the plan folder, relative to the repo root")
     parser.add_argument("--check", action="store_true", help="print the row and write nothing")
     return parser

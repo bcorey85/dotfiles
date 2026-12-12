@@ -12,9 +12,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import credit_seed
 import row_files
-from toolkit_paths import REVIEW_DIR
+from toolkit_paths import REVIEW_DIR, TELEMETRY_DIR
 
 SCRIPT = os.environ.get("FIX_LOOP_END_SCRIPT", str(REVIEW_DIR / "fix_loop_end.py"))
+LOG_ESCAPE = os.environ.get("LOG_ESCAPE_SCRIPT", str(TELEMETRY_DIR / "log_escape.py"))
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
@@ -208,6 +209,40 @@ class SeedAndEscapeTest(unittest.TestCase):
         self.assertIn("planted dirty line", self.git("show", f"{stamped['line_commit']}:app.py"))
         self.assertIn(stamped["line_commit"], self.git("for-each-ref", "refs/review-snapshots"))
         self.assertEqual(stamped["findings"][0]["stage"], "cc")
+
+    def test_a_replaced_credit_still_counts_if_it_qualified_at_seed(self):
+        self.write_findings([finding_item()])
+        self.write_state([])
+        self.assertEqual(self.seed().returncode, 0)
+        store = self.gate_dir / "credits.json"
+        credits = json.loads(store.read_text())
+        credits[str(self.repo)][0]["at"] = "2099-01-01T00:00:00.000Z"
+        store.write_text(json.dumps(credits))
+
+        done = self.escape()
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        (row,) = self.escape_rows()
+        self.assertEqual((row["credit_at"], row["run_id"]), (CREDIT_AT, ["run-mine"]))
+
+    def test_pr_triage_and_fix_share_one_pre_credit_finding(self):
+        (self.gate_dir / "credits.json").unlink()
+        self.write_findings([finding_item(review_id=123)])
+        comments = self.temp_root / "comments.json"
+        comments.write_text(json.dumps({"reviews": [{"id": 123, "commit_id": self.base, "user_type": "Bot"}]}))
+        seeded = self.run_script("seed", "--findings", str(self.findings_path), "--pr-comments", str(comments))
+        self.assertEqual(seeded.returncode, 0, seeded.stderr)
+        triage = subprocess.run([sys.executable, LOG_ESCAPE, "--findings", str(self.findings_path)],
+                                cwd=self.repo, env=self.environment(), capture_output=True, text=True)
+        self.assertEqual(triage.returncode, 0, triage.stderr)
+        self.write_state([{"file": "app.py", "line": 2, "title": "Wrong op", "status": "fixed"}])
+
+        fixed = self.escape()
+
+        self.assertEqual(fixed.returncode, 0, fixed.stderr)
+        rows = row_files.file_rows(self.row_env, "REVIEW_FINDINGS_FILE")
+        before, after = [row for row in rows if row["kind"] == "finding"]
+        self.assertEqual((after["finding_id"], after["actioned"]), (before["finding_id"], "fixed"))
 
 
 if __name__ == "__main__":

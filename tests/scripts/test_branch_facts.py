@@ -125,6 +125,20 @@ class BranchFactsTest(unittest.TestCase):
 
         self.assertEqual([fact["sha"] for fact in self.facts("main", "commit")], [self.git("rev-parse", "HEAD")])
 
+    def test_fetched_rebase_base_is_not_recorded_as_an_agent_commit(self):
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("branch", "upstream")
+        self.commit("user.txt", "the user's commit")
+        self.hook("pre", self.bash_event("PreToolUse", "git fetch && git rebase origin/main"))
+        self.git("checkout", "-q", "upstream")
+        self.commit("remote.txt", "the remote commit")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("checkout", "-q", "main")
+        self.git("rebase", "origin/main")
+        self.hook("commit", self.bash_event("PostToolUse", "git fetch && git rebase origin/main"))
+
+        self.assertEqual(self.facts("main", "commit"), [])
+
     def sweep_event(self, session, transcript):
         return {"hook_event_name": "SessionStart", "session_id": session, "transcript_path": str(transcript),
                 "cwd": str(self.repo)}
@@ -139,6 +153,18 @@ class BranchFactsTest(unittest.TestCase):
 
         turns = self.facts("main", "turn")
         self.assertEqual([(turn["session"], turn["usage"]) for turn in turns], [("dead", self.usage(5))])
+
+    def test_sweep_recovers_a_turn_after_its_worktree_is_pruned(self):
+        lane = self.root / "lane"
+        self.git("worktree", "add", "-qb", "lane", str(lane))
+        record = dict(self.assistant("r1", 5), cwd=str(lane), gitBranch="lane")
+        transcript = self.write_records("crashed.jsonl", [record])
+        self.hook("sweep", dict(self.sweep_event("dead", transcript), cwd=str(lane)))
+        self.git("worktree", "remove", str(lane))
+
+        self.hook("sweep", self.sweep_event("live", self.write_records("live.jsonl", [])))
+
+        self.assertEqual([fact["usage"] for fact in self.facts("lane", "turn")], [self.usage(5)])
 
     def test_turn_reads_only_the_tail_after_the_stored_offset(self):
         transcript = self.write_records("main.jsonl", [self.assistant("r1", 5)])

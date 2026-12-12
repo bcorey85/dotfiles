@@ -35,4 +35,4 @@ Print the `## Stage` report from the script as is, leading the reply. Add one li
 
 ### Phase 4: Calibration hook
 
-Bug later found in a mechanically-staged file → `/escape` (`gate_missed=stage`): ground truth on the SAFE invariant. On escape, the class leaves `stage.mjs` until fixed — tiers tighten on evidence, never loosen without it.
+Report a bug found later in a mechanically staged file through `/escape`; do not supply a gate field. On escape, the class leaves `stage.mjs` until fixed — tiers tighten on evidence, never loosen without it.

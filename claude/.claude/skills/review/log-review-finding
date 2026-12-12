@@ -88,6 +88,7 @@
 #       code may be correct — that is what separates it from `bug`.
 #       other = last resort, and it is read as one. A run whose findings are
 #       mostly `other` has told the analysis nothing about what the gate catches.
+#     source_failed=<fact,...>   source failures reported by the escape writer
 #     file=<path>                 repo-relative
 #       file=unlocated: the finding names no file (a plan promise with no test).
 #       The row is sent with no file and no line; a whole-number line= is dropped with a warning; a non-numeric one is refused.
@@ -230,6 +231,10 @@ fold_writer_special_values() {
     json=$(jq -c --arg v "$desc_text" '.desc = $v' <<< "$json")
     return 0
   fi
+  if [ "$1" = source_failed ]; then
+    json=$(jq -c --arg v "$2" '.source_failed = ($v | split(","))' <<< "$json")
+    return 0
+  fi
   if [ "$1" = file ]; then
     if [[ $2 == *$'\n'* || $2 == *$'\r'* || $2 =~ $swallowed_pair ]]; then
       echo "refusing to log: file= holds a line break or whitespace then a name=: '$2'" >&2
@@ -257,7 +262,10 @@ kv_require_whole_numbers "iter line n_findings diff_loc"
 redirected=$kv_out_seen
 
 # A caller's own branch= settles the branch, so the lookup failure no longer applies.
-json=$(jq -c 'if (.branch // "") != "" then del(.failed) else . end' <<< "$json")
+json=$(jq -c '
+  if (.branch // "") != "" then del(.failed) else . end
+  | if has("source_failed") then .failed = ((.failed // []) + .source_failed | unique) else . end
+  | del(.source_failed)' <<< "$json")
 
 kind=$(jq -r '.kind // ""' <<< "$json")
 gate=$(jq -r '.gate // ""' <<< "$json")

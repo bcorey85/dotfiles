@@ -1,10 +1,10 @@
-# Guard follow-up (one guard per escape)
+# Escape guard follow-up
 
-The guard decision offered after an escape is logged. It is an unlogged follow-up: no row carries it.
+Offer a guard proposal after logging an escape. No row carries the proposal.
 
 Consumers: `/review-findings`.
 
-## The decision
+## Choose a proposal
 
 Per escape: _cheapest structural guard that would have caught it?_ First applicable rung:
 

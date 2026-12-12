@@ -5,11 +5,12 @@ Library: resolve_inputs, verifier_prompt, record_verdict, checklist; review/revi
 CLI: verifier_rows.py record --repo <repo> --base <commit> --criteria <ticket|dir|plan> --report <file> [--branch <b>]
   Turns a plan-verifier markdown report into plan-verifier rows and stores the verdict in the branch's state.
   `--branch` defaults to the branch of the checkout. Prints {"criteria": <result>, "gaps": n, "deferred": m}.
-  Exit 0 done, 2 bad input with nothing logged, 4 branch unresolved: the rows are written with failed=["branch"].
+  Exit 0 done, 2 bad input, 4 write failure or branch unresolved (rows marked failed=["branch"]).
 """
 import argparse
 import datetime
 import functools
+import hashlib
 import json
 import os
 import pathlib
@@ -18,7 +19,8 @@ import shutil
 import sys
 import typing
 
-sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
+LIB_DIR = pathlib.Path(__file__).resolve().parent
+sys.path[:0] = [str(LIB_DIR), str(LIB_DIR.parent / "telemetry")]
 import branch_identity
 import close_pass_boxes
 import gate_env
@@ -26,6 +28,7 @@ import iso_time
 import markdown_spans
 import numstat
 import plan_format
+import review_findings_file
 import review_row_logger
 import script_utils
 import verifier_report
@@ -552,15 +555,17 @@ def check_all(writes, cwd):
             raise CriteriaError(f"{failure}\n  rejected row: {write['label']}\n  nothing was written")
 
 
-def write_all(writes, cwd, after_write=None):
+class RowWriteError(CriteriaError):
+    """A verifier write or retry lookup failed."""
+
+
+def write_all(writes, cwd):
     """Run every logger call in order. A failure stops the run and names the rows that were not logged."""
     for position, write in enumerate(writes):
         failure = review_row_logger.call_logger(write["argv"], cwd)
         if failure:
             not_logged = "\n".join(f"  NOT logged: {pending['label']}" for pending in writes[position:])
-            raise CriteriaError(f"{failure}\n{not_logged}")
-        if after_write:
-            after_write(write)
+            raise RowWriteError(f"{failure}\n{not_logged}")
 
 
 def finding_prefix(repo_name, branch, gate="plan-verifier"):
@@ -581,14 +586,8 @@ def grade_args(row):
     return args
 
 
-def log_rows(repo, branch, base, inputs, rows, result):
-    """Log the plan-verifier run row (`diff_base=<base>`, no result for NA) and one plan-drift finding per gap, each
-    call checked with `--check` first so a refusal writes nothing. Saves the rows, the result and the gaps to the
-    branch's state; with no branch there is no state to save. Raises CriteriaError."""
-    repo_name = script_utils.repo_name(pathlib.Path(repo))
+def verdict_writes(prefix, base, inputs, gaps, result):
     finder = review_row_logger.finding_logger()
-    gaps = [row for row in rows if is_gap(row)]
-    prefix = finding_prefix(repo_name, branch)
     run_argv = ["bash", finder, "kind=run", *prefix, f"n_findings={len(gaps)}", f"diff_base={base}"]
     if result != RESULT_NA:
         run_argv.append(f"result={result}")
@@ -598,22 +597,55 @@ def log_rows(repo, branch, base, inputs, rows, result):
                 f"file={row['file'] or inputs.plan_rel}", f"line={row['line']}", "actioned=none",
                 f"desc={log_text(row['item'])}", *grade_args(row)]
         writes.append({"label": f"plan-drift finding: {log_text(row['item'], 80)}", "argv": argv})
+    for write in writes:
+        write["argv"].append("strict=1")
+    return writes
+
+
+def pending_report_writes(writes, identity):
+    path = review_findings_file.findings_path()
+    try:
+        logged = script_utils.read_jsonl(path, strict_read=True)
+    except OSError as error:
+        raise RowWriteError(f"cannot read {path} to resume verifier logging: {error}") from error
+    logged_ids = {row.get(f"{row.get('kind')}_id") for row in logged}
+    pending = []
+    for position, write in enumerate(writes):
+        key = "finding_id" if position else "run_id"
+        row_id = hashlib.sha256(json.dumps([identity, position]).encode()).hexdigest()
+        if row_id not in logged_ids:
+            write["argv"].append(f"{key}={row_id}")
+            pending.append(write)
+    return pending
+
+
+def log_rows(repo, branch, base, inputs, rows, result, *, report_id=None):
+    """Check every verdict row before writing; publish state only after all rows are recorded."""
+    repo_name = script_utils.repo_name(pathlib.Path(repo))
+    head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
+    gaps = [row for row in rows if is_gap(row)]
+    writes = verdict_writes(finding_prefix(repo_name, branch), base, inputs, gaps, result)
     check_all(writes, repo)
+    if report_id is not None and script_utils.telemetry_switch_on():
+        identity = [report_id, repo_name, branch, head, base, result, rows]
+        writes = pending_report_writes(writes, identity)
     write_all(writes, repo)
     if not branch:
         return
-    head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
     path = state_path(repo_name, branch)
-    save_rows_state(path, script_utils.read_json_object(path), head, rows, result, gaps)
+    try:
+        save_rows_state(path, script_utils.read_json_object(path, strict=True), head, rows, result, gaps)
+    except (OSError, ValueError) as error:
+        raise RowWriteError(f"could not write verifier state {path}: {error}") from error
 
 
-def record_verdict(repo, branch, base, inputs, reply):
+def record_verdict(repo, branch, base, inputs, reply, *, report_id=None):
     """Check a plan-verifier reply, log its rows and store the verdict. `branch` is None when none resolves: the rows
     are then written with failed=["branch"]. Raises CriteriaError."""
     rows, deferred = checked_rows(reply, inputs, plan_lines_of(inputs))
     not_applicable = not rows and not deferred
     result = verdict_result(rows, not_applicable)
-    log_rows(repo, branch, base, inputs, rows, result)
+    log_rows(repo, branch, base, inputs, rows, result, report_id=report_id)
     gaps = [row for row in rows if is_gap(row)]
     return VerdictRecord(rows, deferred, gaps, result, not_applicable)
 
@@ -672,7 +704,8 @@ def record_report(args):
     inputs = resolve_inputs(top, args.criteria)
     report = read_source(args.report, "report")
     choice = BranchChoice(args.branch, None) if args.branch else branch_for_rows(top)
-    record = record_verdict(top, choice.name, args.base, inputs, {"text": report})
+    record = record_verdict(top, choice.name, args.base, inputs, {"text": report},
+                            report_id=str(pathlib.Path(args.report).resolve()))
     counts = {"criteria": record.result, "gaps": len(record.gaps), "deferred": len(record.deferred)}
     return counts, choice
 
@@ -683,12 +716,15 @@ def main(argv=None):
     record = verbs.add_parser("record", help="log the plan-verifier rows of a markdown report and store the verdict")
     record.add_argument("--repo", required=True)
     record.add_argument("--base", required=True)
-    record.add_argument("--criteria", required=True, help="a ticket, task dir or plan; empty finds the branch's")
+    record.add_argument("--criteria", required=True, help="a ticket, plan folder or plan; empty finds the branch's")
     record.add_argument("--report", required=True, help="a file holding the plan-verifier's markdown report")
     record.add_argument("--branch", default=None, help="default: the branch of the checkout")
     args = parser.parse_args(argv)
     try:
         counts, choice = record_report(args)
+    except RowWriteError as error:
+        print(f"verifier_rows: {error}", file=sys.stderr)
+        return branch_identity.UNRESOLVED_EXIT
     except (CriteriaError, ValueError) as error:
         print(f"verifier_rows: {error}", file=sys.stderr)
         return 2

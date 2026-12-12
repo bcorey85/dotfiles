@@ -7,6 +7,7 @@ import pathlib
 import re
 import sys
 import unittest
+from unittest import mock
 
 import row_files
 import toolkit_paths
@@ -590,6 +591,16 @@ class RecordVerbTest(RowsBase):
         with contextlib.redirect_stdout(printed):
             code = verifier_rows.main(argv)
         return code, printed.getvalue()
+
+    def test_record_retry_does_not_append_the_run_twice(self):
+        self.task_dir()
+        failing_logger = self.failing_write_logger(FINDER, "kind=finding")
+        with mock.patch.dict(os.environ, {"LOG_REVIEW_FINDING_SCRIPT": failing_logger}):
+            self.record()
+
+        self.record()
+
+        self.assertEqual(len(row_files.local_rows(self.row_env, "review_run")), 1)
 
     def test_record_turns_a_markdown_report_into_rows_and_a_state_result(self):
         self.task_dir()

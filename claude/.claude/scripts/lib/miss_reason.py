@@ -1,8 +1,7 @@
 """miss_reason.py: why the review that was credited did not catch an escaped defect.
 
-`bucket(repo, escape, credit)` puts the escape in the first matching bucket, from the credited loop's review-findings
-rows and git, with K lines of reach around the escape line. Finding lines compare as written, with no line mapping
-between the reviewed tree and the escape's commit.
+`MissReasons.bucket(escape, credit)` uses the credited loop's review-findings rows and git, with K lines of reach.
+Finding lines compare as written, with no line mapping between the reviewed tree and the escape's commit.
 
   seen-fixed-wrong  a finding within K lines in the same file was fixed
   seen-dismissed    a finding within K lines was skipped, left open, rejected or a nit
@@ -10,15 +9,15 @@ between the reviewed tree and the escape's commit.
   not-reviewed      the file is in no credited run's diff
   overlooked        the file was reviewed and holds no finding
 
-`escape` holds file, line and branch. `credit` is what credited_review.lookup returned. Raises MissReasonError when the
+`escape` holds file, line and branch. `credit` is the result of the credit lookup. Raises MissReasonError when the
 bucket cannot be decided: a credited run with no diff_base, no credited run, or a git failure.
 """
 import pathlib
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent)]
-import credited_review
 import script_utils
+from credited_review import ReviewRows
 
 NEAR_LINES = 5
 SEEN_FIXED_WRONG = "seen-fixed-wrong"
@@ -70,43 +69,71 @@ def seen_bucket(findings, escape):
     return SEEN_ELSEWHERE
 
 
-def run_reviews_file(repo, run, file_path):
-    """Whether the run's diff names the file; None when the run holds no diff_base or reviewed tree."""
+def reviewed_paths(repo, run):
+    """Paths named by the run's diff; None when the run holds no diff_base or reviewed tree."""
     diff_base = run.get("diff_base")
     reviewed = run.get("snapshot") or run.get("head")
     if not diff_base or not reviewed:
         return None
 
-    names = script_utils.git_output(repo, "diff", "--name-only", str(diff_base), str(reviewed))
+    names = script_utils.git_output(repo, "diff", "--name-only", "-z", str(diff_base), str(reviewed))
     if names is None:
         raise MissReasonError(f"git diff --name-only {diff_base} {reviewed} failed")
 
-    return file_path in names.splitlines()
+    return set(names.split("\0"))
 
 
-def unreviewed_bucket(repo, runs, file_path):
+def unreviewed_bucket(run_paths, file_path):
     """OVERLOOKED when a credited run's diff names the file, NOT_REVIEWED when none does and every run could say."""
-    undecidable = not runs
-    for run in runs:
-        reviews = run_reviews_file(repo, run, file_path)
-        if reviews:
+    any_runs = False
+    undecidable = False
+    for paths in run_paths:
+        any_runs = True
+        if paths is None:
+            undecidable = True
+        elif file_path in paths:
             return OVERLOOKED
 
-        if reviews is None:
-            undecidable = True
-
-    if undecidable:
+    if undecidable or not any_runs:
         raise MissReasonError("a credited run holds no diff_base, so whether the file was reviewed is unknown")
 
     return NOT_REVIEWED
 
 
-def bucket(repo, escape, credit):
-    """The miss-reason bucket of `escape`. Raises MissReasonError."""
-    findings = credited_review.window_findings(repo, escape["branch"], credit)
-    seen = seen_bucket(findings, escape)
-    if seen is not None:
-        return seen
+class MissReasons:
+    def __init__(self, repo, rows):
+        self.repo = repo
+        self.rows = rows
+        self.windows = {}
+        self.paths_by_run = {}
 
-    runs = credited_review.credited_runs(credit)
-    return unreviewed_bucket(repo, runs, escape["file"])
+    def bucket(self, escape, credit):
+        """The miss-reason bucket of `escape`. Raises MissReasonError."""
+        if self.rows.problem:
+            raise MissReasonError(self.rows.problem)
+        branch = escape["branch"]
+        run_ids = tuple(credit.get("run_id", []))
+        window_key = (branch, credit["credit_at"], credit.get("window_start"), run_ids)
+        if window_key not in self.windows:
+            runs = self.rows.credited_runs(branch, run_ids)
+            findings = self.rows.window_findings(branch, credit, runs)
+            self.windows[window_key] = (runs, findings)
+        runs, findings = self.windows[window_key]
+        seen = seen_bucket(findings, escape)
+        if seen is not None:
+            return seen
+        if len(runs) != len(run_ids):
+            raise MissReasonError("a stamped run id is missing from the review-findings stream")
+        return unreviewed_bucket((self.paths_of(run) for run in runs), escape["file"])
+
+    def paths_of(self, run):
+        run_id = run["run_id"]
+        if run_id not in self.paths_by_run:
+            self.paths_by_run[run_id] = reviewed_paths(self.repo, run)
+        return self.paths_by_run[run_id]
+
+
+def bucket(repo, escape, credit):
+    """Classify one escape. Batch callers share a MissReasons instead."""
+    root = pathlib.Path(repo)
+    return MissReasons(root, ReviewRows(root)).bucket(escape, credit)

@@ -1,7 +1,7 @@
 ---
 type: "Change"
 change_type: "added"
-title: "Branch facts hooks run in about 40 ms per Bash call"
+title: "Branch facts hooks took about 80 ms combined for a Bash call that creates a commit"
 description: "The branch facts hook adds a median of about 37 ms before and 42 ms after a Bash call."
 generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-11T18:37:51-06:00"}
 seq: 18
@@ -22,7 +22,7 @@ census: 20 pre/commit pairs with a real commit between them, each a fresh proces
 
 ## Result
 
-Median 36.8 ms for `pre` and 42.3 ms for `commit` on a call that made a commit, so about 80 ms per agent Bash call.
+Median 36.8 ms for `pre` and 42.3 ms for `commit` on a call that made a commit, so about 80 ms combined for that call.
 
 ## Watch
 

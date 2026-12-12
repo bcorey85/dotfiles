@@ -126,10 +126,32 @@ class LogBranchRowTest(unittest.TestCase):
         self.assertEqual(row["branch"], BRANCH)
         self.assertIn("session", row["failed"])
 
-    def test_a_rerun_with_no_task_folder_keeps_the_phases_of_the_branchs_earlier_row(self):
-        task_dir = self.repo / "docs" / "plans" / "t"
-        task_dir.mkdir(parents=True)
-        (task_dir / "spec.md").write_text("# Plan\n\n## Phase 1: One\n\n## Phase 2: Two\n")
+    def test_a_moving_base_ref_is_resolved_to_the_merge_base(self):
+        common = self.base
+        self.git("checkout", "-qb", "trunk")
+        self.commit_file("upstream.txt")
+        self.git("checkout", "-q", BRANCH)
+        self.commit_file("branch.txt")
+        self.base = "trunk"
+
+        self.run_writer()
+
+        (row,) = self.branch_rows()
+        self.assertEqual(row["base"], common)
+
+    def test_an_unresolvable_base_records_size_and_commit_failures(self):
+        self.base = "missing-base"
+
+        self.run_writer()
+
+        (row,) = self.branch_rows()
+        base_failures = [label for label in row["failed"] if label in ("size", "commits")]
+        self.assertEqual(base_failures, ["size", "commits"])
+
+    def test_a_rerun_with_no_plan_folder_keeps_the_phases_of_the_branchs_earlier_row(self):
+        plan_folder = self.repo / "docs" / "plans" / "t"
+        plan_folder.mkdir(parents=True)
+        (plan_folder / "spec.md").write_text("# Plan\n\n## Phase 1: One\n\n## Phase 2: Two\n")
         self.write_facts(BRANCH, [self.turn_fact()])
         subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo), "--base", self.base, "--task-dir",
                         "docs/plans/t"], cwd=self.repo, env=self.environment(), capture_output=True, text=True)

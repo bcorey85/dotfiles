@@ -38,6 +38,7 @@ sys.path.insert(0, str(SCRIPTS_DIR / "lib"))
 from branch_ci import BranchReadError, default_branch  # noqa: E402
 from iso_time import IsoTimestampError, parse_zoned_iso_timestamp  # noqa: E402
 from plan_sections import TICKET_KEY as KEY_PATTERN  # noqa: E402
+from review_findings_file import findings_path  # noqa: E402
 from script_state_io import append_jsonl  # noqa: E402
 from script_utils import git_output, read_jsonl, repo_name, write_json_atomically  # noqa: E402
 
@@ -102,13 +103,6 @@ def verdicts_path():
     return pathlib.Path.home() / ".claude" / "prod-escape-verdicts.jsonl"
 
 
-def review_findings_path():
-    override = os.environ.get("REVIEW_FINDINGS_FILE")
-    if override:
-        return pathlib.Path(override)
-    return pathlib.Path.home() / ".claude" / "review-findings.jsonl"
-
-
 def row_moment(row):
     try:
         return parse_zoned_iso_timestamp(str(row.get("date", "")))
@@ -120,7 +114,7 @@ def review_rows(repo):
     """Dated review rows of the repo that name a branch, newest first."""
     name = repo_name(repo)
     rows = []
-    for data in read_jsonl(review_findings_path()):
+    for data in read_jsonl(findings_path()):
         if data.get("repo") != name or not data.get("branch"):
             continue
         moment = row_moment(data)

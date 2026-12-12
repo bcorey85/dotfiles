@@ -75,13 +75,13 @@ Log the smell-reviewer's run per `~/.claude/skills/_shared/refactor-rows.md`: th
 
 Run Step 7 first and keep its status line for Open items.
 
-Write the branch row, from the repo root, with `<base>` from Step 1 and `--task-dir <plan folder relative to the repo root>` when a plan folder exists:
+Write the branch row, from the repo root, with `<base>` from Step 1 and `--task-dir <plan folder relative to the repo root>` whenever Step 1 resolved a folder, including ticket-only runs:
 
 ```bash
 python3 ~/.claude/scripts/telemetry/log_branch_row.py --repo <repo> --base <base> [--task-dir <plan folder>]
 ```
 
-On exit 4 the row is written with `failed` named: put its stderr under Open items. It never blocks.
+On exit 4 a source or write failed. Put stderr under Open items and continue. Claim the recap row was written only when the output confirms the append.
 
 Run, in one response, from the repo root:
 

@@ -27,7 +27,7 @@
 #   scan_run                    ~/.claude/scan-runs.jsonl        SCAN_RUNS_FILE
 #   review_scope                ~/.claude/skill-usage.jsonl      SKILL_USAGE_FILE
 #   branch_recap                ~/.claude/branch-recap-receipts.jsonl  BRANCH_RECAP_FILE
-#     (one row per closed branch: its identity, size, review and commit facts, and `failed`)
+#     (close and eligible pushes append rows; the latest row per repo and branch supersedes earlier rows)
 # review_escape and escape_text rows carry schema_version 3.
 # review_run rows carry kind=run and review_finding rows kind=finding.
 #

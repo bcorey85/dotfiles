@@ -44,11 +44,11 @@ varied the block.
 | 04cb01da | skills/close-branch/SKILL.md | ## Arguments | unproven | Maps inputs to close scope and criteria. Existing block enrolled with this file. |
 | 139932d5 | skills/_shared/review-loop.md | # The review loop (prose) | unproven | Names the loop and its caller contract. Existing block enrolled with this file. |
 | c7b473ae | skills/_shared/review-loop.md | ## Inputs | unproven | Defines data the caller hands to the loop. Existing block enrolled with this file. |
-| 76b0bfb8 | skills/_shared/review-loop.md | ## Step 1: the diff of this round | unproven | Selects the diff for the current round. Existing block enrolled with this file. |
+| 0a175991 | skills/_shared/review-loop.md | ## Step 1: the diff of this round | procedure run | Resolve the standalone ticket before dispatch. [change](changes/notes/2026-12-12-standalone-review-checks-fixes-against-the-branch.md) |
 | cdb1ef61 | skills/_shared/review-loop.md | ## Step 2: choose the reviewers | unproven | Chooses and sizes review coverage. Existing block enrolled with this file. |
 | 0290f8e2 | skills/_shared/review-loop.md | ## Step 3: the reviewer prompt | unproven | Names the reviewer inputs, bounds and response format. Existing block enrolled with this file. |
 | c0034909 | skills/_shared/review-loop.md | ## Step 4: sort the findings | unproven | Separates fixes, asks and deferred items. Existing block enrolled with this file. |
-| 254d12ed | skills/_shared/review-loop.md | ## Step 5: fix, then verify | procedure run | Verify fixes and report a confirmed base failure without retrying it. [change](changes/notes/2026-12-12-review-keeps-credit-for-a-matching-failure-on-the.md) |
+| 7f69b3c4 | skills/_shared/review-loop.md | ## Step 5: fix, then verify | procedure run | Verify fixes and report a confirmed base failure without retrying it. [change](changes/notes/2026-12-12-review-keeps-credit-for-a-matching-failure-on-the.md) Check affected ticket criteria after fixes. [change](changes/notes/2026-12-12-standalone-review-checks-fixes-against-the-branch.md) |
 | e0cdd1c2 | skills/_shared/review-loop.md | ## Step 6: asks | unproven | Routes rulings before resuming a loop. Existing block enrolled with this file. |
 | 2cebe9b7 | skills/_shared/review-loop.md | ## Rows | unproven | Writes review rows when the caller names a lane. Existing block enrolled with this file. |
 | 914e4580 | skills/_shared/review-loop.md | ## The result | unproven | Returns the loop status to its caller. Existing block enrolled with this file. |

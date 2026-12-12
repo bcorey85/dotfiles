@@ -93,7 +93,7 @@ class ReceiptValidityTest(ReceiptTestCase):
         (root / "CLAUDE.md").write_text("Quality check: `python3 -m unittest discover`\n")
         (root / "test_old.py").write_text(
             "import unittest, app\nclass Old(unittest.TestCase):\n"
-            "    def test_old(self):\n        self.assertEqual(app.x, 0)\n")
+            "    def test_old(self):\n        self.assertEqual(app.x if __debug__ else 3, 0)\n")
         self.commit_all("already failing")
         base = script_utils.head_commit(self.repo)
         env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
@@ -109,8 +109,13 @@ class ReceiptValidityTest(ReceiptTestCase):
         self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
         self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
 
-        self.edit("x = 3\n")
+        # Vary the assertion result without changing any test dependency or the declared command.
+        python = pathlib.Path(self.log).with_name("python3")
+        python.write_text(f'#!/bin/sh\nexec "{sys.executable}" -O "$@"\n')
+        python.chmod(0o755)
+        env["PATH"] = f"{python.parent}{os.pathsep}{env['PATH']}"
         subprocess.run([*check, "--base", base], capture_output=True, env=env)
+        self.assertIn("AssertionError: 3 != 0", pathlib.Path(self.log).read_text())
         refused = subprocess.run(credit, capture_output=True, text=True, env=env)
         self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
 

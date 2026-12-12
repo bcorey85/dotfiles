@@ -164,7 +164,7 @@ def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied
     append(repo, row)
 
 
-def base_commit(repo, base):
+def comparison_ancestor(repo, base):
     if not base:
         return None
     sha = script_utils.git_output(repo, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
@@ -268,7 +268,7 @@ def signed_failure(started, finished):
 
 def matching_base_run(repo, base, command, signature):
     """Use the newest clean matching receipt on this ancestor only when the diff is outside unittest's scope."""
-    sha = base_commit(repo, base)
+    sha = comparison_ancestor(repo, base)
     if not sha or not signature or not unittest_scope.outside_dependencies(repo, sha):
         return None
     try:

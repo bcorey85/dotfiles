@@ -330,11 +330,8 @@ def drive_review(
 
 
 def credit_refusal(action, repo, criteria_run=False, base_ref=None):
-    """None when the loop's last action earns the review credit, else why it does not. Every credited ending
-    needs a valid full-check receipt for the final tree: at the end of the round budget a passed one or a CI gate,
-    or a green local suite or GitHub test run on a tree the setting skipped; else any the live loop's hand-back gate
-    accepts. A receipt that defers to CI counts at the end of the round budget only when every unskipped GitHub run
-    on the tree is green; on a `--criteria` run (`criteria_run`) it counts elsewhere only on the same condition."""
+    """None when the last action earns review credit, else why it does not. The shared loop_credit gate checks
+    the final tree, including any confirmed base failure outside the round cap."""
     if action["action"] != "done":
         return f"the loop stopped on {action['action']}"
     if action["blocker"]:

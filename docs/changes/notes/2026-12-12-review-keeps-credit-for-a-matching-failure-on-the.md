@@ -27,6 +27,8 @@ Issue #351 reports repeated fix passes for failures already present on the base 
 
 `tests/scripts/test_full_check_receipt.py::ReceiptValidityTest.test_review_credit_requires_the_same_failure_not_just_the_same_test_on_base` reproduced the refusal before the fix. The same assertion now earns review credit, a different assertion result in that test does not, and the suite receipt stays red.
 
+The regression varies the assertion without editing a dependency. In linked worktrees, a superseding base run and an edit to an imported module each prevented credit. A new check invalidates prior evidence before loading its environment. A confirmed failure alone does not require a findings resume.
+
 ## Watch
 
 Missing base evidence, unsupported runners and variable output still require investigation. No extra suite runs automatically.

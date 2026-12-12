@@ -12,7 +12,7 @@ The caller gives you:
 - `<repo>`: the repo's absolute root. `<run folder>` is the path `git -C <repo> rev-parse --path-format=absolute
   --git-path code-phase` prints; make it with `mkdir -p`.
 - `<base>`: the commit the review diffs against.
-- `<scope>`: `phase` (a /code phase), `standalone` (/review, or /review findings= without `base=`) or `branch-exit` (/close-branch, or /review findings= with `base=`).
+- `<scope>`: `phase` (/code phase or `/review plan=<path> phase=<N>`), `branch-exit` (/close-branch or /review with `base=`), otherwise `standalone`.
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
 - Notes: run notes or caller notes, when any.
 - A CI gate: a CI run the user ruled is the test gate, when the caller names one.

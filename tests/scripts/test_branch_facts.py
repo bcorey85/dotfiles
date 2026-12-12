@@ -121,6 +121,80 @@ class BranchFactsTest(unittest.TestCase):
         (row,) = row_files.file_rows(row_env, "BRANCH_RECAP_FILE")
         self.assertEqual((row["agent_commits"], row["user_commits"]), (1, 2))
 
+    def recap(self, base):
+        row_env = row_files.install(self.root)
+        subprocess.run([sys.executable, str(LOG_BRANCH_ROW), "--repo", str(self.repo), "--base", base],
+                       cwd=self.repo, env={**self.environment(), **row_env}, capture_output=True, text=True)
+        (row,) = row_files.file_rows(row_env, "BRANCH_RECAP_FILE")
+        return row
+
+    def test_recap_does_not_credit_the_upstream_merge_with_the_same_patch(self):
+        base = self.git("rev-parse", "HEAD")
+        upstream = self.root / "upstream"
+        subprocess.run(["git", "clone", "-q", str(self.repo), str(upstream)], env=self.environment(), check=True)
+        checkout = self.repo
+        self.repo = upstream
+        self.git("checkout", "-qb", "topic")
+        self.commit("remote.txt", "upstream topic")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "--no-ff", "--no-edit", "topic")
+        self.repo = checkout
+        self.git("remote", "add", "origin", str(upstream))
+        self.commit("local.txt", "the user's commit")
+
+        command = "git pull --no-rebase origin main"
+        self.hook("pre", self.bash_event("PreToolUse", command))
+        self.git("pull", "--no-rebase", "origin", "main")
+        self.hook("commit", self.bash_event("PostToolUse", command))
+
+        row = self.recap(base)
+        self.assertEqual((row["agent_commits"], row["user_commits"]), (1, 3))
+
+    def topic_with_changed_upstream_context(self):
+        self.commit("lines.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n")
+        self.git("checkout", "-qb", "side")
+        self.commit("lines.txt", "topic\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n")
+        self.git("checkout", "-q", "main")
+        self.commit("lines.txt", "one\ntwo\nthree\nupstream\nfive\nsix\nseven\neight\n")
+        self.git("checkout", "-qb", "feat", "main^")
+
+    def test_merge_then_rebase_in_one_call_records_the_created_merge_not_the_user_pick(self):
+        self.topic_with_changed_upstream_context()
+        command = "git merge --no-ff side && git rebase --rebase-merges main"
+        self.hook("pre", self.bash_event("PreToolUse", command))
+        self.git("merge", "--no-ff", "--no-edit", "side")
+        created = self.git("rev-parse", "HEAD")
+        self.git("rebase", "--rebase-merges", "main")
+        self.hook("commit", self.bash_event("PostToolUse", command))
+
+        self.assertEqual([fact["sha"] for fact in self.facts("feat", "commit")], [created])
+
+    def test_recap_credits_the_rebased_merge_after_upstream_changes_its_patch_context(self):
+        self.topic_with_changed_upstream_context()
+        command = "git merge --no-ff side"
+        self.hook("pre", self.bash_event("PreToolUse", command))
+        self.git("merge", "--no-ff", "--no-edit", "side")
+        self.hook("commit", self.bash_event("PostToolUse", command))
+        self.git("rebase", "--rebase-merges", "main")
+
+        row = self.recap("main")
+        self.assertEqual((row["agent_commits"], row["user_commits"]), (1, 1))
+
+    def test_recap_credits_the_rebased_merge_when_its_diff_is_empty(self):
+        self.git("checkout", "-qb", "side")
+        self.git("commit", "--allow-empty", "-qm", "empty topic")
+        self.git("checkout", "-q", "main")
+        self.commit("upstream.txt", "upstream")
+        self.git("checkout", "-qb", "feat", "main^")
+        command = "git merge --no-ff side"
+        self.hook("pre", self.bash_event("PreToolUse", command))
+        self.git("merge", "--no-ff", "--no-edit", "side")
+        self.hook("commit", self.bash_event("PostToolUse", command))
+        self.git("rebase", "--rebase-merges", "main")
+
+        row = self.recap("main")
+        self.assertEqual((row["agent_commits"], row["user_commits"]), (1, 1))
+
     def test_a_user_commit_rebased_by_an_agent_push_is_not_recorded_as_an_agent_commit(self):
         self.git("checkout", "-q", "-b", "feat")
         self.commit("user.txt", "the user's commit")

@@ -7,12 +7,15 @@ import json
 import pathlib
 import subprocess
 import urllib.parse
+from collections import defaultdict
 
+import git_reflog
 import script_core
 from script_state_io import append_jsonl
 
 FACTS_DIR_NAME = "branch-facts"
 FAILED_NAME = "_failed.jsonl"
+MERGE_PATCH_PREFIX = "merge:"
 # (transcript usage key, name in a fact), in comparison order: output_tokens last, as it grows while a response streams.
 TURN_USAGE_KEYS = (("input_tokens", "input"), ("cache_creation_input_tokens", "cache_write"),
                    ("cache_read_input_tokens", "cache_read"), ("output_tokens", "output"))
@@ -75,7 +78,7 @@ def read_facts(repo, branch):
 
 
 def patch_id(repo, sha):
-    """Stable patch id, separately keyed for first-parent merge diffs; empty diffs match by SHA only."""
+    """Stable patch id; a nonempty first-parent merge diff has a distinct key, never used for attribution."""
     diff = subprocess.run(["git", "diff-tree", "--format=%P", "--diff-merges=first-parent", "-p", "--root", sha],
                           cwd=repo, capture_output=True, check=True)
     parents, _, patch = diff.stdout.partition(b"\n")
@@ -85,8 +88,47 @@ def patch_id(repo, sha):
     if not fields:
         return ""
 
-    prefix = "merge:" if len(parents.split()) > 1 else ""
+    prefix = MERGE_PATCH_PREFIX if len(parents.split()) > 1 else ""
     return prefix + fields[0].decode()
+
+
+def merge_replay_keys(repo, tip, *excluded):
+    """Group merges by parent count and the author and full message reused by Git's `merge -C`."""
+    listing = script_core.git_output(repo, "log", "--no-show-signature", "--merges", "-z",
+                                     "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%B", tip, "--not", *excluded, "--")
+    if listing is None:
+        raise BranchFactsError(f"git log failed for merge replay from {tip} in {repo}")
+
+    groups = defaultdict(list)
+    fields = listing.removesuffix("\0").split("\0") if listing else []
+    for index in range(0, len(fields), 6):
+        sha, parents, name, email, authored, message = fields[index:index + 6]
+        groups[len(parents.split()), name, email, authored, message].append(sha)
+    return groups
+
+
+def carry_merge_ownership(repo, update, onto, owned):
+    """Move ownership only between unambiguous removed and replayed merges in this rebase."""
+    removed = merge_replay_keys(repo, update.before, update.after)
+    if not any(owned.intersection(shas) for shas in removed.values()):
+        return
+
+    replayed = merge_replay_keys(repo, update.after, update.before, onto)
+    for key, sources in removed.items():
+        targets = replayed.get(key, ())
+        if len(sources) == len(targets) == 1 and sources[0] in owned:
+            owned.remove(sources[0])
+            owned.add(targets[0])
+
+
+def rewritten_merges(repo, ref, missing):
+    """Follow missing merge facts through completed rebases of this ref, not through pulls or matching patches."""
+    owned = set(missing)
+    for update in git_reflog.ref_updates(repo, ref):
+        onto = git_reflog.rebase_onto(update.subject)
+        if onto and update.before:
+            carry_merge_ownership(repo, update, onto, owned)
+    return owned - missing
 
 
 def turn_counts(usage):

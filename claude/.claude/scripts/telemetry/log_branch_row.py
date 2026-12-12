@@ -27,6 +27,7 @@ import branch_facts
 import branch_identity
 import branch_row_store
 import full_check_receipt
+import git_reflog
 import iso_time
 import log_escape
 import numstat
@@ -236,28 +237,50 @@ def session_fields(facts):
             "cc_versions": sorted(versions)}
 
 
-def commit_split(repo, base, facts):
-    """Branch commits are an agent's when their sha or patch id matches a `commit` fact; the rest are the user's."""
-    listing = script_utils.git_output(repo, "rev-list", f"{base}..HEAD")
+def missing_merge_shas(commits, commit_facts):
+    missing = set()
+    for fact in commit_facts:
+        sha = fact.get("sha")
+        patch = fact.get("patch_id")
+        if sha and sha not in commits and (not patch or patch.startswith(branch_facts.MERGE_PATCH_PREFIX)):
+            missing.add(sha)
+    return missing
+
+
+def owned_merge_rewrites(repo, branch, uncredited, missing):
+    if not uncredited or not missing:
+        return set()
+
+    try:
+        return branch_facts.rewritten_merges(repo, f"refs/heads/{branch}", missing)
+    except (branch_facts.BranchFactsError, git_reflog.GitReflogError) as error:
+        raise SourceProblemError(str(error)) from error
+
+
+def commit_split(repo, branch, base, facts):
+    """Credit recorded SHAs, unambiguous merge replays and matching ordinary patches."""
+    listing = script_utils.git_output(repo, "rev-list", "--parents", f"{base}..HEAD")
     if listing is None:
         raise SourceProblemError(f"git rev-list {base}..HEAD failed")
 
+    commits = {sha: parents for sha, *parents in map(str.split, listing.splitlines())}
     commit_facts = [fact for fact in facts if fact.get("kind") == "commit"]
     known_shas = {fact.get("sha") for fact in commit_facts}
     known_patch_ids = {fact["patch_id"] for fact in commit_facts if fact.get("patch_id")}
-    agent_commits = 0
-    user_commits = 0
-    for sha in listing.splitlines():
+    owned = commits.keys() & known_shas
+    merges = {sha for sha, parents in commits.items() if len(parents) > 1}
+    uncredited = merges - owned
+    owned.update(owned_merge_rewrites(repo, branch, uncredited, missing_merge_shas(commits, commit_facts)) & uncredited)
+    for sha, parents in commits.items():
+        if sha in owned or len(parents) > 1:
+            continue
         try:
-            is_agent = sha in known_shas or branch_facts.patch_id(repo, sha) in known_patch_ids
+            if branch_facts.patch_id(repo, sha) in known_patch_ids:
+                owned.add(sha)
         except (subprocess.SubprocessError, OSError) as error:
             raise SourceProblemError(f"patch-id of {sha}: {error}") from error
 
-        if is_agent:
-            agent_commits += 1
-        else:
-            user_commits += 1
-    return {"user_commits": user_commits, "agent_commits": agent_commits}
+    return {"user_commits": len(commits) - len(owned), "agent_commits": len(owned)}
 
 
 # ---- review rows
@@ -419,7 +442,7 @@ def session_and_commit_fields(repo, names, base, failed, problems):
         problems.append(f"session: no turn facts for {', '.join(names)}")
 
     if base:
-        fields.update(attempt("commits", failed, problems, commit_split, repo, base, facts))
+        fields.update(attempt("commits", failed, problems, commit_split, repo, names[0], base, facts))
     try:
         hook_failure = latest_hook_failure(repo, names, facts)
         if hook_failure:

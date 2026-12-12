@@ -4,8 +4,8 @@
 usage: branch_facts.py pre|commit|ask|turn|sweep   (the hook's JSON on stdin)
 
   pre     PreToolUse Bash: snapshot the branch and remote refs of the cwd repo and of each repo a git call names.
-  commit  PostToolUse and PostToolUseFailure Bash: each non-merge commit the call added to a branch is a `commit` fact,
-          unless it is a user commit that the call rebased or a commit that came from a remote.
+  commit  PostToolUse and PostToolUseFailure Bash: records commits the call creates, including merges, while excluding
+          integrated history and rebased user commits.
   ask     PostToolUse AskUserQuestion: one `ask` fact.
   turn    Stop, SubagentStop, SessionEnd: the usage of the transcript text past the stored offset, as `turn` facts.
   sweep   SessionStart: registers this session's transcript, then records unprocessed turns from inactive sessions.
@@ -30,6 +30,7 @@ import branch_facts
 import branch_identity
 import file_lock
 import git_commit_calls
+import git_reflog
 import iso_time
 import script_core
 import script_utils
@@ -175,7 +176,7 @@ def run_pre(payload):
 
 
 def rev_list(repo, tip, excluded, *options):
-    """The commits reachable from `tip` and from none of `excluded`."""
+    """List commits reachable from `tip` but not from `excluded`, subject to `options`."""
     arguments = ["rev-list", *options, tip]
     if excluded:
         arguments += ["--not", *excluded]
@@ -217,19 +218,11 @@ def excluded_tips(old, new, changed):
 
 
 def brings_in_commits(subject):
-    """Whether a reflog entry moved the branch onto commits made elsewhere: a pull or merge, a reset, or the
-    checkout that starts a rebase (its picks re-create local commits, which the patch-id filter handles)."""
+    """Whether a reflog entry moved the branch onto existing history."""
     if subject.startswith("pull") and "(pick)" not in subject:
         return True
 
     return subject.startswith(("merge ", "reset:")) or "(start)" in subject
-
-
-def rebase_onto(subject):
-    action, separator, sha = subject.rpartition(" onto ")
-    if separator and ("rebase (finish):" in action or (action.startswith("pull") and "(finish):" in action)):
-        return sha
-    return None
 
 
 def creates_merge(subject):
@@ -237,51 +230,39 @@ def creates_merge(subject):
             or subject.partition(": ")[2].startswith("Merge made by "))
 
 
-def pulled_commits(repo, ref, old_sha):
-    """The commits integrated or replayed by the call rather than authored on `ref` since `old_sha`."""
-    listing = script_core.git_output(repo, "reflog", "show", "--format=%H%x09%gs", ref)
-    if listing is None:
-        raise HookFailureError(f"git reflog failed for {ref} in {repo}")
+def command_commits(repo, ref, sha, old_sha, excluded):
+    """Find original commits at the final and pre-rebase tips, excluding integrated history and rebase replays."""
+    brought_in = set()
+    tips = [sha]
+    for update in git_reflog.ref_updates(repo, ref, since=old_sha):
+        previous = [update.before] if update.before else []
+        if git_reflog.rebase_onto(update.subject):
+            if update.before:
+                tips.append(update.before)
+            brought_in.update(rev_list(repo, update.after, previous))
+        elif creates_merge(update.subject):
+            brought_in.update(rev_list(repo, f"{update.after}^@", previous))
+        elif brings_in_commits(update.subject):
+            brought_in.update(rev_list(repo, update.after, previous))
 
-    entries = []
-    for line in listing.splitlines():
-        entry_sha, _tab, subject = line.partition("\t")
-        if entry_sha == old_sha:
-            break
-        entries.append((entry_sha, subject))
-
-    pulled = set()
-    previous = old_sha
-    for entry_sha, subject in reversed(entries):
-        excluded = [previous] if previous else []
-        onto = rebase_onto(subject)
-        if onto:
-            pulled.update(rev_list(repo, onto, excluded))
-            # A rebase can replay empty merges, which have no patch id for the removed-commit filter.
-            pulled.update(rev_list(repo, entry_sha, [onto], "--merges"))
-        elif creates_merge(subject):
-            pulled.update(rev_list(repo, f"{entry_sha}^@", excluded))
-        elif brings_in_commits(subject):
-            pulled.update(rev_list(repo, entry_sha, excluded))
-        previous = entry_sha
-    return pulled
+    commits = {}
+    for tip in dict.fromkeys(tips):
+        commits.update(dict.fromkeys(rev_list(repo, tip, excluded)))
+    return [commit for commit in commits if commit not in brought_in]
 
 
 def record_branch_commits(repo, ref, sha, excluded, removed, session, old_sha):
     branch = ref.removeprefix(HEADS_PREFIX)
     known = {fact.get("sha") for fact in branch_facts.read_facts(repo, branch) if fact.get("kind") == "commit"}
-    pulled = pulled_commits(repo, ref, old_sha)
     has_agent_commit = False
-    for commit in rev_list(repo, sha, excluded):
-        if commit in pulled:
-            continue
+    for commit in command_commits(repo, ref, sha, old_sha, excluded):
         if commit in known:
             # A sibling checkout can already have appended this commit to the shared facts file.
             has_agent_commit = True
             continue
 
         commit_patch_id = patch_id(repo, commit)
-        if commit_patch_id in removed:
+        if commit_patch_id in removed and not commit_patch_id.startswith(branch_facts.MERGE_PATCH_PREFIX):
             continue
 
         fact = {**fact_base("commit", session), "sha": commit, "patch_id": commit_patch_id}
@@ -315,7 +296,8 @@ def record_commits(repo, old, session):
         try:
             if record_branch_commits(repo, ref, sha, excluded, removed, session, old["heads"].get(ref)):
                 refresh_pushed_branch(repo, ref, sha, old, new)
-        except (HookFailureError, branch_facts.BranchFactsError, OSError, subprocess.SubprocessError) as error:
+        except (HookFailureError, branch_facts.BranchFactsError, git_reflog.GitReflogError, OSError,
+                subprocess.SubprocessError) as error:
             report_failure("commit", error, repo, branch)
 
 

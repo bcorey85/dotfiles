@@ -14,7 +14,9 @@ proof: ["2026-12-11 run: `sh claude/.claude/scripts/tools/rule-anchors.sh check`
 
 ## Change
 
-Skill prompt texts under claude/.claude/skills now call the scripts. The escape, commit, cc, refactor, review-findings, pr-comments, audit review, eng-spec 6b-review and close-branch texts, and the shared escape-ratchet, refactor-rows and review-loop files, drop the hand-written escape fields guard, miss_reason and gate_missed. They call fix_loop_end.py seed and escape, log_escape.py, verifier_rows.py record and log_branch_row.py instead. escape-ratchet.md is now a guard follow-up. claude/.claude/scripts/CLAUDE.md gains owner lines for the new scripts. 13 files, 65 insertions, 110 deletions.
+Skill prompt texts now call the scripts. These files drop the hand-written escape fields guard, miss_reason and gate_missed. They call fix_loop_end.py seed and escape, log_escape.py, verifier_rows.py record and log_branch_row.py instead. escape-ratchet.md is now a guard follow-up. claude/.claude/scripts/CLAUDE.md gains owner lines for the new scripts. 13 files, 65 insertions, 110 deletions.
+
+Edited rule files: `claude/.claude/skills/_shared/escape-ratchet.md`, `claude/.claude/skills/_shared/refactor-rows.md`, `claude/.claude/skills/_shared/review-loop.md`, `claude/.claude/skills/audit/review.md`, `claude/.claude/skills/cc/SKILL.md`, `claude/.claude/skills/close-branch/SKILL.md`, `claude/.claude/skills/commit/SKILL.md`, `claude/.claude/skills/eng-spec/phases/6b-review.md`, `claude/.claude/skills/escape/SKILL.md`, `claude/.claude/skills/pr-comments/SKILL.md`, `claude/.claude/skills/refactor/SKILL.md`, `claude/.claude/skills/review-findings/SKILL.md`.
 
 ## Evidence
 

@@ -14,7 +14,7 @@ test: "tests/scripts/test_branch_facts.py::BranchFactsTest.test_a_commit_made_in
 
 ## Change
 
-The new hook script telemetry/branch_facts.py appends to the per-branch facts file under the git common dir. It records every commit an agent Bash call makes (full sha and stable patch id, scripts included), each AskUserQuestion ask, and per-turn token usage per model with start, end and version. A SessionStart sweep recovers the turn of a crashed session. A user commit that an agent rebased, and a commit pulled from a remote (read from the branch's reflog when the same call also commits), are not recorded as agent commits. Hook failures go to _failed.jsonl and the hook always exits 0.
+The new hook script telemetry/branch_facts.py appends to the per-branch facts file under the git common dir. It records every commit an agent Bash call makes (full sha and stable patch id, scripts included), each AskUserQuestion ask, and per-turn token usage per model with start, end and version. A SessionStart sweep recovers the turn of a crashed session. A user commit that an agent rebased, and a commit pulled from a remote (read from the branch's reflog when the same call also commits), are not recorded as agent commits. Hook failures go to _failed.jsonl and the hook always exits 0. Readers use lib/branch_facts.py read_facts; the hook writes through append_fact.
 
 ## Evidence
 

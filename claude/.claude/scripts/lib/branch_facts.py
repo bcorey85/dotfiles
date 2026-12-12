@@ -1,9 +1,9 @@
 """branch_facts.py: the per-branch facts file, `<git-common-dir>/branch-facts/<quoted branch>.jsonl`.
 
 Each line is one fact with `at`, `kind` and `session`: a `turn` (agent, start, end, usage per model, version), an `ask`
-or a `commit` (full sha, patch id). Hook failures go to `branch-facts/_failed.jsonl`. `append_fact` writes one line with a
-single O_APPEND write, so concurrent hooks never interleave a line. `turn_usage` folds transcript records into the
-usage of one turn. Standard library and script_core only."""
+or a `commit` (full sha, patch id). Hook failures go to `branch-facts/_failed.jsonl`. `append_fact` writes one line
+with a single O_APPEND write, so concurrent hooks never interleave a line. `turn_usage` folds transcript records into
+the usage of one turn. Standard library and script_core only."""
 import json
 import os
 import pathlib

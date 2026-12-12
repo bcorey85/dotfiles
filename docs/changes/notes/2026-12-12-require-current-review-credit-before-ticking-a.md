@@ -6,6 +6,7 @@ description: "A resumed code phase cannot tick a plan after edits invalidate its
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T08:43:58-06:00"}
 seq: 1
 kind: "fix"
+asked: "2026-12-12: The user selected issue 415 to fix the unreviewed resume tick. The handoff stays in skill prose."
 components: ["skill/code"]
 evidence: ["tests"]
 watches: []

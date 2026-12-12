@@ -195,11 +195,18 @@ open either, end the loop: reason `no_actionable_findings`.
 
 ## Step 6: asks
 
+When resuming `action: ask`, run Step 5's three tree commands before acting on any ruling. Continue only if
+the resulting `<current tree>` matches `ask_tree` in `<state>`. Otherwise end with `action: done`, reason
+`resume_refused`, and a blocker requesting a fresh review. List the paths from
+`git -C '<repo>' diff --name-only <ask_tree> <current tree>` in the
+blocker, or name the missing snapshot or failed command. Leave the work tree and `ask_tree` untouched.
+
 Rule each open ask yourself, read-only, on its own merits from the code, the diff and the plan: `accept` (fix it),
 `reject` (leave it), or `user` only for a product, scope or acceptance-criteria choice the code and the plan do not
 answer. An ask on a protected file (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `settings.json`) is always `user`.
 Write each ruling with its reason to `<state>`. Accepted asks become fixes: run one more fix pass and verify (Step 5)
-even past round 2, then end. Any ask left for the user ends the loop with `action: ask` and the asks listed.
+even past round 2, then end. Before returning `action: ask` with the remaining user asks, run Step 5's three tree
+commands and save the id as `ask_tree` in `<state>`. If the snapshot fails, end with the failed command as a blocker.
 All asks rejected ends the loop: reason `all_asks_rejected`.
 
 ## Step 7 (branch-exit with criteria): plan-verifier

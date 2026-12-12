@@ -10,6 +10,7 @@ components: ["script/refactor-flow", "agent/smell-reviewer"]
 evidence: ["reproduction"]
 watches: []
 queue: "492"
+asked: "2026-12-12: The user approved evaluating all eligible additions and limiting the report to the strongest candidates instead of searching only the first twelve by path."
 ---
 
 ## Change
@@ -25,6 +26,8 @@ In seven selected local first-parent diffs, six target functions fell beyond the
 In the same seven development replays, five target pairs reached the bounded report with operation-aware ranking, versus none with the old report. This is not blind evidence or a claim of interchangeability. One recovered pair differs in filtering. Two still missed, including the original equivalent file-removal helpers. Catalog time alone went from 0.10–0.43 s to 0.11–1.95 s in single local runs (median 0.28 to 0.82 s). Independent review checked the optimized search against exhaustive comparison and verified a thirteenth stronger match displaced a weaker one. 187 focused tests passed.
 
 ## Watch
+
+This changes the existing branch-prep catalog, not the reviewer's model or instructions. It does not reinstate the per-function checklist held on December 8.
 
 Check large diffs for common API calls crowding out more useful matches. Multiple functions can share operations but implement different policies. A branch result does not demonstrate what was shown to a reviewer on a historical run.
 

@@ -73,12 +73,16 @@ class StartRecordError(ValueError):
 RECORD_SHAPE = '{"head": <sha>, "dirty": {<path>: <hash>}}'
 
 
-def ignored_plan_files(repo):
-    """Yield (repo-relative posix path, text) for each readable git-ignored markdown file under docs/plans/."""
+def done_phase_numbers(text):
+    entries, failures = plan_format.phase_status_entries(text.splitlines(), lambda title: None)
+    done = {entry["number"] for entry in entries if entry["done"]}
+    return done, [(failure["line"], failure["detail"]) for failure in failures]
+
+
+def ignored_plan_statuses(repo):
+    """Yield path, done phase numbers and parse failures for each readable ignored plan."""
     root = pathlib.Path(repo)
     plans_dir = root / "docs" / "plans"
-    if not plans_dir.is_dir():
-        return
     for plan_file in sorted(plans_dir.rglob("*.md")):
         if not plan_file.is_file() or not script_utils.is_git_ignored(plan_file):
             continue
@@ -86,17 +90,8 @@ def ignored_plan_files(repo):
             text = plan_file.read_text()
         except (OSError, UnicodeDecodeError):
             continue
-        yield plan_file.relative_to(root).as_posix(), text
-
-
-def ignored_plan_done(repo):
-    """{repo-relative path: sorted done phase numbers} for git-ignored markdown files under docs/plans/."""
-    snapshot = {}
-    for rel_path, text in ignored_plan_files(repo):
-        entries, failures = plan_format.phase_status_entries(text.splitlines(), lambda title: None)
-        if not failures:
-            snapshot[rel_path] = sorted(entry["number"] for entry in entries if entry["done"])
-    return snapshot
+        done, failures = done_phase_numbers(text)
+        yield plan_file.relative_to(root).as_posix(), done, failures
 
 
 def start_record(repo):
@@ -110,7 +105,8 @@ def start_record(repo):
     dirty = {path: worktree_snapshot.file_hash(root, path) for path in sorted(codes)}
     record = {"head": head, "dirty": dirty}
     if script_utils.is_git_ignored(root / "docs" / "plans" / "probe"):
-        record["plan_done"] = ignored_plan_done(repo)
+        record["plan_done"] = {path: sorted(done) for path, done, failures in ignored_plan_statuses(repo)
+                               if not failures}
     return record
 
 
@@ -169,16 +165,6 @@ def changed_dirty_files(repo, record):
     return sorted(path for path, saved in record["dirty"].items() if worktree_snapshot.file_hash(root, path) != saved)
 
 
-def done_phase_numbers(repo, commit, markdown_path):
-    """(the numbers of the phases marked done in the `## Phase Status` of `markdown_path` at `commit`, the failures of
-    plan_format.phase_status_entries for that section). A file missing at that commit has no phases."""
-    text = script_utils.git_output(repo, "show", f"{commit}:{markdown_path}")
-    if text is None:
-        return set(), []
-    entries, failures = plan_format.phase_status_entries(text.splitlines(), lambda title: None)
-    return {entry["number"] for entry in entries if entry["done"]}, failures
-
-
 def own_tick_base(repo, kept_head):
     """The commit to compare against: `kept_head` with the branches merged in since folded in, so only this branch's
     own commits can tick a phase (a tick from an earlier merged-in parent can count on a notes page on which a merged-in
@@ -200,55 +186,39 @@ def changed_status_files(repo, base):
     return changed.splitlines()
 
 
-def ticked_since(repo, kept_head):
-    """(path, phase number) of the first phase that is done at HEAD and was not done at the merge-free base of
-    `kept_head` or at `kept_head` itself (a notes-path plan that conflicts in a fold takes the merged-in parent's side
-    in the base, so a tick the branch made before `kept_head` is read from `kept_head`), in a `.md` file the branch's
-    own commits changed (a tick from an earlier merged-in parent can count on a notes page on which a merged-in parent
-    conflicts with the base folded so far);
-    None when no phase was ticked. A changed file whose Phase Status does not parse is named on
-    stderr with its line and the expected form, and gives None (the record is kept, never reset on a partial parse)."""
+def status_at(repo, commit, path):
+    text = script_utils.git_output(repo, "show", f"{commit}:{path}")
+    return done_phase_numbers(text) if text is not None else (set(), [])
+
+
+def committed_ticks(repo, kept_head):
+    """Exclude phases done at either base: a merge fold can replace a plan already ticked at kept_head."""
     base = own_tick_base(repo, kept_head)
-    first_tick = None
-    parse_failed = False
-    for markdown_path in changed_status_files(repo, base):
-        done_before, failures_before = done_phase_numbers(repo, base, markdown_path)
-        done_at_kept_head, failures_kept = set(), []
-        if base != kept_head:
-            done_at_kept_head, failures_kept = done_phase_numbers(repo, kept_head, markdown_path)
-        done_now, failures_now = done_phase_numbers(repo, "HEAD", markdown_path)
-        all_failures = failures_before + failures_kept + failures_now
-        distinct_failures = {(failure["line"], failure["detail"]) for failure in all_failures}
-        for line, detail in sorted(distinct_failures):
-            print(f"phase_start: {markdown_path}:{line}: {detail}", file=sys.stderr)
-        if distinct_failures:
-            parse_failed = True
-        newly_done = sorted(done_now - done_before - done_at_kept_head)
-        if newly_done and first_tick is None:
-            first_tick = markdown_path, newly_done[0]
-    if parse_failed:
-        return None
-    return first_tick
+    for path in changed_status_files(repo, base):
+        newly_done, errors = status_at(repo, "HEAD", path)
+        for commit in dict.fromkeys((base, kept_head)):
+            prior, failures = status_at(repo, commit, path)
+            newly_done.difference_update(prior)
+            errors.extend(failures)
+        yield path, newly_done, sorted(set(errors))
 
 
-def ticked_in_ignored_plans(repo, saved_plan_done):
-    """(path, phase number) of the first phase ticked in a git-ignored plan under docs/plans/ since `saved_plan_done`,
-    or None when none was ticked or a plan's Phase Status does not parse."""
-    if not isinstance(saved_plan_done, dict):
-        return None
+def ignored_ticks(repo, saved):
+    if saved is not None:
+        for path, done, failures in ignored_plan_statuses(repo):
+            yield path, done.difference(saved.get(path, ())) if not failures else set(), failures
+
+
+def first_tick_since(changes):
+    """Read the whole source even after a tick: a partial parse cannot establish a new base."""
     first_tick = None
     parse_failed = False
-    for rel_path, text in ignored_plan_files(repo):
-        entries, failures = plan_format.phase_status_entries(text.splitlines(), lambda title: None)
-        for failure in failures:
-            print(f"phase_start: {rel_path}:{failure['line']}: {failure['detail']}", file=sys.stderr)
-        if failures:
+    for path, newly_done, errors in changes:
+        for line, detail in errors:
+            print(f"phase_start: {path}:{line}: {detail}", file=sys.stderr)
             parse_failed = True
-            continue
-        done_now = {entry["number"] for entry in entries if entry["done"]}
-        newly_done = sorted(done_now - set(saved_plan_done.get(rel_path, ())))
         if newly_done and first_tick is None:
-            first_tick = rel_path, newly_done[0]
+            first_tick = path, min(newly_done)
     return None if parse_failed else first_tick
 
 
@@ -263,7 +233,8 @@ def resume_base(repo, kept):
               "HEAD.", file=sys.stderr)
         return None
 
-    ticked = ticked_since(repo, kept["head"]) or ticked_in_ignored_plans(repo, kept.get("plan_done"))
+    ticked = (first_tick_since(committed_ticks(repo, kept["head"]))
+              or first_tick_since(ignored_ticks(repo, kept.get("plan_done"))))
     if ticked is not None:
         markdown_path, number = ticked
         print(f"phase_start: phase {number} of {markdown_path} was ticked since the start record; starting a new "

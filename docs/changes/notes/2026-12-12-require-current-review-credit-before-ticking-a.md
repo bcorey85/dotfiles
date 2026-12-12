@@ -14,7 +14,7 @@ test: "tests/scripts/test_plan_edit.py::PlanEditAndRelayCountsTests.test_tick_re
 
 ## Change
 
-Start each planned phase with phase_start.py --phase PLAN N, including closing phases. At tick, match the plan, phase and base in the checkout and require review credit for the current files recorded since that start. An empty diff still passes.
+`claude/.claude/skills/code/SKILL.md` starts each planned phase with `phase_start.py --phase PLAN N`, including closing phases. At tick, match the plan, phase and base in the checkout and require review credit for the current files recorded since that start. An empty diff still passes.
 
 ## Evidence
 

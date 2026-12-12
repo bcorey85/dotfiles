@@ -17,7 +17,6 @@ import toolkit_paths
 from suites_setting_file import setting_source
 
 PUSH_SCRIPT = pathlib.Path(os.environ.get("PUSH_BRANCH_SCRIPT") or toolkit_paths.TOOLS_DIR / "push_branch.py")
-CREDIT_SCRIPT = pathlib.Path(os.environ.get("REVIEW_CREDIT_SCRIPT") or toolkit_paths.LIB_DIR / "review_credit.py")
 
 spec = importlib.util.spec_from_file_location("push_branch", PUSH_SCRIPT)
 push_branch = importlib.util.module_from_spec(spec)
@@ -27,7 +26,7 @@ lane_entries = push_branch.lane_entries
 
 
 class PushBranchBase(unittest.TestCase):
-    """A clone of a bare remote with a committed master, and the helpers that drive git and the credit script."""
+    """A clone of a bare remote with a committed master, plus helpers to run Git and seed review credit."""
 
     def setUp(self):
         self.directory = tempfile.mkdtemp()
@@ -87,14 +86,9 @@ class PushBranchBase(unittest.TestCase):
         return finished.returncode, json.loads(finished.stdout)
 
     def record_credit(self, folder=None):
-        finished = subprocess.run(
-            [sys.executable, str(CREDIT_SCRIPT), "record", str(folder or self.repo), "--committed"],
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        return json.loads(finished.stdout)
+        with unittest.mock.patch.dict(os.environ, self.env):
+            credit = push_branch.review_credit.write_credit(folder or self.repo, target="HEAD", by_label=True)
+        self.assertIsNotNone(credit)
 
 
 class PushBranchCli(PushBranchBase):

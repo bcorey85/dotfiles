@@ -411,7 +411,13 @@ def rust_functions(path, source_text, shape_factory):
             *_normalize_rust_params(tokens, cursor, close_params),
             *_normalize_rust_body(tokens, body_open, body_close),
         )
-        shapes.append(shape_factory(path, name, signature, fn_line, tokens[body_close].line, norm_tokens))
+        # Keep calls, macros and qualified names separate from the normalized clone tokens.
+        operations = frozenset(
+            tokens[i].text for i in range(body_open + 1, body_close)
+            if tokens[i].kind == "ident" and tokens[i].text not in RUST_KEYWORDS
+            and (tokens[i + 1].text in ("(", "!") or tokens[i - 1].text == "::")
+        )
+        shapes.append(shape_factory(path, name, signature, fn_line, tokens[body_close].line, norm_tokens, operations))
         idx = body_open + 1
     return shapes
 

@@ -103,13 +103,13 @@ End every reviewer prompt with:
 
 ```
 You are read-only: do NOT edit any files and do NOT dispatch subagents.
-Every finding carries file:line, class, level and rule_id. Grade by ~/.claude/skills/_shared/severity-core.md and your pack (form core:M3, code:S1). The classes are listed by `python3 ~/.claude/scripts/review/review_core.py check-labels --help`.
+Every finding carries file:line, class, level and rule_id. Grade by ~/.claude/skills/_shared/severity-core.md and your pack (form core:M3, code:S1). The classes are listed by `python3 ~/.claude/scripts/lib/review_row_vocab.py check-labels --help`.
 ```
 
 ## Step 4: sort the findings
 
 Before sorting, check each reviewer report with findings separately (one call per dispatch). Run
-`python3 ~/.claude/scripts/review/review_core.py check-labels --finding <severity> <level> <rule_id> <class>`
+`python3 ~/.claude/scripts/lib/review_row_vocab.py check-labels --finding <severity> <level> <rule_id> <class>`
 with `--finding` repeated for every finding. Map Fix, Ask and Nit (or the reviewer's equivalent headings) to
 `fix`, `ask` and `advisory`. Copy only label tokens (letters, digits, colon and hyphen); use `missing` for any
 other or absent field. Seeded findings skip this check.

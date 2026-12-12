@@ -9,13 +9,13 @@ kind: "fix"
 components: ["agent/review-loop"]
 evidence: ["tests"]
 watches: []
-test: "tests/scripts/test_review_core.py::ReviewCoreFailureClassesTest.test_live_report_requires_a_corrected_grade_for_a_test_gap"
+test: "tests/scripts/test_review_row_vocab.py::ReviewRowVocabTest.test_live_report_requires_a_corrected_grade_for_a_test_gap"
 asked: "2026-12-12: The user selected issue 363 to finish finding label validation in the live review loop."
 ---
 
 ## Change
 
-`claude/.claude/skills/_shared/review-loop.md` calls `claude/.claude/scripts/review/review_core.py` check-labels once per reviewer report with findings before merging duplicates or routing protected paths. The live and scripted loops share rule definition, level, class, routing and nit checks. Test gaps and weak assertions use the test pack or the mandatory-check exception. A reviewer gets one correction, then an unresolved error stops the live loop without credit.
+`claude/.claude/skills/_shared/review-loop.md` calls `claude/.claude/scripts/lib/review_row_vocab.py` check-labels once per reviewer report with findings before merging duplicates or routing protected paths. The live and scripted loops share rule definition, level, class, routing and nit checks. Test gaps and weak assertions use the test pack or the mandatory-check exception. A reviewer gets one correction, then an unresolved error stops the live loop without credit.
 
 ## Evidence
 

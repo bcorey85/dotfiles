@@ -19,7 +19,7 @@ for _folder in (_TESTS_DIR, _SCRIPTS_DIR / "lib", _SCRIPTS_DIR / "tools", _SCRIP
 import merge_gate_revert
 import merge_gate_state
 import merge_gate_test_support as fixtures
-from gh_stub import GIT_ENV, GREEN, GhStub, listing, run_entry
+from gh_stub import FAILED, GIT_ENV, GREEN, GhStub, listing, run_entry
 
 REVERT_RELATIVE = f"{fixtures.SCRIPTS_RELATIVE}/tools/merge_gate_revert.py"
 
@@ -270,21 +270,51 @@ class MergeGateRevertTest(unittest.TestCase):
         revert.assert_not_called()
 
     def test_watch_red_run_reverts_and_reopens_the_source_issue(self):
-        github_run = merge_gate_revert.github_run
-        failed = github_run.Run(1, github_run.COMPLETED, "failure", "https://x/1", 1)
-        failed_again = github_run.Run(1, github_run.COMPLETED, "failure", "https://x/1", 2)
-        commit = "b" * 40
-        with self.watch_mocks([[failed], [failed_again]])[0], self.watch_mocks([[failed], [failed_again]])[1], \
-                self.watch_mocks([[failed], [failed_again]])[2], self.watch_mocks([[failed], [failed_again]])[3], \
-                unittest.mock.patch.object(github_run, "rerun_failed_jobs"), \
-                unittest.mock.patch.object(merge_gate_revert, "revert_last_merge", return_value=0) as revert, \
+        self.ready_lane("broken.txt")
+        fixtures.git(self.main, "merge", "--no-ff", "-qm", "broken merge", "lane")
+        commit = fixtures.git(self.main, "rev-parse", "HEAD")
+        merge_gate_state.record_merge(commit, "master", self.main)
+        fixtures.write(self.main, "later.txt", "keep me")
+        fixtures.git(self.main, "add", "later.txt")
+        fixtures.git(self.main, "commit", "-qm", "later work")
+        fixtures.git(self.main, "push", "-q", "origin", "HEAD")
+        later = self.origin_master()
+        merge_gate_state.record_merge(later, "master", self.main)
+        repo = "example/project"
+        url = f"https://github.com/{repo}/pull/2"
+        pr = {"url": url, "state": "OPEN", "isDraft": False, "isCrossRepository": False,
+              "baseRefName": "master", "body": "Tracks example/queue#9.", "headRefOid": "@HEAD"}
+        issue = {"state": "OPEN", "labels": [{"name": "in-progress"}],
+                 "comments": [{"id": "claim", "body": f"**Claimed (today)**\nPull request: {url}"}]}
+        rules = [{"type": "pull_request", "parameters": {"allowed_merge_methods": ["merge"]}},
+                 {"type": "non_fast_forward"},
+                 {"type": "required_status_checks", "parameters": {"required_status_checks": ["suite"]}}]
+        api = {f"repos/{repo}/rules/branches/master": rules, f"repos/{repo}/pulls/2/merge":
+               {"merged": True, "sha": "@HEAD"}}
+        self.gh.set_state(default_branch="master", viewed_issue=issue, api=api,
+                          pull_requests=[[pr], [pr], [{**pr, "state": "MERGED"}]],
+                          list=[listing(run_entry(1, FAILED))],
+                          after_rerun=[listing(run_entry(1, FAILED, attempt=2)), listing(run_entry(2, GREEN))])
+        with unittest.mock.patch.dict(os.environ, {"GH_QUEUE_REPO": "example/queue", "GIT_ALLOW_PROTOCOL": "file"}), \
+                unittest.mock.patch.object(merge_gate_revert.lane_pr, "verified_remote_url",
+                                           return_value=f"https://github.com/{repo}.git"), \
+                unittest.mock.patch.object(merge_gate_revert.collapse_queue, "run_gh_queue",
+                                           side_effect=["https://github.com/example/queue/issues/9", "", ""]), \
+                unittest.mock.patch.object(merge_gate_revert.github_run, "POLL_SECONDS", 0), \
                 unittest.mock.patch.object(merge_gate_revert, "reopen_source_issue",
-                                         return_value="bcorey85/agent-evals#422"):
+                                           return_value="bcorey85/agent-evals#422") as reopen:
             phrase, action = merge_gate_revert.watch_merged_head(
                 str(self.main), "origin", "master", commit, "https://x/pull/69")
-        self.assertEqual(action, "reverted")
+        self.assertEqual(action, "reverted", phrase)
         self.assertIn("reopened bcorey85/agent-evals#422", phrase)
-        revert.assert_called_once_with(str(self.main), "origin", "master")
+        reopen.assert_called_once_with(str(self.main), "https://x/pull/69")
+        rollback = merge_gate_state.load_history()[-1]
+        self.assertEqual(rollback["reverted_commit"], commit)
+        head = rollback["revert_commit"]
+        self.assertEqual(fixtures.git(self.main, "show", f"{head}:later.txt"), "keep me")
+        self.assertNotIn("broken.txt", fixtures.git(self.main, "ls-tree", "--name-only", head).splitlines())
+        self.assertTrue(any(f"repos/{repo}/pulls/2/merge -f sha={head}" in call for call in self.gh.calls()))
+        self.assertEqual(self.origin_master(), later)
 
     def test_watch_skips_without_a_github_remote(self):
         commit = "c" * 40

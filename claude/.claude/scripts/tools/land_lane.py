@@ -331,7 +331,7 @@ def stop_on_tracked_plan_files(lane, base_ref):
 
 
 def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None,
-              test_source=GITHUB_RUN, on_pr_publish=None):
+              test_source=GITHUB_RUN, on_pr_publish=None, required_claim=None):
     """One pass of steps 0 to 6; the LandedPass. `check_pass(lane, remote_base, vouched)` runs between the merge
     and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller.
     `push_guard`, when given, returns a context manager held across the post-test checks and push; `before_push` runs
@@ -343,6 +343,9 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     stop_unless_main_has_base(main, base)
     state = read_lane_state(lane)
     _, pr = lookup_landing_pr(lane, remote, base, state)
+    if required_claim and (not pr or pr["state"] != "OPEN" or pr["claim"][0] != required_claim
+                           or pr["target"][1] != "native"):
+        raise LandError(f"expected a protected open PR claimed by {required_claim}; nothing published")
     resumed = complete_pr_landing(lane, remote, state, pr, "already merged")
     if resumed is not None:
         return resumed

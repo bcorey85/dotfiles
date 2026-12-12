@@ -63,11 +63,13 @@ def spec_ac_rows(plan_path):
 def domain_language_rows(plan_lines, plan_path):
     """The failure rows of the spec's `## Domain Language` section and of the plan's word rulings; [] in a repo that
     tracks no glossary."""
-    rows = []
-    section_failure = domain_language.contract_section_failure(plan_lines, plan_path)
-    if section_failure:
-        rows.append(section_failure)
-    rows += domain_language.word_ruling_failures(plan_path)
+    plan = pathlib.Path(plan_path)
+    if not domain_language.tracked_glossaries(plan_format.repo_root_for_plan(plan)):
+        return []
+    failure = domain_language.contract_section_failure(plan_lines, plan)
+    rows = [failure] if failure else []
+    for source in standing_rulings.ruling_sources(plan):
+        rows += domain_language.ruling_line_failures(source)
     return rows
 
 

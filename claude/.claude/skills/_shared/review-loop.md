@@ -17,7 +17,7 @@ The caller gives you:
 - Notes: in `phase` scope read `<run folder>/run-notes.txt` when present. This is the run notes file `/code`
   passes, not a second set of caller notes. Keep any separate caller notes.
 - A CI gate: a CI run the user ruled is the test gate, when the caller names one.
-- A lane, for the rows below, when the caller names one.
+- `<lane>`: the caller’s lane, else `none`.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
 - `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
 - Seeded findings (/review findings=): a findings file the caller wrote, each finding with `file`, `line`, `severity` (`fix`, `ask`
@@ -82,6 +82,7 @@ Send every reviewer of a round in ONE message, each with `subagent_type` set to 
 Each reviewer's prompt, in this order:
 
 ```
+Review loop: <scope>
 Repo root: <repo>
 Inspect git diff <base> and read any untracked new files in: <the round's files, comma-joined>.
 ```
@@ -273,11 +274,10 @@ Save its report to `<run folder>/verifier-report.md` and run `python3 ~/.claude/
 
 ## Rows
 
-When the caller names a lane (`code` or `eng-spec` for /code and /review findings=, `verify` for /close-branch), write the rows
-from `<state>` at the loop's end, one plain Bash call per row, each path and free-text value single-quoted. A seeded
+Write the rows from `<state>` even for `lane=none` at the loop's end, one plain Bash call per row, each path and free-text value single-quoted. A seeded
 finding gets no row:
 
-- Each reviewer of each round: `~/.claude/skills/review/log-review-finding kind=run 'root=<repo>' lane=<lane>
+- Each reviewer dispatch of each round (one row per lens): `~/.claude/skills/review/log-review-finding kind=run 'root=<repo>' lane=<lane>
   scope=<scope> iter=<round> gate=<reviewer> source=round diff_base=<base> n_findings=<n> result=<PASS|PASS WITH
   WARNINGS|NEEDS CHANGES>`.
 - Each finding: `~/.claude/skills/review/log-review-finding kind=finding 'root=<repo>' lane=<lane> scope=<scope>
@@ -286,13 +286,14 @@ finding gets no row:
 - Each ruled ask: the same call again with `finding_id=<the id its ask row printed> actioned=ask
   ask_outcome=<accepted|rejected> ask_decided_by=<session|user>`.
 
-A row the writer refuses: fix that row and rerun only it. No lane: write no row.
+A row the writer refuses: fix that row and rerun only it.
 
 ## The result
 
 When the loop ends `action: done` with no blocker and no open finding, run `python3
-~/.claude/scripts/review/loop_credit.py record '<repo>' --base <base> --reason <reason>`, plus `--criteria-run` in
-`branch-exit` scope with criteria. It checks the full-check receipt and CI for the final tree and records the credit.
+~/.claude/scripts/review/loop_credit.py record '<repo>' --base <base> --reason <reason> --scope <scope> --reviewers <names>`.
+Use the space-separated reviewer names sent across all rounds from `<state>` (one name per role, no lens suffix),
+or `none` if no reviewer ran. Add `--criteria-run` in `branch-exit` scope with criteria. It checks the full-check receipt and CI for the final tree and records the credit.
 `credit` is the value of the `credit` key it prints. Any other ending: `credit` is why the loop stopped.
 
 End with one block the caller routes on:

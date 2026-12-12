@@ -290,12 +290,14 @@ def verifier_prompt(inputs, repo, head, base):
         env_text = plan_format.gate_env_text(gate_env.repo_gate_env(repo, plan_rel_for_env))
     except ValueError as error:
         raise CriteriaError(str(error)) from error
+    decisions = pathlib.Path(inputs.ticket or inputs.plan).with_name(plan_format.DECISION_LOG_NAME)
     lines = [
         "scope: branch",
         f"repo: {repo}",
         f"head: {head}",
         f"ticket: {ticket_label(inputs.ticket)}",
         f"plan: {inputs.plan or 'none'}",
+        *([f"decision log: {decisions} (read for sign-offs)"] if decisions.is_file() else []),
         f"diff scope: base {base}; `git diff {base}` covers committed and uncommitted changes",
         *env_text.splitlines(),
         *inputs.ticket_lines,
@@ -361,26 +363,20 @@ def line_number_and_text(value):
 def canonical_fallback_item(item, fallback_ids):
     """Accept a ticket-prefixed AC only when the dispatch uses that criteria-file ID as the ticket label."""
     unwrapped = markdown_spans.unwrap_leading_span(item)
-    label = re.sub(rf"^{LEADING_MARKS}", "", unwrapped, count=1)
-    match = plan_format.AC_REFERENCE.match(label)
-    if match is None or not match["ticket"] or f"AC{match['number']}" not in fallback_ids:
+    prefix = re.match(rf"{LEADING_MARKS}(?i:ticket)(?:\s*/\s*|\s+)", unwrapped)
+    if not prefix:
         return item
-    return label[match.end("ticket"):]
+    label = markdown_spans.unwrap_leading_span(unwrapped[prefix.end():])
+    match = plan_format.AC_REFERENCE.match(label)
+    if match is None or match["ticket"] or match.group() not in fallback_ids:
+        return item
+    return label
 
 
-def ids_without_verdict_row(rows, inputs):
-    """The criteria-file ids no verdict row names, in file order."""
-    covered = set()
-    for row in rows:
-        covered.update(plan_format.criterion_ids_in(str(row["item"])))
-    return [ac_id for ac_id in inputs.ids if ac_id not in covered]
-
-
-def ticket_labels_without_verdict_row(rows, inputs):
-    """The ticket AC labels no verdict row names, in ticket order. A label matches at the start of a row, at a
-    word boundary, so `Ticket #1` is not found inside `Ticket #12` or mid-text."""
-    item_texts = [str(row["item"]) for row in rows]
-    return [label for label in inputs.labels
+def labels_without_verdict_row(rows, labels):
+    """Only a leading label owns the verdict. A ticket row can mention a separate criteria-file ID."""
+    item_texts = [markdown_spans.unwrap_leading_span(str(row["item"])) for row in rows]
+    return [label for label in labels
             if not any(re.match(LEADING_MARKS + re.escape(label) + r"\b", text) for text in item_texts)]
 
 
@@ -473,11 +469,8 @@ def checked_rows(reply, inputs, plan_lines):
         for row in rows:
             row["item"] = canonical_fallback_item(row["item"], fallback_ids)
     deferred = open_close_pass_rows(rows, plan_lines, inputs.plan_rel)
-    covered = [*rows]
-    missing_ids = ids_without_verdict_row(covered, inputs)
-    missing_labels = ticket_labels_without_verdict_row(covered, inputs)
-    repeated_fallback = fallback_ids.intersection(missing_ids)
-    for absent in [*missing_ids, *(label for label in missing_labels if label not in repeated_fallback)]:
+    labels = dict.fromkeys([*inputs.ids, *inputs.labels])
+    for absent in labels_without_verdict_row(rows, labels):
         rows.append({"item": absent, "verdict": "missing", "file": inputs.plan_rel, "line": 0,
                      "evidence": NOT_VERDICTED})
     kept = [row for row in rows if not any(row is skipped for skipped in deferred)]

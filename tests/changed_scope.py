@@ -46,6 +46,7 @@ PROMPT_READER_SIGNAL = re.compile(
 # lists against the signal. A file that stops matching leaves PROMPT_READING_TESTS or this list.
 SIGNAL_BUT_NO_PROMPT_READ = {
     "test_clone_pairs.py": "runs a skill's Python script",
+    "test_fix_loop_end.py": "runs log_escape.py; reads no prompt markdown",
     "test_goal_blind_research.py": "runs a skill's Python script",
     "test_append_jsonl_row.py": "runs a skill's script",
     "test_log_review_metrics.py": "runs a review skill's script",

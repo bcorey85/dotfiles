@@ -18,6 +18,7 @@ import re
 import shutil
 import sys
 import typing
+import uuid
 
 LIB_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(LIB_DIR), str(LIB_DIR.parent / "telemetry")]
@@ -37,6 +38,7 @@ from review_scope_names import SCOPE_BRANCH_EXIT
 
 STATE_DIR_ENV = "TOOLKIT_STATE_DIR"
 STATE_FOLDER = "verifier-rows"
+PENDING_RECORD = "pending_record"
 VERIFIER_OUTPUT_FOLDER = "verify-output"
 NO_CRITERION = verifier_report.NO_CRITERION
 VERDICTS = verifier_report.VERDICTS
@@ -537,6 +539,7 @@ def state_rows(rows):
 
 
 def save_rows_state(path, state, head, rows, result, gaps):
+    state.pop(PENDING_RECORD, None)
     state["head"] = head
     state["at"] = iso_time.utc_millisecond_text(datetime.datetime.now(datetime.timezone.utc))
     state["lastRows"] = state_rows(rows)
@@ -602,21 +605,39 @@ def verdict_writes(prefix, base, inputs, gaps, result):
     return writes
 
 
-def pending_report_writes(writes, identity):
-    path = review_findings_file.findings_path()
+def logged_row_ids(repo):
+    path = pathlib.Path(repo) / review_findings_file.findings_path()
     try:
         logged = script_utils.read_jsonl(path, strict_read=True)
     except OSError as error:
         raise RowWriteError(f"cannot read {path} to resume verifier logging: {error}") from error
-    logged_ids = {row.get(f"{row.get('kind')}_id") for row in logged}
+    return {row.get(f"{row.get('kind')}_id") for row in logged}
+
+
+def pending_report_writes(writes, attempt_id, logged_ids):
     pending = []
     for position, write in enumerate(writes):
         key = "finding_id" if position else "run_id"
-        row_id = hashlib.sha256(json.dumps([identity, position]).encode()).hexdigest()
+        row_id = hashlib.sha256(json.dumps([attempt_id, position]).encode()).hexdigest()
         if row_id not in logged_ids:
             write["argv"].append(f"{key}={row_id}")
             pending.append(write)
     return pending
+
+
+def begin_record(path, identity):
+    """Checkpoint before writing rows. Only an unfinished recording reuses its attempt ID."""
+    state = script_utils.read_json_object(path, strict=True)
+    fingerprint = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    pending = state.get(PENDING_RECORD)
+    if isinstance(pending, dict) and pending.get("fingerprint") == fingerprint and pending.get("id"):
+        return state, True
+
+    attempt_id = uuid.uuid4().hex
+    state[PENDING_RECORD] = {"fingerprint": fingerprint, "id": attempt_id}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    script_utils.write_text_atomically(path, json.dumps(state, indent=1))
+    return state, False
 
 
 def log_rows(repo, branch, base, inputs, rows, result, *, report_id=None):
@@ -625,18 +646,19 @@ def log_rows(repo, branch, base, inputs, rows, result, *, report_id=None):
     head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
     gaps = [row for row in rows if is_gap(row)]
     writes = verdict_writes(finding_prefix(repo_name, branch), base, inputs, gaps, result)
-    check_all(writes, repo)
-    if report_id is not None and script_utils.telemetry_switch_on():
-        identity = [report_id, repo_name, branch, head, base, result, rows]
-        writes = pending_report_writes(writes, identity)
-    write_all(writes, repo)
-    if not branch:
-        return
     path = state_path(repo_name, branch)
+    if branch is None:
+        checkout_id = hashlib.sha256(str(pathlib.Path(repo).resolve()).encode()).hexdigest()
+        path = path.parent / "unresolved" / f"{checkout_id}.json"
+    identity = [report_id, repo_name, branch, head, base, result, rows]
     try:
-        save_rows_state(path, script_utils.read_json_object(path, strict=True), head, rows, result, gaps)
+        state, resuming = begin_record(path, identity)
+        check_all(writes, repo)
+        existing_ids = logged_row_ids(repo) if resuming else set()
+        write_all(pending_report_writes(writes, state[PENDING_RECORD]["id"], existing_ids), repo)
+        save_rows_state(path, state, head, rows, result, gaps)
     except (OSError, ValueError) as error:
-        raise RowWriteError(f"could not write verifier state {path}: {error}") from error
+        raise RowWriteError(f"could not update verifier state {path}: {error}") from error
 
 
 def record_verdict(repo, branch, base, inputs, reply, *, report_id=None):

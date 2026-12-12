@@ -29,8 +29,7 @@ Tests for the writer and the row appenders: `tests/scripts/test_log_escape.py`,
 
 ## Result
 
-An escape found after review is logged as a row tied to the branch's credited review, so it can be counted
-against that review.
+A user-reported defect found after qualifying review credit on the branch is logged as an escape tied to that credit.
 
 ## Watch
 

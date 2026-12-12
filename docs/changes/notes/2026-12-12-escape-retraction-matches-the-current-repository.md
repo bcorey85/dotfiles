@@ -2,7 +2,7 @@
 type: "Change"
 change_type: "fixed"
 title: "Escape retraction matches the current repository in both streams"
-description: "A same-path escape from another repository is not withdrawn."
+description: "A same-path escape with a different stored repo name is not withdrawn."
 generated: {"by": "openai-codex/gpt-6.2-sol", "at": "2026-12-12T10:51:32-06:00"}
 seq: 9
 kind: "fix"
@@ -14,7 +14,7 @@ test: ""
 
 ## Change
 
-Include the canonical repo in both live-target selection and withdrawn-marker matching.
+Include the stored `repo` name in both live-target selection and withdrawn-marker matching.
 
 ## Evidence
 
@@ -22,7 +22,7 @@ In a scratch command run with two repositories in each stream at the same branch
 
 ## Result
 
-A same-path escape from another repository is not withdrawn.
+Rows with a different stored `repo` name are not withdrawn; repositories sharing that name are not distinguished.
 
 ## Watch
 

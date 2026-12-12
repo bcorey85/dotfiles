@@ -7,8 +7,8 @@ usage: log_escape.py --findings <file> [--loop-end <file>] [--lane L] [--check]
 --findings reads the escape findings JSON through lib/escape_findings.py. Each `user_reported` item that no live
 escape row already holds (same repo, branch, file and line) becomes:
   - a review_escape row and an escape_text row (the same row plus `desc`), when a review credit qualifies; or
-  - a review-findings finding row of its stage gate, through log-review-finding, when none does. Its `actioned` is
-    `fixed` when the --loop-end file lists that file and line as fixed, else `none`.
+  - a pre-credit finding row with its stage stored in `gate`, through log-review-finding, when none does.
+    Its `actioned` is `fixed` when the --loop-end file lists that file and line as fixed, else `none`.
 A fact the writer could not get is named in the row's `failed`. A prod finding without a branch in the JSON is
 written without a branch or credit, never attributed to the current checkout.
 

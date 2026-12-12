@@ -1,6 +1,6 @@
 ---
 name: escape
-description: Log a user-reported defect found in PR reading, in production, or after a qualifying review credit on the branch. Triggers on "log escape", "the loop missed this", "this got past review", "/escape", and "log these over-engineering findings".
+description: Log a user-reported defect. It counts as an escape only after qualifying review credit on the branch, including defects found while reading a PR or in production. Triggers on "log escape", "the loop missed this", "this got past review", "/escape", and "log these over-engineering findings".
 allowed-tools: [Bash, Read, Glob, Grep, Edit]
 ---
 

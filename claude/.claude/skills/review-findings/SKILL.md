@@ -65,7 +65,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End 
 4. **Resume** (the text after `findings=` starts with `resume`; the rest is the user's reply to the stop file). Read the stop file and `<state>`; `<stamp>`, `<base>`, the lane, the PR number, the `comment_id`s and the user-reported flag are the ones `<state>` holds.
    - The loop stopped on `action: ask`: apply each ruling to its ask in `<state>` (accept: it becomes a fix; reject: it stays as is), then go on at the review loop's Step 6 with the rulings made, and go on at step 2.
    - The loop ended `action: done` and the reply gives new fix findings: start a new run at step 1 with a new `<stamp>`.
-   - The reply reports a defect only for logging: copy the last loop-end JSON to a new `<stamp>`. Write only the new defect to its paired findings JSON and seed it in `<repo>`. Run step 2's `escape` with the new loop-end JSON, then end with the last stop.
+   - The reply reports a defect only for logging: copy the last loop-end JSON to a new `<stamp>` and set its `findings` to `[]`; no fix ran for this defect. Write only the new defect to its paired findings JSON and seed it in `<repo>`. Run step 2's `escape` with the new loop-end JSON, then end with the last stop.
    - The reply reports no defect or finding: start no loop and log nothing.
 
 ## Arguments

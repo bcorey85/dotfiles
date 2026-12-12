@@ -5,6 +5,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -583,8 +584,8 @@ class RecordVerbTest(RowsBase):
         "| AC3: Third thing | done | `tests/test_c.py:30` |\n"
     )
 
-    def record(self, *extra):
-        report = self.write("report.md", self.REPORT)
+    def record(self, *extra, text=None):
+        report = self.write("report.md", self.REPORT if text is None else text)
         argv = ["record", "--repo", str(self.repo), "--base", self.base, "--criteria", "docs/plans/LED-9-thing",
                 "--report", str(report), *extra]
         printed = io.StringIO()
@@ -592,15 +593,48 @@ class RecordVerbTest(RowsBase):
             code = verifier_rows.main(argv)
         return code, printed.getvalue()
 
+    def blocked_gap_logger(self):
+        # The run gets its real stream; the real gap append fails because its destination is a directory.
+        wrapper = self.write("blocked-gap-logger", 'case " $* " in\n'
+                             f'  *" kind=finding "*) export REVIEW_FINDINGS_FILE="{self.temp_root}" ;;\n'
+                             f'esac\nexec bash "{FINDER}" "$@"\n')
+        return str(wrapper)
+
     def test_record_retry_does_not_append_the_run_twice(self):
         self.task_dir()
-        failing_logger = self.failing_write_logger(FINDER, "kind=finding")
-        with mock.patch.dict(os.environ, {"LOG_REVIEW_FINDING_SCRIPT": failing_logger}):
-            self.record()
+        with mock.patch.dict(os.environ, {"CLAUDE_TOOLKIT_TELEMETRY": "0"}):
+            with mock.patch.dict(os.environ, {"LOG_REVIEW_FINDING_SCRIPT": self.blocked_gap_logger()}):
+                failed, _ = self.record()
+            retried, _ = self.record()
 
-        self.record()
+        self.assertEqual((failed, retried), (4, 0))
+        self.assertEqual([row["kind"] for row in row_files.local_rows(self.row_env)], ["run", "finding"])
+        state_file = next((self.temp_root / "state" / "verifier-rows").glob("*.json"))
+        self.assertEqual(json.loads(state_file.read_text())["result"], "NEEDS CHANGES")
 
-        self.assertEqual(len(row_files.local_rows(self.row_env, "review_run")), 1)
+    def test_recording_an_identical_report_after_success_logs_a_new_run(self):
+        self.task_dir()
+        self.assertEqual(self.record()[0], 0)
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "next-session"}):
+            self.assertEqual(self.record()[0], 0)
+
+        runs = row_files.local_rows(self.row_env, "review_run")
+        self.assertEqual(len({row["run_id"] for row in runs}), 2)
+
+    def test_a_failed_new_verdict_does_not_leave_an_earlier_pass_in_the_recap(self):
+        self.task_dir()
+        passing = self.REPORT.replace("| partial |", "| done |")
+        self.assertEqual(self.record(text=passing)[0], 0)
+        with mock.patch.dict(os.environ, {"LOG_REVIEW_FINDING_SCRIPT": self.blocked_gap_logger()}):
+            self.assertEqual(self.record()[0], 4)
+
+        writer = toolkit_paths.TELEMETRY_DIR / "log_branch_row.py"
+        done = subprocess.run([sys.executable, str(writer), "--repo", str(self.repo), "--base", self.base, "--check"],
+                              capture_output=True, text=True)
+
+        row = json.loads(done.stdout)
+        self.assertEqual(row["criteria"], "none")
+        self.assertIn("criteria_state", row["failed"])
 
     def test_record_turns_a_markdown_report_into_rows_and_a_state_result(self):
         self.task_dir()

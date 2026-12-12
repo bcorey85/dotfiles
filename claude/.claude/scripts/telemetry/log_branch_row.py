@@ -7,8 +7,9 @@ Sources: the per-branch facts file (and the files of the branch's earlier names)
 branch, the verifier state, the full-check receipt, the plan folder's ticket and plan, and git. No transcript is read.
 A fact whose source failed is named in the row's `failed`; the row is still written with everything else.
 
---check prints the row and writes nothing, whatever the telemetry switch says. With telemetry off it prints
-`not logged` and exits 0. Exit 4 when `failed` is not empty or a source could not be read, with the reason on stderr.
+--check prints the row and writes nothing, whatever the telemetry switch says. Otherwise stdout reports
+`appended` and `problems` as JSON. With telemetry off no row is appended and the command exits 0. Exit 4 on a
+source or append failure, with the reason also on stderr.
 """
 import argparse
 import json
@@ -337,13 +338,15 @@ def criteria_fields(repo, branch, plan_folder, failed, problems):
     try:
         state = script_utils.read_json_object(path, strict=True)
         head = state.get("head")
+        if state.get(verifier_rows.PENDING_RECORD):
+            raise SourceProblemError("the latest verifier recording did not finish")
         if head and script_utils.is_ancestor(repo, head, "HEAD"):
             return {"criteria": state.get("result") or NO_CRITERIA, "criteria_gaps": len(state.get("gaps") or []),
                     "criteria_head": head}
         if plan_folder is not None and plan_folder.criteria:
             failed.append("criteria_state")
             problems.append(f"criteria: no verdict for the current ancestry in {path}")
-    except (OSError, ValueError) as error:
+    except (SourceProblemError, OSError, ValueError) as error:
         failed.append("criteria_state")
         problems.append(f"criteria: {path}: {error}")
     return {"criteria": NO_CRITERIA, "criteria_gaps": 0, "criteria_head": None}
@@ -453,9 +456,14 @@ def plan_fields_of_prior_row(repo, branch, fields, failed, problems):
     """Carry plan facts from the branch's newest row when a refresh did not pass --task-dir."""
     prior = branch_row_store.newest_row(repo, branch) or {}
     missing_criteria = fields.get("criteria_head") is None and "criteria_state" not in failed
-    if missing_criteria and "criteria_state" in (prior.get("failed") or []):
+    prior_failures = prior.get("failed") or []
+    if missing_criteria and "criteria_state" in prior_failures:
         failed.append("criteria_state")
         problems.append("criteria: the previous recap had no current verifier verdict")
+    for source in ("plan", "ticket"):
+        if source in prior_failures:
+            failed.append(source)
+            problems.append(f"{source}: the previous recap could not read this source; rerun with --task-dir")
     return {"phases": prior.get("phases"), "ticket_kind": prior.get("ticket_kind") or ticket_kind(None, branch)}
 
 
@@ -490,14 +498,21 @@ def build_row(repo, base_ref, plan_folder):
     return BuiltRow(row, problems)
 
 
+def print_outcome(appended, problems):
+    print(json.dumps({"appended": appended, "problems": problems}))
+
+
 def run(args):
     if not args.check and not script_utils.telemetry_switch_on():
-        print(log_escape.TELEMETRY_OFF_TEXT)
+        print_outcome(False, [])
         return 0
 
     root = script_utils.repo_root(args.repo)
     if root is None:
-        print(f"log_branch_row: {args.repo} is not inside a git work tree", file=sys.stderr)
+        problem = f"{args.repo} is not inside a git work tree"
+        print(f"log_branch_row: {problem}", file=sys.stderr)
+        if not args.check:
+            print_outcome(False, [problem])
         return EXIT_FAILED
 
     plan_folder = plan_criteria.PlanFolder(root / args.task_dir) if args.task_dir else None
@@ -506,8 +521,11 @@ def run(args):
         print(f"log_branch_row: {problem}", file=sys.stderr)
     if args.check:
         print(json.dumps(built.row, sort_keys=True))
-    elif log_escape.append_row(root, BRANCH_ROW, built.row):
-        return EXIT_FAILED
+    else:
+        append_problem = log_escape.append_row(root, BRANCH_ROW, built.row)
+        if append_problem:
+            built.problems.append(append_problem)
+        print_outcome(not append_problem, built.problems)
 
     return EXIT_FAILED if built.row.get("failed") or built.problems else 0
 

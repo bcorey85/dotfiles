@@ -28,12 +28,12 @@ Analyze the flywheel from five logs. Before you count a log, read its writer's u
 1c. **Per-class recall** — join `kind=finding` rows and escape rows on `class`. Per class report the raw pair:
 
 - **caught** = `kind=finding` rows of that class, listed by `gate`.
-- **missed** = live escape rows of that class, listed by `stage_found`.
+- **missed** = live escape rows of that class with no `failed` entries, listed by `stage_found`.
 - **recall** = caught / (caught + missed), with both numbers beside it, never alone.
 
 Read it by class, not by gate:
 
-- **Attribute a miss only to a gate that could have caught it.** Use `gate_missed` and walkthrough comparisons only for legacy rows. Count legacy `gate_missed=eng-spec` rows separately in step 1d.
+- Attribute legacy misses only to the source named by `gate_missed`. Use walkthrough comparisons only for legacy rows. Count legacy `gate_missed=eng-spec` rows separately in step 1d.
 - **A class with zero escapes is not a gate with perfect recall.** With no downstream capture point for the class, report recall as unmeasured and name the missing capture point.
 - **A class with no value in the logging vocabulary cannot be scored.** Report a domain that scores under `other` as an instrument defect, never a recall number.
 
@@ -52,7 +52,7 @@ Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gat
    - **Smell yield**: sum(`smells`) and findings per run. Compare against `class=smell|duplication` escape volume.
    - **Complexity escapes**: count `class=complexity` escape rows apart from `smell`/`duplication`. Measure `/refactor simplify` activity from its `gate=complexity-reviewer` run rows, not the number of complexity escapes.
    - **Result distribution**: `PASS` / `PASS WITH WARNINGS` / `NEEDS CHANGES`, with `NOT DISPATCHED` as its own bucket. Any other value on a pre-2026-09-01 row counts as no-verdict-recorded.
-   - **Escapes**, from the escapes file: counts by `class`, `stage_found` and `miss_reason` for current rows; `gate_missed` only for legacy rows; level mix (legacy rows by `severity`); per repo; by `lane` (`eng-spec` vs bare `code`); the share of rows with `failed` and which facts it names; the credited share (rows with `credit_at`). Compare per-gate escapes with catch volume only where legacy rows name the missed gate.
+   - **Escapes**, from the escapes file: use live rows with no `failed` entries for escape counts and ratios. Count by `class`, `stage_found`, `miss_reason`, level, repo and lane. For legacy rows use `severity` and compare catch volume only with the source named by `gate_missed`. Report the credited share (`credit_at`). Report live rows with nonempty `failed` separately as instrument failures: give their count, share of live rows, and failed facts.
 
 3. **Interpret** — flag every hit:
 
@@ -64,7 +64,7 @@ Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gat
 | test_intent                                         | frequent > 0         | bug-pinning recurring; reinforce spec-first test writing in coders                                                                                                                                                                           |
 | culled                                              | not trending to 0    | the coder overproducing tests; name the test class from the transcripts before any budget rule goes into `coder-core`. Sustained 0 at healthy volume = the coder's test volume holds                                                        |
 | test-intent yield                                   | ≈ 0 over 10+ firings | tighten trigger at the dead lane's dispatch site (`code` phase gate or `test-audit`) or drop that half                                                                                                                                       |
-| drift-gate escapes                                  | recurring            | phase drift gates untrustworthy; raise more phases to `risk: high` until zero                                                                                                                                                                |
+| legacy drift escapes (`gate_missed`)               | recurring            | phase drift gates untrustworthy; raise more phases to `risk: high` until zero                                                                                                                                                                |
 | cc / pr-human `class=bug`             | any cluster          | reviewer missing real bugs; name the missed class from the escape rows before any rule goes into code-reviewer                                                                                                                               |
 | pr-bot escapes                                      | recurring class      | fold that class into the in-loop reviewer's domain (the lens runs too late)                                                                                                                                                                  |
 | legacy eng-spec escapes                             | any volume           | never a review miss; remediate upstream in `/eng-spec` only. `plan-drift` clusters = criteria written un-runnable; `bug` clusters = wrong domain model in spec. Healthy shape = caught at phase-gate; arriving at `verify` / pr-human is not |

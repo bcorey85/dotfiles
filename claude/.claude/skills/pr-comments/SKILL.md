@@ -23,7 +23,7 @@ Pull every review comment on the branch PR (inline plus top-level, any author), 
    bash "${CLAUDE_SKILL_DIR}/fetch-pr-comments"
    ```
 
-   Save its output to `<run folder>/pr-comments.json`. Its `inline` entries keep the latest nonempty comment per file, line and author. Its `reviews` entries are nonempty review bodies, sorted by submission time. A no-PR exit means tell the user and stop. Never re-fetch or re-dedup by hand.
+   Save its output to `<run folder>/pr-comments.json`. Its `inline` entries exclude replies and keep the latest comment per file, line and author. Its `reviews` entries are nonempty review bodies, sorted by submission time. A no-PR exit means tell the user and stop. Never re-fetch or re-dedup by hand.
 
 2. **Triage each comment** by reading the file at the referenced path and line:
    - **Already fixed** (code moved past it)

@@ -260,10 +260,14 @@ def pulled_commits(repo, ref, old_sha):
 def record_branch_commits(repo, ref, sha, excluded, removed, session, old_sha):
     branch = ref.removeprefix(HEADS_PREFIX)
     known = {fact.get("sha") for fact in branch_facts.read_facts(repo, branch) if fact.get("kind") == "commit"}
-    known |= pulled_commits(repo, ref, old_sha)
-    recorded = False
+    pulled = pulled_commits(repo, ref, old_sha)
+    has_agent_commit = False
     for commit in rev_list(repo, sha, excluded):
+        if commit in pulled:
+            continue
         if commit in known:
+            # A sibling checkout can already have appended this commit to the shared facts file.
+            has_agent_commit = True
             continue
 
         commit_patch_id = patch_id(repo, commit)
@@ -273,8 +277,8 @@ def record_branch_commits(repo, ref, sha, excluded, removed, session, old_sha):
         fact = {**fact_base("commit", session), "sha": commit, "patch_id": commit_patch_id}
         branch_facts.append_fact(repo, branch, fact)
         known.add(commit)
-        recorded = True
-    return recorded
+        has_agent_commit = True
+    return has_agent_commit
 
 
 def refresh_pushed_branch(repo, ref, sha, old, new):
@@ -299,8 +303,7 @@ def record_commits(repo, old, session):
     for ref, sha in changed.items():
         branch = ref.removeprefix(HEADS_PREFIX)
         try:
-            recorded = record_branch_commits(repo, ref, sha, excluded, removed, session, old["heads"].get(ref))
-            if recorded:
+            if record_branch_commits(repo, ref, sha, excluded, removed, session, old["heads"].get(ref)):
                 refresh_pushed_branch(repo, ref, sha, old, new)
         except (HookFailureError, branch_facts.BranchFactsError, OSError, subprocess.SubprocessError) as error:
             report_failure("commit", error, repo, branch)

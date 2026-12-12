@@ -447,8 +447,8 @@ def verified_criteria(harness, repo, base, inputs, opts, entry):
         raise verifier_rows.CriteriaError("the review state holds no base commit to verify against")
     choice = verifier_rows.branch_for_rows(repo)
     if choice.problem:
-        print(f"review_driver: branch unresolved, criteria rows written with failed=[branch]: {choice.problem}",
-              file=sys.stderr)
+        print("review_driver: branch unresolved; any criteria rows written will carry failed=[branch]: "
+              f"{choice.problem}", file=sys.stderr)
     head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
     prompt = verifier_rows.verifier_prompt(inputs, repo, head, base)
     reply = verifier_harness_reply(harness, repo, prompt, opts)

@@ -1,5 +1,5 @@
 """Checks for log_escape.py: it writes one escape row and one escape-text row per user-reported defect, tied to the
-review credit the defect got past, or a finding row of its stage gate when no credit qualifies.
+review credit the defect got past, or a pre-credit finding row when no credit qualifies.
 
 Every case runs in a temp git repo with HOME set to a temp dir and the row files and the credit store in it, so
 nothing reaches a real log.
@@ -320,6 +320,19 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual(failed, ["line_commit"])
         self.assertGreaterEqual(edge, before)
 
+    def test_a_pr_comment_on_an_unavailable_commit_keeps_the_sha_without_claiming_pre_credit(self):
+        self.seed_standard_credit()
+        missing = "e" * 40
+        findings = self.write_findings([finding_item(line_commit=missing)], stage="pr-human")
+
+        done = self.run_writer("--findings", findings)
+
+        self.assertEqual(done.returncode, 4, done.stderr)
+        (row,) = self.escape_rows()
+        self.assertEqual(row["line_commit"], missing)
+        self.assertIn("credit", row["failed"])
+        self.assertEqual(json.loads(done.stdout)["pre_credit"], 0)
+
     def test_a_credit_whose_merge_base_is_not_in_the_repo_is_not_claimed(self):
         credits = [credit_seed.credit(CREDIT_AT, SESSION, "f" * 40)]
         self.seed(credits, [self.run_row(SESSION, RUN_DATE, "run-mine", BRANCH)])
@@ -341,7 +354,7 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout)["pre_credit"], 1)
         self.assertEqual(self.escape_rows(), [])
 
-    def test_no_credit_writes_a_finding_row_of_the_stage_gate_and_no_escape(self):
+    def test_no_credit_writes_a_pre_credit_finding_and_no_escape(self):
         done = self.run_writer("--findings", self.write_findings([finding_item()], stage="pr-human"))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["pre_credit"], 1)

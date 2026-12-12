@@ -161,6 +161,23 @@ class LogBranchRowTest(unittest.TestCase):
         first, rerun = self.branch_rows()
         self.assertEqual((first["phases"], rerun["phases"]), (2, 2))
 
+    def test_a_refresh_preserves_ticket_source_failure_until_the_ticket_is_read(self):
+        folder = self.repo / "plan"
+        folder.mkdir()
+        ticket = folder / "00-ticket.md"
+        ticket.write_bytes(b"\xff")
+        argv = [sys.executable, str(SCRIPT), "--repo", str(self.repo), "--base", self.base, "--task-dir", "plan"]
+        subprocess.run(argv, cwd=self.repo, env=self.environment(), capture_output=True, text=True)
+
+        refreshed = self.run_writer()
+        self.assertIn("ticket", self.branch_rows()[-1]["failed"])
+        self.assertIn("ticket:", refreshed.stderr)
+
+        ticket.write_text("Issue type: Bug\n")
+        subprocess.run(argv, cwd=self.repo, env=self.environment(), capture_output=True, text=True)
+        self.run_writer()
+        self.assertNotIn("ticket", self.branch_rows()[-1].get("failed", []))
+
 
 if __name__ == "__main__":
     unittest.main()

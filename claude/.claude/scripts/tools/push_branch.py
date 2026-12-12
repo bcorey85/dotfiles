@@ -145,12 +145,21 @@ def rerun_branch_row(top, branch):
     if done.returncode == 0:
         return
 
-    stderr_lines = [line for line in done.stderr.splitlines() if line.strip()]
-    appended = [line for line in stderr_lines if line.startswith("append-jsonl-row: row appended")]
-    reasons = [line for line in stderr_lines if line not in appended]
-    reason = "; ".join(reasons) if reasons else f"exit {done.returncode}"
+    problem = branch_refresh_problem(done)
+    print(f"push_branch: {problem}", file=sys.stderr)
+
+
+def branch_refresh_problem(done):
+    try:
+        report = json.loads(done.stdout) if done.stdout else {}
+        appended = report.get("appended") is True
+        diagnostics = "; ".join(report.get("problems", []))
+    except (AttributeError, TypeError, ValueError) as error:
+        return f"branch row not refreshed: invalid append outcome: {error}"
+
+    reason = diagnostics or done.stderr.strip() or f"exit {done.returncode}"
     outcome = "branch row refreshed with source failures" if appended else "branch row not refreshed"
-    print(f"push_branch: {outcome}: {reason}", file=sys.stderr)
+    return f"{outcome}: {'; '.join(reason.splitlines())}"
 
 
 def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False, dry_run=False,

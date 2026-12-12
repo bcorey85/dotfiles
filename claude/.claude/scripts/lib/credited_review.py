@@ -77,7 +77,14 @@ def stored_credits():
 
 def merge_base_fits(repo, merge_base, target):
     known = script_utils.git_output(repo, "rev-parse", "--verify", "--quiet", f"{merge_base}^{{commit}}")
-    return bool(known and script_utils.is_ancestor(repo, merge_base, target))
+    if not known:
+        return False
+
+    ancestry = script_utils.run_git(repo, "merge-base", "--is-ancestor", merge_base, target)
+    if ancestry.returncode not in (0, 1):
+        detail = ancestry.stderr.strip() or f"exit {ancestry.returncode}"
+        raise script_utils.GitCallError(f"cannot check ancestry from {merge_base} to {target}: {detail}")
+    return ancestry.returncode == 0
 
 
 def window_of(credit):
@@ -185,6 +192,14 @@ class CreditLookup:
         if self.problem:
             return {"failed": ["credit"], "problem": self.problem}
         target = line_commit or "HEAD"
+        if not script_utils.git_output(self.repo, "rev-parse", "--verify", "--quiet", f"{target}^{{commit}}"):
+            return {"failed": ["credit"], "problem": f"cannot resolve attribution commit {target} in {self.repo}"}
+        try:
+            return self.select_for_target(branch, before, target)
+        except (script_utils.GitCallError, OSError) as error:
+            return {"failed": ["credit"], "problem": str(error)}
+
+    def select_for_target(self, branch, before, target):
         for credit in self.credits:
             if credit.at >= before or not merge_base_fits(self.repo, credit.merge_base, target):
                 continue

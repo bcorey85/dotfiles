@@ -262,7 +262,7 @@ def command_escape(args):
 
     report = {"exit": code, "writer": writer_summary(writer_output.getvalue().strip())}
     if code == log_escape.EXIT_FAILED:
-        note = "an escape row carries a failed fact or an append failed: name it in the report and continue."
+        note = "A source or append failed; report the reason and continue."
         report["notes"] = [note]
     print(json.dumps(report, indent=2))
     return code

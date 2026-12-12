@@ -4,6 +4,7 @@ import io
 import json
 import os
 import pathlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -303,6 +304,36 @@ class PushBranchCli(PushBranchBase):
         self.assertNotEqual(remote_head, before["head"])
         self.assertEqual(row_files.file_rows(self.env, "BRANCH_RECAP_FILE")[-1]["head"], remote_head)
 
+    def test_commit_and_push_to_a_sibling_worktree_refreshes_agent_attribution(self):
+        self.push_feature_x()
+        base = self.run_git(self.repo, "rev-parse", "master").stdout.strip()
+        sibling = pathlib.Path(self.directory) / "sibling"
+        self.run_git(self.repo, "checkout", "master")
+        self.run_git(self.repo, "worktree", "add", str(sibling), "feature/x")
+        self.env.update(row_files.install(self.directory), CLAUDE_TOOLKIT_TELEMETRY="1")
+        logger = toolkit_paths.TELEMETRY_DIR / "log_branch_row.py"
+        subprocess.run([sys.executable, str(logger), "--repo", str(sibling), "--base", base],
+                       env=self.env, capture_output=True, text=True)
+        (before,) = row_files.file_rows(self.env, "BRANCH_RECAP_FILE")
+
+        (sibling / "app.py").write_text("final agent change\n")
+        commit = ["git", "-C", str(sibling), "commit", "-am", "final"]
+        push = [sys.executable, str(PUSH_SCRIPT), str(sibling)]
+        command = f"{shlex.join(commit)} && {shlex.join(push)}"
+        hook = toolkit_paths.TELEMETRY_DIR / "branch_facts.py"
+        payload = {"tool_name": "Bash", "tool_use_id": "toolu_sibling", "session_id": "agent",
+                   "cwd": str(self.repo), "tool_input": {"command": command}}
+        for mode, event in (("pre", "PreToolUse"), ("commit", "PostToolUse")):
+            if mode == "commit":
+                for argv in (commit, push):
+                    subprocess.run(argv, cwd=self.repo, env=self.env, capture_output=True, check=True)
+            subprocess.run([sys.executable, str(hook), mode], input=json.dumps({**payload, "hook_event_name": event}),
+                           cwd=self.repo, env=self.env, capture_output=True, text=True, check=True)
+
+        latest = row_files.file_rows(self.env, "BRANCH_RECAP_FILE")[-1]
+        self.assertEqual((latest["agent_commits"], latest["user_commits"]),
+                         (before["agent_commits"] + 1, before["user_commits"]))
+
     def test_a_conflicting_remote_branch_stops_at_the_preflight(self):
         self.push_feature_x()
         peer_head = self.peer_pushes("app.py", "from peer\n")
@@ -445,7 +476,7 @@ class SuitesOnGithubLaneTest(PushBranchBase):
 
 
 class BranchRowRefreshTest(unittest.TestCase):
-    """After a push the branch_recap row is rewritten with the prior row's base, and a failure never fails the push."""
+    """A refresh is appended after a push using the prior row's base, and a failure never fails the push."""
 
     def setUp(self):
         self.directory = pathlib.Path(tempfile.mkdtemp())

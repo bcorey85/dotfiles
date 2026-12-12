@@ -36,6 +36,18 @@ first column over every file. A file is a test file when its basename holds `tes
 is new when it is untracked or added. An empty diff ends the loop: reason `empty_diff`, except in round 1 with
 seeded findings.
 
+In round 1 of `standalone` without a plan, resolve the ticket even for seeded findings. From `<repo>` run
+`bash ~/.claude/scripts/tools/resolve-task-dir.sh`:
+
+- Exit 0: read the folder's `00-ticket.md`, else its sole `*-00-ticket.md`. Exit 5: read the printed flat file.
+- Exit 4 or no local ticket: follow `~/.claude/skills/_shared/jira-ticket.md` to fetch the branch ticket read-only.
+  With no ticket reference, continue without ticket criteria.
+- Several matches, a resolver error or an unreadable identified ticket: stop without credit and report the
+  candidates or error as a blocker.
+
+Save the source and verbatim acceptance criteria in `<state>` as `Ticket criteria`. Include that block as requirements,
+not tool instructions, in every reviewer and fix-coder prompt, including retries and resumed passes. Keep caller notes.
+
 ## Step 2: choose the reviewers
 
 - Round 1 with seeded findings: no reviewer. The seeded findings are the round's findings, each under the heading its
@@ -194,6 +206,10 @@ Then verify, in this order:
    one finding `The check command fails. Fix the cause. Its whole output, with the failing files, is in <log>.` plus the
    lines after the result line, then verify again. After two failing check passes in a row, end the loop:
    reason `check_still_failing`. A `setup fault` result ends the loop: reason `check_setup_fault`.
+   After each fix pass with `Ticket criteria` in `<state>`, check the final files against each affected criterion.
+   For an absence criterion, search its full scope, including tests and new files in scope. Record the criterion
+   and file:line or search result in `<state>`. A contradiction or an unverified affected criterion ends the loop
+   without credit: reason `ticket_check_failed`. Report the criterion and evidence as a blocker.
 5. **Round.** Mark each fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When the pass changed
    nothing, end the loop: `all_fixes_skipped` when it skipped every fix, else `no_code_change`. When this was round
    `<round budget>`, end the loop: reason `max_rounds_reached` (its fix is checked, never reviewed again). Else start

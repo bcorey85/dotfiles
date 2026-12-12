@@ -75,12 +75,18 @@ def read_facts(repo, branch):
 
 
 def patch_id(repo, sha):
-    """`git patch-id --stable` of one commit; "" for a commit with no diff."""
-    diff = subprocess.run(["git", "diff-tree", "-p", "--root", sha], cwd=repo, capture_output=True, check=True)
-    done = subprocess.run(["git", "patch-id", "--stable"], input=diff.stdout, cwd=repo, capture_output=True,
+    """Stable patch id, separately keyed for first-parent merge diffs; empty diffs match by SHA only."""
+    diff = subprocess.run(["git", "diff-tree", "--format=%P", "--diff-merges=first-parent", "-p", "--root", sha],
+                          cwd=repo, capture_output=True, check=True)
+    parents, _, patch = diff.stdout.partition(b"\n")
+    done = subprocess.run(["git", "patch-id", "--stable"], input=patch, cwd=repo, capture_output=True,
                           check=True)
     fields = done.stdout.split()
-    return fields[0].decode() if fields else ""
+    if not fields:
+        return ""
+
+    prefix = "merge:" if len(parents.split()) > 1 else ""
+    return prefix + fields[0].decode()
 
 
 def turn_counts(usage):

@@ -174,9 +174,9 @@ def run_pre(payload):
     script_core.write_text_atomically(target, json.dumps(snapshot))
 
 
-def rev_list(repo, tip, excluded):
-    """The non-merge commits reachable from `tip` and from none of `excluded`."""
-    arguments = ["rev-list", "--no-merges", tip]
+def rev_list(repo, tip, excluded, *options):
+    """The commits reachable from `tip` and from none of `excluded`."""
+    arguments = ["rev-list", *options, tip]
     if excluded:
         arguments += ["--not", *excluded]
 
@@ -232,8 +232,13 @@ def rebase_onto(subject):
     return None
 
 
+def creates_merge(subject):
+    return (subject.startswith("commit (merge):")
+            or subject.partition(": ")[2].startswith("Merge made by "))
+
+
 def pulled_commits(repo, ref, old_sha):
-    """The commits the call's reflog entries for `ref` brought in from elsewhere since `old_sha`."""
+    """The commits integrated or replayed by the call rather than authored on `ref` since `old_sha`."""
     listing = script_core.git_output(repo, "reflog", "show", "--format=%H%x09%gs", ref)
     if listing is None:
         raise HookFailureError(f"git reflog failed for {ref} in {repo}")
@@ -248,11 +253,16 @@ def pulled_commits(repo, ref, old_sha):
     pulled = set()
     previous = old_sha
     for entry_sha, subject in reversed(entries):
+        excluded = [previous] if previous else []
         onto = rebase_onto(subject)
         if onto:
-            pulled.update(rev_list(repo, onto, [previous] if previous else []))
+            pulled.update(rev_list(repo, onto, excluded))
+            # A rebase can replay empty merges, which have no patch id for the removed-commit filter.
+            pulled.update(rev_list(repo, entry_sha, [onto], "--merges"))
+        elif creates_merge(subject):
+            pulled.update(rev_list(repo, f"{entry_sha}^@", excluded))
         elif brings_in_commits(subject):
-            pulled.update(rev_list(repo, entry_sha, [previous] if previous else []))
+            pulled.update(rev_list(repo, entry_sha, excluded))
         previous = entry_sha
     return pulled
 

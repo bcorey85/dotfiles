@@ -238,7 +238,7 @@ def session_fields(facts):
 
 def commit_split(repo, base, facts):
     """Branch commits are an agent's when their sha or patch id matches a `commit` fact; the rest are the user's."""
-    listing = script_utils.git_output(repo, "rev-list", "--no-merges", f"{base}..HEAD")
+    listing = script_utils.git_output(repo, "rev-list", f"{base}..HEAD")
     if listing is None:
         raise SourceProblemError(f"git rev-list {base}..HEAD failed")
 

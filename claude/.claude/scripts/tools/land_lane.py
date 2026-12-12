@@ -331,7 +331,7 @@ def stop_on_tracked_plan_files(lane, base_ref):
 
 
 def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None,
-              test_source=GITHUB_RUN, on_pr_publish=None):
+              test_source=GITHUB_RUN, on_pr_publish=None, required_claim=None):
     """One pass of steps 0 to 6; the LandedPass. `check_pass(lane, remote_base, vouched)` runs between the merge
     and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller.
     `push_guard`, when given, returns a context manager held across the post-test checks and push; `before_push` runs
@@ -343,6 +343,9 @@ def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_
     stop_unless_main_has_base(main, base)
     state = read_lane_state(lane)
     _, pr = lookup_landing_pr(lane, remote, base, state)
+    if required_claim and (not pr or pr["state"] != "OPEN" or pr["claim"][0] != required_claim
+                           or pr["target"][1] != "native"):
+        raise LandError(f"expected a protected open PR claimed by {required_claim}; nothing published")
     resumed = complete_pr_landing(lane, remote, state, pr, "already merged")
     if resumed is not None:
         return resumed
@@ -492,16 +495,38 @@ def hold_land_lock(main):
         raise LandError(str(error)) from error
 
 
+def watch_after_landing(main, remote, base, landed):
+    """The post-merge master-CI watch for a pass that pushed: (phrase, action) from merge_gate_revert."""
+    if landed.outcome.startswith("already merged"):
+        return "", "skipped"
+    try:
+        import merge_gate_revert
+    except Exception as error:
+        return f"master CI watch skipped ({error})", "skipped"
+    watch = getattr(merge_gate_revert, "watch_merged_head", None)
+    if watch is None:
+        return "master CI watch skipped (watcher not in this merge_gate_revert)", "skipped"
+    return watch(main, remote, base, landed.commit, landed.pr)
+
+
 def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None, test_source=GITHUB_RUN,
          on_pr_publish=None):
-    """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
+    """Steps 0 to 6 plus the post-merge master-CI watch, up to MAX_ATTEMPTS passes; the LandedPass of
+    the pass that pushed. A red master run reverts the merge, pauses the gate and stops here."""
     with hold_land_lock(main):
         for _attempt in range(MAX_ATTEMPTS):
             try:
-                return land_once(lane, main, remote, base, check_pass, before_push=before_push,
+                landed = land_once(lane, main, remote, base, check_pass, before_push=before_push,
                                  push_guard=push_guard, test_source=test_source, on_pr_publish=on_pr_publish)
             except PushRejectedError as rejected:
                 last_cause = str(rejected)
+                continue
+            phrase, action = watch_after_landing(main, remote, base, landed)
+            if action in ("reverted", "revert-failed"):
+                raise LandError(phrase)
+            if phrase and action != "skipped":
+                landed = landed._replace(outcome=f"{landed.outcome}; {phrase}")
+            return landed
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
 
 

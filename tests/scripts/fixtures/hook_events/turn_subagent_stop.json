@@ -1,0 +1,1 @@
+{"hook_event_name": "SubagentStop", "agent_type": "code-fork", "agent_id": "researcher-1", "agent_transcript_path": "/home/captured/.claude/projects/-tmp-ss/c7281676-8a16-4284-a12f-2b65d0bf88cf/subagents/agent-researcher-1.jsonl", "session_id": "s1", "cwd": "/tmp/ss", "stop_hook_active": false, "last_assistant_message": "Done."}

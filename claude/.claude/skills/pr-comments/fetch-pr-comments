@@ -27,7 +27,9 @@ inline=$(gh api "repos/$repo/pulls/$number/comments" --paginate | jq -s '
   add // []
   | [.[]
      | select(.in_reply_to_id == null)
-     | {id, path, line: (.line // .original_line), diff_hunk, body, user: .user.login, created_at}]
+     | {id, path, line: (.line // .original_line),
+        commit_id: (if .line then .commit_id else .original_commit_id end),
+        diff_hunk, body, user: .user.login, user_type: .user.type, created_at}]
   | group_by((.path // "") + "|" + ((.line // 0) | tostring) + "|" + .user)
   | map(max_by(.created_at))
   | sort_by(.path, .line)
@@ -37,7 +39,7 @@ reviews=$(gh api "repos/$repo/pulls/$number/reviews" --paginate | jq -s '
   add // []
   | [.[]
      | select(.body != null and .body != "")
-     | {state, body, user: .user.login, submitted_at}]
+     | {id, commit_id, state, body, user: .user.login, user_type: .user.type, submitted_at}]
   | sort_by(.submitted_at)
 ')
 

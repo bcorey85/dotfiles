@@ -18,7 +18,8 @@
 # root=<path> runs the script in the reviewed repo or worktree, for a call from another folder;
 # it is never stored.
 # date, schema_version, repo, session, desc, diff_base and strict are accepted and never stored; the
-# writer adds the date, repo and session, and stores `branch=` as branch.
+# writer adds the date, repo and session, and stores `branch=` as branch. With no checked-out
+# branch, lib/branch_identity.py names it; when that fails the row carries failed=["branch"].
 # `append-jsonl-row` appends the row to ~/.claude/review-metrics.jsonl (REVIEW_METRICS_FILE)
 # and prints one stderr line; the script exits with the writer's code.
 #
@@ -57,8 +58,17 @@ case " $* " in
 esac
 
 # The branch is read here, never trusted to the caller; a caller's own branch= still wins.
-json=$(jq -cn --arg b "$(git branch --show-current 2>/dev/null || true)" \
-  '{} + (if $b != "" then {branch: $b} else {} end)')
+branch=$(git branch --show-current 2>/dev/null || true)
+branch_failed=""
+if [ -z "$branch" ]; then
+  if ! branch=$(python3 "$script_dir/../../scripts/lib/branch_identity.py" "$(pwd)"); then
+    branch=""
+    branch_failed=1
+  fi
+fi
+json=$(jq -cn --arg b "$branch" --arg bf "$branch_failed" \
+  '{} + (if $b != "" then {branch: $b} else {} end)
+      + (if $bf != "" then {failed: ["branch"]} else {} end)')
 
 # specialists= and fixed_classes= are counts by name, not strings.
 fold_counts_by_name() {
@@ -79,7 +89,7 @@ kv_fold "*" fold_counts_by_name "$@"
 [ -z "$kv_out_seen" ] || out="$kv_out"
 
 strict=$(jq -r '.strict // ""' <<< "$json")
-json=$(jq -c 'del(.strict)' <<< "$json")
+json=$(jq -c 'del(.strict) | if (.branch // "") != "" then del(.failed) else . end' <<< "$json")
 
 # The caller's shell may leave ~ after = unexpanded (zsh does), so expand a
 # bare ~ or a leading ~/ here (~user is left alone).

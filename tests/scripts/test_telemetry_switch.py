@@ -1,7 +1,7 @@
 """Checks that every toolkit metrics writer obeys the metrics switch
 (CLAUDE_TOOLKIT_TELEMETRY=1).
 
-For each writer: with the switch absent it writes nothing and exits 0 (log-escape prints one line); with the
+For each writer: with the switch absent it writes nothing and exits 0 (log_escape.py prints one line); with the
 switch present it writes. log-review-finding's default local write happens with the switch off too; only an
 `out=` redirect obeys the switch.
 
@@ -19,7 +19,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from typing import ClassVar
 
 import toolkit_paths
 
@@ -28,7 +27,8 @@ DRAFT_DIR = os.environ.get("TELEMETRY_SWITCH_DRAFT_DIR")
 
 SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "telemetry",
                   "repo-name": "tools", "log_agent_usage.py": "telemetry",
-                  "log-escape": "telemetry", "log-scan": "telemetry",
+                  "log_escape.py": "telemetry", "log_branch_row.py": "telemetry",
+                  "branch_facts.py": "telemetry", "log-scan": "telemetry",
                   "log-spec-run": "telemetry", "coder_gate.py": "code", "_kv.sh": "lib",
                   "append-jsonl-row": "telemetry",
                   **dict.fromkeys(toolkit_paths.HOOK_INPUT_LIB_MODULES, "lib"),
@@ -79,6 +79,11 @@ class SwitchTest(unittest.TestCase):
         self.review = self.root / "claude" / "skills" / "review"
         self.scripts.mkdir(parents=True)
         self.review.mkdir(parents=True)
+        # The Python writers import whole script folders.
+        for folder in ("lib", "review", "code", "tools"):
+            shutil.copytree(REAL_CLAUDE / "scripts" / folder, self.scripts / folder, dirs_exist_ok=True)
+        # The severity rule files that review_row_vocab reads.
+        shutil.copytree(REAL_CLAUDE / "skills" / "_shared", self.review.parent / "_shared", dirs_exist_ok=True)
         for name in SCRIPTS:
             target = self.script_path(name)
             target.parent.mkdir(exist_ok=True)
@@ -89,6 +94,10 @@ class SwitchTest(unittest.TestCase):
             self.add_review_scope_switch_lines()
         self.work = self.root / "work"
         self.work.mkdir()
+        # A checkout on a branch: the writers resolve the branch through lib/branch_identity.py.
+        git_env = {**os.environ, **GIT_ENV}
+        for git_args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "base"]):
+            subprocess.run(["git", *git_args], cwd=self.work, env=git_env, check=True, capture_output=True)
         self.switch = self.home / ".claude" / "toolkit-telemetry"
         self.switch_is_on = False
 
@@ -204,6 +213,20 @@ class SwitchTest(unittest.TestCase):
     def test_agent_usage_py(self):
         self.assert_switch("agent-usage.jsonl", self.hook("log_agent_usage.py", HOOK_POST))
 
+    def test_branch_facts_ask_writes_a_fact_only_when_on(self):
+        facts_file = self.work / ".git" / "branch-facts" / "main.jsonl"
+        ask = {"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "session_id": "s1",
+               "cwd": str(self.work)}
+        command = [sys.executable, str(self.script_path("branch_facts.py")), "ask"]
+        self.turn("off")
+        finished = self.run_command(command, json.dumps(ask))
+        self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
+        self.assertFalse(facts_file.exists())
+        self.turn("on")
+        finished = self.run_command(command, json.dumps(ask))
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(len(facts_file.read_text().splitlines()), 1)
+
     def test_coder_gate_whole_package_deny_still_denies_when_off(self):
         command = [sys.executable, str(self.script_path("coder_gate.py")), "bash-hook"]
         self.turn("off")
@@ -276,25 +299,12 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 1)
         self.assertIn("missing required arg", finished.stderr)
 
-    ESCAPE_ARGS: ClassVar[list[str]] = [
-        "gate_missed=code-reviewer",
-        "stage_found=pr-human",
-        "severity=high",
-        "class=bug",
-        "guard=none",
-        "miss_reason=overlooked",
-        "desc=a bug",
-        "file=src/a.py",
-    ]
-
-    def test_log_escape_validation_still_runs_when_off(self):
+    def test_log_escape_check_on_a_bad_file_exits_2_when_off(self):
         self.turn("off")
-        script = str(self.script_path("log-escape"))
-        finished = self.run_command([script, "class=nonsense"])
-        self.assertEqual(finished.returncode, 1)
+        finished = self.run_command(self.with_check(self.escape_check_args(valid=False)))
+        self.assertEqual(finished.returncode, 2)
         self.assertIn("refusing to log", finished.stderr)
-        finished = self.run_command([script, "gate_missed=review", "stage_found=cc", "class=nonsense", "guard=none",
-                                     "miss_reason=unknown", "desc=a bug", "file=src/a.py"])
+        finished = self.run_command(self.escape_check_args())
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stdout, "not logged: toolkit telemetry is off\n")
 
@@ -304,26 +314,35 @@ class SwitchTest(unittest.TestCase):
         return [str(self.review / "log-review-finding"), "kind=finding", "gate=code-reviewer", "class=bug",
                 "disposition=fix", "desc=a bug"]
 
-    def escape_check_args(self):
-        return [str(self.script_path("log-escape")), *self.ESCAPE_ARGS]
+    def escape_check_args(self, valid=True):
+        """The command of one findings file: valid, or with no `line` on its item."""
+        item = {"file": "src/a.py", "line": 3, "severity": "fix", "title": "a bug", "detail": "d",
+                "level": "must-fix", "rule_id": "core:M3", "class": "bug", "user_reported": True}
+        if not valid:
+            del item["line"]
+        findings_file = self.root / ("escape-valid.json" if valid else "escape-no-line.json")
+        findings_file.write_text(json.dumps({"findings": [item]}))
+        return [sys.executable, str(self.script_path("log_escape.py")), "--findings", str(findings_file)]
 
     def checkers(self):
-        """(label, argument list) for each logger that accepts --check, with arguments a real call accepts."""
-        return [("log-review-finding", self.finding_check_args()), ("log-escape", self.escape_check_args())]
+        """(label, valid arguments, invalid arguments) for each logger that accepts --check."""
+        finding_args = self.finding_check_args()
+        return [("log-review-finding", finding_args, self.invalid(finding_args)),
+                ("log_escape", self.escape_check_args(), self.escape_check_args(valid=False))]
 
     def with_check(self, args):
-        return [args[0], "--check", *args[1:]]
+        position = 2 if args[0] == sys.executable else 1
+        return [*args[:position], "--check", *args[position:]]
 
     def invalid(self, args):
-        """The same arguments with one value the logger itself refuses: a missing guard for log-escape, a kind
-        outside run|finding for log-review-finding (which writes with `append-jsonl-row` and checks no class)."""
-        return [argument.replace("kind=finding", "kind=nonsense") for argument in args if argument != "guard=none"]
+        """The same arguments with a kind outside run|finding, which log-review-finding refuses."""
+        return [argument.replace("kind=finding", "kind=nonsense") for argument in args]
 
     def test_check_valid_arguments_exit_zero_and_write_nothing_with_switch_on_or_off(self):
         redirected = self.root / "redirected.jsonl"
         for state in ("on", "off"):
             self.turn(state)
-            for label, args in self.checkers():
+            for label, args, _bad_args in self.checkers():
                 with self.subTest(logger=label, switch=state):
                     finished = self.run_command(self.with_check(args), extra={"REVIEW_FINDINGS_FILE": str(redirected),
                                                                               "REVIEW_ESCAPES_FILE": str(redirected)})
@@ -337,9 +356,8 @@ class SwitchTest(unittest.TestCase):
     def test_check_invalid_arguments_fail_with_the_text_of_a_real_call(self):
         for state in ("on", "off"):
             self.turn(state)
-            for label, args in self.checkers():
+            for label, _args, bad_args in self.checkers():
                 with self.subTest(logger=label, switch=state):
-                    bad_args = self.invalid(args)
                     real_call = self.run_command(bad_args)
                     check_call = self.run_command(self.with_check(bad_args))
                     self.assertNotEqual(real_call.returncode, 0)
@@ -380,14 +398,6 @@ class SwitchTest(unittest.TestCase):
                     self.assertEqual(finished.returncode, 1)
                     self.assertIn(message, finished.stderr)
                     self.assertEqual(self.lines("review-findings.jsonl"), [])
-
-    def test_check_flag_after_the_first_argument_is_not_the_check_mode(self):
-        self.turn("on")
-        args = self.escape_check_args()
-        finished = self.run_command([args[0], args[1], "--check", *args[2:]])
-        self.assertEqual(finished.returncode, 0)
-        self.assertIn("skipping malformed arg", finished.stderr)
-        self.assertEqual(len(self.lines("review-escapes.jsonl")), 1)
 
     def test_log_spec_run(self):
         script = str(self.script_path("log-spec-run"))
@@ -447,10 +457,9 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertFalse(self.home_file("scan-runs.jsonl").exists())
 
-    def test_missing_helper_keeps_log_escape_off(self):
-        (self.script_path("telemetry_enabled.sh")).unlink()
+    def test_the_environment_keeps_log_escape_off(self):
         self.turn("on")
-        finished = self.run_command([str(self.script_path("log-escape")), *self.ESCAPE_ARGS])
+        finished = self.run_command(self.escape_check_args(), extra={"CLAUDE_TOOLKIT_TELEMETRY": "0"})
         self.assertEqual((finished.returncode, finished.stdout), (0, "not logged: toolkit telemetry is off\n"))
         self.assertFalse(self.home_file("review-escapes.jsonl").exists())
 

@@ -2,12 +2,9 @@
 # log-spec-run — one JSONL row per finalized plan, so the planning lane has a
 # denominator.
 #
-# The escape log already records plan defects (`gate_missed=eng-spec`): an
-# AC that cannot be run, a mandated primitive whose semantics were never
-# stated, a plan that contradicts the tree. What it cannot record is how many
-# plans were written, or how big they were. Without that, a count of plan defects
-# is a number with no denominator — it rises when more planning happens and falls
-# when less does, and neither movement means anything.
+# Plan-review catches live in review-findings as `gate=plan-reviewer` findings.
+# This log says how many plans were written and how big they were, so changes in
+# planning volume do not look like changes in the rate of defects.
 #
 # One row per plan that reaches finalization. The size fields exist so the rate
 # can be per plan AND per AC: a plan with 40 ACs and 3 defects is not

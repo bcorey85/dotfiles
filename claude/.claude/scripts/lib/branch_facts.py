@@ -78,7 +78,10 @@ def read_facts(repo, branch):
 
 
 def patch_id(repo, sha):
-    """Stable patch id; a nonempty first-parent merge diff has a distinct key, never used for attribution."""
+    """Return a stable patch ID, prefixed with `merge:` for nonempty first-parent merge diffs.
+
+    The prefix keeps merge IDs distinct; the recap does not compare merge patches for credit.
+    """
     diff = subprocess.run(["git", "diff-tree", "--format=%P", "--diff-merges=first-parent", "-p", "--root", sha],
                           cwd=repo, capture_output=True, check=True)
     parents, _, patch = diff.stdout.partition(b"\n")
@@ -92,12 +95,12 @@ def patch_id(repo, sha):
     return prefix + fields[0].decode()
 
 
-def merge_replay_keys(repo, tip, *excluded):
-    """Group merges by parent count and the author and full message reused by Git's `merge -C`."""
-    listing = script_core.git_output(repo, "log", "--no-show-signature", "--merges", "-z",
+def replay_keys(repo, tip, *excluded):
+    """Group commits by the parent count, author identity and full message Git preserves on replay."""
+    listing = script_core.git_output(repo, "log", "--no-show-signature", "-z",
                                      "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%B", tip, "--not", *excluded, "--")
     if listing is None:
-        raise BranchFactsError(f"git log failed for merge replay from {tip} in {repo}")
+        raise BranchFactsError(f"git log failed for rebase replay from {tip} in {repo}")
 
     groups = defaultdict(list)
     fields = listing.removesuffix("\0").split("\0") if listing else []
@@ -107,28 +110,42 @@ def merge_replay_keys(repo, tip, *excluded):
     return groups
 
 
-def carry_merge_ownership(repo, update, onto, owned):
-    """Move ownership only between unambiguous removed and replayed merges in this rebase."""
-    removed = merge_replay_keys(repo, update.before, update.after)
-    if not any(owned.intersection(shas) for shas in removed.values()):
+def carry_replay_ownership(repo, update, onto, owned):
+    """Move ownership only between unambiguous removed and replayed commits in this rebase."""
+    removed = replay_keys(repo, update.before, update.after)
+    candidates = {key: shas for key, shas in removed.items() if owned.intersection(shas)}
+    if not candidates:
         return
 
-    replayed = merge_replay_keys(repo, update.after, update.before, onto)
-    for key, sources in removed.items():
-        targets = replayed.get(key, ())
-        if len(sources) == len(targets) == 1 and sources[0] in owned:
-            owned.remove(sources[0])
+    replayed = replay_keys(repo, update.after, update.before, onto)
+    for key, sources in candidates.items():
+        owned.difference_update(sources)
+        targets = replayed.get(key, [])
+        if len(sources) == len(targets) == 1:
             owned.add(targets[0])
 
 
-def rewritten_merges(repo, ref, missing):
-    """Follow missing merge facts through completed rebases of this ref, not through pulls or matching patches."""
-    owned = set(missing)
-    for update in git_reflog.ref_updates(repo, ref):
+def rewritten_commits(repo, ref, missing, current):
+    """Follow recorded commits through completed rebases of this ref, including pull-triggered rebases."""
+    updates = list(git_reflog.ref_updates(repo, ref))
+    waiting = missing.intersection(update.after for update in updates)
+    owned = set()
+    resolved = set()
+    for update in updates:
+        if not waiting and not owned:
+            break
+
         onto = git_reflog.rebase_onto(update.subject)
-        if onto and update.before:
-            carry_merge_ownership(repo, update, onto, owned)
-    return owned - missing
+        if owned and onto and update.before:
+            carry_replay_ownership(repo, update, onto, owned)
+            reached = owned.intersection(current)
+            resolved.update(reached)
+            owned.difference_update(reached)
+
+        if update.after in waiting:
+            waiting.remove(update.after)
+            owned.add(update.after)
+    return resolved
 
 
 def turn_counts(usage):

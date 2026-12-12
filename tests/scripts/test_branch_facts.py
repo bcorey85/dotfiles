@@ -150,6 +150,25 @@ class BranchFactsTest(unittest.TestCase):
         row = self.recap(base)
         self.assertEqual((row["agent_commits"], row["user_commits"]), (1, 3))
 
+    def test_recap_credits_the_commit_created_and_rebased_in_one_call_after_its_patch_changes(self):
+        self.git("checkout", "-qb", "feat")
+        self.commit("user.txt", "the user's commit")
+        self.git("checkout", "-q", "main")
+        self.commit("shared.txt", "also added upstream\n")
+        self.git("checkout", "-q", "feat")
+
+        command = "sh commit-and-rebase.sh"
+        self.hook("pre", self.bash_event("PreToolUse", command))
+        (self.repo / "shared.txt").write_text("also added upstream\n")
+        (self.repo / "agent.txt").write_text("only added by the agent\n")
+        self.git("add", "shared.txt", "agent.txt")
+        self.git("commit", "-qm", "add shared and agent files")
+        self.git("rebase", "main")
+        self.hook("commit", self.bash_event("PostToolUse", command))
+
+        row = self.recap("main")
+        self.assertEqual((row["agent_commits"], row["user_commits"]), (1, 1))
+
     def topic_with_changed_upstream_context(self):
         self.commit("lines.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n")
         self.git("checkout", "-qb", "side")

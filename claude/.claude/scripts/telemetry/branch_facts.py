@@ -192,14 +192,14 @@ patch_id = branch_facts.patch_id
 
 
 def removed_patch_ids(repo, old, changed):
-    """The patch ids of the commits the call removed from a ref: `<old tip> --not <new tip>`."""
+    """The patch IDs of the non-merge commits removed from a ref by the call."""
     ids = set()
     for ref, new_sha in changed.items():
         old_sha = old["heads"].get(ref)
         if old_sha is None:
             continue
 
-        for commit in rev_list(repo, old_sha, [new_sha]):
+        for commit in rev_list(repo, old_sha, [new_sha], "--no-merges"):
             ids.add(patch_id(repo, commit))
     ids.discard("")
     return ids
@@ -262,7 +262,7 @@ def record_branch_commits(repo, ref, sha, excluded, removed, session, old_sha):
             continue
 
         commit_patch_id = patch_id(repo, commit)
-        if commit_patch_id in removed and not commit_patch_id.startswith(branch_facts.MERGE_PATCH_PREFIX):
+        if commit_patch_id in removed:
             continue
 
         fact = {**fact_base("commit", session), "sha": commit, "patch_id": commit_patch_id}

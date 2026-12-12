@@ -14,7 +14,7 @@ test: "tests/scripts/test_branch_facts.py::BranchFactsTest.test_agent_pull_merge
 
 ## Change
 
-The branch-facts hook records a newly created merge, but not its fetched or existing history. The recap counts the merge by SHA or a nonempty first-parent patch ID that matches only other merges. Empty diffs still match by SHA only.
+The branch-facts hook records a newly created merge, but not its fetched or existing history. The recap credits merges by recorded SHA or by an unambiguous rebase replay identified from the branch reflog, including merges with empty diffs. It does not match merge patch IDs.
 
 ## Evidence
 

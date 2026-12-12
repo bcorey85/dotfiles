@@ -237,40 +237,27 @@ def session_fields(facts):
             "cc_versions": sorted(versions)}
 
 
-def missing_merge_shas(commits, commit_facts):
-    missing = set()
-    for fact in commit_facts:
-        sha = fact.get("sha")
-        patch = fact.get("patch_id")
-        if sha and sha not in commits and (not patch or patch.startswith(branch_facts.MERGE_PATCH_PREFIX)):
-            missing.add(sha)
-    return missing
-
-
-def owned_merge_rewrites(repo, branch, uncredited, missing):
-    if not uncredited or not missing:
-        return set()
-
+def owned_rewrites(repo, branch, missing, current):
     try:
-        return branch_facts.rewritten_merges(repo, f"refs/heads/{branch}", missing)
+        return branch_facts.rewritten_commits(repo, f"refs/heads/{branch}", missing, current)
     except (branch_facts.BranchFactsError, git_reflog.GitReflogError) as error:
         raise SourceProblemError(str(error)) from error
 
 
 def commit_split(repo, branch, base, facts):
-    """Credit recorded SHAs, unambiguous merge replays and matching ordinary patches."""
+    """Credit recorded SHAs, unambiguous rebase replays and matching ordinary patches."""
     listing = script_utils.git_output(repo, "rev-list", "--parents", f"{base}..HEAD")
     if listing is None:
         raise SourceProblemError(f"git rev-list {base}..HEAD failed")
 
     commits = {sha: parents for sha, *parents in map(str.split, listing.splitlines())}
     commit_facts = [fact for fact in facts if fact.get("kind") == "commit"]
-    known_shas = {fact.get("sha") for fact in commit_facts}
+    known_shas = {fact["sha"] for fact in commit_facts if fact.get("sha")}
     known_patch_ids = {fact["patch_id"] for fact in commit_facts if fact.get("patch_id")}
     owned = commits.keys() & known_shas
-    merges = {sha for sha, parents in commits.items() if len(parents) > 1}
-    uncredited = merges - owned
-    owned.update(owned_merge_rewrites(repo, branch, uncredited, missing_merge_shas(commits, commit_facts)) & uncredited)
+    missing = known_shas - commits.keys()
+    if missing and len(owned) < len(commits):
+        owned.update(owned_rewrites(repo, branch, missing, commits.keys()))
     for sha, parents in commits.items():
         if sha in owned or len(parents) > 1:
             continue

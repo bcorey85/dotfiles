@@ -54,16 +54,16 @@ CHECK_SETUP_FAULT = "check_setup_fault"
 MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
 SKIPPED = "skipped"
-FIX = "fix"
+FIX = review_row_vocab.FIX
 FIXED = "fixed"
-ASK = "ask"
+ASK = review_row_vocab.ASK
 REJECTED = "rejected"
-ADVISORY = "advisory"
+ADVISORY = review_row_vocab.ADVISORY
 EMPTY_DIFF = "empty_diff"
 FIX_REMOVED_CHANGE = "fix_removed_change"
 NO_CODE_CHANGE = "no_code_change"
 MAX_SNAPSHOT_BYTES = 256 * 1024
-VALID_SEVERITIES = (FIX, ASK, ADVISORY)
+VALID_SEVERITIES = review_row_vocab.VALID_SEVERITIES
 ACCEPT = "accept"
 REJECT = "reject"
 VALID_RULINGS = (ACCEPT, REJECT)
@@ -372,27 +372,6 @@ def command_start(args):
     return 0
 
 
-def graded_fields(idx, raw):
-    """Return level, rule_id and class; raise ValueError for invalid fields or a level that disagrees with the
-    rule ID."""
-    for key in (review_row_vocab.LEVEL_KEY, review_row_vocab.CLASS_KEY):
-        problem = review_row_vocab.field_problem(key, raw[key])
-        if problem:
-            raise ValueError(f"findings[{idx}].{problem}")
-    rule_id = raw[review_row_vocab.RULE_ID_KEY]
-    rule_level = review_row_vocab.defined_rule_level(rule_id)
-    if rule_level is None:
-        raise ValueError(f"findings[{idx}].rule_id {rule_id!r} is not a defined rule ID")
-    if raw[review_row_vocab.LEVEL_KEY] != rule_level:
-        raise ValueError(f"findings[{idx}].level must be {rule_level!r} for rule_id {rule_id!r}")
-
-    return {
-        "level": raw[review_row_vocab.LEVEL_KEY],
-        "rule_id": rule_id,
-        "class": raw[review_row_vocab.CLASS_KEY],
-    }
-
-
 def validate_one_finding(idx, raw):
     if not isinstance(raw, dict):
         raise ValueError(f"findings[{idx}] is not an object")
@@ -403,8 +382,6 @@ def validate_one_finding(idx, raw):
         raise ValueError(f"findings[{idx}].file must be a non-empty string")
     if type(raw["line"]) is not int or raw["line"] < 1:
         raise ValueError(f"findings[{idx}].line must be an integer >= 1")
-    if raw["severity"] not in VALID_SEVERITIES:
-        raise ValueError(f"findings[{idx}].severity {raw['severity']!r} not in {VALID_SEVERITIES}")
     finding = {
         "file": raw["file"].strip(),
         "line": raw["line"],
@@ -412,7 +389,7 @@ def validate_one_finding(idx, raw):
         "title": str(raw["title"]).strip(),
         "detail": str(raw["detail"]).strip(),
         "reviewer": raw["reviewer"].strip() if isinstance(raw.get("reviewer"), str) else "",
-        **graded_fields(idx, raw),
+        **review_row_vocab.graded_fields(idx, raw),
     }
     if "plan_impact" in raw:
         record = plan_impact.record_from_fields(raw["plan_impact"])
@@ -427,21 +404,7 @@ def validate_finding_payload(payload, reviewer=None):
     if reviewer is not None:
         for finding in findings:
             finding["reviewer"] = reviewer
-    fixes_by = {finding["reviewer"] for finding in findings if finding["severity"] == FIX}
-    nit_counts = {}
-    for finding in findings:
-        author = finding["reviewer"]
-        finding["reviewer"] = author or "reviewer"
-        severity = finding["severity"]
-        is_nit = finding["level"] == review_row_vocab.NIT
-        if severity != ASK and is_nit != (severity == ADVISORY):
-            raise ValueError(f"{finding['reviewer']}: Keep asks as ask; for other findings, "
-                             "use advisory for nits and fix for must-fix or should-fix.")
-        if severity != ADVISORY or not author:
-            continue
-        nit_counts[author] = nit_counts.get(author, 0) + 1
-        if author in fixes_by or nit_counts[author] > 2:
-            raise ValueError(f"{author}: return at most two nits, and none alongside a fix")
+    review_row_vocab.validate_routes(findings)
     return findings
 
 

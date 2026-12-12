@@ -9,6 +9,7 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
           [--seeded-findings-follow]   an empty diff writes no metrics row at start; the `record --seeded` that
           follows writes it, or reopens the loop when a seeded finding is actionable
   set-notes --state FILE --notes TEXT      replace the saved run notes (a resumed run's new feedback)
+  check-labels --finding SEVERITY LEVEL RULE_ID CLASS ...   one --finding per row of one reviewer report
   record  --state FILE --in FINDINGS_JSON [--seeded]   seeded findings get no finding or run rows
   rule   --state FILE --id FINDING_ID --ruling accept|reject [--reason TEXT] [--ruled-by user|session]
   verify  --state FILE [--skipped SKIPS_JSON]
@@ -375,6 +376,8 @@ def command_start(args):
 def graded_fields(idx, raw):
     """Return level, rule_id and class; raise ValueError for invalid fields or a level that disagrees with the
     rule ID."""
+    if raw["severity"] not in VALID_SEVERITIES:
+        raise ValueError(f"findings[{idx}].severity {raw['severity']!r} not in {VALID_SEVERITIES}")
     for key in (review_row_vocab.LEVEL_KEY, review_row_vocab.CLASS_KEY):
         problem = review_row_vocab.field_problem(key, raw[key])
         if problem:
@@ -385,6 +388,9 @@ def graded_fields(idx, raw):
         raise ValueError(f"findings[{idx}].rule_id {rule_id!r} is not a defined rule ID")
     if raw[review_row_vocab.LEVEL_KEY] != rule_level:
         raise ValueError(f"findings[{idx}].level must be {rule_level!r} for rule_id {rule_id!r}")
+    if raw["class"] in ("test-gap", "weak-assertion") and not (rule_id.startswith("test:") or rule_id == "core:M2"):
+        raise ValueError(f"findings[{idx}]: use the test pack for {raw['class']} or core:M2 for a mandatory check; "
+                         "classify a live source bug as the bug instead")
 
     return {
         "level": raw[review_row_vocab.LEVEL_KEY],
@@ -403,8 +409,6 @@ def validate_one_finding(idx, raw):
         raise ValueError(f"findings[{idx}].file must be a non-empty string")
     if type(raw["line"]) is not int or raw["line"] < 1:
         raise ValueError(f"findings[{idx}].line must be an integer >= 1")
-    if raw["severity"] not in VALID_SEVERITIES:
-        raise ValueError(f"findings[{idx}].severity {raw['severity']!r} not in {VALID_SEVERITIES}")
     finding = {
         "file": raw["file"].strip(),
         "line": raw["line"],
@@ -427,6 +431,11 @@ def validate_finding_payload(payload, reviewer=None):
     if reviewer is not None:
         for finding in findings:
             finding["reviewer"] = reviewer
+    validate_routes(findings)
+    return findings
+
+
+def validate_routes(findings):
     fixes_by = {finding["reviewer"] for finding in findings if finding["severity"] == FIX}
     nit_counts = {}
     for finding in findings:
@@ -442,7 +451,20 @@ def validate_finding_payload(payload, reviewer=None):
         nit_counts[author] = nit_counts.get(author, 0) + 1
         if author in fixes_by or nit_counts[author] > 2:
             raise ValueError(f"{author}: return at most two nits, and none alongside a fix")
-    return findings
+
+
+def command_check_labels(args):
+    """Check a single dispatch before the live loop merges, filters or reroutes its findings."""
+    findings = []
+    try:
+        for index, (severity, level, rule_id, category) in enumerate(args.finding):
+            raw = {"severity": severity, "level": level, "rule_id": rule_id, "class": category}
+            findings.append({"reviewer": "reviewer", "severity": severity, **graded_fields(index, raw)})
+        validate_routes(findings)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
 
 
 def resolve_finding_status(item, ruling, protected_files):
@@ -835,6 +857,12 @@ def main(argv=None):
     p_notes.add_argument("--state", required=True)
     p_notes.add_argument("--notes", required=True)
     p_notes.set_defaults(func=command_set_notes)
+
+    labels = sub.add_parser("check-labels", help="validate one reviewer's labels without changing state")
+    labels.add_argument("--finding", nargs=4, action="append", required=True,
+                        metavar=("SEVERITY", "LEVEL", "RULE_ID", "CLASS"),
+                        help="one per finding; CLASS: " + ", ".join(review_row_vocab.FINDING_CLASSES))
+    labels.set_defaults(func=command_check_labels)
 
     p_record = sub.add_parser("record", help="validate and record reviewer findings JSON")
     p_record.add_argument("--state", required=True)

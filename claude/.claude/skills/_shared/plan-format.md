@@ -55,7 +55,7 @@ The implementation-plan artifact contract. Producer `/eng-spec`; consumers `/cod
   - `<id>` is a later phase in Phase Status.
   - The review's full check leaves that check out until Phase `<id>` is done.
   - The plan check refuses any other form.
-- With a tracked glossary, `spec.md` has `## Domain Language`; a word ruling is ``Word ruling by <who> at <YYYY-MM-DD>: use `<word>`, not `<retired>`[, `<retired>`...][ in output]``. `plan_check.py` checks both.
+- With a tracked glossary, `spec.md` has `## Domain Language`; a word ruling is ``Word ruling by <who> at <YYYY-MM-DD>: use `<word>`[, not `<retired>`[, `<retired>`...]][ in output]``. `plan_check.py` checks both.
 - Each new unit's `## Reuse Map` line carries its search (architect-core Reuse Map); `plan_check.py` reruns it and fails a count that differs.
 - Name every file a phase changes in a `**File**:` or `**Files**:` entry of its own section: a file only a later phase's entries name is closed to this phase's coders.
 - Manual Verification items are DRIVEABLE scenarios — exact command, request,

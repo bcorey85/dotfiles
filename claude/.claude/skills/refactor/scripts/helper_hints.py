@@ -5,7 +5,8 @@
 
 Read one Write or Edit. Compare new public module functions with the current library, never with tests or
 other functions being written. Python uses the public naming convention; TS uses directly exported named
-functions and function-valued variables. A hint is a search result, not evidence of equivalent behavior.
+functions and function-valued variables. A similar TS body can also match by the members it uses, even
+when the helper names differ. A hint is a search result, not evidence of equivalent behavior.
 """
 
 import argparse
@@ -40,12 +41,15 @@ class Helper(NamedTuple):
     words: frozenset
     body: Counter
     references: frozenset
+    members: frozenset
 
 
-def helper(name, line, parameters, doc, tokens, references):
+def helper(name, line, parameters, doc, tokens, references, members=frozenset()):
     first = next((s.strip(" /*\t") for s in doc.splitlines() if s.strip(" /*\t")), "")
     words = frozenset(w.lower() for w in WORDS.findall(f"{name} {parameters} {first}") if len(w) > 2)
-    return Helper(name, line, words, sequence_similarity.ngram_counts(tokens, shape_clones.NGRAM_SIZE), references)
+    return Helper(
+        name, line, words, sequence_similarity.ngram_counts(tokens, shape_clones.NGRAM_SIZE), references, members
+    )
 
 
 def python_helpers(text):
@@ -82,6 +86,17 @@ def exported_functions(statement):
             yield value, variable
 
 
+def ts_members(node):
+    """Distinguish reading a value from calling a method of the same name."""
+    body = tree_sitter_xml.field_child(node, "body")
+    if body is None:
+        return
+    for member in body.iter("member_expression"):
+        prop = tree_sitter_xml.field_child(member, "property")
+        if prop is not None and prop.text:
+            yield prop.text, member.get("field") == "function"
+
+
 def typescript_helpers(source, text):
     lines = text.encode().split(b"\n")
     doc = ""
@@ -98,7 +113,13 @@ def typescript_helpers(source, text):
                     )
                     signature = shape_clones.ts_signature(name, node, lines)
                     yield helper(
-                        name, int(node.get("srow")) + 1, signature, doc, shape_clones.ts_body_tokens(node), references
+                        name,
+                        int(node.get("srow")) + 1,
+                        signature,
+                        doc,
+                        shape_clones.ts_body_tokens(node),
+                        references,
+                        frozenset(ts_members(node)),
                     )
         doc = statement.text or "" if statement.tag == "comment" else ""
 
@@ -132,22 +153,30 @@ def read_helpers(files, suffix):
 def ranked_matches(added, catalog):
     frequency = Counter(word for _, item in catalog for word in item.words)
     total = len(catalog)
+    member_counts = Counter(member for _, item in catalog for member in item.members)
 
     def weight(words):
         return sum(1 + math.log((total + 1) / (1 + frequency[word])) for word in sorted(words))
 
     for new in added:
         matches = []
+        distinctive = {m for m in new.members if member_counts[m] <= max(1, total // 10)}
         for path, other in catalog:
             if other.name in new.references:
                 continue
             shared = new.words & other.words
             same_shape = sum(new.body.values()) >= 32 and new.body == other.body
-            if not same_shape and len(shared) < 3:
+            overlap = distinctive & other.members
+            shared_members = (
+                len(overlap) * 2 >= max(len(new.members), len(other.members))
+                and {called for _, called in overlap} == {True, False}
+            )
+            if not same_shape and len(shared) < 3 and not shared_members:
                 continue
             lexical = weight(shared) / weight(new.words | other.words) if shared else 0
             body = sequence_similarity.multiset_similarity(new.body, other.body)
-            if same_shape or lexical >= 0.5 or (lexical >= 0.35 and body >= 0.9):
+            text_match = len(shared) >= 3 and (lexical >= 0.5 or (lexical >= 0.35 and body >= 0.9))
+            if same_shape or text_match or (shared_members and body >= 0.75):
                 matches.append((-(lexical + body), path, other.line, other.name))
         for _, path, line, name in sorted(matches)[: shape_clones.MAX_NEIGHBOURS]:
             yield f"{new.name}: {json.dumps(path)}:{line} {name}"

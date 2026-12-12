@@ -176,6 +176,10 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual(done.returncode, 4, done.stderr)
         failed = json.loads(done.stdout)["failed"]
         self.assertIn("branch", failed[0]["failed"])
+        (row,) = self.escape_rows()
+        self.assertEqual((row["file"], row["line"]), ("src/a.py", 7))
+        self.assertIn("branch", row["failed"])
+        self.assertNotIn("branch", row)
 
     def test_a_credited_run_with_no_diff_base_leaves_miss_reason_out_and_exits_4(self):
         credits = [credit_seed.credit(CREDIT_AT, SESSION, self.base)]
@@ -209,6 +213,24 @@ class LogEscapeTest(unittest.TestCase):
         self.assertIn("could not append review_escape row", done.stderr)
         self.assertEqual(len(self.text_rows()), 1)
         self.assertEqual(json.loads(done.stdout)["failed"][0]["file"], "src/a.py")
+
+    def test_an_unwritable_text_file_still_logs_the_primary_escape_once(self):
+        self.seed_standard_credit()
+        blocker = self.temp_root / "blocker"
+        blocker.write_text("a file, not a folder\n")
+        env = self.environment(ESCAPE_TEXT_FILE=str(blocker / "escape-text.jsonl"))
+        findings = self.write_findings([finding_item(), finding_item()])
+
+        done = self.run_writer("--findings", findings, env=env)
+
+        (row,) = self.escape_rows()
+        self.assertEqual((row["file"], row["line"]), ("src/a.py", 7))
+        self.assertEqual(done.returncode, 4, done.stderr)
+        summary = json.loads(done.stdout)
+        self.assertEqual((summary["logged"], summary["already"]), (1, 1))
+        (failure,) = summary["failed"]
+        self.assertEqual((failure["file"], failure["line"], failure["failed"]), ("src/a.py", 7, ["append"]))
+        self.assertIn("escape_text", failure["reason"])
 
     def test_retract_withdraws_the_row_of_a_file_and_line_in_both_files(self):
         self.seed_standard_credit()
@@ -259,16 +281,33 @@ class LogEscapeTest(unittest.TestCase):
 
     def test_a_prod_escape_skips_a_credit_written_after_the_merge(self):
         merge = self.commit_dated("2026-01-02T10:00:00Z")
-        credits = [credit_seed.credit(CREDIT_AT, SESSION, self.base),
-                   credit_seed.credit("2026-01-03T10:00:20.000Z", "session-late", self.base)]
-        rows = [self.run_row(SESSION, RUN_DATE, "run-before", BRANCH),
-                self.run_row("session-late", "2026-01-03T10:00:10Z", "run-after", BRANCH)]
+        credits = [
+            credit_seed.credit(CREDIT_AT, SESSION, self.base),
+            credit_seed.credit("2026-01-03T10:00:20.000Z", "session-late", self.base),
+        ]
+        rows = [
+            self.run_row(SESSION, RUN_DATE, "run-before", BRANCH),
+            self.run_row("session-late", "2026-01-03T10:00:10Z", "run-after", BRANCH),
+        ]
         self.seed(credits, rows)
-        findings = self.write_findings([finding_item()], stage="prod", line_commit=merge)
+        findings = self.write_findings([finding_item()], stage="prod", line_commit=merge, branch=BRANCH)
         done = self.run_writer("--findings", findings)
         self.assertEqual(done.returncode, 0, done.stderr)
         (row,) = self.escape_rows()
         self.assertEqual((row["credit_at"], row["run_id"]), (CREDIT_AT, ["run-before"]))
+
+    def test_a_branchless_prod_item_does_not_claim_the_checkout_branch_or_credit(self):
+        merge = self.commit_dated("2026-01-02T10:00:00Z")
+        self.seed_standard_credit()
+        findings = self.write_findings([finding_item(stage="prod")], stage="cc", line_commit=merge)
+
+        done = self.run_writer("--findings", findings)
+
+        (row,) = self.escape_rows()
+        self.assertNotIn("branch", row)
+        self.assertNotIn("credit_at", row)
+        self.assertIn("branch", row["failed"])
+        self.assertEqual(done.returncode, 4, done.stderr)
 
     def test_a_prod_escape_with_an_unreadable_merge_time_falls_back_to_now_and_names_line_commit_failed(self):
         spec = importlib.util.spec_from_file_location("log_escape_under_test", SCRIPT)

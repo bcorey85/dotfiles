@@ -9,14 +9,17 @@ escape row already holds (same repo, branch, file and line) becomes:
   - a review_escape row and an escape_text row (the same row plus `desc`), when a review credit qualifies; or
   - a review-findings finding row of its stage gate, through log-review-finding, when none does. Its `actioned` is
     `fixed` when the --loop-end file lists that file and line as fixed, else `none`.
-A fact the writer could not get is named in the row's `failed`.
+A fact the writer could not get is named in the row's `failed`. A prod finding without a branch in the JSON is
+written without a branch or credit, never attributed to the current checkout.
 
 --check validates the file and writes nothing, whatever the telemetry switch says. --retract appends a withdrawn
 marker to both escape files for the live row of that file and line.
 
-Prints {"logged", "already", "pre_credit", "failed"}. Exit 0; 2 for a bad file, with nothing written; 4 when a row
-carries `failed` or an append failed. With telemetry off it prints `not logged` and exits 0.
+Prints {"logged", "already", "pre_credit", "failed"}. `logged` counts primary escape rows written, even when the
+text append fails. Exit 0; 2 for a bad file, with nothing written; 4 when a row carries `failed` or an append
+failed. With telemetry off it prints `not logged` and exits 0.
 """
+
 import argparse
 import dataclasses
 import datetime
@@ -147,9 +150,14 @@ class EscapeWriter:
             if item["user_reported"]:
                 self.log_item(item)
 
-    def resolve_branch(self, failed):
+    def resolve_branch(self, stage, failed):
         if self.findings.branch:
             return self.findings.branch
+
+        if stage == PROD_STAGE:
+            print("log_escape: branch: prod finding has no branch in the findings JSON", file=sys.stderr)
+            failed.append("branch")
+            return None
 
         if self.branch_cache is None:
             try:
@@ -210,13 +218,13 @@ class EscapeWriter:
 
     def log_item(self, item):
         failed = []
-        branch = self.resolve_branch(failed)
+        stage = item.get("stage") or self.findings.stage or DEFAULT_STAGE
+        branch = self.resolve_branch(stage, failed)
         key = (self.repo_name, branch, item["file"], item["line"])
         if key in self.seen:
             self.summary.already += 1
             return
 
-        stage = item.get("stage") or self.findings.stage or DEFAULT_STAGE
         line_commit = self.line_commit_for(item, failed)
         credit = self.find_credit(stage, branch, line_commit, failed)
         if credit.get("pre_credit"):
@@ -248,16 +256,20 @@ class EscapeWriter:
         self.summary.failed.append(entry)
 
     def write_pair(self, ctx):
+        """Attempt both appends and return whether the primary escape row was written."""
         row = self.escape_row(ctx)
         text_row = {**row, "desc": ctx.item["title"]}
-        problem = append_row(self.root, ROW_TEXT, text_row) or append_row(self.root, ROW_ESCAPE, row)
-        if problem:
-            self.record_failure(ctx.item, ["append"], problem)
-            return False
-
-        self.summary.logged += 1
-        if ctx.failed:
+        text_problem = append_row(self.root, ROW_TEXT, text_row)
+        escape_problem = append_row(self.root, ROW_ESCAPE, row)
+        problems = [problem for problem in (text_problem, escape_problem) if problem]
+        if problems:
+            self.record_failure(ctx.item, [*ctx.failed, "append"], "\n".join(problems))
+        elif ctx.failed:
             self.record_failure(ctx.item, ctx.failed)
+
+        if escape_problem:
+            return False
+        self.summary.logged += 1
         return True
 
     def write_pre_credit(self, item, stage, branch):

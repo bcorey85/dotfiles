@@ -11,6 +11,7 @@ import tempfile
 import unittest
 import unittest.mock
 
+import row_files
 import toolkit_paths
 from suites_setting_file import setting_source
 
@@ -277,6 +278,30 @@ class PushBranchCli(PushBranchBase):
         self.run_git(peer, "commit", "-q", "-m", "peer commit")
         self.run_git(peer, "push", "-q", "origin", "feature/x")
         return self.run_git(peer, "rev-parse", "HEAD").stdout.strip()
+
+    def test_the_branch_row_records_the_head_sent_to_the_remote_on_final_push(self):
+        self.push_feature_x()
+        base = self.run_git(self.repo, "rev-parse", "master").stdout.strip()
+        self.env.update(row_files.install(self.directory), CLAUDE_TOOLKIT_TELEMETRY="1")
+        logger = toolkit_paths.TELEMETRY_DIR / "log_branch_row.py"
+        subprocess.run(
+            [sys.executable, str(logger), "--repo", str(self.repo), "--base", base],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        (before,) = row_files.file_rows(self.env, "BRANCH_RECAP_FILE")
+        self.peer_pushes("peer.py", "from peer\n")
+        self.write_file("app.py", "final local change\n")
+        self.run_git(self.repo, "commit", "-q", "-a", "-m", "final local change")
+
+        code, result = self.run_push(str(self.repo))
+
+        self.assertEqual(code, 0, result)
+        remote_head = self.run_git(self.remote, "rev-parse", "feature/x").stdout.strip()
+        self.assertNotEqual(remote_head, before["head"])
+        self.assertEqual(row_files.file_rows(self.env, "BRANCH_RECAP_FILE")[-1]["head"], remote_head)
 
     def test_a_conflicting_remote_branch_stops_at_the_preflight(self):
         self.push_feature_x()

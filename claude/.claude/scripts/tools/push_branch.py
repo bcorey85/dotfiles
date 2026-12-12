@@ -12,11 +12,13 @@ Usage:
 import argparse
 import json
 import pathlib
+import subprocess
 import sys
 from typing import NamedTuple
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
+import branch_row_store
 import direct_edit_repo
 import git_calls
 import git_preflight
@@ -27,6 +29,8 @@ import script_utils
 import suites_on_github
 
 GIT_TIMEOUT_SECONDS = review_credit.GIT_TIMEOUT_SECONDS
+TELEMETRY_DIR = TOOLS_DIR.parent / "telemetry"
+LOG_BRANCH_ROW = TELEMETRY_DIR / "log_branch_row.py"
 DEFAULT_REMOTE = "origin"
 STALE_CREDIT_REMINDER = "code paths changed since the last recorded review; run /review before merge"
 
@@ -124,6 +128,29 @@ def _integrate_remote_branch(top, remote, branch):
     script_utils.run_or_raise(["git", "-C", str(top), *integrate, tracking], PushBranchError, check=True)
 
 
+def rerun_branch_row(top, branch):
+    """After a push, count the final commit: rewrite the branch row when the branch already has one. A failure prints
+    one line and never fails the push."""
+    try:
+        prior = branch_row_store.newest_row(top, branch)
+        base = prior.get("base") if prior else None
+        if not base:
+            return
+
+        done = subprocess.run([sys.executable, str(LOG_BRANCH_ROW), "--repo", str(top), "--base", str(base)],
+                              capture_output=True, text=True, check=False)
+    except OSError as error:
+        print(f"push_branch: branch row not refreshed: {error}", file=sys.stderr)
+        return
+
+    if done.returncode == 0:
+        return
+
+    stderr_lines = [line for line in done.stderr.splitlines() if line.strip()]
+    reason = stderr_lines[-1] if stderr_lines else f"exit {done.returncode}"
+    print(f"push_branch: branch row not refreshed: {reason}", file=sys.stderr)
+
+
 def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False, dry_run=False,
                 suites_source=suites_on_github.DEFAULT_SOURCE, expected_branch=None):
     """Run the protected-branch check, optional integrate, eligibility judgment, and push. Returns a
@@ -165,6 +192,7 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
         check=True,
     )
     payload["pushed"] = True
+    rerun_branch_row(top, branch)
     return payload
 
 

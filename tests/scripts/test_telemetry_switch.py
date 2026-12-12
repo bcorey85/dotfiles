@@ -27,7 +27,8 @@ DRAFT_DIR = os.environ.get("TELEMETRY_SWITCH_DRAFT_DIR")
 
 SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "telemetry",
                   "repo-name": "tools", "log_agent_usage.py": "telemetry",
-                  "log_escape.py": "telemetry", "branch_facts.py": "telemetry", "log-scan": "telemetry",
+                  "log_escape.py": "telemetry", "log_branch_row.py": "telemetry",
+                  "branch_facts.py": "telemetry", "log-scan": "telemetry",
                   "log-spec-run": "telemetry", "coder_gate.py": "code", "_kv.sh": "lib",
                   "append-jsonl-row": "telemetry",
                   **dict.fromkeys(toolkit_paths.HOOK_INPUT_LIB_MODULES, "lib"),

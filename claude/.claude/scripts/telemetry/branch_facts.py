@@ -172,13 +172,7 @@ def rev_list(repo, tip, excluded):
     return output.splitlines()
 
 
-def patch_id(repo, sha):
-    """`git patch-id --stable` of one commit; "" for a commit with no diff."""
-    diff = subprocess.run(["git", "diff-tree", "-p", "--root", sha], cwd=repo, capture_output=True, check=True)
-    done = subprocess.run(["git", "patch-id", "--stable"], input=diff.stdout, cwd=repo, capture_output=True,
-                          check=True)
-    fields = done.stdout.split()
-    return fields[0].decode() if fields else ""
+patch_id = branch_facts.patch_id
 
 
 def removed_patch_ids(repo, old, changed):

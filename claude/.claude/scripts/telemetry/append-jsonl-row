@@ -10,8 +10,8 @@
 # Appends the row as one JSON line to the file of its type, with date (UTC ISO), schema_version,
 # repo and session added, and prints one stderr line naming the file. Numeric-looking strings are
 # stored as numbers, one object level down too (specialists, fixed_classes). Keys ending in _id, and
-# head, dirty, snapshot, desc, file, commit, branch, ticket, base, line_commit, diff_base, credit_at
-# and patch_id, stay strings. A result is stored with
+# head, dirty, snapshot, desc, file, commit, branch, ticket, base, line_commit, diff_base, credit_at,
+# patch_id and criteria_head, stay strings. A result is stored with
 # spaces (PASS WITH WARNINGS). A review_scope row is {ts, skill, via, session, repo, caller}, the
 # shape the skill-usage file always held. If the append fails, or HOME is unset, it prints one stderr
 # line and exits 0 (3 with --strict): a telemetry write never blocks the workflow. A type with no
@@ -95,7 +95,7 @@ if ! jsonl_row=$(printf '%s\n' "$input_row" | jq -c --argjson sv "$schema_versio
   --arg session "${CLAUDE_CODE_SESSION_ID:-}" --arg row_type "$row_type" '
   def number_like: if type == "string" then (tonumber? // .) else . end;
   def typed($key):
-    if ($key | endswith("_id")) or ($key | IN("head", "dirty", "snapshot", "desc", "file", "commit", "branch", "ticket", "base", "line_commit", "diff_base", "credit_at", "patch_id")) then .
+    if ($key | endswith("_id")) or ($key | IN("head", "dirty", "snapshot", "desc", "file", "commit", "branch", "ticket", "base", "line_commit", "diff_base", "credit_at", "patch_id", "criteria_head")) then .
     elif type == "object" then map_values(number_like)
     else number_like end;
   def spaced_result:

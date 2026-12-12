@@ -1,5 +1,6 @@
 """Checks for tools/push_branch.py: protected-branch refusal, review credit, clean merge, and pull+push."""
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -416,6 +417,65 @@ class SuitesOnGithubLaneTest(PushBranchBase):
         self.assertTrue(decision.allowed)
         self.assertEqual(decision.reason, "unreviewed")
         self.assertTrue(decision.reminder)
+
+
+class BranchRowRefreshTest(unittest.TestCase):
+    """After a push the branch_recap row is rewritten with the prior row's base, and a failure never fails the push."""
+
+    def setUp(self):
+        self.directory = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
+        self.rows_file = self.directory / "rows.jsonl"
+        patcher = unittest.mock.patch.object(push_branch.script_utils, "repo_name", return_value="repo-x")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write_rows(self, rows):
+        self.rows_file.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    def fake_run(self, log_result):
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            if str(push_branch.branch_row_store.APPEND_ROW) in argv:
+                return subprocess.CompletedProcess(argv, 0, stdout=f"{self.rows_file}\n", stderr="")
+            return log_result
+
+        return calls, run
+
+    def log_calls(self, calls):
+        return [argv for argv in calls if str(push_branch.LOG_BRANCH_ROW) in argv]
+
+    def test_a_prior_row_of_the_branch_reruns_the_logger_with_its_base(self):
+        self.write_rows([{"repo": "repo-x", "branch": "feat", "base": "old"},
+                         {"repo": "repo-x", "branch": "feat", "base": "abc123"}])
+        calls, run = self.fake_run(subprocess.CompletedProcess([], 0, stdout="", stderr=""))
+        with unittest.mock.patch.object(push_branch.subprocess, "run", side_effect=run):
+            push_branch.rerun_branch_row(pathlib.Path("/top"), "feat")
+
+        logger_calls = self.log_calls(calls)
+        self.assertEqual(len(logger_calls), 1)
+        self.assertEqual(logger_calls[0][-2:], ["--base", "abc123"])
+
+    def test_a_prior_row_of_another_branch_writes_nothing(self):
+        self.write_rows([{"repo": "repo-x", "branch": "other", "base": "abc123"}])
+        calls, run = self.fake_run(subprocess.CompletedProcess([], 0, stdout="", stderr=""))
+        with unittest.mock.patch.object(push_branch.subprocess, "run", side_effect=run):
+            push_branch.rerun_branch_row(pathlib.Path("/top"), "feat")
+
+        self.assertEqual(self.log_calls(calls), [])
+
+    def test_a_failing_logger_prints_one_line_and_does_not_raise(self):
+        self.write_rows([{"repo": "repo-x", "branch": "feat", "base": "abc123"}])
+        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="boom\n")
+        _, run = self.fake_run(failed)
+        stderr = io.StringIO()
+        with unittest.mock.patch.object(push_branch.subprocess, "run", side_effect=run), \
+                unittest.mock.patch.object(sys, "stderr", stderr):
+            push_branch.rerun_branch_row(pathlib.Path("/top"), "feat")
+
+        self.assertIn("branch row not refreshed: boom", stderr.getvalue())
 
 
 if __name__ == "__main__":

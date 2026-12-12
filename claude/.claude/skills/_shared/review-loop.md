@@ -103,13 +103,20 @@ End every reviewer prompt with:
 
 ```
 You are read-only: do NOT edit any files and do NOT dispatch subagents.
-Every finding carries file:line, its level and rule_id, graded by ~/.claude/skills/_shared/severity-core.md and your pack (form core:M3, code:S1).
+Every finding carries file:line, class, level and rule_id. Grade by ~/.claude/skills/_shared/severity-core.md and your pack (form core:M3, code:S1). The classes are listed by `python3 ~/.claude/scripts/review/review_core.py check-labels --help`.
 ```
 
 ## Step 4: sort the findings
 
-From each report, take every finding under `### Fix`, `### Ask` and `### Nit` (or the reviewer's own headings for the
-same three), with its reviewer, `file:line`, level and rule id.
+Before sorting, check each reviewer report with findings separately (one call per dispatch). Run
+`python3 ~/.claude/scripts/review/review_core.py check-labels --finding <severity> <level> <rule_id> <class>`
+with `--finding` repeated for every finding. Map Fix, Ask and Nit (or the reviewer's equivalent headings) to
+`fix`, `ask` and `advisory`. Copy only label tokens (letters, digits, colon and hyphen); use `missing` for any
+other or absent field. Seeded findings skip this check.
+
+On failure, send the error to that reviewer once for a corrected full report. Only excess nits may be omitted.
+Recheck it. If absent, still invalid or missing any other finding, STOP with the report and error, without credit.
+Keep the reviewer, `file:line` and checked labels with each finding.
 
 - A finding on a file that does not exist in the repo is dropped.
 - The same file and nearly the same title as a finding already in `<state>` is one finding: keep the first, unless the

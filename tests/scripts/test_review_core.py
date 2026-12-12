@@ -54,6 +54,13 @@ def write_findings(path, findings):
 
 
 class ReviewCoreFailureClassesTest(unittest.TestCase):
+    def test_live_report_requires_a_corrected_grade_for_a_test_gap(self):
+        report = ("check-labels", "--finding", "fix", "should-fix", "test:S3", "other",
+                  "--finding", "fix", "should-fix")
+        self.assertEqual(run_core(*report, "core:S2", "test-gap")[0], 1)
+        code, _, error = run_core(*report, "test:S1", "test-gap")
+        self.assertEqual(code, 0, error)
+
     def make_repo(self, extra_files=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

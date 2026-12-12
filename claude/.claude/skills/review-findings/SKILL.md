@@ -21,10 +21,12 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End 
    `<stamp>` is this run's `date -u +%Y%m%dT%H%M%SZ`; the findings and loop-end files carry it, so a second run never overwrites them. Write a fresh `<state>` whose first lines hold `<stamp>`, `<base>`, the lane, the PR number the findings came with, each seeded finding's `comment_id`, and whether the args say the user reported the findings; a resume reads them from there. Write the findings to `<run folder>/seeded-findings-<stamp>.json`:
 
    ```json
-   {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>"}]}
+   {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>", "user_reported": true}]}
    ```
 
-   Grade each finding by `~/.claude/skills/_shared/severity-core.md`. Take them from the args: a findings file, `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), PR comments, a `/review` report, or findings the caller pasted.
+   Grade each finding by `~/.claude/skills/_shared/severity-core.md`. Take them from the args: a findings file, `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), PR comments, a `/review` report, or findings the caller pasted. Set `user_reported: true` on each finding the args say the user reported, and only when it is a defect, not a new requirement or a change of direction; omit it otherwise.
+
+   After writing the file, run `python3 ~/.claude/scripts/review/fix_loop_end.py seed --findings <run folder>/seeded-findings-<stamp>.json`, with `--pr-comments <file>` when the args carry the `fetch-pr-comments` output file. On exit 2, fix the findings file and rerun.
 
    When a finding names no file, resolve its target file before you write the findings file or start the loop: search the repo for the symptom and symbols in the finding, read the candidate it names, and put that repo-relative path in the finding. If the search finds no candidate, end with one line naming the finding and saying no file matched; never guess a path to fill the findings JSON.
 
@@ -46,16 +48,16 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End 
      ```
 
      ```bash
-     python3 ~/.claude/scripts/review/fix_loop_end.py escape --state <run folder>/loop-end-<stamp>.json --escape "file=<path>|class=<class>|level=<must-fix|should-fix|nit>[|rule_id=<pack>:<rule>]|gate_missed=<review|drift-gate|test-intent|stage|coder|eng-spec>|guard=<type|convention|gotcha|rule|check|none|n-a>|desc=<one line>" [--escape ...] [--lane <lane>]
+     python3 ~/.claude/scripts/review/fix_loop_end.py escape --state <run folder>/loop-end-<stamp>.json [--lane <lane>]
      python3 ~/.claude/scripts/review/fix_loop_end.py reply --state <run folder>/loop-end-<stamp>.json --aikido "<path>:<line>=<comment_id>" [--aikido ...] [--pr <number>]
      ```
 
      Then write their `notes`, `replies` and `failures`, `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, each `strays` line that is not `none`, and `credit` to the stop file. When `credit` is not `recorded`, say that the push check will remind about this tree when it changes code (it never blocks the push) and why, and that merge needs the review credit.
 
-   - `--escape`, one per distinct defect: only for a seeded finding, when the args say the user reported it, on code a prior `/review` on this branch already passed, and it is a defect, not a new requirement or a change of direction. A finding the loop's own reviewers raised never gets one. Before you log it, read `~/.claude/skills/_shared/escape-ratchet.md` and pick `guard`, without pausing. `--lane <lane>` when the args name one. When the user reports the defect after the run, run the same command then; a repeat logs nothing twice.
+   - `escape` logs the seeded findings that carry `user_reported`. `--lane <lane>` when the args name one. When the user reports the defect after the run, seed and run the same command then; a repeat logs nothing twice. When it exits 4, the loop continues and the stop file's report names the failure.
    - `--aikido`, one per seeded finding that is an Aikido PR comment (`author` is `aikido-pr-checks[bot]`, or the body carries `@AikidoSec` / `app.aikido.dev`, and it has a `comment_id`). With them, `--pr` with the PR number the findings came with. A repeat posts nothing twice.
 
-   State a proposed escape guard in your closing line; on resume, a coder applies it when the user accepts it.
+   Offer a guard for each logged escape in your closing line as an unlogged follow-up, per `~/.claude/skills/_shared/escape-ratchet.md`.
 
 3. **End the run.** Per `fork-runner.md`, make the stop file your final reply. A STOP that waits on the user (an `ask`, a `blocker`, a `failed_check`, or `open` findings) ends with `To go on: /review findings= resume <your feedback>`; a finished run with `credit: recorded` has no `To go on:` line.
 

@@ -10,13 +10,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import script_utils
-
-
-def findings_path():
-    override = os.environ.get("REVIEW_FINDINGS_FILE")
-    if override:
-        return pathlib.Path(override)
-    return pathlib.Path(os.environ.get("HOME", "")) / ".claude" / "review-findings.jsonl"
+from review_findings_file import findings_path
 
 
 def read_deferred_rows(path, repo, branch):

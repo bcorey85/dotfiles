@@ -132,30 +132,83 @@ class ReviewSnapshotTest(LoggerRepoCase):
         self.assertEqual(self.snapshot_refs(), [f"refs/review-snapshots/{run_row['run_id']}"])
 
 
+LOG_REVIEW_METRICS = LOG_REVIEW_FINDING.parent / "log-review-metrics"
+METRICS_ARGS = ["iter=1", "result=PASS"]
+
+
+class DetachedHeadBranchTest(LoggerRepoCase):
+    def detach_with_a_tied_branch(self):
+        self.git("branch", "twin", "main")
+        self.git("checkout", "-q", "--detach", "main")
+
+    def log_metrics(self, args):
+        command = ["bash", str(LOG_REVIEW_METRICS), *args]
+        env = self.logger_env({"CLAUDE_TOOLKIT_TELEMETRY": "1"})
+        done = subprocess.run(command, cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_an_unresolved_branch_writes_the_run_row_with_failed_branch_and_exits_0(self):
+        self.detach_with_a_tied_branch()
+        self.log(RUN_ARGS)
+
+        (run_row,) = row_files.local_rows(self.row_env, "review_run")
+        self.assertEqual(run_row["failed"], ["branch"])
+        self.assertNotIn("branch", run_row)
+
+    def test_a_caller_branch_settles_the_branch_and_drops_the_failure_marker(self):
+        self.detach_with_a_tied_branch()
+        self.log([*RUN_ARGS, "branch=caller-branch"])
+
+        (run_row,) = row_files.local_rows(self.row_env, "review_run")
+        self.assertEqual(run_row["branch"], "caller-branch")
+        self.assertNotIn("failed", run_row)
+
+    def test_a_detached_head_resolves_to_its_branch_in_a_run_row_and_a_metrics_row(self):
+        self.git("checkout", "-q", "--detach", "main")
+        self.log(RUN_ARGS)
+        self.log_metrics(METRICS_ARGS)
+
+        (run_row,) = row_files.local_rows(self.row_env, "review_run")
+        (metrics_row,) = row_files.local_rows(self.row_env, "review_metrics")
+        self.assertEqual((run_row["branch"], metrics_row["branch"]), ("main", "main"))
+        self.assertNotIn("failed", metrics_row)
+
+    def test_an_unresolved_branch_writes_the_metrics_row_with_failed_branch(self):
+        self.detach_with_a_tied_branch()
+        self.log_metrics(METRICS_ARGS)
+
+        (metrics_row,) = row_files.local_rows(self.row_env, "review_metrics")
+        self.assertEqual(metrics_row["failed"], ["branch"])
+        self.assertNotIn("branch", metrics_row)
+
+
 TEST_AUDIT_RUN_ARGS = ["kind=run", "gate=test-intent-reviewer", "n_findings=2", "lane=test-audit", "scope=branch-exit"]
 TEST_AUDIT_FINDING_ARGS = ["kind=finding", "gate=test-intent-reviewer", "disposition=fix", "class=weak-assertion",
                            "lane=test-audit", "scope=branch-exit", "actioned=fixed"]
 
 
 class TestAuditRowTest(LoggerRepoCase):
-    def make_branch_with_uncommitted_fixes(self):
+    def make_branch_with_uncommitted_fixes(self, start_point="HEAD"):
         """A branch commit of 2 added lines, then an unstaged 1-line edit and an untracked 3-line file."""
-        self.git("checkout", "-q", "-b", "feature")
+        self.git("checkout", "-q", "-b", "feature", start_point)
         (self.repo / "branch.txt").write_text("a\nb\n")
         self.git("add", "branch.txt")
         self.git("commit", "-q", "-m", "branch work")
         (self.repo / "kept.txt").write_text("fixed\n")
         (self.repo / "added_test.txt").write_text("x\ny\nz\n")
 
-    def test_diff_base_measures_the_branch_and_the_working_tree_and_is_not_stored(self):
-        self.make_branch_with_uncommitted_fixes()
+    def test_diff_base_measures_the_branch_and_the_working_tree_and_stores_the_merge_base(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "main moves past the branch point")
+        branch_point = self.git("rev-parse", "main~1")
+        self.make_branch_with_uncommitted_fixes(start_point=branch_point)
         before = self.user_tree_state()
         self.log([*TEST_AUDIT_RUN_ARGS, "diff_base=main"])
 
         self.assertEqual(self.user_tree_state(), before)
         (run_row,) = row_files.local_rows(self.row_env, "review_run")
         self.assertEqual(run_row["diff_loc"], 7)
-        self.assertNotIn("diff_base", run_row)
+        self.assertNotEqual(branch_point, self.git("rev-parse", "main"))
+        self.assertEqual(run_row["diff_base"], branch_point)
 
     def test_diff_base_with_a_typed_diff_loc_is_refused(self):
         done = self.log([*TEST_AUDIT_RUN_ARGS, "diff_base=main", "diff_loc=40"], expected_exit=1)

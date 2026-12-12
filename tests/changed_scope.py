@@ -37,7 +37,7 @@ PROMPT_READING_TESTS = (
 )
 
 # What a test file shows when it reads a prompt file of the real tree: a path helper for one, a prompt folder it
-# walks, or the name of a module that loads prompts (the review loop, log-escape, docs-kind, rule-anchors).
+# walks, or the name of a module that loads prompts (the review loop, log_escape, docs-kind, rule-anchors).
 PROMPT_READER_SIGNAL = re.compile(
     r'CLAUDE_DIR\s*/\s*"(skills|agents)[/"]|CODE_SKILL_FILE|CODE_FORK_AGENT_FILE|REAL_CLAUDE\w*\s*/\s*"(skills|agents)"'
     r'|TREE_CLAUDE_DIR\s*/\s*"(skills|agents)"|PROMPT_DIRS|review_loop_script|log_escape|docs_kind|rule[-_]anchors'
@@ -56,7 +56,6 @@ SIGNAL_BUT_NO_PROMPT_READ = {
     "test_review_core.py": "names a signal module but reads no prompt",
     "test_review_scope.py": "runs a review skill's script",
     "test_shape_clones.py": "runs a skill's Python script",
-    "test_verifier_rows.py": "runs a review skill's script",
     "test_shell_statements.py": "links a skill folder to test script trust, reads no markdown",
     "test_stage_run.py": "runs a skill's script",
     "test_sweep_markers.py": "runs a skill's Python script",

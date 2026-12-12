@@ -4,7 +4,7 @@ Analyze the flywheel from five logs. Before you count a log, read its writer's u
 
 - **Catches**: `review_metrics`, by `~/.claude/skills/review/log-review-metrics`. Never report `comment_noise`, nor `class_closed` or `fixed_classes` on rows dated before 2026-09-01.
 - **Per-finding rows**: `review_run` and `review_finding`, by `~/.claude/skills/review/log-review-finding`. Keep only the newest row (latest `date`) per `finding_id` before any count.
-- **Escapes**: `review_escape`, by `~/.claude/scripts/telemetry/log-escape`. Read `level` and `rule_id` from its `escape_text` file; `severity` is on legacy rows only.
+- **Escapes**: `review_escape`, by `~/.claude/scripts/telemetry/log_escape.py`. Read `level` and `rule_id` from its `escape_text` file; `severity` is on legacy rows only.
 - **Scans**: `scan_run`, by `~/.claude/scripts/telemetry/log-scan`.
 - **Plans**: `spec_run`, by `~/.claude/scripts/telemetry/log-spec-run`.
 
@@ -52,7 +52,7 @@ Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gat
    - **Smell yield**: sum(`smells`) and findings per run. Compare against `class=smell|duplication` escape volume.
    - **Complexity escapes**: count `class=complexity` escape rows apart from `smell`/`duplication`. Zero rows means `/refactor simplify` has not run: check that before reading the count.
    - **Result distribution**: `PASS` / `PASS WITH WARNINGS` / `NEEDS CHANGES`, with `NOT DISPATCHED` as its own bucket. Any other value on a pre-2026-09-01 row counts as no-verdict-recorded.
-   - **Escapes**, from the escapes file: counts by `gate_missed`, by `class`, by `stage_found` and by `miss_reason`; level mix (legacy rows by `severity`); per repo; by `lane` (`eng-spec` vs bare `code`); `guard` distribution split by `gate_missed`. Headline per gate: **escape ratio** = its escapes vs. its catch volume over the same period.
+   - **Escapes**, from the escapes file: counts by `gate_missed`, by `class`, by `stage_found` and by `miss_reason`; level mix (legacy rows by `severity`); per repo; by `lane` (`eng-spec` vs bare `code`); the share of rows with `failed` and which facts it names; the credited share (rows with `credit_at`). Headline per gate: **escape ratio** = its escapes vs. its catch volume over the same period.
 
 3. **Interpret** — flag every hit:
 
@@ -69,7 +69,6 @@ Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gat
 | pr-bot escapes                                      | recurring class      | fold that class into the in-loop reviewer's domain (the lens runs too late)                                                                                                                                                                  |
 | eng-spec escapes                                    | any volume           | never a review miss; remediate upstream in `/eng-spec` only. `plan-drift` clusters = criteria written un-runnable; `bug` clusters = wrong domain model in spec. Healthy shape = caught at phase-gate; arriving at `verify` / pr-human is not |
 | walkthrough share of escapes                        | rising               | the skim dial: near-zero at healthy catch volume = walkthrough redundant, skimming safe; rising = walkthrough is load-bearing                                                                                                                |
-| guard `none` share, plan-stage rows                 | rising               | finalization sweep waved through. Weight rungs 1–2 (`type` / `convention`); `rule`-heavy = guards left in prompt budget                                                                                                                    |
 | smell / duplication escapes                         | dominating           | smell gate not closing its gap; check its size trigger fires before re-tuning its prompt                                                                                                                                                     |
 | escapes ≈ 0 with healthy catches                    | sustained            | gates earning trust; low-risk phase boundaries stay mechanical                                                                                                                                                                               |
 | smell yield ≈ 0 over 10+ firings with smell escapes | —                    | specialist prompt or prior-art search too weak; read transcripts before tuning                                                                                                                                                               |

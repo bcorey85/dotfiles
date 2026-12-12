@@ -1,4 +1,4 @@
-"""Tests for review/fix_loop_end.py: the seeded review's escape rows and Aikido replies after the loop ends."""
+"""Tests for review/fix_loop_end.py: seeding escape findings, logging them after the loop ends, Aikido replies."""
 
 import json
 import os
@@ -10,9 +10,18 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import credit_seed
+import row_files
 from toolkit_paths import REVIEW_DIR
 
 SCRIPT = os.environ.get("FIX_LOOP_END_SCRIPT", str(REVIEW_DIR / "fix_loop_end.py"))
+
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+BRANCH = "planted-branch-zq"
+SESSION = "session-credited"
+CREDIT_AT = "2026-01-01T10:00:20.000Z"
+RUN_DATE = "2026-01-01T10:00:10Z"
 
 
 def write_text(path, text):
@@ -21,8 +30,14 @@ def write_text(path, text):
         handle.write(text)
 
 
+def finding_item(**overrides):
+    item = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "planted detail",
+            "level": "must-fix", "rule_id": "core:M3", "class": "bug", "user_reported": True}
+    return {**item, **overrides}
+
+
 class FixFollowUpTest(unittest.TestCase):
-    """The seeded review's escape rows and Aikido replies, each written once however often the step reruns."""
+    """The Aikido replies, each written once however often the step reruns."""
 
     def make_repo(self, extra_files=None):
         tmp = tempfile.TemporaryDirectory()
@@ -53,40 +68,6 @@ class FixFollowUpTest(unittest.TestCase):
         proc = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True, env=env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
-
-    def test_escape_logs_one_row_for_a_fixed_file_across_reruns(self):
-        import row_files
-
-        root, state = self.fixed_state()
-        home = os.path.join(root, "home")
-        os.makedirs(os.path.join(home, ".claude"))
-        row_env = row_files.install(pathlib.Path(root))
-        caller_env = {key: value for key, value in os.environ.items() if key != "CLAUDE_CODE_SESSION_ID"}
-        env = {**caller_env, **row_env, "HOME": home, "CLAUDE_TOOLKIT_TELEMETRY": "1"}
-        spec = "file=app.py|class=bug|level=must-fix|rule_id=core:M3|gate_missed=review|guard=none|desc=wrong operator"
-        for _ in range(2):
-            self.run_core_env(env, "escape", "--state", state, "--escape", spec)
-        rows = row_files.file_rows(row_env, "REVIEW_ESCAPES_FILE")
-        self.assertEqual(len(rows), 1)
-        self.assertEqual((rows[0]["level"], rows[0]["rule_id"]), ("must-fix", "core:M3"))
-
-    def test_escape_reads_a_none_blocker_string_as_no_blocker(self):
-        import row_files
-
-        root, state = self.fixed_state()
-        with open(state, encoding="utf-8") as handle:
-            loop_end = json.load(handle)
-        loop_end["blocker"] = "none"
-        write_text(state, json.dumps(loop_end))
-        home = os.path.join(root, "home")
-        os.makedirs(os.path.join(home, ".claude"))
-        row_env = row_files.install(pathlib.Path(root))
-        caller_env = {key: value for key, value in os.environ.items() if key != "CLAUDE_CODE_SESSION_ID"}
-        env = {**caller_env, **row_env, "HOME": home, "CLAUDE_TOOLKIT_TELEMETRY": "1"}
-        spec = "file=app.py|class=bug|level=must-fix|rule_id=core:M3|gate_missed=review|guard=none|desc=wrong operator"
-        self.run_core_env(env, "escape", "--state", state, "--escape", spec)
-        rows = row_files.file_rows(row_env, "REVIEW_ESCAPES_FILE")
-        self.assertEqual(len(rows), 1)
 
     def test_reply_posts_each_aikido_comment_once_across_reruns(self):
         root, state = self.fixed_state()
@@ -129,6 +110,104 @@ class FixFollowUpTest(unittest.TestCase):
         self.assertIn("body=@AikidoSec ignore: false positive\n", posts[0])
         self.assertIn("body=@AikidoSec ignore: skipped in review\n", posts[1])
         self.assertIn("body=Not fixed in this pass: max_rounds_reached", posts[2])
+
+
+class SeedAndEscapeTest(unittest.TestCase):
+    """The seed stamps the findings file; the escape step logs the seeded defects through the writer."""
+
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.temp_root = pathlib.Path(temp_dir.name).resolve()
+        self.home = self.temp_root / "home"
+        (self.home / ".claude").mkdir(parents=True)
+        self.gate_dir = self.temp_root / "gate"
+        self.row_env = row_files.install(self.temp_root)
+        self.repo = self.temp_root / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", BRANCH)
+        (self.repo / "app.py").write_text("def add(a, b):\n    return a + b\n")
+        self.git("add", "app.py")
+        self.git("commit", "-q", "-m", "base")
+        self.base = self.git("rev-parse", "HEAD")
+        credits = [credit_seed.credit(CREDIT_AT, SESSION, self.base)]
+        run_row = credit_seed.run_row(SESSION, RUN_DATE, "run-mine", BRANCH, diff_base=self.base, head=self.base)
+        credit_seed.seed(self.gate_dir, self.row_env["REVIEW_FINDINGS_FILE"], self.repo, credits, [run_row])
+        self.findings_path = self.temp_root / "seeded-findings-1.json"
+        self.state_path = self.temp_root / "loop-end-1.json"
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def environment(self):
+        caller_env = {key: value for key, value in os.environ.items()
+                      if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")}
+        return {**caller_env, **GIT_ENV, **self.row_env, "HOME": str(self.home),
+                "REVIEW_GATE_DIR": str(self.gate_dir), "CLAUDE_TOOLKIT_TELEMETRY": "1"}
+
+    def run_script(self, *args):
+        return subprocess.run([sys.executable, SCRIPT, *args], cwd=self.repo, env=self.environment(),
+                              capture_output=True, text=True)
+
+    def write_findings(self, items):
+        self.findings_path.write_text(json.dumps({"findings": items}))
+
+    def write_state(self, findings, blocker=None):
+        loop_end = {"repo": str(self.repo), "reason": "max_rounds_reached", "blocker": blocker, "findings": findings}
+        self.state_path.write_text(json.dumps(loop_end))
+
+    def seed(self):
+        return self.run_script("seed", "--findings", str(self.findings_path))
+
+    def escape(self):
+        return self.run_script("escape", "--state", str(self.state_path))
+
+    def escape_rows(self):
+        return row_files.file_rows(self.row_env, "REVIEW_ESCAPES_FILE")
+
+    def test_two_defects_in_one_file_log_two_rows_filled_from_the_seeded_findings(self):
+        self.write_findings([finding_item(line=1, title="First defect", rule_id="core:M3"),
+                             finding_item(line=2, title="Second defect", rule_id="core:M4")])
+        self.write_state([{"file": "app.py", "line": 1, "title": "First defect", "status": "fixed"},
+                          {"file": "app.py", "line": 2, "title": "Second defect", "status": "fixed"}])
+        seeded = self.seed()
+        self.assertEqual(seeded.returncode, 0, seeded.stderr)
+        done = self.escape()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        rows = sorted(self.escape_rows(), key=lambda row: row["line"])
+        self.assertEqual([(row["file"], row["line"], row["rule_id"], row["class"], row["level"]) for row in rows],
+                         [("app.py", 1, "core:M3", "bug", "must-fix"), ("app.py", 2, "core:M4", "bug", "must-fix")])
+
+    def test_seed_refuses_a_finding_without_a_line_and_writes_nothing(self):
+        item = finding_item()
+        del item["line"]
+        self.write_findings([item])
+        before = self.findings_path.read_text()
+        done = self.seed()
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertEqual(self.findings_path.read_text(), before)
+        self.assertEqual(self.git("for-each-ref", "refs/review-snapshots"), "")
+
+    def test_an_unfixed_or_blocked_user_reported_defect_is_still_logged(self):
+        self.write_findings([finding_item()])
+        self.write_state([{"file": "app.py", "line": 2, "title": "Wrong op", "status": "open"}],
+                         blocker="the fixer could not apply a change")
+        self.assertEqual(self.seed().returncode, 0)
+        done = self.escape()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(self.escape_rows()), 1)
+
+    def test_seed_on_a_dirty_tree_stamps_a_snapshot_commit_holding_the_line(self):
+        (self.repo / "app.py").write_text("def add(a, b):\n    return a - b  # planted dirty line\n")
+        self.write_findings([finding_item()])
+        done = self.seed()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        stamped = json.loads(self.findings_path.read_text())
+        self.assertNotEqual(stamped["line_commit"], self.base)
+        self.assertIn("planted dirty line", self.git("show", f"{stamped['line_commit']}:app.py"))
+        self.assertIn(stamped["line_commit"], self.git("for-each-ref", "refs/review-snapshots"))
+        self.assertEqual(stamped["findings"][0]["stage"], "cc")
 
 
 if __name__ == "__main__":

@@ -443,22 +443,19 @@ def verified_criteria(harness, repo, base, inputs, opts, entry):
     """Fill `entry` from one plan-verifier run against `base`, and log its rows. Raises CriteriaError, RuntimeError,
     ValueError or OSError. A failure before the writes start logs nothing; a logger failure during them names the rows
     not logged."""
-    branch = script_utils.current_branch(repo)
-    if not branch:
-        raise verifier_rows.CriteriaError("detached HEAD: check out the branch")
     if not base:
         raise verifier_rows.CriteriaError("the review state holds no base commit to verify against")
+    choice = verifier_rows.branch_for_rows(repo)
+    if choice.problem:
+        print(f"review_driver: branch unresolved, criteria rows written with failed=[branch]: {choice.problem}",
+              file=sys.stderr)
     head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
     prompt = verifier_rows.verifier_prompt(inputs, repo, head, base)
     reply = verifier_harness_reply(harness, repo, prompt, opts)
-    rows, deferred = verifier_rows.checked_rows(reply, inputs, verifier_rows.plan_lines_of(inputs))
-    not_applicable = not rows and not deferred
-    result = verifier_rows.verdict_result(rows, not_applicable)
-    entry["checklist"] = [] if not_applicable else verifier_rows.checklist(
-        inputs, rows, verifier_rows.hotspots(repo, base))
-    verifier_rows.log_rows(repo, branch, base, inputs, rows, result)
-    entry.update(result=result, rows=rows, gaps=[row for row in rows if verifier_rows.is_gap(row)],
-                 deferred=deferred, logged=True)
+    record = verifier_rows.record_verdict(repo, choice.name, base, inputs, reply)
+    entry["checklist"] = [] if record.not_applicable else verifier_rows.checklist(
+        inputs, record.rows, verifier_rows.hotspots(repo, base))
+    entry.update(result=record.result, rows=record.rows, gaps=record.gaps, deferred=record.deferred, logged=True)
 
 
 def run_criteria_stage(harness, repo, base, inputs, opts, action):

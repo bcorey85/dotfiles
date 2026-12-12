@@ -16,10 +16,4 @@ Add `level` and `rule_id` only when you graded the finding by `~/.claude/skills/
 
 A `[plan-structure]` finding is `disposition=ask`; it is `actioned=fixed` only after a ruling and then adds `ask_decided_by=<user|session>`. The ruling row passes `finding_id=<id>` as the ask row printed it.
 
-## Escape row
-
-One per distinct smell in branch-loop code whose finding is `actioned=fixed` or `ask`. Never for sweep matches or legacy targets; never in audit or targeted mode.
-
-`~/.claude/scripts/telemetry/log-escape stage_found=refactor gate_missed=review class=<duplication|smell|complexity> level=<must-fix|should-fix|nit> [rule_id=<pack>:<rule>] lane=<lane> guard=<rung> miss_reason=<label> 'desc=<one line>' 'file=<path>' [line=<n>]`
-
-`class` is `duplication` for scope item 1, otherwise `smell`, always `complexity` in simplify mode. One `guard` per class group and a `miss_reason` label from `escape-ratchet.md`, never `unknown`. One row per smell, not per file.
+`class` is `duplication` for scope item 1, otherwise `smell`, always `complexity` in simplify mode.

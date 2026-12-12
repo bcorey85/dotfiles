@@ -40,11 +40,14 @@ phase notes from disk before dispatch. Include each nonempty block once, with or
 
 ## Step 1: the diff of this round
 
-Run `git -C <repo> diff --stat <base>`, `git -C <repo> diff --numstat <base>` and `git -C <repo> status --short`.
+Run `git -C <repo> diff --stat <base>`, `git -C <repo> diff --numstat <base>` and `git -C <repo> status --short -uall`.
 The round's files are every changed tracked file plus every untracked file. Added lines are the sum of the numstat
-first column over every file. A file is a test file when its basename holds `test` or it sits under `tests/`. A file
-is new when it is untracked or added. An empty diff ends the loop: reason `empty_diff`, except in round 1 with
-seeded findings.
+first column over every file. A file is new when it is untracked or added. An empty diff ends the loop: reason
+`empty_diff`, except in round 1 with seeded findings.
+
+Each round run `python3 ~/.claude/scripts/lib/source_paths.py '<repo>' --base '<base>'`. Its JSON array lists
+the changed test files for Step 2 in every scope. Only `[]` means no tests changed. On failure, stop without
+credit and report the error as a blocker.
 
 In round 1 of `standalone` without a plan, resolve the ticket even for seeded findings. From `<repo>` run
 `bash ~/.claude/scripts/tools/resolve-task-dir.sh`:

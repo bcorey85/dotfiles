@@ -90,14 +90,12 @@ and never call one passed without its `CHECK` line. Do not fix anything that fai
 
 Runs only on clean Job 1. No Manual Verification items → say so and stop.
 
-Execute what a terminal can drive and record by editing the item's line **in the plan**:
+Run what the terminal can drive, including browser checks, and record the result on the item's line **in the plan**:
 
 ```
 - [x] agent-verified: <item> — <evidence: the exact command + the observed output>
 - [ ] human-only: <item> — <why it cannot be driven from a terminal>
 ```
-
-**NO browser driving of any kind** — UI-level items are `human-only`, full stop.
 
 **Never check an item without captured evidence** — observed output pasted from the run. An item you ran but can't show output for is `human-only`.
 

@@ -32,7 +32,7 @@ Steps, in order:
                       names that exact repo path, backticked, in its `## Change` section
        rule-anchors   `rule-anchors.sh check` passes in the lane
        collapse       no file the branch grows by net lines is over its line limit or has 5 fix commits in 90 days
-                      (concentration.py, fix_churn.py), unless a queue issue of the lane is a hotfix; a collapse issue
+                      (file_growth.py, fix_churn.py), unless a queue issue of the lane is a hotfix; a collapse issue
                       for each such file is opened or updated first, and a queue that cannot be reached fails
        settled        no component a change note lists has a newest finding of disposition HOLD or a newest settled
                       finding of kind avoid, unless a note
@@ -63,7 +63,7 @@ from typing import NamedTuple
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR), str(TOOLS_DIR.parent / "code")]
 import collapse_queue
-import concentration
+import file_growth
 import file_lock
 import fix_churn
 import git_raw_diff
@@ -366,7 +366,7 @@ def collapse_detail(finding, issue_ref):
 
 
 def check_collapse(lane, base_ref):
-    findings = concentration.collapse_findings(pathlib.Path(lane), base_ref)
+    findings = file_growth.collapse_findings(pathlib.Path(lane), base_ref)
     if findings is None:
         return CheckResult(COLLAPSE, ["not checked: git could not read the diff or the fix-commit log"])
     if not findings:
@@ -380,8 +380,7 @@ def check_collapse(lane, base_ref):
             details.append(collapse_detail(finding, issue_ref))
     except collapse_queue.QueueError as error:
         return CheckResult(COLLAPSE, [f"not checked: {error}"])
-    claimed = collapse_queue.issues_claimed_on(issues, branch)
-    if any(collapse_queue.is_hotfix(issue) for issue in claimed):
+    if any(issue.hotfix and issue.claimed_on(branch) for issue in issues):
         return CheckResult(COLLAPSE, [])
     return CheckResult(COLLAPSE, [*details, COLLAPSE_NOT_HOTFIX_DETAIL])
 

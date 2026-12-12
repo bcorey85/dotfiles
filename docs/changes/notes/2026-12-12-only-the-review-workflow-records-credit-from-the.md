@@ -15,7 +15,7 @@ queue: "168"
 
 ## Change
 
-Removed `record` from `lib/review_credit.py`. Use `check` to inspect a tree. Finish the review to record credit through the review loop or driver. Their eligibility checks and the stored row format are unchanged.
+Removed `record` from `lib/review_credit.py`. The remaining `check` command does not write credit records. Git may still write tree objects when comparing merges. Finish the review to record credit through the review loop or driver. Their eligibility checks and the stored row format are unchanged.
 
 ## Evidence
 

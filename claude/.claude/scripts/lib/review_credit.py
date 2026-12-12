@@ -12,7 +12,7 @@ Because the diff is taken against `merge-base(base_ref, HEAD)`:
 
 State: `~/.claude/state/review-gate/credits.json` (`reviewed_tree.review_gate_dir()`).
 
-CLI (read only; the review loop records credit):
+CLI (checks credit without writing credit records):
   review_credit.py check  <repo> [--base REF] [--worktree]
 """
 import argparse

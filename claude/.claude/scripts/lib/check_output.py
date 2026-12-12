@@ -1,5 +1,6 @@
 """Reading the output of a check command (a test run, a lint, a full check): whether the environment could not run it,
 and which tests failed."""
+import hashlib
 import pathlib
 import re
 
@@ -7,7 +8,7 @@ import hook_input
 import script_utils
 from ansi_text import strip_ansi
 from check_scope import prints_own_runner_summary, runs_tests
-from test_run_output import matches_no_test, runner_summaries
+from test_run_output import UNITTEST_SUMMARY, matches_no_test, runner_summaries
 
 # What check_verdict returns.
 PASSED = "passed"
@@ -150,6 +151,50 @@ def failing_test_lines(output):
     plain = strip_ansi(output)
     names = [line.strip() for line in plain.splitlines() if FAILING_TEST_LINE.match(line)]
     return list(dict.fromkeys(names))[:MAX_FAILING_TEST_LINES]
+
+
+UNITTEST_COMMAND = re.compile(r"python3? -m unittest(?: discover)?(?: -[qv])?")
+UNITTEST_FAILURE_BLOCK = re.compile(r"^={70}\nFAIL: .+\n", re.MULTILINE)
+UNITTEST_TRACEBACK_FILE = re.compile(r'^(  File ")(/[^\n]+)(", line \d+)', re.MULTILINE)
+
+
+def failure_signature(repo, command, output):
+    """Compare complete unfiltered unittest reports, ignoring only checkout roots in frames and elapsed time."""
+    if not UNITTEST_COMMAND.fullmatch(command) or "\ufffd" in output:
+        return None
+    report = output.rstrip("\n")
+    summaries = list(UNITTEST_SUMMARY.finditer(report))
+    if len(summaries) != 1 or summaries[0].end() != len(report):
+        return None
+    summary = summaries[0]
+    blocks = UNITTEST_FAILURE_BLOCK.split(report[:summary.start()])
+    failures = blocks[1:]
+    if not failures or summary[3] != f"FAILED (failures={len(failures)})":
+        return None
+    if not all("\nTraceback (most recent call last):\n" in block for block in failures):
+        return None
+
+    start, end = summary.span(1)
+    count = summary[1].split(" in ", 1)[0]
+    report = report[:start] + count + report[end:]
+    report = relative_traceback_frames(repo, report)
+    return hashlib.sha256(f"{command}\0{report}".encode()).hexdigest()
+
+
+def relative_traceback_frames(repo, report):
+    root = str(pathlib.Path(repo).resolve()) + "/"
+    lines = report.split("\n")
+    in_frames = False
+    for index, line in enumerate(lines):
+        if line == "Traceback (most recent call last):":
+            in_frames = True
+        elif not line.startswith(" "):
+            in_frames = False
+        elif in_frames:
+            match = UNITTEST_TRACEBACK_FILE.match(line)
+            if match and match[2].startswith(root):
+                lines[index] = match[1] + "./" + match[2][len(root):] + line[match.start(3):]
+    return "\n".join(lines)
 
 
 def reports_test_failure(plain):

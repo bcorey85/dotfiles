@@ -23,6 +23,13 @@ def save():
     counter_file.write_text(json.dumps(counters))
 
 
+def with_head(response):
+    body = json.dumps(response)
+    if "@HEAD" in body:
+        body = body.replace("@HEAD", subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
+    return body
+
+
 def answer(response, commit):
     if "raw" in response:
         sys.stdout.write(response["raw"])
@@ -38,7 +45,7 @@ if arguments[:2] == ["pr", "list"]:
     index = counters.get("pr_list", 0)
     counters["pr_list"] = index + 1
     answers = state.get("pull_requests", [[]])
-    sys.stdout.write(json.dumps(answers[min(index, len(answers) - 1)]))
+    sys.stdout.write(with_head(answers[min(index, len(answers) - 1)]))
     save()
     sys.exit(0)
 if arguments[:2] == ["repo", "view"] and "default_branch" in state:
@@ -51,16 +58,14 @@ if arguments[:2] == ["api", "--hostname"]:
         if isinstance(response, dict) and "stub_error" in response:
             sys.stderr.write(response["stub_error"])
             sys.exit(1)
-        body = json.dumps(response)
-        if "@HEAD" in body:
-            body = body.replace("@HEAD", subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
-        print(body)
+        print(with_head(response))
         sys.exit(0)
 if arguments[:2] == ["run", "list"]:
     commit = arguments[arguments.index("--commit") + 1]
     counters["list"] += 1
+    counters["total_lists"] = counters.get("total_lists", 0) + 1
     for hook_number, command in state.get("hooks", {{}}).items():
-        if int(hook_number) == counters["list"]:
+        if int(hook_number) == counters["total_lists"]:
             subprocess.run(command, shell=True, check=True)
     sequence = state["after_dispatch"] if counters["dispatched"] and "after_dispatch" in state else state["list"]
     position = counters["list"]

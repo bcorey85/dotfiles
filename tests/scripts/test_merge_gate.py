@@ -41,8 +41,9 @@ class MergeGateTest(MergeGateFixture):
         for name in ("excluded", "verify-branch", "change-file", "kind-fields", "rule-meter",
                      "rule-anchors"):
             self.assertIn(f"merge_gate: check {name}: pass", finished.stdout)
-        self.assertIn(f"merge_gate: no merge, script-tests.yml green on {head[:7]}; pushed {head[:7]} to "
-                      "origin/master", finished.stdout)
+        self.assertIn(f"merge_gate: no merge, script-tests.yml green on {head[:7]}; "
+                      f"script-tests.yml green on master {head[:7]}; pushed {head[:7]} to origin/master",
+                      finished.stdout)
         self.assertEqual(self.origin_master(), head)
         self.assertTrue((self.main / "tests/scripts/new.txt").exists())
         self.assertFalse(self.marker.exists())
@@ -183,11 +184,16 @@ class MergeGateTest(MergeGateFixture):
     def test_a_green_run_for_the_merged_sha_lands_after_master_moved_during_the_wait(self):
         self.ready_lane()
         mover = self.mover("tests/scripts/elsewhere.txt", "e")
-        self.gh.set_state(list=[listing(run_entry(1, GREEN)), listing(run_entry(2, GREEN))], hooks={"1": mover})
+        self.gh.set_state(list=[listing(run_entry(1, GREEN)), listing(run_entry(2, GREEN))], hooks={"1": mover},
+                          after_dispatch=[listing(run_entry(3, GREEN, event="workflow_dispatch"))])
         self.run_gate_ok()
-        commits = [call.split("--commit ")[1].split()[0] for call in self.gh.calls() if "run list" in call]
-        self.assertEqual(len(commits), 2)
+        queries = [call for call in self.gh.calls() if call.startswith("run list ")]
+        commits = [call.split("--commit ")[1].split()[0] for call in queries]
+        self.assertEqual(len(commits), 3)
         self.assertNotEqual(commits[0], commits[1])
+        self.assertEqual(commits[2], commits[1])
+        self.assertIn("--branch master", queries[2])
+        self.assertIn("--event workflow_dispatch", queries[2])
         self.assertEqual(self.origin_master(), commits[1])
         self.assertEqual(self.origin_master(), self.lane_head())
         self.assertEqual(git(self.remote, "rev-parse", "lane"), commits[1])

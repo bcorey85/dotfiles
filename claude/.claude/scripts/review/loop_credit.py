@@ -4,8 +4,9 @@
     loop_credit.py record <repo> --base <ref> --reason <loop end reason> [--criteria-run]
 
 Run only for a loop that ended done with no blocker and no open finding. Prints {"credit": "recorded"} and exits 0,
-or {"credit": "<why no credit>"} and exits 1. Every credited ending needs a valid full-check receipt for the final
-tree: at the end of the round budget a passed one or a CI gate, or a green local suite or GitHub test run on a
+or {"credit": "<why no credit>"} and exits 1. Outside the round cap a confirmed base failure earns credit but
+leaves the check failed. Otherwise credit needs a valid full-check receipt for the final tree:
+at the end of the round budget a passed one or a CI gate, or a green local suite or GitHub test run on a
 tree the setting skipped; else any receipt the loop accepts. A receipt that defers to CI counts at the end of the
 round budget only when every unskipped GitHub run on the tree is green; on a criteria run it counts elsewhere
 only on the same condition. A refusal while no CI run covers the tree yet names the push-and-rerun handoff
@@ -64,6 +65,8 @@ def reason_refusal(repo, reason, criteria_run=False, base_ref=None):
         if handoff:
             return f"{problem}: the full check defers to CI and {ci_problem}{handoff}"
         return problem
+    if full_check_receipt.confirmed_base_failure(repo, base_ref):
+        return None
     problem = full_check_receipt.receipt_problem(repo, accepts_skipped=True)
     if problem:
         return f"no valid full check covers the final tree: {problem}"

@@ -15,9 +15,12 @@ allowed-tools: [Agent, Bash, Read, Write, Skill]
 1. **Start**, unless `$ARGUMENTS` starts with `resume`. Map `$ARGUMENTS` to the loop's inputs:
    - a `handoff:` block or a brief file in the session scratchpad: Write its text to `<run folder>/review-notes.txt`; it is the loop's notes
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
-   - `base=<ref>`: `<base>` is that ref and `<scope>` is `branch-exit`; else `<scope>` is `standalone`
-   - With no `base=`, `<base>` is the newest branch commit you reviewed before (none: the merge base with the default branch, `git merge-base HEAD <ref>`, with `<ref>` the remote's default branch, else the first that exists of `origin/master`, `origin/main`, `master`, `main`), uncommitted work included.
-   - `plan=<path>`: the plan
+   - `phase=<N>` re-reviews a committed `/code` phase. Require `plan=<path>` and no `base=`; otherwise stop.
+     From `<repo>` run `python3 ~/.claude/scripts/code/plan_edit.py review-base '<path>' '<N>'`. Stop on error.
+     Use the JSON `base`, `scope`, `plan` and `phase` as `<base>`, `<scope>`, `<plan>` and `<N>`. Keep them in `<run folder>/review-loop.md` for resume.
+   - `base=<ref>`: `<base>` is that ref and `<scope>` is `branch-exit`.
+   - Otherwise use `standalone` scope. `<base>` is the newest branch commit you reviewed before (none: the merge base with the default branch, `git merge-base HEAD <ref>`, with `<ref>` the remote's default branch, else the first that exists of `origin/master`, `origin/main`, `master`, `main`), uncommitted work included.
+   - `plan=<path>` without `phase=`: the plan
    - `+fast`: pass `model: "haiku"` to every reviewer and coder you dispatch
    - `--repo <absolute path>` when the work lives outside your cwd's repo: that path is `<repo>`
 

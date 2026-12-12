@@ -6,6 +6,7 @@ description: "The shared review loop compares the work tree at resume with the s
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T08:41:39-06:00"}
 seq: 1
 kind: "procedure-rule"
+asked: "2026-12-12: the user directed the session to fix #392 so review resume does not reapply a manual revert"
 components: ["agent/review-loop"]
 evidence: ["work incident"]
 watches: []
@@ -15,7 +16,7 @@ queue: "392"
 
 ## Change
 
-`skills/_shared/review-loop.md` Step 6 saves `ask_tree` in the loop state before handing back user asks. On resume it repeats Step 5's alternate-index snapshot. A mismatch or unavailable comparison blocks the run before a fix pass and requests a fresh review.
+`claude/.claude/skills/_shared/review-loop.md` Step 6 saves `ask_tree` in the loop state before handing back user asks. On resume it repeats Step 5's alternate-index snapshot. A mismatch or unavailable comparison blocks the run before a fix pass and requests a fresh review.
 
 ## Evidence
 

@@ -85,7 +85,7 @@ def fault_note(result):
 
 # Where the command came from, kept in the receipt's started row.
 ResolvedCheck = collections.namedtuple("ResolvedCheck", "command source")
-SOURCE_LOCAL = "local"
+SOURCE_LOCAL = full_check_receipt.SOURCE_LOCAL
 SOURCE_REPO = "repo"
 SOURCE_DISCOVERED = "discovered"
 MISSING_MODULE = re.compile(r"No module named '?([A-Za-z_][\w.]*)'?")

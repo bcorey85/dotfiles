@@ -10,15 +10,15 @@ Every row carries the `run_id` of one run and a `kind`:
             of a default check that hit a setup-fault or an environment gap, or was itself overridden), command (the
             command run), left_out (the Expected red steps it left out: [{"command", "until"}]).
   step      one per && step of the command run, written from the parsed command before it starts: index, step (its
-            text), runs_tests, scope (its lib/check_scope.py scope; a test step with scope "targeted"
-            voids the receipt).
+            text), runs_tests, scope (its lib/check_scope.py scope).
   finished  ts, result (full_check's result string), exit (of the whole command), timed_out, ci (the repo leaves its
             full suite to CI, or a caller's CI gate stood: full_check.standing_gate), satisfied (the run met the full
             check this phase owes: the command exited 0, there was no command to run, or a caller's CI gate stood
             (`not run (CI gate: <run>)`, only when lib/ci_run.py finds that the run verifies the tree; else
             `...; not verified: <reason>` and unsatisfied), or a caller or the suites-on-GitHub setting turned the check
             off (`not run (skipped by the caller)`, `not run (skipped by the suites-on-GitHub setting)`); a runner
-            summary that reports failures voids an exit 0),
+            summary that reports failures, or output that says a test command ran no test and shows no passed test,
+            voids an exit 0),
             ci_gate (present, true, only on a run where a caller's CI gate stood: full_check.standing_gate),
             skipped (present, true, only on a run the caller or the setting turned off; the review loop
             (review_driver, review_core) alone accepts such a receipt, so every other reader treats it as not run:
@@ -31,9 +31,10 @@ Every row carries the `run_id` of one run and a `kind`:
             lib/notes_paths.py left out; null when it cannot be taken).
 
 A receipt is valid for the current tree when the latest started run has a finished row that is satisfied, none of its
-test steps has scope "targeted" (an overridden run is let through), and the current tree, fingerprinted against its
-notes_base with the same log and the notes paths left out, equals its notes_tree. That holds whatever HEAD names, so
-a commit or an edit of plans and docs alone keeps the receipt, and any other change voids it. A row with no
+test steps has scope "targeted" unless the started row's source is `overridden` or `local` (`repo` and `discovered`
+stay refused), and the current tree, fingerprinted against its notes_base with the same log and the notes paths left
+out, equals its notes_tree. That holds whatever HEAD names, so a commit or an edit of plans and docs alone keeps the
+receipt, and any other change voids it. A row with no
 notes_tree is valid only while HEAD still names the commit in its head and its tree equals the current tree's.
 A later started run with no finished row (a killed run) leaves no older receipt valid.
 """
@@ -56,6 +57,11 @@ STARTED, STEP, FINISHED = "started", "step", "finished"
 # the default check, or an environment gap in it, or an earlier overridden run: its test steps are targeted by design,
 # so they do not void the receipt.
 SOURCE_OVERRIDDEN = "overridden"
+# The started row's source for a command from the user's own `Quality check (<repo>)` entry in CLAUDE.local.md. The
+# user named it, so a targeted test step in it does not void the receipt; one from a repo CLAUDE.md line or from
+# discovery does.
+SOURCE_LOCAL = "local"
+SCOPE_ACCEPTING_SOURCES = (SOURCE_OVERRIDDEN, SOURCE_LOCAL)
 SKIPPED_PROBLEM = "the caller skipped the full check"
 # The finished row's `skipped_by` for a run the suites-on-GitHub setting turned off, and the reader's text for it.
 SKIPPED_BY_SETTING = "setting"
@@ -362,12 +368,12 @@ def latest_receipt(repo, accepts_skipped=False):
     if not finished.get("satisfied"):
         return f"the latest full check run did not verify the tree: {finished.get('result')}", finished
 
-    # A declared check that names files, excludes tests or selects some in a test step is no full check. A step whose
+    # A targeted test step is refused unless the started row's source is in SCOPE_ACCEPTING_SOURCES. A step whose
     # scope cannot be read (a make call with a NAME=value argument) or that was scored none (cargo test, go test ./...,
     # unittest discover) is let through.
     scoped = next((row for row in rows if row.get("kind") == STEP and row.get("runs_tests")
                    and row.get("scope") == "targeted"), None)
-    if scoped is not None and started.get("source") != SOURCE_OVERRIDDEN:
+    if scoped is not None and started.get("source") not in SCOPE_ACCEPTING_SOURCES:
         return f"the latest full check run was scoped: `{scoped.get('step')}`", finished
 
     ran_on = finished.get("tree")

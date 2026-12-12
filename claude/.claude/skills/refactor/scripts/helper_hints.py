@@ -42,13 +42,20 @@ class Helper(NamedTuple):
     body: Counter
     references: frozenset
     members: frozenset
+    tokens: tuple
 
 
 def helper(name, line, parameters, doc, tokens, references, members=frozenset()):
     first = next((s.strip(" /*\t") for s in doc.splitlines() if s.strip(" /*\t")), "")
     words = frozenset(w.lower() for w in WORDS.findall(f"{name} {parameters} {first}") if len(w) > 2)
     return Helper(
-        name, line, words, sequence_similarity.ngram_counts(tokens, shape_clones.NGRAM_SIZE), references, members
+        name,
+        line,
+        words,
+        sequence_similarity.ngram_counts(tokens, shape_clones.NGRAM_SIZE),
+        references,
+        members,
+        tokens,
     )
 
 
@@ -159,6 +166,7 @@ def ranked_matches(added, catalog):
         return sum(1 + math.log((total + 1) / (1 + frequency[word])) for word in sorted(words))
 
     for new in added:
+        operators = shape_clones.calculation_operators(new.tokens)
         matches = []
         distinctive = {m for m in new.members if member_counts[m] <= max(1, total // 10)}
         for path, other in catalog:
@@ -167,16 +175,21 @@ def ranked_matches(added, catalog):
             shared = new.words & other.words
             same_shape = sum(new.body.values()) >= 32 and new.body == other.body
             overlap = distinctive & other.members
-            shared_members = (
-                len(overlap) * 2 >= max(len(new.members), len(other.members))
-                and {called for _, called in overlap} == {True, False}
+            shared_members = len(overlap) * 2 >= max(len(new.members), len(other.members)) and {
+                called for _, called in overlap
+            } == {True, False}
+            near = (
+                operators and abs(len(new.tokens) - len(other.tokens)) <= shape_clones.MAX_CALCULATION_EDITS
+                and shape_clones.calculation_distance(
+                    new.tokens, other.tokens, operators, shape_clones.calculation_operators(other.tokens)
+                ) is not None
             )
-            if not same_shape and len(shared) < 3 and not shared_members:
+            if not same_shape and len(shared) < 3 and not shared_members and not near:
                 continue
             lexical = weight(shared) / weight(new.words | other.words) if shared else 0
             body = sequence_similarity.multiset_similarity(new.body, other.body)
             text_match = len(shared) >= 3 and (lexical >= 0.5 or (lexical >= 0.35 and body >= 0.9))
-            if same_shape or text_match or (shared_members and body >= 0.75):
+            if same_shape or near or text_match or (shared_members and body >= 0.75):
                 matches.append((-(lexical + body), path, other.line, other.name))
         for _, path, line, name in sorted(matches)[: shape_clones.MAX_NEIGHBOURS]:
             yield f"{new.name}: {json.dumps(path)}:{line} {name}"
@@ -253,7 +266,9 @@ def main():
         matches = hints(json.load(sys.stdin), args.tools.resolve(strict=True), library)
         if matches:
             hook_input.emit_added_context(
-                "PreToolUse", f"Possible helpers under {json.dumps(str(library))}:\n" + "\n".join(matches)
+                "PreToolUse",
+                f"Possible helpers under {json.dumps(str(library))}. "
+                "Compare boundaries, defaults and guards before reuse:\n" + "\n".join(matches),
             )
     except Exception as error:
         # Advisory only: an incomplete edit or unavailable index must never block the write.

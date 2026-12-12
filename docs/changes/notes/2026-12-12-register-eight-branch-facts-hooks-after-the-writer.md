@@ -22,7 +22,7 @@ Removing just the eight entries from the parsed settings produced the same JSON 
 
 ## Result
 
-The settings route all eight events to the installed writer. Live event delivery still needs a session with the new settings.
+The settings contain eight hook registrations across seven event types. Live event delivery still needs verification in a session with the new settings. The existing `AskUserQuestion` denial means its hook remains dormant.
 
 ## Watch
 

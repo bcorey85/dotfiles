@@ -188,7 +188,9 @@ Then verify, in this order:
    and the passes together removed half or more of them, end the loop: reason `fix_gutted_change`.
 4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
    <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
-   with Bash `run_in_background: true`, and read its output at the exit notice. Its first line is `full check: <result>`. A `failed` result: dispatch the coder again with the
+   with Bash `run_in_background: true`, and read its output at the exit notice. Its first line is `full check: <result>`.
+   When the second line is `pre-existing failure: <commit>`, report it under `failed_check` and continue without a retry.
+   For any other `failed` result, dispatch the coder again with the
    one finding `The check command fails. Fix the cause. Its whole output, with the failing files, is in <log>.` plus the
    lines after the result line, then verify again. After two failing check passes in a row, end the loop:
    reason `check_still_failing`. A `setup fault` result ends the loop: reason `check_setup_fault`.

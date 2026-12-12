@@ -1,9 +1,9 @@
-"""The agent-evals queue as the merge gate's collapse check uses it: the open issues, the issues a branch is claimed
-under, and the collapse issue of a file, opened or updated through `gh_queue.py`.
+"""The merge gate's open-issue snapshot and its writes through gh_queue.py.
 
 Every failure to reach the queue is a QueueError that names the step, so the gate blocks and never lets a file grow
 unrecorded."""
 import os
+from typing import NamedTuple
 
 import ci_run
 import script_utils
@@ -22,48 +22,43 @@ class QueueError(Exception):
     """The queue could not be read or written; the message names the step."""
 
 
+class Issue(NamedTuple):
+    number: int
+    title: str
+    body: str
+    comments: tuple[str, ...]
+    hotfix: bool
+
+    @classmethod
+    def from_gh(cls, issue):
+        return cls(number=issue["number"], title=issue.get("title") or "", body=issue.get("body") or "",
+                   comments=tuple(comment.get("body") or "" for comment in issue.get("comments") or ()),
+                   hotfix=any(label.get("name") == HOTFIX_LABEL for label in issue.get("labels") or ()))
+
+    def claimed_on(self, branch):
+        return any(f"Branch: `{branch}`" in comment for comment in self.comments)
+
+    def covers(self, path):
+        """Automatic writes require the repo-relative path, not the basename hints gh_queue offers to a person."""
+        return self.title.startswith(COLLAPSE_TITLE_PREFIX) and (
+            self.title == f"{COLLAPSE_TITLE_PREFIX} {path}" or path in self.body)
+
+    def mentions(self, branch):
+        return any(f"`{branch}`" in text for text in (self.body, *self.comments))
+
+
 def queue_repo():
     return os.environ.get(QUEUE_REPO_ENV) or DEFAULT_QUEUE_REPO
 
 
 def read_open_issues(lane):
-    """The open issues of the queue repo as dicts with number, title, labels and comments."""
+    """Oldest first, so each file reuses the oldest matching issue in the same snapshot."""
     arguments = ["issue", "list", "--repo", queue_repo(), "--state", "open", "--limit", str(ISSUE_LIMIT),
                  "--json", ISSUE_FIELDS]
     issues, why = ci_run.read_gh_json(lane, arguments, READ_TIMEOUT_SECONDS)
     if issues is None:
         raise QueueError(f"the open queue issues cannot be read ({why})")
-    return issues
-
-
-def comment_bodies(issue):
-    return [comment.get("body") or "" for comment in issue.get("comments") or []]
-
-
-def issues_claimed_on(issues, branch):
-    """Every open issue whose claim comment names `branch`."""
-    marker = f"Branch: `{branch}`"
-    claimed = []
-    for issue in issues:
-        if any(marker in body for body in comment_bodies(issue)):
-            claimed.append(issue)
-    return claimed
-
-
-def is_hotfix(issue):
-    return any(label.get("name") == HOTFIX_LABEL for label in issue.get("labels") or [])
-
-
-def collapse_issue_for(issues, file_path):
-    """The oldest open collapse issue whose title is `Collapse <file_path>` or whose body holds the full repo-relative
-    `file_path`, or None. A file name alone never matches: another file may share it."""
-    for issue in sorted(issues, key=lambda item: item["number"]):
-        title = issue.get("title") or ""
-        if not title.startswith(COLLAPSE_TITLE_PREFIX):
-            continue
-        if title == f"{COLLAPSE_TITLE_PREFIX} {file_path}" or file_path in (issue.get("body") or ""):
-            return issue
-    return None
+    return sorted(map(Issue.from_gh, issues), key=lambda issue: issue.number)
 
 
 def run_gh_queue(lane, arguments):
@@ -78,23 +73,14 @@ def run_gh_queue(lane, arguments):
     return finished.stdout.strip()
 
 
-def sighting_text(branch, finding):
-    return (f"Branch `{branch}` grows {finding.path} by {finding.net_growth} net lines: {finding.line_count} lines "
-            f"(limit {finding.limit}), {finding.fix_commits} fix commits in the churn window.")
-
-
 def record_collapse(lane, issues, branch, finding):
-    """Open the collapse issue of the finding's file, or note the branch on the open one; the issue's number or url.
-    A branch already noted on the issue is not noted again."""
-    text = sighting_text(branch, finding)
-    existing = collapse_issue_for(issues, finding.path)
-    if existing is None:
-        arguments = ["new", f"{COLLAPSE_TITLE_PREFIX} {finding.path}", "--kind", "chore", "--direction",
-                     "convergent", "--source", finding.path, "--origin", "session", "--body", text]
-        return run_gh_queue(lane, arguments)
-    number = str(existing["number"])
-    texts = [existing.get("body") or "", *comment_bodies(existing)]
-    if any(f"`{branch}`" in body for body in texts):
-        return f"#{number}"
-    run_gh_queue(lane, ["progress", number, text])
-    return f"#{number}"
+    """Open a collapse issue or record this branch once on the existing one. Return its URL or number."""
+    text = (f"Branch `{branch}` grows {finding.path} by {finding.net_growth} net lines: {finding.line_count} lines "
+            f"(limit {finding.limit}), {finding.fix_commits} fix commits in the churn window.")
+    for issue in issues:
+        if issue.covers(finding.path):
+            if not issue.mentions(branch):
+                run_gh_queue(lane, ["progress", str(issue.number), text])
+            return f"#{issue.number}"
+    return run_gh_queue(lane, ["new", f"{COLLAPSE_TITLE_PREFIX} {finding.path}", "--kind", "chore", "--direction",
+                               "convergent", "--source", finding.path, "--origin", "session", "--body", text])

@@ -28,6 +28,7 @@ import tree_sitter_xml
 MIN_BODY_TOKENS = 16
 # A near match is within one token edit per this many tokens, and at least one edit.
 TOKENS_PER_EDIT = 20
+MAX_CALCULATION_EDITS = 4
 MAX_SHAPE_PAIRS = 30
 MAX_CATALOG_FUNCTIONS = 12
 BRANCH_CATALOG_HEADING = "Nearest other functions for each function this branch added:"
@@ -319,6 +320,48 @@ def same_place(first, second):
     return first.first_line <= second.last_line and second.first_line <= first.last_line
 
 
+# Short accessors have little left after normalization. Compound calculations
+# retain operators even when every local name changes.
+OPERATORS = {"Add", "Sub", "Mult", "Div", "FloorDiv", "Mod", "Lt", "LtE", "Gt", "GtE", "Eq", "NotEq", "And", "Or",
+             "+", "-", "*", "/", "%", "<", "<=", ">", ">=", "==", "!=", "===", "!==", "&&", "||", "??"}
+
+
+def calculation_operators(tokens):
+    """Number of operators in a short calculation, or zero for wrappers, JSX and other shapes."""
+    if not 10 <= len(tokens) <= 64 or "</" in tokens or "/>" in tokens or "</>" in tokens:
+        return 0
+    operators = sum(token in OPERATORS for token in tokens)
+    literal_call = ("Call" in tokens and "Constant" in tokens and "Assign" not in tokens) or (
+        "ATTR" in tokens and "LIT" in tokens
+    )
+    if operators >= 2 or (operators == 1 and literal_call):
+        return operators
+    return 0
+
+
+def calculation_distance(first, second, operators, other_operators):
+    """One substitution, or an extra operation or conditional guard around an unchanged calculation."""
+    delta = abs(len(first) - len(second))
+    if not operators or not other_operators or delta > MAX_CALCULATION_EDITS:
+        return None
+    if delta <= 1:
+        return sequence_similarity.edit_distance_within(first, second, 1)
+    shorter, longer = (first, second) if len(first) < len(second) else (second, first)
+    # '- 1' adds BinOp, Sub and Constant in Python, two tokens in TS. A ternary adds up to four.
+    guard = "IfExp" if longer[0] == "arguments" else "?"
+    operation = operators != other_operators and delta <= (3 if guard == "IfExp" else 2)
+    if not operation and longer.count(guard) == shorter.count(guard):
+        return None
+    remaining = iter(longer)
+    return delta if all(token in remaining for token in shorter) else None
+
+
+def _calculation_operators(function):
+    if function.path.endswith((".py", ".ts", ".tsx")):
+        return calculation_operators(function.tokens)
+    return 0
+
+
 def is_comparable(function):
     return len(function.tokens) >= MIN_BODY_TOKENS
 
@@ -340,13 +383,19 @@ def _is_pairable(changed, other, seen):
 def _pairs_of(changed, by_length, seen):
     """The ShapePairs of one changed function; adds each pair's key to `seen`."""
     length = len(changed.tokens)
-    limit = max(1, length // TOKENS_PER_EDIT)
+    limit = max(1, length // TOKENS_PER_EDIT) if is_comparable(changed) else 0
+    operators = _calculation_operators(changed)
+    radius = max(limit, MAX_CALCULATION_EDITS) if operators else limit
     pairs = []
-    for other_length in range(length - limit, length + limit + 1):
-        for other in by_length.get(other_length, ()):
+    for other_length in range(length - radius, length + radius + 1):
+        for other, other_operators in by_length.get(other_length, ()):
             if not _is_pairable(changed, other, seen):
                 continue
-            distance = sequence_similarity.edit_distance_within(changed.tokens, other.tokens, limit)
+            distance = None
+            if limit and is_comparable(other) and abs(length - other_length) <= limit:
+                distance = sequence_similarity.edit_distance_within(changed.tokens, other.tokens, limit)
+            elif operators and other_operators:
+                distance = calculation_distance(changed.tokens, other.tokens, operators, other_operators)
             if distance is None:
                 continue
             seen.add(pair_key(changed, other))
@@ -356,16 +405,17 @@ def _pairs_of(changed, by_length, seen):
 
 def find_pairs(changed_functions, functions):
     """ShapePairs of each changed function against the repo's functions: same tokens, or within one token edit per
-    TOKENS_PER_EDIT tokens. Two test files pair with nothing: parallel test setup is incidental similarity."""
+    TOKENS_PER_EDIT tokens, or one small calculation edit. Two test files never pair."""
     by_length = {}
     for function in functions:
-        if is_comparable(function):
-            by_length.setdefault(len(function.tokens), []).append(function)
+        operators = _calculation_operators(function)
+        if is_comparable(function) or operators:
+            by_length.setdefault(len(function.tokens), []).append((function, operators))
 
     pairs = []
     seen = set()
     for changed in changed_functions:
-        if is_comparable(changed):
+        if is_comparable(changed) or _calculation_operators(changed):
             pairs.extend(_pairs_of(changed, by_length, seen))
     return sorted(pairs, key=lambda pair: (pair.distance, pair.changed.path, pair.changed.first_line,
                                            pair.other.path, pair.other.first_line))
@@ -523,6 +573,7 @@ def print_candidates(result):
     renamed = [pair for pair in listed if pair.distance == 0]
     near = [pair for pair in listed if pair.distance > 0]
     lines = ["Candidate shape clones (function bodies compared with names, attribute names and literals stripped):"]
+    lines.append("Compare boundaries, defaults and guards before reuse; matching shapes can behave differently.")
     if renamed:
         lines += pair_section(renamed, "Renamed copy (same normalized body):", lambda pair: "")
     if near:

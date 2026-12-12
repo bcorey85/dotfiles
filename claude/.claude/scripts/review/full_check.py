@@ -44,8 +44,9 @@ found; ...)`, followed by a `note:` line that says how to name one.
 Every run writes the full-check receipt (lib/full_check_receipt.py): a started row before the check starts, one row per
 && step (none when there is no command to run), and a finished row with the exit and the tree fingerprint after the
 check ran (the `tree:` line). The receipt is satisfied by an exit 0, except when the runner's summary reports failures
-(`failed (exit 0, ...)`; a missing summary does not change it), and by a caller's or the setting's skip, which runs
-no command. The gates read the receipt, never this output.
+(`failed (exit 0, ...)`) or the output says a test command ran no test (even when the result reads `passed (check
+only; CI runs the full suite)`); a missing summary does not change it. A caller's or the
+setting's skip, which runs no command, also satisfies it. The gates read the receipt, never this output.
 Tracked files the command rewrote and files it created are left in place and named (`changed by the check: <paths>`,
 `created by the check: <paths>`). A file that held edits before the check and was rewritten is named on its own line
 (`rewrote edited files: <paths>`). Exit 0 with a runner summary that counts failures is a failure.
@@ -387,10 +388,11 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     if verdict == check_output.NOT_RUN:
         return finish(NOT_RUN_TIMEOUT, tail, None)
     if exit_code == 0:
-        # An exit 0 satisfies the receipt unless the runner's summary reports failures (a swallowed red suite). No
-        # summary at all leaves the verdict to the exit code.
+        # An exit 0 satisfies the receipt unless the runner's summary reports failures (a swallowed red suite) or the
+        # output says no test ran. No summary at all leaves the verdict to the exit code.
         result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), in_ci)
-        return finish(result, result_tail, 0, satisfied=result != FAILED_EXIT_ZERO)
+        satisfied = result != FAILED_EXIT_ZERO and verdict != check_output.NO_TESTS_RAN
+        return finish(result, result_tail, 0, satisfied=satisfied)
 
     result, failure_lines = failed_run_result(repo, base or DEFAULT_DIFF_BASE, exit_code, output, tail)
     signature = failure_evidence(repo, check_command, log, base, start, result, output, details, env)

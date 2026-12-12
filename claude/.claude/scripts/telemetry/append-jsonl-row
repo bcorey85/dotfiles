@@ -20,7 +20,7 @@
 # Files, each overridden by the variable beside it:
 #   review_finding, review_run  ~/.claude/review-findings.jsonl  REVIEW_FINDINGS_FILE
 #   escape_text                 ~/.claude/escape-text.jsonl      ESCAPE_TEXT_FILE
-#     (a review_escape row's catch text and its miss_reason, written by log-escape)
+#     (a review_escape row's catch text and its miss_reason, written by log_escape.py)
 #   review_metrics              ~/.claude/review-metrics.jsonl   REVIEW_METRICS_FILE
 #   review_escape               ~/.claude/review-escapes.jsonl   REVIEW_ESCAPES_FILE
 #   spec_run                    ~/.claude/spec-runs.jsonl        SPEC_RUNS_FILE

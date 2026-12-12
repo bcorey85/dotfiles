@@ -9,7 +9,7 @@ kind: "fix"
 components: ["script/escape-rows"]
 evidence: ["reproduction"]
 watches: []
-test: ""
+test: "tests/scripts/test_log_escape.py::LogEscapeTest.test_an_escape_is_written_as_two_rows_with_desc_only_in_the_text_row"
 ---
 
 ## Change
@@ -19,6 +19,8 @@ holds credit for the branch, and `lib/miss_reason.py` names why the review misse
 `telemetry/log_escape.py` writes the escape row from those. `lib/worktree_snapshot.py` gains
 `save_snapshot`. The review-findings path lives in `lib/review_findings_file.py`, shared with
 `tools/deferred_findings.py`, and `lib/branch_identity.py` reads git through `script_core.git_output`.
+
+The append-jsonl-row header and the `tests/changed_scope.py` comment name `log_escape` in place of the deleted `log-escape`.
 
 ## Evidence
 

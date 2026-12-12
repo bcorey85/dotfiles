@@ -5,11 +5,11 @@ title: "Skills call the escape, verdict and branch-row scripts"
 description: "Skills call the escape, verdict and branch-row scripts and no longer write escape fields by hand."
 generated: {"by": "claude-code/claude-sonnet-5-5", "at": "2026-12-11T18:23:20-06:00"}
 seq: 17
-kind: "fix"
+kind: "procedure-rule"
 components: ["skill/escape", "skill/commit", "skill/close-branch", "skill/review-findings", "skill/refactor", "skill/cc", "skill/pr-comments", "skill/audit", "skill/eng-spec", "script/claude-md"]
 evidence: ["census"]
 watches: []
-test: ""
+proof: ["2026-12-11 run: `sh claude/.claude/scripts/tools/rule-anchors.sh check` printed no STALE or UNANCHORED line and exited 0 over the edited skill files; `python3 claude/.claude/scripts/telemetry/log_escape.py --help` and `log_branch_row.py --help` print the usage the skill text calls"]
 ---
 
 ## Change
@@ -18,7 +18,7 @@ Skill prompt texts under claude/.claude/skills now call the scripts. The escape,
 
 ## Evidence
 
-census: the change is read from git diff --stat of the unstaged files under claude/.claude. No test or run was made for this note.
+census: the change is read from git diff --stat of the files under claude/.claude. The proof is the rule-anchors run and the two --help runs named in the proof list.
 
 ## Result
 

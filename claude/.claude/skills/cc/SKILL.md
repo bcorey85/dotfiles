@@ -52,7 +52,7 @@ The user's comments come from two readers, Neovim and hunk. Both are explicit us
 
 5. **Hand off the `change` entries to `/review findings=`.** Skip when the bucket is empty — an all-questions queue never invokes `/review`. Invoke the `/review` skill via the Skill tool (`skill: "review"`) with `args` that start with `findings=`, then:
    - The `change` entries — each with `path`, `line`, `body`, and its `id`. Never pass a `question` entry to `/review`; a coder handed a question will answer it with a diff.
-   - Note these are **user-authored review comments** (explicit requests, not suggestions). Never pass source to `/review` or let it rank work.
+   - Note these are **user-authored review comments** (explicit requests, not suggestions). Never pass source to `/review` or let it rank work. Mark each `change` entry user-reported, except a new requirement or change of direction.
    - Any `+fast` / `+deep` modifier parsed in step 1.
 
    Let `/review` run its full pipeline.
@@ -70,14 +70,5 @@ The user's comments come from two readers, Neovim and hunk. Both are explicit us
    ```
 
    Skip a call entirely when that source has no ids. Pass the `id` of every entry that was **fixed**, **answered**, or **skipped after triage** (note skip reasons in the summary). Do **NOT** pass ids of **deferred** entries — they stay in the queue for next time.
-7. **Log escapes.** Every comment that resulted in a real fix is ground truth: the human caught something the automated gates blessed. For each entry **fixed** (not answered, not skipped-as-FP, not deferred), log one line. A run with no `change` entries logs nothing here.
 
-   ```bash
-   ~/.claude/scripts/telemetry/log-escape stage_found=cc gate_missed=review class=<bug|smell|duplication|plan-drift|test-gap|docs|other> level=<must-fix|should-fix|nit> [rule_id=<pack>:<rule>] lane=<eng-spec|code|other> guard=<...> miss_reason=<...> desc="<comment gist>" file=<path>
-   ```
-
-   `class`: a comment that says a comment, doc or description is false or stale about the code is `docs`, never `smell` or `other`. `guard` is the ratchet rung and `miss_reason` the label; before you pick either, read `~/.claude/skills/_shared/escape-ratchet.md` (batch `guard` by `class` across the resolved comments); surface the proposed guard in step 8's summary and apply it on approval.
-
-   `stage_found=cc` for BOTH sources — same stage, different reader. Classify `class` from the comment body, and when unsure, `other`. `lane` from planning artifacts (eng-spec doc → `eng-spec`, else `code`); ask only when genuinely ambiguous. Do NOT log comments that were new requirements or changed direction — a gate can't miss information it never had.
-
-8. **Summarize** for the user: which comments were fixed, which were answered, which were skipped (with reasons), which were deferred and why, and the stale-dropped count (if any). State that the resolve happened.
+7. **Summarize** for the user: which comments were fixed, which were answered, which were skipped (with reasons), which were deferred and why, and the stale-dropped count (if any). State that the resolve happened.

@@ -221,8 +221,7 @@ run rules:
 - Delete, move or kill nothing. Create no file yourself: your only write is a Manual Verification checkbox line, and command output you redirect to a file, which goes only under <run folder>. Test runs keep the default TMPDIR: never set TMPDIR.
 ```
 
-Its verdict rows give `criteria`: PASS when every AC has a covered row, NEEDS CHANGES when any row is a gap,
-NA when it could not check. List the gaps, the deferred rows and the human-only checklist.
+Save its report to `<run folder>/verifier-report.md` and run `python3 ~/.claude/scripts/lib/verifier_rows.py record --repo '<repo>' --base <base> --criteria '<criteria label>' --report '<run folder>/verifier-report.md'`. `criteria` comes from its output: PASS, NEEDS CHANGES, or NA when it could not check. List the gaps, the deferred rows and the human-only checklist it prints.
 
 ## Rows
 

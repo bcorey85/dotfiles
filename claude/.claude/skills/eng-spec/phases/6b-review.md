@@ -47,11 +47,11 @@ diff and what it touches, not a fresh read.
     cross-reference the repair touched — a stale pointer left by a repair returns
     as the next round's finding.
 
-20b. **Log every real blocker and GAP** — one line each. Not a nit, not out-of-scope, **never an `ALT`** (counted on the row below). Before you pick `guard=`, read `~/.claude/skills/_shared/escape-ratchet.md` for the rung: `check` when a finalization command would catch it, else `none`.
+20b. **Log each round.** One run row:
+    `~/.claude/skills/review/log-review-finding kind=run lane=eng-spec scope=standalone iter=<round> gate=plan-reviewer n_findings=<n> result=<PASS|PASS WITH WARNINGS|NEEDS CHANGES>`
 
-    ```bash
-    ~/.claude/scripts/telemetry/log-escape stage_found=plan-review gate_missed=eng-spec class=<correctness|test-gap|security|perf|other> level=<must-fix|should-fix|nit> guard=<check|none> desc="<finding gist>"
-    ```
+    One finding row per blocker and GAP, never an `ALT`:
+    `~/.claude/skills/review/log-review-finding kind=finding lane=eng-spec scope=standalone iter=<round> gate=plan-reviewer disposition=fix class=<correctness|test-gap|security|perf|other> 'file=unlocated' line=0 actioned=fixed level=<must-fix|should-fix|nit> 'desc=<gist>'`
 
 21. **Log the plan.** One row, once, now that the plan is final:
 
@@ -72,8 +72,6 @@ diff and what it touches, not a fresh read.
     - `falsified` is how many factual claims its sweep found wrong and repaired.
     - `plan_review_findings` is blocker plus GAP across every round of step 20.
     - `plan_review_alts` and `..._taken` are alternatives raised and accepted.
-
-    Zero is a real answer for every one of them and must be logged as such.
 
     Log `verdict=abandoned` instead if the plan is dropped after research.
 

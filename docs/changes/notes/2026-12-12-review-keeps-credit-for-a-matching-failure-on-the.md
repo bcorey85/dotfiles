@@ -8,6 +8,7 @@ seq: 5
 kind: "procedure-rule"
 components: ["agent/review-loop"]
 evidence: ["census"]
+asked: "2026-12-12: The user approved proceeding with issue 351 to preserve review credit for verified out-of-scope failures on the base commit."
 watches: []
 proof: ["2026-12-12: full_check.py on clean 36aa561e76cf58a095abbb336e43f167efeffe3b and its child printed full check: failed (exit 1) twice, then pre-existing failure: 36aa561e76cf58a095abbb336e43f167efeffe3b on the child. loop_credit.py record returned recorded."]
 queue: "351"
@@ -15,7 +16,7 @@ queue: "351"
 
 ## Change
 
-The prose review loop reports a matching base failure instead of sending the coder back to fix it. Only direct, unfiltered unittest runs in flat Python checkouts qualify. Every changed file must be a root Python module outside discovery and its statically resolved imports. Packages, unknown dependencies and pytest runs do not qualify.
+`claude/.claude/skills/_shared/review-loop.md` reports a matching base failure instead of sending the coder back to fix it. `claude/.claude/skills/review-findings/SKILL.md` waits only for unresolved failures. Only direct, unfiltered unittest runs in flat Python checkouts qualify. Every changed file must be a root Python module outside discovery and its statically resolved imports. Packages, unknown dependencies and pytest runs do not qualify.
 
 Credit requires the same command and failure report, including assertion details and counts. The loop rechecks the exact clean base run in this worktree or its main checkout before recording credit. The round limit still requires a passing check or CI coverage.
 

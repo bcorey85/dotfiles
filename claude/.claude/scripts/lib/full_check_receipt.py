@@ -17,7 +17,8 @@ Every row carries the `run_id` of one run and a `kind`:
             (`not run (CI gate: <run>)`, only when lib/ci_run.py finds that the run verifies the tree; else
             `...; not verified: <reason>` and unsatisfied), or a caller or the suites-on-GitHub setting turned the check
             off (`not run (skipped by the caller)`, `not run (skipped by the suites-on-GitHub setting)`); a runner
-            summary that reports failures, or output that says a test command ran no test, voids an exit 0),
+            summary that reports failures, or output that says a test command ran no test and shows no passed test,
+            voids an exit 0),
             ci_gate (present, true, only on a run where a caller's CI gate stood: full_check.standing_gate),
             skipped (present, true, only on a run the caller or the setting turned off; the review loop
             (review_driver, review_core) alone accepts such a receipt, so every other reader treats it as not run:

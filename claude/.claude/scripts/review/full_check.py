@@ -19,9 +19,10 @@ after the result line. When they leave out the whole command, nothing runs and t
 
 The check runs inside the shared capped slice when the machine has a systemd user manager. Runs the command in one
 shell in the repo, output to the log, and prints `full check: <result>` first: `passed`, `unverified (exit 0, no test
-result shown)` when the command exited 0 but printed no test runner's own summary line or ran no test, `failed (exit N)`
-with the failing step's lines after it (on a lint error, each lint error with its file:line, the failing-test lines
-(FAIL lines, ERROR lines that name a test, vitest's leading-space FAIL and x lines) and the `FAILED: <steps>`
+result shown)` when the command exited 0 but printed no test runner's own summary line or ran no test (in a CI repo
+too), `failed (exit N)` with the failing step's lines after it (on a lint error, each lint error with its file:line,
+the failing-test lines (FAIL lines, ERROR lines that name a test, vitest's leading-space FAIL and x lines) and the
+`FAILED: <steps>`
 step-summary lines; else the failing tests and the log's last lines), `setup fault (exit N)` with the same when the
 environment could not run the check (an exit 126, or an exit 127 that names no missing program, a runner that cannot
 start, no package manifest, no test found, a package-manager or engine version mismatch), `setup fault (test database
@@ -38,15 +39,15 @@ the changed files; the suites-on-GitHub setting skipped the rest)` with each lin
 (format_files.lint_problems) fail on the files changed against `--base` in that skipped run, `not run (the change
 touches no part of the discovered check)` when `--base` is given and the paths changed against it touch none of the
 discovered check's parts (no `note:` line follows), `passed (check only; CI runs the full suite)` when that repo's check
-exits 0 with no runner summary or ran no test. A `passed` or `unverified` result is followed by `summary: <the runner
-summary lines joined with " | ">` or `summary: not found`. With no check resolved the result is `not run (no check
-found; ...)`, followed by a `note:` line that says how to name one.
+exits 0 with no runner summary (a run that ran no test reads `unverified` there too). A `passed` or `unverified`
+result is followed by `summary: <the runner summary lines joined with " | ">` or `summary: not found`. With no
+check resolved the result is `not run (no check found; ...)`, followed by a `note:` line that says how to name one.
 Every run writes the full-check receipt (lib/full_check_receipt.py): a started row before the check starts, one row per
 && step (none when there is no command to run), and a finished row with the exit and the tree fingerprint after the
 check ran (the `tree:` line). The receipt is satisfied by an exit 0, except when the runner's summary reports failures
-(`failed (exit 0, ...)`) or the output says a test command ran no test (even when the result reads `passed (check
-only; CI runs the full suite)`); a missing summary does not change it. A caller's or the
-setting's skip, which runs no command, also satisfies it. The gates read the receipt, never this output.
+(`failed (exit 0, ...)`) or the output says a test command ran no test and shows no passed test (a run that also
+passed tests keeps its receipt; a CI repo's no-test run reads `unverified`); a missing summary does not change it. A
+caller's or the setting's skip, which runs no command, also satisfies it. The gates read the receipt, never this output.
 Tracked files the command rewrote and files it created are left in place and named (`changed by the check: <paths>`,
 `created by the check: <paths>`). A file that held edits before the check and was rewritten is named on its own line
 (`rewrote edited files: <paths>`). Exit 0 with a runner summary that counts failures is a failure.
@@ -141,7 +142,7 @@ from full_check_base import (
     resolved_check,
     setup_cfg_names,
 )
-from test_run_output import MAX_RUNNER_SUMMARIES, runner_summaries
+from test_run_output import MAX_RUNNER_SUMMARIES, passed_test_count, runner_summaries
 from toml_file import read_toml
 from worktree_snapshot import CHANGE_KINDS, changes_since, take
 
@@ -389,9 +390,11 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         return finish(NOT_RUN_TIMEOUT, tail, None)
     if exit_code == 0:
         # An exit 0 satisfies the receipt unless the runner's summary reports failures (a swallowed red suite) or the
-        # output says no test ran. No summary at all leaves the verdict to the exit code.
-        result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), in_ci)
-        satisfied = result != FAILED_EXIT_ZERO and verdict != check_output.NO_TESTS_RAN
+        # run ran no test: the output says so and shows no passed test. A step or package that ran none beside tests
+        # that passed keeps the receipt. No summary at all leaves the verdict to the exit code.
+        ran_no_test = verdict == check_output.NO_TESTS_RAN and passed_test_count(output) == 0
+        result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), in_ci, ran_no_test)
+        satisfied = result != FAILED_EXIT_ZERO and not ran_no_test
         return finish(result, result_tail, 0, satisfied=satisfied)
 
     result, failure_lines = failed_run_result(repo, base or DEFAULT_DIFF_BASE, exit_code, output, tail)
@@ -434,10 +437,13 @@ def changed_files_lint_output(repo, base):
     return "\n".join(f"$ {command}\n{output}" for command, output in problems)
 
 
-def clean_exit_result(verdict, output, tail, has_summaries, in_ci):
-    """(result, the lines that show it) for a check whose command exited 0, from check_output.check_verdict."""
+def clean_exit_result(verdict, output, tail, has_summaries, in_ci, ran_no_test):
+    """(result, the lines that show it) for a check whose command exited 0, from check_output.check_verdict. A run
+    that ran no test is UNVERIFIED, in a CI repo too."""
     if verdict == check_output.FAILED_EXIT_ZERO:
         return FAILED_EXIT_ZERO, tail_with_failing_tests(output, tail)
+    if ran_no_test:
+        return UNVERIFIED, tail
     if verdict == check_output.PASSED and has_summaries:
         return PASSED, tail
     return (CHECK_ONLY_PASSED if in_ci else UNVERIFIED), tail

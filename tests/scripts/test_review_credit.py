@@ -73,6 +73,12 @@ class ReviewCreditCli(unittest.TestCase):
         )
         return finished.returncode, json.loads(finished.stdout)
 
+    def seed_credit(self, *, base=None, target="HEAD", by="review"):
+        with mock.patch.dict(os.environ, self.env):
+            row = review_credit.write_credit(self.repo, base_ref=base, target=target, by=by, by_label=True)
+        self.assertIsNotNone(row)
+        return row
+
     def advance_origin_master(self, rel_path="other.py", content="other-updated\n"):
         other = pathlib.Path(self.directory) / "other-clone"
         self.run_git(self.directory, "clone", "-q", str(self.remote), str(other))
@@ -83,10 +89,16 @@ class ReviewCreditCli(unittest.TestCase):
         self.run_git(other, "push", "-q", "origin", "master")
         self.run_git(self.repo, "fetch", "-q", "origin")
 
+    def test_direct_record_cannot_grant_review_credit(self):
+        attempt = subprocess.run([sys.executable, str(SCRIPT), "record", str(self.repo)],
+                                 env=self.env, capture_output=True, text=True)
+
+        self.assertNotEqual(attempt.returncode, 0)
+        _, checked = self.run_cli("check", str(self.repo), "--worktree")
+        self.assertEqual(checked["status"], "no-record")
+
     def test_clean_merge_of_base_keeps_credit(self):
-        code, rec = self.run_cli("record", str(self.repo), "--committed", "--by", "agy")
-        self.assertEqual(code, 0)
-        self.assertTrue(rec["recorded"])
+        self.seed_credit(by="agy")
 
         self.advance_origin_master()
         self.run_git(self.repo, "merge", "-q", "--no-edit", "origin/master")
@@ -106,11 +118,11 @@ class ReviewCreditCli(unittest.TestCase):
         self.assertIsNone(self.last_reviewed())
 
     def test_last_reviewed_commit_is_the_newest_commit_a_credit_matches(self):
-        self.run_cli("record", str(self.repo), "--committed")
+        self.seed_credit()
         first = self.head_sha()
         self.write_file("app.py", "feature-two\n")
         self.run_git(self.repo, "commit", "-q", "-am", "second")
-        self.run_cli("record", str(self.repo), "--committed")
+        self.seed_credit()
         second = self.head_sha()
         self.write_file("other.py", "other-two\n")
         self.run_git(self.repo, "commit", "-q", "-am", "unreviewed")
@@ -121,15 +133,14 @@ class ReviewCreditCli(unittest.TestCase):
         self.assertNotEqual(found, first)
 
     def test_last_reviewed_commit_is_none_when_no_commit_matches_a_credit(self):
-        self.run_cli("record", str(self.repo), "--committed")
+        self.seed_credit()
         self.write_file("app.py", "feature-edited-after-review\n")
         self.run_git(self.repo, "commit", "-q", "--amend", "-a", "-m", "feature change, edited")
 
         self.assertIsNone(self.last_reviewed())
 
     def test_hand_edit_inside_merge_commit_voids_credit(self):
-        code, _ = self.run_cli("record", str(self.repo), "--committed")
-        self.assertEqual(code, 0)
+        self.seed_credit()
 
         self.advance_origin_master()
         self.run_git(self.repo, "merge", "-q", "--no-commit", "origin/master")
@@ -142,8 +153,7 @@ class ReviewCreditCli(unittest.TestCase):
         self.assertEqual(chk["status"], "changed")
 
     def test_post_review_change_note_keeps_credit(self):
-        code, _ = self.run_cli("record", str(self.repo), "--committed")
-        self.assertEqual(code, 0)
+        self.seed_credit()
 
         self.write_file("docs/changes/notes/2026-12-06-note.md", "# change note\n")
         self.run_git(self.repo, "add", "docs/changes/notes/2026-12-06-note.md")
@@ -154,8 +164,7 @@ class ReviewCreditCli(unittest.TestCase):
         self.assertEqual(chk["status"], "matched")
 
     def test_a_work_tree_check_after_a_committed_credit_reports_matched(self):
-        code, _ = self.run_cli("record", str(self.repo), "--committed")
-        self.assertEqual(code, 0)
+        self.seed_credit()
 
         code, chk = self.run_cli("check", str(self.repo), "--worktree")
         self.assertEqual(code, 0)
@@ -170,9 +179,8 @@ class ReviewCreditCli(unittest.TestCase):
         self.run_git(self.repo, "commit", "-q", "-am", "third")
         folded = self.run_git(self.repo, "commit-tree", second_tree, "-p", first, "-m", "folded").stdout.strip()
 
-        code, rec = self.run_cli("record", str(self.repo), "--base", folded, "--committed")
-        self.assertEqual(code, 0)
-        self.assertEqual(rec["credit"]["base_ref"], first)
+        rec = self.seed_credit(base=folded)
+        self.assertEqual(rec["base_ref"], first)
 
         self.run_git(self.repo, "reflog", "expire", "--expire=now", "--all")
         self.run_git(self.repo, "gc", "-q", "--prune=now")
@@ -185,8 +193,7 @@ class ReviewCreditCli(unittest.TestCase):
         self.assertEqual(chk["status"], "matched")
 
     def test_a_row_whose_stored_merge_base_is_off_head_history_is_skipped(self):
-        code, _ = self.run_cli("record", str(self.repo), "--committed")
-        self.assertEqual(code, 0)
+        self.seed_credit()
 
         master_tree = self.run_git(self.repo, "rev-parse", "master^{tree}").stdout.strip()
         side = self.run_git(self.repo, "commit-tree", master_tree, "-p", "master", "-m", "side").stdout.strip()
@@ -205,8 +212,7 @@ class ReviewCreditCli(unittest.TestCase):
     def test_split_commits_of_reviewed_worktree_keeps_credit(self):
         self.write_file("a.py", "part-a\n")
         self.write_file("b.py", "part-b\n")
-        code, _ = self.run_cli("record", str(self.repo))
-        self.assertEqual(code, 0)
+        self.seed_credit(target=None)
 
         self.run_git(self.repo, "add", "a.py")
         self.run_git(self.repo, "commit", "-q", "-m", "part a")

@@ -4,7 +4,7 @@ change_type: "changed"
 title: "Plan verifier can run browser checks"
 description: "The plan verifier can run browser checks from the terminal instead of leaving every UI check to a person."
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T14:47:11-06:00"}
-seq: 41
+seq: 42
 kind: "user-rule"
 components: ["agent/plan-verifier"]
 evidence: ["user rule"]

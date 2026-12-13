@@ -18,6 +18,8 @@ proof: ["2026-12-12: The packet test failed against fb4845edb, then passed with 
 
 `/code` reads the plan's Domain Language section and word rulings before each coder dispatch, including resume. The review loop and the blocking fix at branch close use the same reader. Phase-only plan limits apply only in phase scope. The scripted packet and fix prompt use the reader directly.
 
+The coder follows a supplied packet first. The fallback reading list and plan-impact conditions are unchanged.
+
 ## Evidence
 
 The live packet template selected shared sections only by citation. The earlier scripted packet reproduced that omission and neither path required the word rulings in the decision log. A later ruling can also live in Plan Deviations.

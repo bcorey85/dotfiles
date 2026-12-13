@@ -1,7 +1,7 @@
-"""domain_language.py: the plan's domain-language format: the form of a word ruling line, its check, and the check
-of a spec's `## Domain Language` section. Both checks run only in a repo that tracks a glossary, and neither reads it.
+"""Plan terms for coders and plan_check.py. The plan check requires a domain-language section only for specs in
+repos with a tracked glossary. Neither the check nor the handoff reads the glossary.
 
-    python3 ~/.claude/scripts/lib/domain_language.py <plan>
+    python3 domain_language.py <plan>
 
 Print the plan's domain language and word rulings for a coder, or nothing when neither exists.
 

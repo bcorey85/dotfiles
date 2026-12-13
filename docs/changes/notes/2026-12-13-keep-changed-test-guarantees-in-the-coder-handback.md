@@ -17,7 +17,7 @@ queue: "561"
 
 ## Change
 
-A changed test guarantee gets a WHY at the assertion with the old and new expectations and the decision behind it. A fixture move alone does not. The review-finding instructions keep their scope, caller and documentation checks in fewer words. The coder stays below the existing word cap.
+In `claude/.claude/skills/coder-core/SKILL.md`, a changed test guarantee gets a WHY at the assertion with the old and new expectations and the decision behind it. A fixture move alone does not. The review-finding instructions keep their scope, caller and documentation checks in fewer words. The coder stays below the existing word cap.
 
 ## Evidence
 

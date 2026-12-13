@@ -104,7 +104,6 @@ TEE_TO_FILE = re.compile("^tee(" + WS + "+-a)?" + WS + "+[^-" + SP + "]")
 STDOUT_TO_FILE = re.compile("(^|" + WS + ")[1&]?>>?" + WS + "*(?!/dev/null(" + WS + "|$))[^&|;<>" + SP + "]")
 # The second line of a run record whose output went through tail, head, grep or rg and was not kept in a file.
 CUT_MARK = "cut"
-# A subagent cannot reach the user: it hands the failure to its caller.
 REPORT_STOP = "stop retrying: a subagent hands the failure to its caller, and the main session tells the user"
 DENY_TAIL = (f" If it still fails after that batch fix, {REPORT_STOP}. To repeat a check on purpose, run it in one "
              "loop over two or more values, `for i in 1 2 3; do <check>; done`. If you believe this block is wrong, "

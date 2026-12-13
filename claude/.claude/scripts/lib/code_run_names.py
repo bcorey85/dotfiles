@@ -2,6 +2,8 @@
 the review step), and which review wait call starts the driver.
 Imports nothing. Owner of these names. Import them; never write a second copy."""
 
+# The /code run folder under the git dir: `git rev-parse --git-path code-phase`.
+RUN_FOLDER_NAME = "code-phase"
 PHASE_START_SCRIPT = "phase_start.py"
 # The prose loop's end of a phase: its targeted check, the change-file check and the plan tick.
 FULL_CHECK_SCRIPT = "full_check.py"

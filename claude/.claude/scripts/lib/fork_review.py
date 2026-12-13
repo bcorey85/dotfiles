@@ -58,6 +58,7 @@ from code_run_names import (
     PLAN_EDIT_SCRIPT,
     REVIEW_DRIVER_SCRIPT,
     REVIEW_RUNS_LINE,
+    RUN_FOLDER_NAME,
     TARGETED_FLAG,
     TICK_VERB,
     WAIT_REVIEW_VERB,
@@ -72,7 +73,6 @@ SKILL_BASE = re.compile(rf"\A{re.escape(script_utils.SKILL_BASE_MARKER)} \S*/ski
 
 CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
 
-RUN_FOLDER_NAME = "code-phase"
 # The opening line of the /code phase-complete block (skills/code/phase-end-block.md).
 PHASE_COMPLETE = re.compile(r"\A\s*(Phase \S+ complete\b|All phases complete\b)")
 RESUME_LINE = re.compile(r"^To go on:\s*\S", re.M)
@@ -98,14 +98,12 @@ class TargetedCheck(NamedTuple):
 @dataclasses.dataclass
 class Segment:
     """One phase of the run. coder_line is the line of the first coder dispatch, None when the phase dispatched none.
-    Every *_lines field holds transcript line numbers, oldest first. after_coder_ids holds the tool_use ids of the
-    after-coder calls, whose results say whether a review started. phase is the <N> of a `phase_start.py --phase`
+    Every *_lines field holds transcript line numbers, oldest first. phase is the <N> of a `phase_start.py --phase`
     call, and repo the folder the phase's calls ran in."""
     coder_line: int | None = None
     review_start_lines: list = dataclasses.field(default_factory=list)
     review_wait_lines: list = dataclasses.field(default_factory=list)
     stop_lines: list = dataclasses.field(default_factory=list)
-    after_coder_ids: set = dataclasses.field(default_factory=set)
     phase: str | None = None
     repo: str | None = None
     ticks: list = dataclasses.field(default_factory=list)
@@ -180,11 +178,16 @@ def is_incomplete_stop_write(tool_input):
 
 
 def option_value(words, option):
-    """The word after the last `option` in `words`, None when there is none."""
-    if option not in words:
-        return None
-    index = len(words) - 1 - words[::-1].index(option)
-    return words[index + 1] if index + 1 < len(words) else None
+    """The value of the last `option` in `words`, given as `option value` or `option=value`; None when there is
+    none."""
+    joined_prefix = option + "="
+    for index in range(len(words) - 1, -1, -1):
+        word = words[index]
+        if word.startswith(joined_prefix):
+            return word[len(joined_prefix):]
+        if word == option:
+            return words[index + 1] if index + 1 < len(words) else None
+    return None
 
 
 def phase_start_number(words):
@@ -280,7 +283,6 @@ class ForkReader:
             segment.review_start_lines.append(line_number)
             segment.review_wait_lines.append(line_number)
         if any(call[:1] == [AFTER_CODER_VERB] for call in phase_calls):
-            segment.after_coder_ids.add(call_id)
             self.pending[call_id] = Pending(segment, "after_coder")
         wait_calls = script_call_arguments(command, WAIT_SCRIPT)
         if any(call[:1] == [WAIT_REVIEW_VERB] for call in wait_calls):

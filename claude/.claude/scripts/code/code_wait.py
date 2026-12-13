@@ -64,7 +64,6 @@ IMPACT_STOP = "stop"
 IMPACT_NO_REPORT = "no-report"
 AGENT_ID = re.compile(r"a[0-9a-f]{16}")
 AGENT_ID_FORM = "the agentId an Agent call returned: `a` and 16 hex digits"
-PHASE_DIR_NAME = "code-phase"
 # One JSON file per agent id: the report line an agent wait printed last. Agent ids are global and the fork's cwd is
 # not fixed, so the record sits outside any repo.
 AGENT_REPORTS_DIR = pathlib.Path.home() / ".claude" / "state" / "agent-reports"
@@ -199,7 +198,7 @@ def checked_agent_id(word):
 
 def phase_dir_or_none(repo):
     """<git dir>/code-phase, which stays right in a linked worktree, where .git is a file; None when git cannot say."""
-    return script_utils.git_path(repo, PHASE_DIR_NAME)
+    return script_utils.git_path(repo, code_run_names.RUN_FOLDER_NAME)
 
 
 def phase_dir(repo):

@@ -27,8 +27,8 @@ import import_guard
 GATE_NAME = "fork-write-scope"
 import_guard.guard(GATE_NAME, __name__, tool="Write")
 from agent_names import FORK_AGENT_TYPE
+from code_run_names import RUN_FOLDER_NAME
 
-RUN_FOLDER_NAME = "code-phase"
 DENY_TEXT = (f"[{GATE_NAME}] code-fork writes only files in its run folder, the path `git rev-parse "
              "--path-format=absolute --git-path code-phase` prints. {file_path} is outside it. Send any other edit "
              "to a coder.")

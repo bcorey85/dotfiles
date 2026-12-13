@@ -1102,6 +1102,12 @@ class ShebangFileTest(CommentBloatGateTest.__bases__[0]):
     def test_a_file_with_no_shebang_is_skipped(self):
         self.assert_allowed(self.written("echo start", BLOCKED_RUN_LENGTH))
 
+    def test_a_shell_file_with_syntax_error_keeps_heredoc_hash_lines_as_data(self):
+        body = "".join(f"# note {number}\n" for number in range(BLOCKED_RUN_LENGTH))
+        text = f"#!/usr/bin/env bash\nif true; then\ncat <<'EOF'\n{body}EOF\n"
+        path = self.source("bin/broken.sh", text)
+        self.assert_allowed(self.edit(path, text, tool="Write"))
+
 
 if __name__ == "__main__":
     unittest.main()

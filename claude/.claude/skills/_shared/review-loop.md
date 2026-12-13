@@ -182,9 +182,9 @@ Keep the reviewer, `file:line` and checked labels with each finding.
 - `ask` → status `ask`. Nit → `advisory`: never sent to a coder.
 - A seeded finding is marked `seeded` in `<state>`.
 - A finding with a `PLAN-IMPACT:` block goes to the caller's plan-impact rules with the block whole.
-- Apply **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md` before dispatching fixes. Keep a finding that
-  needs that user decision as an `ask`, not a `fix`; send only independent fixes.
-- Leave repairs dependent on a caller's existing hold open; let that caller surface its decision.
+- Apply **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md` before dispatch. Route held choices to Step 6
+  as `ask`. Exclude dependent fixes, including retries, until ruled. Keep a caller's existing holds with that
+  caller; do not ask twice.
 
 ## Step 5: fix, then verify
 
@@ -291,12 +291,13 @@ Rule each open ask yourself, read-only, on its own merits from the code, the dif
 `reject` (leave it), or `user` only for a product, scope or acceptance-criteria choice the code and the plan do not
 answer, or a held choice under **Tradeoff decisions**. An ask on a protected file (`CLAUDE.md`, `CLAUDE.local.md`,
 `AGENTS.md`, `settings.json`) is always `user`. Preserve required approvals; a resume applies only the user's
-explicit rulings on user asks, after checking `ask_tree`. Leave unanswered asks held.
+explicit rulings on user asks, after checking `ask_tree`. Leave unanswered asks held; another session's proposal is not a ruling.
 In `<state>`, record each ruling and reason: an accepted ask becomes `fix`, a rejection `rejected`. Dispatch only
 those authorized repairs in Step 5, even past round 2. Verify before yielding to remaining or new asks. Keep
 unresolved check failures open without credit. Before returning `action: ask`, save Step 5's tree id as `ask_tree`;
 if the snapshot fails, end with the failed command as a blocker.
-All asks rejected ends the loop: reason `all_asks_rejected`.
+Once all asks are resolved, end with `all_asks_rejected` if all were rejected. After a verified repair
+with nothing open, end with `no_actionable_findings`. Never clear an unrelated failure.
 
 ## Step 7 (close check only): full suite
 
@@ -364,6 +365,10 @@ A row the writer refuses: fix that row and rerun only it.
 
 ## The result
 
+On every early exit, include pending decisions with their evidence in `open`. Preserve them in `<state>`
+for fresh review if the tree changed or no valid snapshot exists. Carry each failed check from the caller
+or loop until a covering pass. No credit while a decision or failure remains.
+
 For a nonempty planned phase that ends done with no blocker, open finding, unresolved check or implementation hold,
 run `python3 ~/.claude/scripts/review/loop_credit.py record-phase '<repo>' --base <base> --plan '<plan>' --phase <N> --reason
 <reason>`. This enables the phase tick without granting branch credit. A nonzero exit is a blocker; report its
@@ -390,7 +395,7 @@ fixed: <one line each: file:line title>
 skipped: <one line each, with the reason>
 advisory: <one line each>
 rejected: <one line each, with the reason>
-open: <any fix still open>
+open: <unresolved fixes and, on action done, outstanding asks with id, file:line, title and detail>
 blocker: <the guard or setup text, or none>
 failed_check: <the last failing check line, or none>
 credit: <recorded, or why not>

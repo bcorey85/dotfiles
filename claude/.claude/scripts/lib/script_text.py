@@ -25,8 +25,6 @@ def line_suffix(approx="", gap=""):
 
 # A backtick may close between the path and the line (`path`:12).
 PATH_LINE = re.compile(rf"`?({PATH_TEXT}`?{line_suffix()})`?")
-# The code-reviewer's blocker tag, bold or plain; callers anchor it and pick the case rule.
-BLOCKER_TAG_PATTERN = r"\*{0,2}\[blocker\]\*{0,2}"
 FILE_NAME = re.compile(rf"^{PATH_TEXT}(?::\d|$)")
 # A quoted span of a reviewer finding. It differs from `message_text.QUOTED_SPAN`: straight double quotes only,
 # single quotes bounded by non-word characters (an apostrophe inside a word opens none), and a backtick span that
@@ -171,22 +169,6 @@ def _closes_fence(line, opener):
     return stripped[0] == opener[0] and set(stripped) == {opener[0]} and len(stripped) >= len(opener)
 
 
-JSON_TYPE_NAMES = (
-    (str, "a string"),
-    (bool, "a boolean"),
-    (int, "a number"),
-    (float, "a number"),
-    (list, "a list"),
-    (dict, "an object"),
-    (type(None), "null"),
-)
-
-
-def json_type_name(value):
-    """The name of a decoded JSON value's type, as a phrase for an error message."""
-    return next(name for kind, name in JSON_TYPE_NAMES if isinstance(value, kind))
-
-
 def canonical_json(value):
     """The JSON text of a value with sorted keys, no spaces and no ASCII escapes, so equal values give equal text."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -213,11 +195,6 @@ def is_string_list(value):
     return isinstance(value, list) and all(isinstance(entry, str) for entry in value)
 
 
-def is_nonblank_string_list(value):
-    """Whether a decoded JSON value is a list whose every entry is a string with text in it."""
-    return is_string_list(value) and all(entry.strip() for entry in value)
-
-
 def agent_evals_dir():
     """The agent-evals checkout: $AGENT_EVALS_DIR, or ~/agent-evals when that is unset or empty."""
     return pathlib.Path(os.environ.get("AGENT_EVALS_DIR") or "~/agent-evals").expanduser()
@@ -235,20 +212,6 @@ def json_string_list(text):
     except ValueError:
         return None
     return loaded if is_string_list(loaded) else None
-
-
-def unfenced_text(text):
-    """The text without whitespace around it and without one wrapping code fence."""
-    text = text.strip()
-    opener = FENCE_OPEN.match(text)
-    if not opener:
-        return text
-    fence = opener.group(1)
-    fenced_lines = text.splitlines()[1:]
-    closer = fenced_lines[-1].strip() if fenced_lines else ""
-    if closer and set(closer) == {fence[0]} and len(closer) >= len(fence):
-        fenced_lines = fenced_lines[:-1]
-    return "\n".join(fenced_lines).strip()
 
 
 def heading_section_indexes(lines, heading_text):
@@ -327,13 +290,6 @@ def rounded_percent(part, total):
     if total == 0:
         return 0
     return (100 * part + total // 2) // total
-
-
-def or_list(words):
-    """An English list of plain strings: "a", "a or b", "a, b or c". An empty list gives an empty string."""
-    if len(words) < 2:
-        return "".join(words)
-    return ", ".join(words[:-1]) + f" or {words[-1]}"
 
 
 class ItemNumberError(ValueError):

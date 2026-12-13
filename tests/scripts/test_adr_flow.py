@@ -26,6 +26,7 @@ PLAN_FORMAT_FILES = (
     "plan_sections.py",
     "plan_criteria.py",
     "script_core.py",
+    "script_text.py",
     "script_state_io.py",
     "source_text.py",
     "ask_outcome_words.py",

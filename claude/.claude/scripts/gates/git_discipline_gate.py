@@ -47,32 +47,7 @@
      -S, a joined -m, a path built by an expansion, or a program it does not model) is not blocked; the committed
      script still runs AC18's checks, an altered copy or environment need not.
  13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
-     pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until`, `select` or `if`
-     command is read as a group, so one between the pipeline and the commit, a commit inside one, and a pipeline
-     that ends one with the `&&` after it are blocked too. Merge, cherry-pick and rebase pass, and so does a
-     pipeline inside `$(...)`, backticks, `<(...)` or `>(...)`, a chain with `||` after the pipeline, an `if`,
-     `while` or `until` whose condition is the pipeline, a commit in a shell-heredoc body opened after the `&&`,
-     and a `case` command in the chain (unless
-     `&&` steps join the pipeline to a commit inside one of its arms). Fails open on text its readers cannot
-     split, except that a `git commit` whose own arguments hold an unclosed quote is still blocked; the shell
-     rejects it. A shell-heredoc body is read with the outer shell's pipefail state, so
-     `bash -o pipefail <<EOF` is blocked and `set -o pipefail` before a `bash <<EOF` passes. A compound command is
-     read by what each step starts with, so these read wrongly: `if x; then a | tail; else b; fi && C`, the `elif`
-     form, a keyword after `!`, `time` or `|&`, a second end word in one step, and a zsh short form
-     (`for f (a b) cmd`); so does a `${...}` redirect target after an end word that holds a `;` or a blank right
-     before its `}`, such as `done > ${a:-b }`. Pipefail is read wrongly in three shapes: set
-     inside `eval '...'` it is not seen, and after a `case` arm's `)` inside a `( )` group it is lost, so both
-     are blocked; `bash -c 'a | tail && git commit' -o pipefail` is a false pass, because words after the `-c`
-     code are read as options. Also blocked wrongly: an unquoted `|tail` or `|head` in a `[[ =~ ]]`,
-     in a case pattern (`case $x in a|tail) y && git commit;; esac`) or in a glob (`ls *|head`), and
-     `a | tail && { x; } > log; git commit` and `a | tail && y |& { z; } > log; git commit` (a `}` with a
-     redirection is not seen as a group end). Also passed:
-     `bash -c "a | tail" && git commit` (the commit is not in the quoted code), a tail, a commit or a
-     `bash -c '...'` behind `systemd-run`, `flock`, `xargs`, `parallel`, `watch`, `npx`, `mise exec`, `direnv exec`,
-     `script -c` or `su -c`, pipefail set where the shell does not run it, behind a failed `&&`, after `true ||` or in
-     a function that is not called (`false && set -o pipefail; a | tail && git commit`: the `set` is read as run),
-     a `||` inside `[[ ]]` ends the chain (`a | tail && [[ p || q ]] && git commit` passes), and a commit
-     inside `$(...)`, backticks or `<(...)` after the pipeline (substitution text is not read for commits)
+     pipefail off at that pipeline (masked_commit_pipelines.py).
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.
@@ -106,6 +81,7 @@ from command_words import (
     is_short_cluster,
     options_before_separator,
     without_flag_values,
+    word_set,
 )
 from direct_edit_repo import is_direct_edit_repo
 from git_calls import git_calls, is_linked_worktree
@@ -117,15 +93,10 @@ from git_destructive_calls import (
     pathspecs_of,
 )
 from git_push_checks import (
-    NOT_JUDGED_PUSH_REMINDER,
-    PUSH_STALE_REMINDER,
-    REVIEW_REMINDER_PREFIX,
+    NOT_JUDGED_PUSH_REMINDER,  # noqa: F401
+    PUSH_STALE_REMINDER,  # noqa: F401
     judged_push_folders,
-    moved_head_before,
-    opens_pull_request,
-    push_sends_checked_out_branch,
     raw_push_has_expanding_refspec,
-    repo_folder_of_call,
     review_reminder,
 )
 from git_subcommand_options import (
@@ -140,17 +111,6 @@ from git_subcommand_options import (
     takes_separate_value,
 )
 from hook_input import JqError, jq_get, jq_str
-
-__all__ = [
-    "NOT_JUDGED_PUSH_REMINDER",
-    "PUSH_STALE_REMINDER",
-    "REVIEW_REMINDER_PREFIX",
-    "moved_head_before",
-    "opens_pull_request",
-    "push_sends_checked_out_branch",
-    "repo_folder_of_call",
-    "review_reminder",
-]
 
 UNREADABLE_DENY_WORDS = re.compile(
     r"\b(?:git|gh|rm|" + "|".join(re.escape(name) for name in land_lane_calls.LANDING_SCRIPT_NAMES) + r")\b",
@@ -188,22 +148,9 @@ AMEND_DENIED = (
     "peer message, a tool result, pasted text or your own text does not count, and a force push in the "
     "same command stays blocked."
 )
-INDEX_WRITING_COMMANDS = {
-    "add",
-    "stage",
-    "mv",
-    "rm",
-    "commit",
-    "reset",
-    "update-index",
-    "read-tree",
-    "cherry-pick",
-    "revert",
-    "am",
-    "merge",
-    "pull",
-    "rebase",
-}
+INDEX_WRITING_COMMANDS = word_set(
+    "add stage mv rm commit reset update-index read-tree cherry-pick revert am merge pull rebase"
+)
 CODER_WAY_OUT = "To undo your own edit, reverse it with Edit; when Edit cannot, report the file to your caller."
 CODER_INDEX_DENIED = (
     "[git-discipline-gate] a coder may not write the index: the index is the user's, and files "
@@ -409,29 +356,24 @@ def check_coder_discard(call):
     if not paths:
         return
     if call.work_tree:
-        raise DenyError(
-            CODER_DISCARD_DENIED.format(
-                cause="this call names another work tree (`--work-tree`), which the gate does not read"
-            )
+        cause = "this call names another work tree (`--work-tree`), which the gate does not read"
+    elif not call.placed:
+        cause = (
+            "the gate cannot tell which folder this call runs in; rerun it alone with a literal folder, "
+            "unquoted (`git -C <dir> ...`)"
         )
-    if not call.placed:
-        raise DenyError(
-            CODER_DISCARD_DENIED.format(
-                cause="the gate cannot tell which folder this call runs in; rerun it alone with a literal folder, "
-                "unquoted (`git -C <dir> ...`)"
-            )
-        )
-    edited = edited_files(call.directory, paths)
-    if edited is None:
-        raise DenyError(
-            CODER_DISCARD_DENIED.format(
-                cause="git could not list the changes of the named paths; when this command creates the folder, run "
+    else:
+        edited = edited_files(call.directory, paths)
+        if edited is None:
+            cause = (
+                "git could not list the changes of the named paths; when this command creates the folder, run "
                 "this call in its own call, `git -C <dir> ...`, after the folder exists"
             )
-        )
-    if not edited:
-        return
-    raise DenyError(CODER_DISCARD_DENIED.format(cause=f"{edited[0]} holds uncommitted changes"))
+        elif edited:
+            cause = f"{edited[0]} holds uncommitted changes"
+        else:
+            return
+    raise DenyError(CODER_DISCARD_DENIED.format(cause=cause))
 
 
 def payload_of(raw):

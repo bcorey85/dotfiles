@@ -6,18 +6,12 @@ import re
 import types
 
 from bash_ast_nodes import (  # noqa: F401  (re-exported: callers import these from bash_ast)
-    CLAUSE_KINDS,
     COMPOUND_KINDS,
     CONTINUATION,
     DELIMITER_QUOTES,
-    ESCAPED_CHARACTER,
     HEREDOC_OPENER,
-    LIST_OPERATOR,
     LONE_AMPERSAND,
-    NON_STATEMENT_FIELDS,
-    REDIRECT_OPERATOR,
     SIMPLE_KINDS,
-    STRING_KINDS,
     UNREADABLE,
     UNREADABLE_GAP,
     UNREADABLE_GAP_TEXT,
@@ -50,7 +44,6 @@ from bash_ast_nodes import (  # noqa: F401  (re-exported: callers import these f
     _uncovered,
     _walk,
     _Word,
-    flatten_list,
     is_outer,
     sequence_steps,
     unwrap_node,

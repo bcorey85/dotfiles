@@ -9,69 +9,6 @@ import subprocess
 import uuid
 from collections import namedtuple
 
-from script_text import (  # noqa: F401  (re-exported: callers import these from script_core)
-    BACKTICKED,
-    BLOCKER_TAG_PATTERN,
-    CODERS,
-    COMMAND_NOT_FOUND_EXIT_CODE,
-    COMMAND_WORD_AHEAD,
-    CONVERSATION_RECORD_TYPES,
-    ENV_ASSIGNMENT,
-    ENV_ASSIGNMENT_NAME,
-    ENV_ASSIGNMENTS,
-    ENV_NAME,
-    ENV_PREFIX,
-    ENV_PREFIX_VALUE,
-    ENV_VALUE,
-    FENCE_OPEN,
-    FILE_NAME,
-    FINDING_QUOTED_SPAN,
-    FRONTMATTER,
-    FRONTMATTER_LIST_ITEM,
-    HAND_BACK_GATE_MARKER,
-    INLINE_CODE_OR_COMMENT_OPEN,
-    JSON_TYPE_NAMES,
-    MARKDOWN_HEADING,
-    PATH_CHARS,
-    PATH_LINE,
-    PATH_NAME_CHARS,
-    PATH_TEXT,
-    REPO_NAME_SCRIPT,
-    REPO_NAME_TIMEOUT_SECONDS,
-    REVIEWERS,
-    SKILL_BASE_MARKER,
-    STDIN_READY_TIMEOUT_SECONDS,
-    TIMEOUT_EXIT_CODE,
-    TRANSCRIPT_UNREADABLE,
-    ItemNumberError,
-    agent_evals_dir,
-    canonical_json,
-    closed_fence_indexes,
-    drop_numbered,
-    environment_from_assignments,
-    fenced_line_indexes,
-    heading_section_indexes,
-    help_requested,
-    is_int,
-    is_nonblank_string_list,
-    is_string_list,
-    json_string_list,
-    json_type_name,
-    last_per_name,
-    line_suffix,
-    numbered_items,
-    or_list,
-    piped_stdin_text,
-    positive_int,
-    repo_name_from_url,
-    rounded_percent,
-    split_new,
-    text_similarity,
-    top_level_sections,
-    unfenced_text,
-    wait_for,
-)
-
 
 class GitCallError(RuntimeError):
     """A git call that failed where the caller cannot go on without its answer."""
@@ -329,11 +266,6 @@ def content_changed_since(repo, path, blob):
         return blob is not None
     current = work_tree_blob(repo, path)
     return current is None or current != blob
-
-
-def process_stderr_text(finished):
-    """What a finished subprocess wrote to stderr, as text for a failure message."""
-    return os.fsdecode(finished.stderr).strip()
 
 
 def repo_relative(repo, given):

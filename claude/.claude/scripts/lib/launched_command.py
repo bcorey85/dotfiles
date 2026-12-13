@@ -3,22 +3,6 @@ parallel, find -exec), read past the launcher's own options; the wrappers, inter
 before it; the scripts that run as trusted data; and the folder each statement runs in (`placed_statements`).
 Owner of the launcher option table and of every function that peels wrappers.
 
-Known limits: an abbreviated long option (`--max-a 1`) reads as a flag, an option missing from a parallel table reads
-as a flag, a parallel `--arg-sep` word does not end the command, `parallel ::: 'cmd'` names no command here, and
-`find -ok` and `-okdir` are not read. A word reader that leaves every redirect in the words when the command
-holds a number before a spaced redirect (`5 > f`) or a quoted operator character (`-d ';'`) hides a launched command
-behind a redirect before it. A redirect before the launched command then hides it behind xargs, flock, or watch and
-parallel told to exec, so land_lane_calls allows
-`xargs -n 1 < list X`, `flock 9 < l X` and `xargs -d ';' < list X`; plain watch and parallel still find it in their
-joined text. `timeout 5 < l X` is no launcher call, reaches no entry here and is allowed.
-A process substitution that holds a blank (`xargs -a <(printf a) X`) splits into words, so its tail reads as the
-launched command; `ssh host X` as separate words is not read. A reader that cuts an unquoted `$(...)` or `$((...))`
-in an option value into steps of its own allows `xargs -P$(nproc) -n 1 X` and `flock -w $((1+1)) /tmp/l X`;
-the quoted form is read.
-A launcher nested in another launcher, or in text a launcher runs, is judged as the bare form is. So one whose
-first non-option word is land_lane.py, such as an argument file or lock file (`flock /tmp/l xargs -a land_lane.py cat`),
-is blocked.
-
 Imports the standard library, bash_ast and command_words only; no `shell_*` module."""
 
 import itertools
@@ -31,38 +15,25 @@ from typing import NamedTuple
 import bash_ast
 import command_words
 from docker_command import (  # noqa: F401  (re-exported: callers import these from launched_command)
-    COMPOSE_PROGRAMS,
     CONTAINER_PROGRAMS,
     DOCKER_VALUE_OPTIONS,
     ContainerRun,
     container_run,
-    container_subcommand,
-    docker_command_start,
-    docker_environment_values,
     docker_forwarded_variables,
     docker_set_variables,
     unwrap_docker,
 )
 from launcher_options import (  # noqa: F401  (re-exported: callers import these from launched_command)
-    ARGUMENT_SOURCE_WORDS,
     EXEC_WORDS,
     LAUNCHER_OPTIONS,
     LAUNCHER_PROGRAMS,
-    SHELL_TEXT_FLOCK_OPTIONS,
     LaunchedCommand,
-    LauncherOptions,
-    LauncherRead,
     cluster_flags,
-    find_commands,
-    flock_command,
     launched_command,
     launched_commands,
-    option_set,
     option_takes_next_word,
     read_launcher_options,
     runs_through_launcher,
-    value_taking_letters,
-    words_before_argument_source,
 )
 
 GROUP_WORDS = {"{", "!", "if", "then", "elif", "else", "while", "until", "do"}
@@ -85,25 +56,8 @@ CODE_RUNNERS = re.compile(
 SHELL_VALUE_OPTIONS = {"--rcfile", "--init-file", "--init"}
 # Words that run the command after them; each maps to the options that take the next word as their value.
 WRAPPER_VALUE_OPTIONS = {
-    "env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"},
-    "sudo": {
-        "-u",
-        "--user",
-        "-g",
-        "--group",
-        "-h",
-        "--host",
-        "-p",
-        "--prompt",
-        "-C",
-        "-r",
-        "-t",
-        "-U",
-        "-D",
-        "-R",
-        "--chdir",
-        "--chroot",
-    },
+    "env": command_words.word_set("-u --unset -C --chdir -S --split-string"),
+    "sudo": command_words.word_set("-u --user -g --group -h --host -p --prompt -C -r -t -U -D -R --chdir --chroot"),
     "doas": {"-u", "-C"},
     "timeout": {"-s", "--signal", "-k", "--kill-after"},
     "nice": {"-n", "--adjustment"},
@@ -128,19 +82,9 @@ WRAPPER_VALUE_OPTIONS = {
 WRAPPERS_WITH_A_LEADING_VALUE = {"timeout", "taskset"}
 # `uv run`, `poetry run` and `pipenv run` run the command after their options.
 RUNNER_WRAPPERS = {
-    "uv": {
-        "--with",
-        "--with-requirements",
-        "--python",
-        "-p",
-        "--directory",
-        "--project",
-        "--env-file",
-        "--group",
-        "--extra",
-        "--package",
-        "--index",
-    },
+    "uv": command_words.word_set(
+        "--with --with-requirements --python -p --directory --project --env-file --group --extra --package --index"
+    ),
     "poetry": {"-C", "--directory", "-P", "--project"},
     "pipenv": {"--python", "--pypi-mirror"},
 }
@@ -199,24 +143,8 @@ STDIN_PROGRAM_FILES = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 # as in `python3 <file>`.
 STDIN_CODE_REDIRECTIONS = {"<<", "<<<"}
 # More programs that run their argument or stdin as code, or are git itself, so a path to one is no script run.
-OTHER_CODE_RUNNING_PROGRAMS = (
-    "git",
-    "find",
-    "fish",
-    "busybox",
-    "csh",
-    "tcsh",
-    "mksh",
-    "nu",
-    "pwsh",
-    "awk",
-    "gawk",
-    "sed",
-    "expect",
-    "runuser",
-    "sg",
-    "tmux",
-    "nix-shell",
+OTHER_CODE_RUNNING_PROGRAMS = command_words.word_set(
+    "git find fish busybox csh tcsh mksh nu pwsh awk gawk sed expect runuser sg tmux nix-shell"
 )
 # A path to one of these runs its argument or stdin as commands (or is git), so it is no script run.
 NOT_SCRIPT_PROGRAMS = (
@@ -343,19 +271,13 @@ def _peel_option_wrapper(words, name):
     return rest
 
 
-def peeled_commands(simple_commands):
-    # The words of each simple command with its wrappers peeled; a command that is only wrappers is dropped.
-    unwrapped = (command_after_wrappers(words) for words in simple_commands)
-    return [words for words in unwrapped if words]
-
-
 def resolved_command_words(command):
     """The words of each statement of `command`, quotes resolved and wrapper words dropped; empty when the text cannot
     be read."""
     parsed = bash_ast.read_command(command)
     if not parsed.readable:
         return []
-    return peeled_commands([list(statement.all_words) for statement in parsed.statements])
+    return [words for s in parsed.statements if (words := command_after_wrappers(list(s.all_words)))]
 
 
 def names_code_runner(command):

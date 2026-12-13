@@ -3,7 +3,7 @@
 import pathlib
 import re
 
-from script_core import PATH_CHARS, PATH_NAME_CHARS
+from script_text import PATH_CHARS, PATH_NAME_CHARS
 
 # What stands before and after a repo-relative path that a finding or note holds as a whole token: no longer path
 # around it (`pkg/app.py`, `app.py/x`, `app.pyc`), but a sentence's closing dot may follow (`edit app.py.`).

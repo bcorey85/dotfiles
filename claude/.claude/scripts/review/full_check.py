@@ -2,73 +2,14 @@
 """full_check.py — the review loop's one full check of a phase, under a time limit.
 
     full_check.py <repo> --log <path> [--timeout <seconds>] [--base <rev>] [--plan <path> --phase <id>]
+    full_check.py <repo> --log <path> --targeted --base <rev> [--plan <path> --phase <id>]
 
-Runs only the repo's resolved check (none when the suites-on-GitHub setting skips it), the first of: the repo's
-`Quality check (<repo name>): `<command>`` entry in the machine-local CLAUDE.local.md (the repo name is the folder
-name of the main checkout, so a linked worktree matches), the command of the CLAUDE.md `Quality check:` line, the
-check found from the repo's own files (check_discovery.py: `make check`, the package `check` script, then its
-lint, type check and tests, only for the parts the paths changed against `--base` touch, every part when no
-`--base` is given; several parts run each on its own (lib/check_parts.py) and a `FAILED PARTS: <parts>` line names
-the failed ones); a repo whose CLAUDE.md says `Full suite: CI` and holds no entry or line discovers none. A command
-handed after `--` never runs; when it differs from the resolved one a note on stderr says so.
-
-With --plan and --phase, the phase's `Expected red:` lines whose later phase is still open leave their `&&` steps out
-of the command (lib/expected_red.py), and each left-out line prints as `expected red: <command> until Phase <id>`
-after the result line. When they leave out the whole command, nothing runs and the result is
-`not run (expected red until Phase <id>[, <id>...])`.
-
-The check runs inside the shared capped slice when the machine has a systemd user manager. Runs the command in one
-shell in the repo, output to the log, and prints `full check: <result>` first: `passed`, `unverified (exit 0, no test
-result shown)` when the command exited 0 but printed no test runner's own summary line or ran no test (in a CI repo
-too), `failed (exit N)` with the failing step's lines after it (on a lint error, each lint error with its file:line,
-the failing-test lines (FAIL lines, ERROR lines that name a test, vitest's leading-space FAIL and x lines) and the
-`FAILED: <steps>`
-step-summary lines; else the failing tests and the log's last lines), `setup fault (exit N)` with the same when the
-environment could not run the check (an exit 126, or an exit 127 that names no missing program, a runner that cannot
-start, no package manifest, no test found, a package-manager or engine version mismatch), `setup fault (test database
-collision (<fix>))` when a test-database collision repeats on its one retry, or leaves no time for one (the retry runs
-30 s later, with at least 60 s of the timeout left), `not run (check-command error: <line>)` when a step of the command
-stops on a path that does not exist and did not exist at the diff base either (`--base`, HEAD by default for the
-missing-path test; a path the diff removed or moved is a failure), `not run (timeout)` when the command runs past the
-limit, `not run (CI)` when the machine-local CLAUDE.local.md holds the repo's `Full suite (<repo name>): CI` entry, or
-the repo's CLAUDE.md the line `Full suite: CI`, and there is no check command,
-or there is one whose every step stays in folders the change does not touch (without that entry or line the result is
-`not run (the check covers <folders>, not <parts>)` and the receipt is not satisfied),
-`not run (skipped by the suites-on-GitHub setting)` when the user's setting leaves the check out, or `failed (lint of
-the changed files; the suites-on-GitHub setting skipped the rest)` with each linter's output when the repo's linters
-(format_files.lint_problems) fail on the files changed against `--base` in that skipped run, `not run (the change
-touches no part of the discovered check)` when `--base` is given and the paths changed against it touch none of the
-discovered check's parts (no `note:` line follows), `passed (check only; CI runs the full suite)` when that repo's check
-exits 0 with no runner summary (a run that ran no test reads `unverified` there too). A `passed` or `unverified`
-result is followed by `summary: <the runner summary lines joined with " | ">` or `summary: not found`. With no
-check resolved the result is `not run (no check found; ...)`, followed by a `note:` line that says how to name one.
-Every run writes the full-check receipt (lib/full_check_receipt.py): a started row before the check starts, one row per
-&& step (none when there is no command to run), and a finished row with the exit and the tree fingerprint after the
-check ran (the `tree:` line). The receipt is satisfied by an exit 0, except when the runner's summary reports failures
-(`failed (exit 0, ...)`) or the output says a test command ran no test and shows no passed test (a run that also
-passed tests keeps its receipt; a CI repo's no-test run reads `unverified`); a missing summary does not change it. A
-caller's or the setting's skip, which runs no command, also satisfies it. The gates read the receipt, never this output.
-Tracked files the command rewrote and files it created are left in place and named (`changed by the check: <paths>`,
-`created by the check: <paths>`). A file that held edits before the check and was rewritten is named on its own line
-(`rewrote edited files: <paths>`). Exit 0 with a runner summary that counts failures is a failure.
-A command past the limit is killed with its whole process group, so no test process outlives the check. A repo
-pinned by a `.python-version` file, its own or the main checkout's, runs the command with the pyenv shims first on
-PATH, with the repo's gate-env variables set (gate_env.repo_check_env); when only the main checkout pins a
-version, PYENV_VERSION is set to it. A failed check
-whose log says `No module named X`, for an X that the repo declares as a dependency (requirements*.txt,
-pyproject.toml, setup.cfg or Pipfile, by normalized name), prints
-`not run (environment gap: No module named 'X')`. A check that exits 127 with a shell line that names the missing
-program prints `not run (environment gap: <tool> not found on PATH)`, followed, when another part printed a runner
-summary, by a `summary:` line of those summaries. A joined command prints `PART <name> exit <code>` after each
-part; each failed part is judged on its own section of the output, and the gap result stands only when every
-failed part has a gap of its own (a declared missing module, or a named missing program on a 127 exit). A real
-failing part beside a gap part reads as a failure.
-A matched base run adds `pre-existing failure: <commit>` after the result line. Next, `tree: <fingerprint>`
-names the repo's tree as the check left it (the log left out),
-as lib/reviewed_tree.py computes it; the line is absent when the repo cannot be fingerprinted. Then
-`command: <the command run>` (`command: none` when nothing runs).
-Exit 0, or 1 when the check failed or hit a setup-fault; 2 for a usage error, such as a --log path that still holds
-a template placeholder."""
+Runs the repo's resolved check (CLAUDE.local.md entry, CLAUDE.md `Quality check:` line, or check_discovery.py;
+skipped under `Full suite: CI` or the suites-on-GitHub setting), inside the shared systemd memory-capped slice when
+available. Prints `full check: <result>` (`passed`, `passed (check only; CI runs the full suite)`, `unverified`,
+`failed`, `setup fault`, or `not run (...)`), `summary:`, `tree:`, and `command:`, and writes the full-check receipt
+(lib/full_check_receipt.py). With `--targeted`, runs only changed-path commands and writes targeted evidence instead.
+Exit 0, 1 on failure or setup fault, 2 on usage error."""
 
 import argparse
 import os
@@ -129,7 +70,6 @@ from full_check_base import (
     caller_ci_result,
     changed_paths_since,
     configured_check_command,
-    declared_distributions,
     declared_missing_modules,
     existed_at_base,
     failing_step_lines,
@@ -138,29 +78,11 @@ from full_check_base import (
     is_environment_gap_result,
     is_setup_fault_result,
     not_run_wrong_part_result,
-    pipfile_names,
     resolved_check,
 )
-from full_check_targeted import (
-    local_targeted_commands,
-    targeted_exit,
-    targeted_phase_steps,
-    targeted_setup_failed,
-)
+from full_check_targeted import targeted_setup_failed  # noqa: F401
 from test_run_output import MAX_RUNNER_SUMMARIES, passed_test_count, runner_summaries
 from worktree_snapshot import CHANGE_KINDS, changes_since, take
-
-__all__ = [
-    "CHECK_COMMAND_ERROR_PREFIX",
-    "declared_distributions",
-    "is_environment_gap_result",
-    "is_setup_fault_result",
-    "local_targeted_commands",
-    "pipfile_names",
-    "targeted_exit",
-    "targeted_phase_steps",
-    "targeted_setup_failed",
-]
 
 
 def run_check_command(repo, check_command, log, timeout, env, on_start):
@@ -264,10 +186,6 @@ def standing_gate(repo, ci_run, log, setting_on):
         return None
 
     return ci_run, verdict
-
-
-def resolved_run_env(repo, env, targeted):
-    return env if targeted else gate_env.repo_check_env(repo, env=env)
 
 
 def run(
@@ -375,7 +293,7 @@ def run(
     if run_id:
         write_step_rows(repo, run_id, check_command)
 
-    env = resolved_run_env(repo, env, targeted)
+    env = env if targeted else gate_env.repo_check_env(repo, env=env)
     before = take(repo)
     exit_code = run_check_command_retrying_collision(repo, check_command, log, timeout, env, on_start)
 

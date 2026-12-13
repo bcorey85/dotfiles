@@ -1,6 +1,5 @@
 """Push review-reminder and refspec-expansion checks for gates/git_discipline_gate.py."""
 
-import functools
 import os
 
 import bash_ast
@@ -168,22 +167,6 @@ def review_reminder(calls, judged_pushes):
         if reminder:
             return reminder
     return None
-
-
-def moved_head_before(call, calls, folder):
-    """True when a placed `switch` or HEAD-moving `checkout` runs before `call` in the same command and `folder`."""
-    for earlier in calls:
-        if earlier is call:
-            return False
-        if not earlier.placed:
-            continue
-        earlier_folder = repo_folder_of_call(earlier, earlier.directory)
-        if os.path.realpath(earlier_folder) != os.path.realpath(folder):
-            continue
-        names_tracked_path = functools.partial(script_utils.tracks_path, earlier_folder)
-        if git_destructive_calls.moves_head(earlier, names_tracked_path):
-            return True
-    return False
 
 
 def _node_has_shell_expansion(node):

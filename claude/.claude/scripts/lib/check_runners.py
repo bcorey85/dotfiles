@@ -39,28 +39,31 @@ PYTEST_MODULE_WORDS = ["-m", "pytest"]
 # script names such as "test:unit". A test root folder after a lint start (`ruff check tests`) is a path that limits
 # the run, so it counts as scope.
 CHECK_RUN_PREFIXES = [
-    ["npm", "test"],
-    ["npm", "t"],
-    ["npm", "run", "test"],
-    ["yarn", "test"],
-    ["yarn", "run", "test"],
-    ["pnpm", "test"],
-    ["pnpm", "run", "test"],
-    ["bun", "test"],
-    ["npx", "vitest"],
-    ["npx", "jest"],
-    ["vitest"],
-    ["jest"],
-    ["pytest"],
-    ["python", *PYTEST_MODULE_WORDS],
-    ["npm", "run", "lint"],
-    ["yarn", "lint"],
-    ["yarn", "run", "lint"],
-    ["pnpm", "lint"],
-    ["pnpm", "run", "lint"],
-    ["npx", "eslint"],
-    ["eslint"],
-    ["ruff", "check"],
+    line.split()
+    for line in (
+        "npm test",
+        "npm t",
+        "npm run test",
+        "yarn test",
+        "yarn run test",
+        "pnpm test",
+        "pnpm run test",
+        "bun test",
+        "npx vitest",
+        "npx jest",
+        "vitest",
+        "jest",
+        "pytest",
+        "python -m pytest",
+        "npm run lint",
+        "yarn lint",
+        "yarn run lint",
+        "pnpm lint",
+        "pnpm run lint",
+        "npx eslint",
+        "eslint",
+        "ruff check",
+    )
 ]
 # These are the only prefixes after which naming a test root folder is no scope.
 PYTEST_RUN_PREFIXES = [["pytest"], ["python", *PYTEST_MODULE_WORDS]]

@@ -17,7 +17,6 @@ from ansi_text import strip_ansi
 from check_output import FAILING_TEST_LINE
 from toml_file import read_toml
 
-FULL_SUITE_IN_CI = "Full suite: CI"
 # The marker line in any of its markdown forms: bare, a list item, a heading, bold or in backticks, in any case.
 FULL_SUITE_IN_CI_LINE = re.compile(r"^\s*(?:[-*]\s+)?(?:#{1,6}\s+)?[*`]*full suite[*`]*:[*`]*\s*[*`]*ci[*`]*\s*$", re.I)
 # A heading that names the full suite (`## Full suite`, `## Full test suite`); its section says where it runs.

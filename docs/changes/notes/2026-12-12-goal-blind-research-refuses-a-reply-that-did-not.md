@@ -16,6 +16,8 @@ test: "tests/scripts/test_goal_blind_research.py::TestGoalBlindResearch.test_a_r
 
 `skills/eng-spec/scripts/goal_blind_research.py` raises on an explicit `subtype` other than `success`; a reply with no subtype reads as before. Phase 2 of /eng-spec runs the script once in the background, reads its output at the exit notice, and on a cancel stops the script before it deletes `01-questions.md`.
 
+Rule files: `claude/.claude/skills/eng-spec/phases/2-research.md`.
+
 ## Evidence
 
 A turn-capped agent can leave a partial `02-research.md` and a reply with `is_error` false; the script printed it as written.

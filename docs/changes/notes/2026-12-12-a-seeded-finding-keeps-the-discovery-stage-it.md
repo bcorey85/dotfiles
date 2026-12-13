@@ -16,6 +16,8 @@ test: "tests/scripts/test_fix_loop_end.py::SeedAndEscapeTest.test_seed_keeps_the
 
 `review/fix_loop_end.py` `seed` keeps an item's own `stage` when it names no PR comment, and stamps `cc` only when it names none. `skills/escape/SKILL.md` asks for `stage` (`pr-human` for a person's PR read, `cc` only for a `/cc` comment), and the `skills/review-findings/SKILL.md` findings example carries it.
 
+Rule files: `claude/.claude/skills/escape/SKILL.md`, `claude/.claude/skills/review-findings/SKILL.md`.
+
 ## Evidence
 
 The second audit traced a manual PR catch to `stage_found: cc`: neither skill asked for the stage, and seed overwrote any given stage with `cc`, so the catch counted against `/cc`.

@@ -25,6 +25,8 @@ test: ""
 - audit/skills, audit/review, triage: no `/fix` skill or `via: agent` count, test-intent rows read as written, no `/code +deep`.
 - refactor-rows, review-loop, 6b-review: no `desc=` (the writer drops it). escape: classes from `review_row_vocab.py check-labels --help`.
 
+Rule files: `claude/.claude/README.md`, `claude/.claude/agents/code-reviewer.md`, `claude/.claude/agents/spec-criteria.md`, `claude/.claude/agents/spec-leak-check.md`, `claude/.claude/agents/spec-questions.md`, `claude/.claude/agents/spec-research.md`, `claude/.claude/agents/test-intent-reviewer.md`, `claude/.claude/skills/_shared/fork-runner.md`, `claude/.claude/skills/_shared/plan-format.md`, `claude/.claude/skills/_shared/refactor-rows.md`, `claude/.claude/skills/_shared/review-loop.md`, `claude/.claude/skills/audit/review.md`, `claude/.claude/skills/audit/skills.md`, `claude/.claude/skills/code/SKILL.md`, `claude/.claude/skills/eng-spec/phases/6b-review.md`, `claude/.claude/skills/escape/SKILL.md`, `claude/.claude/skills/triage/SKILL.md`.
+
 ## Evidence
 
 The prompt audit and its second opinion, each line checked against the file it names.

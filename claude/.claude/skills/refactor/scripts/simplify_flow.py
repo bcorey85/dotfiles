@@ -35,8 +35,8 @@ from review_scope_names import SCOPE_STANDALONE
 
 MAX_SIMPLIFY_FILES = 25
 GROWTH_COMMAND = "python3 ~/.claude/skills/refactor/scripts/refactor_flow.py simplify-growth"
-SIMPLIFY_BOUND = ("Simplify mode: your bound is the whole existing code of `{target}`. Pre-existing shape IS "
-                  "the target.")
+SIMPLIFY_BOUND = ("Simplify mode: review the full contents of the listed files in `{target}`. "
+                  "Pre-existing shape IS the target.")
 SIMPLIFY_DIFF_BOUND = ("Simplify mode, diff-scoped: your bound is the added lines since `{base}` (merge base "
                        "`{merge_base}`), listed per file above. Every finding needs a site on a listed line; shape "
                        "outside those lines is not a finding, even when it causes the shape inside them. Read the "
@@ -273,17 +273,20 @@ def simplify_report(opts, files_by_target, root, span_base, base_note, ranges):
     except simplify_slices.SliceError as error:
         raise RefactorFlowError(f"simplify-prep: {error}") from error
     dropped_text = simplify_slices.dropped_summary(plan.dropped)
+    index_note = ""
+    if plan.dropped[simplify_slices.KIND_INDEX]:
+        index_note = " Index files are excluded by name, even if they contain executable code."
     slices = plan.slices
     if not slices:
         print(f"STOP: `{label}` holds only test, index, style or generated files ({dropped_text} "
-              f"dropped); ask the user for a source dir or module.")
+              f"dropped).{index_note} Ask the user for a source dir or module.")
         return 0
     if not 1 <= opts.slice <= len(slices):
         raise RefactorFlowError(f"--slice {opts.slice} out of range 1..{len(slices)}")
     chosen = slices[opts.slice - 1]
 
     print(f"## Simplify target `{label}` ({plan.kept} source file(s))")
-    print(f"Dropped as not source: {dropped_text} file(s).")
+    print(f"Excluded from simplify: {dropped_text} file(s).{index_note}")
     if len(slices) > 1:
         print(f"Over {MAX_SIMPLIFY_FILES} files: split into {len(slices)} slices along module folders. This run "
               f"is slice {opts.slice} of {len(slices)} ({len(chosen.files)} files); modules: "

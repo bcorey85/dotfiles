@@ -6,6 +6,7 @@ description: "Branch verification records the verifier’s JSON against the name
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T19:50:49-06:00"}
 seq: 51
 kind: "procedure-rule"
+asked: "2026-12-12: the user selected #517 to fix the ticket and verifier handoff without manual transcription"
 components: ["agent/review-loop", "agent/plan-verifier", "script/verifier-rows", "skill/close-branch"]
 evidence: ["local replay", "test run"]
 watches: []
@@ -20,7 +21,7 @@ The `record` command in `claude/.claude/scripts/lib/verifier_rows.py` checks the
 
 ## Evidence
 
-Local replay and test run. The original handoff was prose, not a JSON reply. The replay used saved verdicts to test the wire format, not to regrade the work. No model ran.
+Local replay and test run. The original handoff was prose, not a JSON reply. The replay used saved verdicts to test the handoff, not to regrade the work. No model ran. This changes neither the verifier model nor reviewer selection, prompts for finding defects or the review round budget.
 
 ## Result
 

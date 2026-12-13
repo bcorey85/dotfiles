@@ -22,7 +22,12 @@ class HunkReviewNotesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             subprocess.run(["git", "init", "-q", root], check=True, timeout=10)
             result = subprocess.run(
-                [node, "--experimental-strip-types", "--input-type=module", "-e", r"""
+                [
+                    node,
+                    "--experimental-strip-types",
+                    "--input-type=module",
+                    "-e",
+                    r"""
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,8 +52,14 @@ assert.equal(diagnostics.length, 0);
 save('third');
 assert.deepEqual(readFileSync(mirror), original, 'earlier notes must survive a failed mirror update');
 assert.equal(diagnostics.length, 1, 'the note event should report the failure');
-""", EXTENSION.as_uri()],
-                cwd=root, env={**os.environ, "XDG_STATE_HOME": root}, capture_output=True, text=True, timeout=10,
+""",
+                    EXTENSION.as_uri(),
+                ],
+                cwd=root,
+                env={**os.environ, "XDG_STATE_HOME": root},
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
 

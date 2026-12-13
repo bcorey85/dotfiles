@@ -75,8 +75,9 @@ def _require_phase_run(repo, plan, phase_id):
 
 def _runs_close_branch(plan, phase_id):
     parsed = plan_format.parse_plan_with_closing_phases(plan.read_text().splitlines())
-    return any(entry["number"] == phase_id and entry["closing"] == plan_format.CLOSE_PASS_SKILL
-               for entry in parsed["entries"])
+    return any(
+        entry["number"] == phase_id and entry["closing"] == plan_format.CLOSE_PASS_SKILL for entry in parsed["entries"]
+    )
 
 
 def _current_credit(repo, base, phase_file):
@@ -101,9 +102,11 @@ def _require_review(plan, phase_id):
         review = credit.get("review") if credit else None
         if isinstance(review, dict) and review.get("scope") == SCOPE_BRANCH_EXIT:
             return
-        raise ValueError(f"Phase {phase_id} is a /close-branch phase and lacks current {SCOPE_BRANCH_EXIT} review "
-                         f"credit; run /close-branch Step 4, the review loop with scope {SCOPE_BRANCH_EXIT}, "
-                         "before tick")
+        raise ValueError(
+            f"Phase {phase_id} is a /close-branch phase and lacks current {SCOPE_BRANCH_EXIT} review "
+            f"credit; run /close-branch Step 4, the review loop with scope {SCOPE_BRANCH_EXIT}, "
+            "before tick"
+        )
 
     # Check the live work tree, not HEAD or a previous loop's result. A branch review can cover a narrower phase.
     if reviewed_tree.tree_fingerprint(repo, base=base) == reviewed_tree.NO_CHANGE_FINGERPRINT:

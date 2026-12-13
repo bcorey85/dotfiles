@@ -24,7 +24,7 @@ In a headless /code bench run (RAWKIT t2, dotfiles 7d4555493), the close pass st
 
 ## Result
 
-The new test refuses tick on an unchanged tree and on phase-scope credit, and ticks on branch-exit credit. test_plan_edit, test_code_phase, test_fork_close_pass and test_fork_review_gate: 105 tests, 0 failures. The same diff applies cleanly to plan_edit.py at 7d4555493, for Bench #6's replay.
+The new test refuses tick on an unchanged tree and on phase-scope credit, and ticks on branch-exit credit. test_plan_edit, test_code_phase, test_fork_close_pass and test_fork_review_gate: 105 tests, 0 failures; full local suite after merging master and ruff-formatting `plan_edit.py`: 6340 tests, 0 failures, lint green. The same diff applies cleanly to plan_edit.py at 7d4555493, for Bench #6's replay.
 
 ## Watch
 

@@ -16,7 +16,7 @@ queue: "561"
 
 ## Change
 
-The behavior delta retains the previous and current guarantee and the decision behind a material test change. Routine setup stays out. Unclear authority belongs in the existing questions list.
+The existing review-loop state retains expectation WHY notes from implementation and later fixes across resume. The existing coder summary uses them and the phase diff to show the old and new guarantee, reason and authority outside the capped behavior delta. Routine setup and reverted changes stay out. Unclear authority and unanswered coder questions belong in the existing asks list, even at an incomplete STOP.
 
 ## Evidence
 
@@ -24,7 +24,7 @@ User rule and saved handback. A coder reported dropping an empty-stderr assertio
 
 ## Result
 
-Candidate only. The two smoke arms hit the five-hour limit before returning summaries. No behavioral result yet.
+Unmeasured handback candidate. The saved handback is evidence of the original loss, not a run of this text. The prior draft's smoke arms returned no summaries; there is no behavioral result for this candidate.
 
 ## Watch
 
@@ -32,4 +32,4 @@ No intake metric links an individual expectation change to its wording in the ph
 
 ## Back-out
 
-Remove the expectation guidance from the phase-complete block and refresh its anchor.
+Revert the handback commit and its anchor updates independently of the coder-core wording.

@@ -18,6 +18,10 @@ The caller gives you:
   passes, not a second set of caller notes. Keep any separate caller notes.
 - Caller observations: save `HELPER TRIAL:` lines from the caller, reviewers and fix coders in `<state>` as they
   arrive. Restore them on resume. Keep them local, out of `<notes>`, agent prompts, findings, verification and credit.
+- For `/code` phase handback, also save material test-expectation `WHY:` lines from the caller and every fix coder,
+  including check retries and accepted asks, in `<state>` as they arrive. Save test-expectation `OPEN QUESTIONS` from
+  fix coders there too. Restore these observations on resume and leave them in `<state>` for `/code` step 4e.
+  Keep them out of `<notes>`, agent prompts, findings, verification, credit and the result block.
 - Close check: only `/close-branch` enables it. Its optional CI gate is a run the user ruled is the test gate.
 - `<lane>`: the caller’s lane, else `none`.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.

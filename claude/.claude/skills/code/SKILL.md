@@ -120,6 +120,8 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 4. **After the coder's dispatch**: dispatch the coder in the foreground, so the Agent call returns its report (an id alone: wait per fork-runner's § Waiting on an Agent). Then, for every phase, a pure move or rename too:
 
+   On every STOP in step 4, put still-unresolved coder questions under `Asks for you`, even if the phase did not complete. On resume restore unanswered questions from `stop.md`; do not repeat any settled by the feedback.
+
    a. **Plan impact.** The coder's report must hold the fixed form below, or the line `PLAN-IMPACT: none`:
 
       ```
@@ -136,20 +138,25 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    b. **Coder open questions.** An `OPEN QUESTIONS: <JSON list>` line: settle each question yourself, read-only, from the code it names, the plan, `acceptance-criteria.md`, `00-ticket.md` and `03-decisions.md`. One of them answers it: list it under the phase-end block's `Coder asks settled` with the answer and the `file:line` that answers it; when the answer calls for an edit the coder has not made, SendMessage the coder the answer and ask it to make the edit and report again. A tradeoff between defensible behaviors, a change to a contract or an AC, a step only the user can take, or a question nothing answers: list it under `Asks for you`; never put a settled one to the user.
 
-   c. **Hand-back gate.** Run `python3 ~/.claude/scripts/code/coder_gate.py finish`. On exit 1, SendMessage the coder its output, wait for its report, and run `finish` again.
+   c. **Hand-back gate.** Run `python3 ~/.claude/scripts/code/coder_gate.py finish`. On exit 1, SendMessage the coder its output, wait for its report, apply 4b to new or changed questions, and run `finish` again.
 
-   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. Its lane is `eng-spec` for an eng-spec plan, else `code`. Make no edit in the repo until it ends.
+   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. Its lane is `eng-spec` for an eng-spec plan, else `code`. Pass material test-expectation `WHY:` lines from phase coder reports, including retries, as caller observations. On resume carry over those observations from this phase's prior review state. Make no edit in the repo until it ends.
 
    e. **Route its result.**
+
+      Route here after a fresh or resumed review. Read the retained coder observations in the loop state. Check any test-expectation questions from fix coders against the sources in 4b before relaying unresolved ones.
+
+      Use the diff against `phase-base` and the retained `WHY:` notes to report each net material change to an existing test guarantee in the coder summary's `WHY:` lines, outside the behavior delta. Give the old and new guarantee, reason and authority. Omit setup-only edits. If authority is unclear, put the change and decision needed under `Asks for you` instead.
+
       - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) and each `strays` line that is not `none` in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.
       - A blocker, a failing check, or an open finding → STOP: the phase does not end; name each reason, the open findings and each `strays` line that is not `none`.
-      - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `strays` line that is not `none`, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, with a plan file, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>`; with none, skip the tick. Then go to the phase end.
+      - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `strays` line that is not `none`, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, with a plan file, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>` and go to the phase end. Without a plan, skip the tick and STOP with the coder summary and asks, without a phase number or next phase.
 
    With two parallel coders, run a-c for each before d.
 
    Give the loop any `HELPER TRIAL:` lines from the coders as caller observations, never run notes. Put the combined line in the next stop, with or without a plan. Before the loop, combine any lines yourself on a stop. Keep them outside findings and verification.
 
-   Summarize the coder's report: what was implemented, issues flagged, follow-up items, and the coder's `WHY:` lines grouped by file as `path:start-end — <note>` (omit when every coder reported `WHY: none`).
+   Summarize what the coders implemented, issues flagged, follow-up items, and `WHY:` lines grouped by file as `path:start-end — <note>` (omit when empty).
 
 ## Gotchas
 

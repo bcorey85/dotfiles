@@ -56,9 +56,9 @@ Revisions to Phase <N>: `/code resume <plan path> <your feedback>`.
 
 Omit each plan-impact and asks list when it is empty.
 
-In the behavior delta, carry through material changes to existing test expectations from the coder's report and the diff. Say what the test used to guarantee, what it guarantees now and which requirement or decision authorized the change. Omit setup-only edits. If authority is unclear, put it under `Asks for you` instead of treating it as settled.
+Include the coder summary's `WHY:` lines and `Asks for you` items from `/code` step 4e in both blocks.
 
-**C — Last phase**: block B's walkthrough and verification lists, with the "Next" block replaced by:
+**C — Last phase**: block B, with the "Next" block replaced by:
 
 ```
 All phases complete. Next: read the queue, stage what you've read, then commit it. `Commit subject: <subject>`. Then read the Close pass recap's residue, run its smoke-test checklist, then you open the PR.

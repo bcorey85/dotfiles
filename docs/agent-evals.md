@@ -173,7 +173,7 @@ gains, counts and links), `changes/what-worked.md` (every measured gain),
 
 To add a change, in the same session as the toolkit edit, write and rebuild the bundle in one call:
 
-`python3 ~/agent-evals/bin/build_changes.py new "<title>" --by <actor> --body - <<'EOF' ... EOF`
+`python3 ~/agent-evals/bin/build_changes.py new "<title>" --by <actor> --origin <source> --body - <<'EOF' ... EOF`
 
 `build_changes.py new --help` shows the note shape; `build_changes.py --check` verifies the bundle.
 

@@ -97,6 +97,16 @@ class ReviewCreditCli(unittest.TestCase):
         _, checked = self.run_cli("check", str(self.repo), "--worktree")
         self.assertEqual(checked["status"], "no-record")
 
+    def test_committing_reviewed_new_file_keeps_credit_with_mnemonic_prefixes(self):
+        self.run_git(self.repo, "config", "diff.mnemonicPrefix", "true")
+        self.write_file("new.py", "reviewed\n")
+        self.seed_credit(target=None)
+        self.run_git(self.repo, "add", "new.py")
+        self.run_git(self.repo, "commit", "-q", "-m", "add reviewed file")
+
+        _, checked = self.run_cli("check", str(self.repo))
+        self.assertEqual(checked["status"], "matched")
+
     def test_clean_merge_of_base_keeps_credit(self):
         self.seed_credit(by="agy")
 

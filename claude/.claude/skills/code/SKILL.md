@@ -76,6 +76,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    Before the dispatch, from the repo root:
 
+   - On the first dispatch, also run `python3 ~/.claude/scripts/tools/toolkit_brief.py` unless blinded. Keep the weekly notes to yourself. Continue on empty output or error.
    - Make `<run folder>` with `mkdir -p`. On a fresh run (not a resume), run `python3 ~/.claude/scripts/code/coder_gate.py clear`.
    - Record the phase base: run `python3 ~/.claude/scripts/code/phase_start.py --phase <plan> <N>` (omit `--phase <plan> <N>` without a plan file). Add `--new-run` for the first phase of a fresh run or `--resume` to continue a stopped phase. On a non-zero exit, STOP with its output. Write the sha it prints to `<run folder>/phase-base`.
    - Set the hand-back gate: run `python3 ~/.claude/scripts/code/gate_commands.py <plan> <N>` (skip with no plan file). When it prints commands, run `python3 ~/.claude/scripts/code/coder_gate.py set <each command, quoted>`. On a non-zero exit from either, STOP with its output.
@@ -146,7 +147,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    With two parallel coders, run a-c for each before d.
 
-   Carry each `HELPER TRIAL:` line from the coders and loop into the next stop, including a stop without a plan. Keep it separate from findings and the verification lists.
+   Give the loop any `HELPER TRIAL:` lines from the coders as caller observations, never run notes. Put the combined line in the next stop, with or without a plan. Before the loop, combine any lines yourself on a stop. Keep them outside findings and verification.
 
    Summarize the coder's report: what was implemented, issues flagged, follow-up items, and the coder's `WHY:` lines grouped by file as `path:start-end — <note>` (omit when every coder reported `WHY: none`).
 

@@ -52,7 +52,6 @@ of the main checkout failed (retry the pull, not the landing). Every stop except
 suite's log tail and the pull's output are passed through."""
 import argparse
 import contextlib
-import json
 import os
 import pathlib
 import re
@@ -73,6 +72,7 @@ import merge_gate_state
 import review_credit
 import script_utils
 import settled_ruling
+from change_note import parse_change_note
 
 EXIT_LANDED = 0
 EXIT_FAILED = 1
@@ -115,8 +115,6 @@ VERDICT_PATTERN = re.compile(r"\b(COMPLIED|VIOLATED)\b")
 ARM_ON_PATTERN = re.compile(r"\b(on|with the rule|new text|rule[- ]on)\b", re.IGNORECASE)
 ARM_OFF_PATTERN = re.compile(r"\b(off|without(?: it| the rule)?|master'?s|rule[- ]off)\b", re.IGNORECASE)
 METER_WORD_PATTERN = re.compile(r"\brule[- ]meter\b", re.IGNORECASE)
-RESULT_SECTION_PATTERN = re.compile(r"^## Result\s*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
-CHANGE_SECTION_PATTERN = re.compile(r"^## Change\s*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 BACKTICKED_PATTERN = re.compile(r"`([^`\n]+)`")
 
 
@@ -242,45 +240,6 @@ def check_kind_fields(lane):
         return CheckResult(KIND_FIELDS, [])
     tail = output_lines(finished)[-OUTPUT_TAIL_LINES:]
     return CheckResult(KIND_FIELDS, tail or [f"build_changes.py exited {finished.returncode}"])
-
-
-class ChangeNote(NamedTuple):
-    meta: dict
-    result: str
-    change: str
-
-
-EMPTY_NOTE = ChangeNote({}, "", "")
-
-
-def parse_change_note(text):
-    """Return a change note's frontmatter and the text of its Result and Change sections."""
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return EMPTY_NOTE
-    meta = {}
-    body_start = None
-    for index in range(1, len(lines)):
-        if lines[index].strip() == "---":
-            body_start = index + 1
-            break
-        if ":" not in lines[index]:
-            continue
-        key, raw_value = lines[index].split(":", 1)
-        try:
-            meta[key.strip()] = json.loads(raw_value.strip())
-        except ValueError:
-            continue
-    if body_start is None:
-        return EMPTY_NOTE
-    body = "\n".join(lines[body_start:])
-    result_match = RESULT_SECTION_PATTERN.search(body)
-    change_match = CHANGE_SECTION_PATTERN.search(body)
-    return ChangeNote(
-        meta,
-        result_match.group(1).strip() if result_match else "",
-        change_match.group(1).strip() if change_match else "",
-    )
 
 
 def paths_named_in_change(note):

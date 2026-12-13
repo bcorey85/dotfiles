@@ -4,7 +4,7 @@ change_type: "changed"
 title: "Peer review reports acceptance criteria, maintenance costs and critical omissions"
 description: "Peer review explains how QA can check each requirement or what prevents it, and omits speculative work even from private asks."
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T17:49:50-06:00"}
-seq: 49
+seq: 50
 kind: "user-rule"
 components: ["skill/peer-review"]
 evidence: ["user rule", "rule meter"]

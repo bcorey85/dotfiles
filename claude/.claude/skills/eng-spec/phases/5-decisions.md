@@ -32,6 +32,28 @@
 
 ## Then resolve
 
+### Scope warning
+
+Before presenting the queue, compare the simplest complete design with the
+ticket's goals. If one requirement drives disproportionate work or the total
+is unexpectedly large even within scope, add one ⚠ **Scope warning** decision
+to `03-decisions.md`. Otherwise stay quiet. Update a pending warning in place;
+after a ruling, append a new decision only if new evidence materially changes
+the trade-off.
+
+Show the affected areas, rough size where supported, main costs and simpler
+full-scope design considered. Recommend a path and contrast a concrete
+alternative: what users keep, what they lose and what maintenance it avoids.
+Ask the ticket owner whether to proceed or revisit the named requirements.
+Keep unresolved outcome questions separate and neutral.
+
+For a late warning return to steps 11–14, including the unattended route.
+Keep the original scope and block finalization and handoff until explicitly
+ruled. If scope changes, revise affected decisions, plan and acceptance criteria
+with their owners. Repeat affected checks and approvals before proceeding.
+
+### Decision walk
+
 12. **Present understanding FIRST**: current state, patterns (confirm they're the RIGHT ones), constraints, counter-primed approaches. Read `<task dir>/prior-work.md` when it exists.
     Whatever settles goes under `## Direction & Constraints` _as it lands_.
 
@@ -62,8 +84,8 @@
       cover gets researched first, or marked `needs research` with no
       recommendation.
     - **Decision list.** Start with the open count, then show a numbered block
-      per unticked item in queue order. Show saved deferrals and dependencies
-      up front: “D3 only applies if D1 keeps history.” Record dependencies on
+      per unticked item, scope warning first, then queue order.
+      Show saved deferrals and dependencies up front: “D3 only applies if D1 keeps history.” Record dependencies on
       their queue lines before presenting them.
       - Keep the recommendation-first format for routine items and headless
         runs. Use labelled lines, never meaning carried by bold alone:

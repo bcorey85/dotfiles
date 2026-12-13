@@ -661,12 +661,15 @@ def targeted_exit(result):
     return 1
 
 
-def is_unscoped_check_command(repo, command):
-    if not command:
+def is_builtin_targeted_check(command):
+    """A scoped scripted review may run only the targeted runner it builds itself."""
+    steps = shell_command.split_command_steps(command)
+    if len(steps) != 1:
         return False
-    return memory_cap_scope.whole_verification_command(command, str(repo)) or any(
-        pathlib.Path(word).name == "full_check.py" and "--targeted" not in words
-        for words in shell_command.resolved_command_words(command) for word in words[:2])
+    words = shell_command.closed_segment_words(command) or []
+    if "--" in words:
+        words = words[:words.index("--")]
+    return words[:2] == [sys.executable, str(pathlib.Path(__file__).resolve())] and "--targeted" in words[2:]
 
 
 def targeted_setup_failed(check):

@@ -353,9 +353,13 @@ def run_tested_tree(repo, run_id_before):
     return any(row.get("kind") == STEP and row.get("runs_tests") for row in rows)
 
 
-def latest_targeted_evidence(repo):
+def targeted_evidence_rows(repo):
     path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
-    rows = script_utils.read_jsonl(path) if path else []
+    return script_utils.read_jsonl(path) if path else []
+
+
+def latest_targeted_evidence(repo):
+    rows = targeted_evidence_rows(repo)
     return rows[-1] if rows else {}
 
 
@@ -408,10 +412,8 @@ def targeted_tested_tree(repo, run_id_before):
 
 def current_phase_evidence(repo, plan, phase, base, started=0):
     """Find the latest check evidence only if it covers the current phase tree."""
-    row = latest_targeted_evidence(repo)
-    if (row.get("plan") == str(plan) and row.get("phase") == phase and row.get("base") == base
-            and isinstance(row.get("at"), (int, float)) and row["at"] >= started
-            and row.get("plan_digest") and row["plan_digest"] == plan_digest(plan)
+    row = latest_phase_attempt(repo, plan, phase, base, started)
+    if (row and row.get("plan_digest") and row["plan_digest"] == plan_digest(plan)
             and row.get("notes_tree") and row["notes_tree"] == notes_free_tree(repo, base, row["log"])):
         return row
     return None
@@ -434,10 +436,14 @@ def phase_review_completed(repo, plan, phase, base, started):
 
 
 
+def latest_phase_attempt(repo, plan, phase, base, started):
+    return next((row for row in reversed(targeted_evidence_rows(repo))
+                 if row.get("plan") == str(plan) and row.get("phase") == phase and row.get("base") == base
+                 and isinstance(row.get("at"), (int, float)) and row["at"] >= started), None)
+
+
 def phase_check_attempted(repo, plan, phase, base, started):
-    row = latest_targeted_evidence(repo)
-    return (row.get("plan") == str(plan) and row.get("phase") == phase and row.get("base") == base
-            and isinstance(row.get("at"), (int, float)) and row["at"] >= started)
+    return latest_phase_attempt(repo, plan, phase, base, started) is not None
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the
     latest run, or None when it never finished). Reads the receipts file once. A run the caller or the setting skipped

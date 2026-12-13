@@ -256,7 +256,8 @@ def refuse_unscoped_check(repo, check_cmd, scope, state_path, resume):
     if not scope:
         return
     saved = review_core.load_state(state_path) if resume and os.path.isfile(state_path) else {}
-    if full_check.is_unscoped_check_command(repo, check_cmd or saved.get("check_cmd")):
+    command = check_cmd or saved.get("check_cmd")
+    if command and not full_check.is_builtin_targeted_check(command):
         sys.exit("review_driver: scoped reviews need a targeted check; use --full-check for targeted routing")
 
 
@@ -664,7 +665,12 @@ def record_phase_result(payload, repo, scope, plan, phase, base, saved):
     if scope != "phase" or not plan or not phase or payload.get("reason") not in CREDITED_REASONS:
         return
     if saved.get("phase") == "done" and not saved.get("final_check_due"):
-        return  # Resuming a completed decision must not sign a newer check.
+        current = full_check_receipt.phase_review_completed(
+            repo, (pathlib.Path(repo) / plan).resolve(), phase, base, 0,
+        )
+        if not current:
+            payload["blocker"] = "the previous phase review no longer covers the targeted check; review again"
+        return
     if payload.get("blocker") or payload.get("open"):
         return
     if not full_check_receipt.record_phase_completion(repo, plan, phase, base):

@@ -450,12 +450,10 @@ def scoped_whole_step(words):
     program = os.path.basename(words[0])
     if program == "go" and check_scope.step_runs_tests(words):
         return check_scope.WHOLE_GO_MODULE in words and not check_scope.runner_names_part_of_suite(words)
-    if program != "cargo":
-        return False
-    if check_scope.step_runs_tests(words):
+    if program in check_scope.RUNNER_VALUE_FLAGS and check_scope.step_runs_tests(words):
         return not check_scope.runner_names_part_of_suite(words)
     has_package = any(word in {"-p", "--package"} or word.startswith("--package=") for word in words)
-    return ("--all-targets" in words and not has_package
+    return (program == "cargo" and "--all-targets" in words and not has_package
             and check_scope.runs_cargo_clippy(shlex.join(words)))
 
 

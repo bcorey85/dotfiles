@@ -69,7 +69,11 @@ CHECK_RUN_PREFIXES = [
 ]
 # These are the only prefixes after which naming a test root folder is no scope.
 PYTEST_RUN_PREFIXES = [["pytest"], ["python", *PYTEST_MODULE_WORDS]]
-PYTEST_VALUE_OPTIONS = {"-c", "--config-file", "--maxfail", "-o", "--override-ini"}
+PYTEST_VALUE_OPTIONS = {
+    "-c", "--config-file", "--maxfail", "-o", "--override-ini", "--tb", "--color", "--code-highlight",
+    "--junitxml", "--junit-xml", "--junit-prefix", "--durations", "--durations-min", "--rootdir", "--basetemp",
+    "--log-level", "--log-file", "--log-file-level", "--log-format", "--capture", "-r", "-p",
+}
 UNITTEST_PREFIX = ["python", "-m", "unittest"]
 UNITTEST_NAME_FILTER_OPTIONS = ("-k",)
 UNITTEST_PATTERN_OPTIONS = ("-p", "--pattern")

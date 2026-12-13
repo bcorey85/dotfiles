@@ -17,7 +17,7 @@ queue: "537"
 
 ## Change
 
-Phase 5 keeps the full decision list and shows the open count and dependencies. Where an interactive item already needs the user's intended outcome, contrast outcomes before recommending. Routine and headless items remain recommendation-first. A neutral question cannot be accepted through the batch reply.
+Phase 5 keeps the full decision list and saves dependencies and deferrals in the ledger so a fresh session can resume. For an interactive item that already needs the user's intended outcome, contrast outcomes and keep any requested drill-down neutral until the user answers or explicitly delegates. Routine and headless items remain recommendation-first; unattended runs return blockers via the existing report-to route when present, rather than waiting for a user reply. Only recommendations actually accepted in the batch are logged that way; neutral, deferred, and inapplicable items are not batch acceptances.
 
 ## Evidence
 

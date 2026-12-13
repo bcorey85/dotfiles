@@ -3,10 +3,10 @@
 ## Open the ledger first
 
 
-11. **`Write` `03-decisions.md`** (append, if the walkthrough created it) into
-    the task directory, from the architect briefs — every decision point and open
-    question they returned, one checklist line each, in the order you intend to
-    raise them:
+11. **Open `<task dir>/03-decisions.md` on entry.** Reuse an existing ledger,
+    including its IDs, rulings, dependencies and deferrals. Add only missing
+    sections and items. If absent, `Write` it from the architect briefs: one
+    checklist line per decision or open question, in the order you will raise them.
 
     ```markdown
     # Design Decisions — <slug>
@@ -62,8 +62,9 @@
       cover gets researched first, or marked `needs research` with no
       recommendation.
     - **Decision list.** Start with the open count, then show a numbered block
-      per unticked item in queue order. State dependencies up front: “D3 only
-      applies if D1 keeps history.”
+      per unticked item in queue order. Show saved deferrals and dependencies
+      up front: “D3 only applies if D1 keeps history.” Record dependencies on
+      their queue lines before presenting them.
       - Keep the recommendation-first format for routine items and headless
         runs. Use labelled lines, never meaning carried by bold alone:
 
@@ -84,27 +85,32 @@
         intended outcome, show concrete contrasting outcomes, then ask what
         should happen without recommending yet. Mark questions without a
         recommendation `needs answer from <who>`.
-    - Invite one numbered reply: answer, name items to dig into, give another
-      outcome, say unsure, delegate, defer, or say “accept the rest.”
+    - **Without a live user (including a lane with `report-to`):** resolve only
+      within existing authority. If a decision blocks progress, save the ledger
+      and return blocked with its path and the next decision needed. Route the
+      blocker via `report-to` when present, per `_shared/lane-brief.md`; do not
+      invite or wait for a user reply.
+    - Otherwise invite one numbered reply: answer, request discussion, give
+      another outcome, say unsure, delegate, defer, or say “accept the rest.”
     - For an outcome answer, reflect the intent and what it changes for
       correction before recommending. Use the reply to skip inapplicable
       follow-ups and clarify open outcome choices that could change the plan.
     - In step 13, distinguish stated intent, accepted advice, inference and
-      delegation. Keep deferred items open; resolve inapplicable ones as
-      `not applicable` with the reason, not as approved.
+      delegation. Mark a deferral on its unchecked queue line as it lands;
+      leave applicable items deferred until the user reopens or resolves them.
+      Resolve inapplicable items as `not applicable` with the reason, not as
+      approved.
       When pausing, show the saved ledger path and next open item.
-    - **Drill-down, per item the user names:** what the decision is and why it is
-      live, every option with its real cost and what it makes worse, your
-      recommendation stated last.
-    - Several drill-downs named at once → one message, one section each.
-    - Expect a question back, not a choice; follow it freely. Wait after each
-      drill-down.
-    - **"Accept the rest"** accepts unnamed, applicable recommendations only,
-      never a neutral question. Each ⚠ line still needs its own explicit yes;
-      delegation does not waive it.
-    - Log each accepted item as its own four-field block (step 13); its Reasoning
-      names the user, the date, and that the user accepted the recommendation from
-      the list.
+    - **Drill down only on explicit requests for discussion, not bare numbers.**
+      Batch them in one message, one section each. Explain why the choice is
+      live and each option's cost. Recommend last, except for a neutral item:
+      withhold advice until the user answers or explicitly delegates. Wait for
+      the reply after the drill-downs.
+    - **"Accept the rest"** accepts only unnamed, applicable recommendations
+      that aren't deferred, never neutral questions. Each ⚠ line still needs its
+      own explicit yes; delegation does not waive it. In step 13, attribute
+      batch acceptance (user, date, accepted recommendation) in **Reasoning**
+      only for recommendations accepted from the list in that batch.
     - **Split the check out of the decision.** A claim shaped like _"we know X because we looked at Y"_ is its own queue item — its own line in the list, never a subordinate clause.
     - **Scope gate (blocking).** A decision that would add a migration, index,
       table, endpoint, or dependency the ticket did not imply: mark it ⚠ with the

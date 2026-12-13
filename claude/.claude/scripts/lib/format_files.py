@@ -13,6 +13,7 @@ import subprocess
 import sys
 from collections import namedtuple
 
+import gate_env
 import oxlint_ignore
 import script_utils
 from plan_format import PLANS_DIR
@@ -328,9 +329,32 @@ def repo_configures_ruff(repo, pre_commit):
     return bool(pre_commit.ruff_hooks)
 
 
-def ruff_enabled(repo, pre_commit):
-    """True when ruff is on PATH and the repo configures it."""
-    return bool(shutil.which("ruff")) and repo_configures_ruff(repo, pre_commit)
+def ruff_matches(repo, binary, version):
+    try:
+        code, output = script_utils.run_command([binary, "--version"], repo, timeout=5)
+    except OSError as error:
+        print(f"format_files: cannot check {binary} version: {error}", file=sys.stderr)
+        return False
+    return code == 0 and output.split()[:2] == ["ruff", version]
+
+
+def ruff_binary(repo, revisions, *, fix):
+    """Use PATH as before unless pre-commit pins Ruff. Only a verified match may write; if the pin is
+    unavailable, keep the existing read-only PATH lint rather than hiding its failures."""
+    on_path = "ruff" if shutil.which("ruff") else None
+    if not revisions:
+        return on_path
+    if len(revisions) == 1:
+        version = next(iter(revisions))
+        for folder in gate_env.VENV_FOLDERS:
+            binary = f"{folder}/bin/ruff"
+            if (pathlib.Path(repo) / binary).is_file() and ruff_matches(repo, binary, version):
+                return binary
+        if on_path and ruff_matches(repo, on_path, version):
+            return on_path
+    action = "skipping autofix" if fix else "linting with PATH Ruff" if on_path else "skipping lint"
+    print(f"format_files: no Ruff matches pre-commit rev {', '.join(sorted(revisions))}; {action}", file=sys.stderr)
+    return None if fix else on_path
 
 
 def files_seen_by_hooks(hooks, hook_ids, python_files):
@@ -404,17 +428,22 @@ def ruff_hook_args(hooks, hook_ids, skip_flags):
 
 
 def run_python_formatters(repo, python_files, pre_commit, configured_only=False, check_command=""):
-    if not python_files or not ruff_enabled(repo, pre_commit):
+    if not python_files or not repo_configures_ruff(repo, pre_commit):
         return
 
     targets = ruff_targets(repo, python_files, pre_commit)
-    formats = not configured_only or repo_formats_with_ruff(repo, pre_commit, check_command)
-    if formats and targets.format:
+    formats = targets.format and (not configured_only or repo_formats_with_ruff(repo, pre_commit, check_command))
+    if not formats and not targets.check:
+        return
+    ruff = ruff_binary(repo, pre_commit.ruff_revisions(), fix=True)
+    if not ruff:
+        return
+    if formats:
         format_args = ruff_hook_args(pre_commit.ruff_hooks, (RUFF_FORMAT_HOOK_ID,), RUFF_FORMAT_SKIP_ARGS)
-        run_quiet(["ruff", "format", "--force-exclude", *format_args, *targets.format], repo)
+        run_quiet([ruff, "format", "--force-exclude", *format_args, *targets.format], repo)
     if targets.check:
         check_args = ruff_hook_args(pre_commit.ruff_hooks, RUFF_CHECK_HOOK_IDS, RUFF_CHECK_SKIP_ARGS)
-        run_quiet(["ruff", "check", "--fix", "--force-exclude", *check_args, *targets.check], repo)
+        run_quiet([ruff, "check", "--fix", "--force-exclude", *check_args, *targets.check], repo)
 
 
 def repo_formats_with_rustfmt(repo, check_command=""):
@@ -578,17 +607,20 @@ def web_lint_problems(folder, lint_files, top):
 def lint_problems(repo, paths):
     """The lint violations the repo's configured linters report on the existing files among `paths`, as a list of
     (command text, output), one per linter that exited non-zero. Nothing is fixed. Python files go to
-    `ruff check` when ruff is on PATH and the repo configures it (only the files `ruff_targets` returns); files the
+    `ruff check` using `ruff_binary` when configured (only the files `ruff_targets` returns); files the
     top-level pre-commit `exclude:` matches are skipped; web files go to the oxlint or eslint that the nearest folder
     above them (up to the repo root) configures and has installed, run from that folder (see `web_lint_files`).
     [] when every linter passes or none applies."""
     pre_commit = read_pre_commit_config(repo)
     files = sort_files(repo, paths, include_python=True, pre_commit=pre_commit)
     problems = []
-    if files.python and ruff_enabled(repo, pre_commit):
+    if files.python and repo_configures_ruff(repo, pre_commit):
         ruff_files = ruff_targets(repo, files.python, pre_commit).check
-        if ruff_files:
-            ruff_command = ["ruff", "check", "--force-exclude", "--output-format", "concise", *ruff_files]
+        revisions = pre_commit.ruff_revisions()
+        if ruff_files and (ruff := ruff_binary(repo, revisions, fix=False)):
+            # A repo can set fix = true. Never let a fallback linter rewrite a pinned file.
+            read_only = ["--no-fix"] if revisions else []
+            ruff_command = [ruff, "check", *read_only, "--force-exclude", "--output-format", "concise", *ruff_files]
             problems += lint_command_problem(ruff_command, repo)
     # Grouped by config only: a folder that merely holds a linter binary must not hide a config above it.
     check_groups = web_groups(repo, files.lint, LINT_TOOLS, folder_has_tool=tool_configured)
@@ -620,8 +652,8 @@ def run_formatters(
     """Run the autofix formatters on the existing files among `paths` (relative to `repo`), skipping docs/plans/ and
     prompt markdown (`is_prompt_markdown`) and files the top-level pre-commit `exclude:` matches: a model reads the
     first two literally, so a reflow changes what it does.
-    Python files get `ruff format` and `ruff check --fix` only with `include_python`, when ruff is on PATH and the repo
-    configures ruff (only the files `ruff_targets` returns).
+    Python files get `ruff format` and `ruff check --fix` only with `include_python`, when the repo configures ruff
+    and `ruff_binary` finds a matching executable (only the files `ruff_targets` returns).
     With `configured_only`, a web linter runs only when the repo configures it and it can run,
     a web formatter only when the repo configures it or holds it in node_modules/.bin, and
     `ruff format` runs only when the repo shows it formats with ruff (`check_command` is the repo's check command).
@@ -629,7 +661,7 @@ def run_formatters(
     lint pass if its lint root cannot be read.
     Rust files get `rustfmt` with their crate's edition when rustfmt is on PATH and the repo shows it formats with
     rustfmt (`repo_formats_with_rustfmt`).
-    A missing tool is skipped silently. Returns the paths whose bytes changed."""
+    A missing tool is skipped, with a warning for a missing Ruff pin. Returns the paths whose bytes changed."""
     pre_commit = read_pre_commit_config(repo)
     files = sort_files(repo, paths, include_python, pre_commit)
     candidates = files.web + files.python + files.rust

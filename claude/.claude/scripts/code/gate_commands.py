@@ -32,7 +32,6 @@ DEFAULT_PACKAGE_MANAGER = "npm"
 TYPECHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "tsc"]
 PYTHON_RUNNERS = (("uv.lock", ["uv", "run"]), ("poetry.lock", ["poetry", "run"]), ("pdm.lock", ["pdm", "run"]),
                   ("Pipfile.lock", ["pipenv", "run"]))
-VENV_FOLDERS = (".venv", "venv")
 SHELL_OPERATORS = {"&&", "||", ";", "|", "&"}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # `manage.py test` asks before it deletes a test database a killed run left behind; the gate has no one to answer.
@@ -247,7 +246,7 @@ def nearest_manage_script(repo_dir, python_paths):
 
 def project_venv_runner(repo_dir):
     # The `-m` runner of the first project virtualenv that holds a python, else None.
-    for venv in VENV_FOLDERS:
+    for venv in gate_env.VENV_FOLDERS:
         if (repo_dir / venv / "bin/python").is_file():
             return [f"{venv}/bin/python", "-m"]
     return None

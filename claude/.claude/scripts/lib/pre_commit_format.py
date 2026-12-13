@@ -13,6 +13,7 @@ RUFF_FORMAT_HOOK_ID = "ruff-format"
 RUFF_CHECK_HOOK_IDS = (RUFF_HOOK_ID, RUFF_CHECK_HOOK_ID)
 RUFF_HOOK_IDS = (*RUFF_CHECK_HOOK_IDS, RUFF_FORMAT_HOOK_ID)
 PRE_COMMIT_CONFIG = ".pre-commit-config.yaml"
+PRE_COMMIT_REPO_LINE = re.compile(r"^[ \t]*-[ \t]+repo:[ \t]*(.*)$")
 _RUFF_HOOK_ID_ALTERNATION = "|".join(re.escape(hook_id) for hook_id in RUFF_HOOK_IDS)
 PRE_COMMIT_RUFF_HOOK = re.compile(
     rf"""^[ \t]*-?[ \t]*id:[ \t]*['"]?({_RUFF_HOOK_ID_ALTERNATION})['"]?(?:[ \t]+#.*)?[ \t\r]*$""")
@@ -63,6 +64,20 @@ class PreCommitConfig:
 
     def hook_ids(self):
         return {hook.hook_id for hook in self.ruff_hooks}
+
+    def ruff_revisions(self):
+        """The revs of ruff-pre-commit entries, without a release tag's `v`. Keep opaque revs: a commit hash
+        cannot be matched by version, but it is not permission to use an arbitrary release."""
+        revisions = set()
+        in_ruff = False
+        for line in self.text.splitlines():
+            repo = PRE_COMMIT_REPO_LINE.match(line)
+            if repo:
+                name = strip_yaml_scalar(repo[1]).rstrip("/").removesuffix(".git")
+                in_ruff = name.endswith("/ruff-pre-commit")
+            elif in_ruff and line.lstrip().startswith("rev:"):
+                revisions.add(strip_yaml_scalar(line.partition(":")[2]).removeprefix("v"))
+        return revisions
 
     def excludes(self, path):
         """True when the config's top-level `exclude:` regex matches `path`."""

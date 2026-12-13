@@ -69,14 +69,6 @@ CHECK_RUN_PREFIXES = [
 ]
 # These are the only prefixes after which naming a test root folder is no scope.
 PYTEST_RUN_PREFIXES = [["pytest"], ["python", *PYTEST_MODULE_WORDS]]
-PYTEST_VALUE_OPTIONS = {
-    "-c", "--config-file", "--maxfail", "-o", "--override-ini", "--tb", "--color", "--code-highlight",
-    "--junitxml", "--junit-xml", "--junit-prefix", "--durations", "--durations-min", "--rootdir", "--basetemp",
-    "--log-level", "--log-file", "--log-file-level", "--log-format", "--capture", "-r", "-p",
-    "--log-cli-level", "--log-cli-format", "--log-cli-date-format", "--log-date-format", "--log-file-format",
-    "--log-file-date-format", "--log-auto-indent", "--show-capture", "--verbosity", "--log-disable", "--log-file-mode",
-    "--junitprefix", "-W", "--pythonwarnings", "--max-warnings", "--import-mode", "--assert",
-}
 UNITTEST_PREFIX = ["python", "-m", "unittest"]
 UNITTEST_NAME_FILTER_OPTIONS = ("-k",)
 UNITTEST_PATTERN_OPTIONS = ("-p", "--pattern")
@@ -238,34 +230,10 @@ def matches_prefix(words, prefix):
     return True
 
 
-def pytest_testpaths(repo_dir):
-    # The directories the repo's pytest config names as `testpaths`: pytest.ini, pyproject.toml
-    # [tool.pytest.ini_options], tox.ini [pytest] and setup.cfg [tool:pytest]. Empty when none names any.
-    from pytest_config import pytest_options  # Loaded here: the hooks that import this module must start fast.
-
-    testpaths = set()
-    for options in pytest_options(repo_dir):
-        value = options.get("testpaths", [])
-        names = value.split() if isinstance(value, str) else [name for name in value if isinstance(name, str)]
-        testpaths |= {os.path.normpath(name) for name in names}
-    return testpaths
-
-
 def test_root_directories(repo_dir):
-    # The paths that a test path may name to run the whole suite: the folders or files the pytest
-    # `testpaths` name (globs expanded), else the top-level `tests` folder when it is a folder in the repo.
-    repo_path = pathlib.Path(repo_dir)
-    testpaths = pytest_testpaths(repo_dir)
-    if not testpaths:
-        return {"tests"} if (repo_path / "tests").is_dir() else set()
+    from pytest_config import test_root_directories as configured_roots
 
-    roots = set()
-    for testpath in testpaths:
-        if os.path.isabs(testpath):
-            continue
-        matches = repo_path.glob(testpath)
-        roots |= {os.path.normpath(match.relative_to(repo_path)) for match in matches if match.exists()}
-    return roots
+    return configured_roots(repo_dir)
 
 
 def direct_check_scope(words, cwd=None):
@@ -306,19 +274,15 @@ def direct_check_scope(words, cwd=None):
     return "targeted" if runner_names_part_of_suite(words) else "none"
 
 
-def pytest_scope_args(args):
-    # --debug takes an optional filename, not the next option when the filename is omitted.
-    kept = [word for i, word in enumerate(args)
-            if word != "--debug" and not (i and args[i - 1] == "--debug" and not word.startswith("-"))]
-    return without_flag_values(kept, PYTEST_VALUE_OPTIONS)
-
-
 def check_run_scope(words, prefix, cwd):
     # "targeted" or "whole" for a command that starts with one of CHECK_RUN_PREFIXES, as direct_check_scope reads it.
     leave_out_flags = LEAVES_OUT_FLAGS["ruff"] if prefix == ["ruff", "check"] else CHECK_RUN_LEAVES_OUT_FLAGS
     pytest_run = prefix in PYTEST_RUN_PREFIXES
     args = words[len(prefix):]
-    args = pytest_scope_args(args) if pytest_run else args
+    if pytest_run:
+        from pytest_config import pytest_scope_args
+
+        args = pytest_scope_args(args)
     roots = test_root_directories(cwd) if cwd is not None and pytest_run else frozenset()
     named_roots = {os.path.normpath(word) for word in args} & roots
     # Naming one root of several leaves the others out, so the roots are no scope only when all are named.

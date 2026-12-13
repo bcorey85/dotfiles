@@ -600,7 +600,7 @@ def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
     covered_paths = list(dict.fromkeys([*paths, *tests]))
     commands = derive_gate_commands_for(repo_dir, covered_paths, listed_commands(repo_dir, phase_section), env,
                                         include_changed_tests=True)
-    from coder_gate import fill_files
+    from coder_gate_commands import fill_files
 
     filled = [fill_files(command, str(repo_dir), paths=covered_paths) for command in commands]
     return list(filter(None, filled)), has_section
@@ -616,7 +616,7 @@ def go_test_commands(repo_dir, paths):
 
 def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
     """Derive test and lint commands for the actual diff, without running a whole check."""
-    from coder_gate import fill_files
+    from coder_gate_commands import fill_files
 
     changed = script_utils.changed_files(repo_dir, base, with_deleted=True)
     paths = [path for path in changed if (repo_dir / path).is_file()]

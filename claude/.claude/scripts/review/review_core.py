@@ -17,7 +17,6 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
 """
 
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -40,6 +39,7 @@ import script_utils
 import signoff_lines
 import standing_rulings
 import stray_guard
+import untracked_listing
 import worktree_snapshot
 
 SMELL_MIN_ADDED_LINES = 40
@@ -62,7 +62,6 @@ ADVISORY = review_row_vocab.ADVISORY
 EMPTY_DIFF = "empty_diff"
 FIX_REMOVED_CHANGE = "fix_removed_change"
 NO_CODE_CHANGE = "no_code_change"
-MAX_SNAPSHOT_BYTES = 256 * 1024
 VALID_SEVERITIES = review_row_vocab.VALID_SEVERITIES
 ACCEPT = "accept"
 REJECT = "reject"
@@ -120,17 +119,6 @@ def diff_summary(scope, repo):
         "untracked": sorted(path for path, entry in scope.items() if entry[1] == "??"),
         "added_lines": sum(entry[0] for entry in scope.values()),
     }
-
-
-def snapshot_untracked(repo, paths):
-    snap = {}
-    for rel_path in paths:
-        abs_path = os.path.join(repo, rel_path)
-        if not os.path.isfile(abs_path) or os.path.getsize(abs_path) > MAX_SNAPSHOT_BYTES:
-            continue
-        with open(abs_path, "rb") as handle:
-            snap[rel_path] = base64.b64encode(handle.read()).decode("ascii")
-    return snap
 
 
 def code_reviewers(summary, round_num):
@@ -342,7 +330,7 @@ def command_start(args):
         "accepted_tree": worktree_snapshot.work_tree_tree(repo),
         "start_head": resolve_commit(repo, "HEAD"),
         "scope_files": list(summary["files"]),
-        "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
+        "untracked_snapshot": untracked_listing.snapshot_untracked(repo, summary["untracked"]),
         "change_at_start": change_at_start(repo) if summary["files"] else None,
         "check_cmd": args.check,
         "notes": args.notes,
@@ -519,20 +507,6 @@ def command_rule(args):
     save_and_log(args.state, state)
     print(json.dumps({"ruled": args.id, "ruling": args.ruling, "next": next_action(state)}, indent=2))
     return 0
-
-
-def restore_deleted_untracked(repo, snapshot, fix_targets):
-    restored = []
-    for rel_path, encoded in snapshot.items():
-        if rel_path in fix_targets:
-            continue
-        abs_path = os.path.join(repo, rel_path)
-        if os.path.exists(abs_path):
-            continue
-        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-        script_utils.write_text_atomically(abs_path, base64.b64decode(encoded))
-        restored.append(rel_path)
-    return sorted(restored)
 
 
 def final_check_needed(state):
@@ -728,7 +702,8 @@ def command_verify(args):
     head_moved = stray_guard.foreign_head(repo, state.get("start_head")) is not None
     restored = []
     if not head_moved:
-        restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
+        restored = untracked_listing.restore_deleted_untracked(
+            repo, state.get("untracked_snapshot", {}), pending_fix_files)
     log_path = f"{os.path.abspath(args.state)}.check.log"
     run_id_before = full_check_receipt.latest_run_id(repo)
     out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown, log_path)

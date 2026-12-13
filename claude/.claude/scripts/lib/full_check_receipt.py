@@ -410,6 +410,20 @@ def targeted_tested_tree(repo, run_id_before):
                 and row["tree"] == current_tree(repo, row["log"]))
 
 
+def check_run_ids(repo):
+    """Capture both evidence streams before a review check runs."""
+    return latest_run_id(repo), latest_targeted_evidence(repo).get("run_id")
+
+
+def review_test_evidence(repo, before, scoped):
+    """Whether the check gives enough test evidence to keep a fix after stray-file cleanup."""
+    full_before, scoped_before = before
+    tested = run_tested_tree(repo, full_before)
+    if not scoped:
+        return tested is not False
+    return targeted_tested_tree(repo, scoped_before) if tested is None else tested
+
+
 def current_phase_evidence(repo, plan, phase, base, started=0):
     """Find the latest check evidence only if it covers the current phase tree."""
     row = latest_phase_attempt(repo, plan, phase, base, started)

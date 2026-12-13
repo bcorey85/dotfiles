@@ -8,6 +8,7 @@ seq: 4
 kind: "user-rule"
 components: ["script/full-check"]
 evidence: ["reproduction"]
+proof: ["PR #102: targeted phase-tick and no-test-evidence CLI regressions, scoped criteria CLI replay, and publication-close-check.log (6,460 passed)"]
 watches: []
 asked: "2026-12-08: Run targeted checks during coding and review; reserve the full suite for branch close."
 ---
@@ -15,6 +16,12 @@ asked: "2026-12-08: Run targeted checks during coding and review; reserve the fu
 ## Change
 
 Coding and review rounds use `full_check.py --targeted --base <commit>` to run changed-path lint and tests, plus scoped tests named by the phase. It expands the gate's file placeholders against the same base and does not write a full-check receipt. `/close-branch` alone runs the full check after findings and asks settle. The plan verifier reuses that evidence instead of executing a whole suite a second time.
+
+- `claude/.claude/skills/_shared/review-loop.md` routes rounds to targeted checks and schedules the close check after fixes.
+- `claude/.claude/skills/code/SKILL.md` leaves whole-suite verification to close and completes phases using scoped verification.
+- `claude/.claude/skills/close-branch/SKILL.md` enables the final close check.
+- `claude/.claude/agents/plan-verifier.md` and `opencode/.config/opencode/agents/plan-verifier.md` reuse close evidence and skip whole-suite commands.
+
 
 ## Evidence
 

@@ -38,6 +38,6 @@ fi
 if [[ ${#toolkit_paths[@]} -gt 0 && "$has_change_file" -eq 0 ]]; then
     echo "change-file-check: the change set changes the toolkit but adds or modifies no docs/changes/notes/20*.md file:" >&2
     printf '  %s\n' "${toolkit_paths[@]}" >&2
-    echo "File a change file with: python3 ~/agent-evals/bin/build_changes.py new \"<title>\" --by claude-code/<model id>" >&2
+    echo "File a change file with: python3 ~/agent-evals/bin/build_changes.py new \"<title>\" --by claude-code/<model id> --origin <source>" >&2
     exit 1
 fi

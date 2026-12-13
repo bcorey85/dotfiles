@@ -66,10 +66,10 @@ class LogReviewMetricsRepoTest(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
 
     def run_metrics(self, *args, telemetry="1", cwd=None):
-        env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": telemetry,
-               **self.row_env}
-        return subprocess.run([str(self.script), *args], env=env, cwd=cwd or self.worktree, capture_output=True,
-                              text=True)
+        env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": telemetry, **self.row_env}
+        return subprocess.run(
+            [str(self.script), *args], env=env, cwd=cwd or self.worktree, capture_output=True, text=True
+        )
 
     def logged_metrics_row_at(self, out_value, expected_log_path, *args):
         metrics_run = self.run_metrics(f"out={out_value}", "iter=7", *args)

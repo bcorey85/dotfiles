@@ -1,4 +1,5 @@
 """Tests for statusline-command.sh: the weekly reading it saves on each render and `--weekly` prints."""
+
 import json
 import os
 import pathlib
@@ -20,14 +21,17 @@ HOUR = 3600
 EXPECTED_PAST_RESET_RENDER = (
     f"\033[32m➜\033[0m \033[2m[\033[0mOpus\033[2m]\033[0m \033[36m{WORK_FOLDER_NAME}\033[0m\n"
     " \033[2m[\033[0m\033[32m██░░░░░░░░\033[0m 40k\033[2m]\033[0m"
-    " \033[2m[wk\033[0m \033[32m63%\033[0m \033[2mresets in\033[0m 0s\033[2m]\033[0m")
+    " \033[2m[wk\033[0m \033[32m63%\033[0m \033[2mresets in\033[0m 0s\033[2m]\033[0m"
+)
 # Renders the earlier script gave for input that jq reads only up to the bad field: the lines jq printed first still
 # set the variables the render uses.
 EXPECTED_RENDER_WITH_RATE_LIMITS_STRING = (
     f"\033[32m➜\033[0m \033[2m[\033[0mOpus\033[2m]\033[0m \033[36m{WORK_FOLDER_NAME}\033[0m\n"
-    " \033[2m[\033[0m\033[32m██░░░░░░░░\033[0m 40k\033[2m]\033[0m")
+    " \033[2m[\033[0m\033[32m██░░░░░░░░\033[0m 40k\033[2m]\033[0m"
+)
 EXPECTED_RENDER_WITH_CONTEXT_WINDOW_STRING = (
-    f"\033[32m➜\033[0m \033[2m[\033[0mOpus\033[2m]\033[0m \033[36m{WORK_FOLDER_NAME}\033[0m\n")
+    f"\033[32m➜\033[0m \033[2m[\033[0mOpus\033[2m]\033[0m \033[36m{WORK_FOLDER_NAME}\033[0m\n"
+)
 
 
 class StatuslineWeeklyTest(unittest.TestCase):
@@ -60,8 +64,12 @@ class StatuslineWeeklyTest(unittest.TestCase):
         status = {
             "workspace": {"current_dir": str(self.work)},
             "model": {"display_name": "Opus"},
-            "context_window": {"context_window_size": 200000, "used_percentage": 20,
-                               "total_input_tokens": 40000, "total_output_tokens": 0},
+            "context_window": {
+                "context_window_size": 200000,
+                "used_percentage": 20,
+                "total_input_tokens": 40000,
+                "total_output_tokens": 0,
+            },
         }
         if weekly:
             status["rate_limits"] = {"seven_day": {"used_percentage": percent, "resets_at": resets_at}}
@@ -73,8 +81,9 @@ class StatuslineWeeklyTest(unittest.TestCase):
 
     def run_script(self, *arguments, stdin=""):
         environment = dict(os.environ, HOME=str(self.home), CLAUDE_CONFIG_DIR=str(self.config_dir))
-        return subprocess.run(["bash", str(SCRIPT), *arguments], input=stdin, capture_output=True, text=True,
-                              env=environment, check=False)
+        return subprocess.run(
+            ["bash", str(SCRIPT), *arguments], input=stdin, capture_output=True, text=True, env=environment, check=False
+        )
 
     def render(self, **status_fields):
         return self.run_script(stdin=self.status_json(**status_fields))
@@ -87,8 +96,11 @@ class StatuslineWeeklyTest(unittest.TestCase):
         self.state_file.write_text(text)
 
     def folder_snapshot(self):
-        return {str(path.relative_to(self.config_dir)): path.read_bytes()
-                for path in sorted(self.config_dir.rglob("*")) if path.is_file()}
+        return {
+            str(path.relative_to(self.config_dir)): path.read_bytes()
+            for path in sorted(self.config_dir.rglob("*"))
+            if path.is_file()
+        }
 
     def test_a_render_then_weekly_agree_on_the_percent_reset_and_reading_age(self):
         rendered = self.render()
@@ -118,8 +130,10 @@ class StatuslineWeeklyTest(unittest.TestCase):
     def test_the_saved_json_holds_exactly_the_percent_the_reset_and_the_reading_time(self):
         resets_at = self.now + DAY
         self.render(resets_at=resets_at)
-        expected = {"rate_limits": {"seven_day": {"used_percentage": 63.4, "resets_at": resets_at}},
-                    "reading_at": self.now - self.transcript_age}
+        expected = {
+            "rate_limits": {"seven_day": {"used_percentage": 63.4, "resets_at": resets_at}},
+            "reading_at": self.now - self.transcript_age,
+        }
         self.assertEqual(self.saved(), expected)
 
     def test_a_reading_that_cannot_be_printed_gives_its_own_line_with_no_percent_and_exit_1(self):
@@ -131,8 +145,10 @@ class StatuslineWeeklyTest(unittest.TestCase):
         self.write_saved(json.dumps({"rate_limits": {"seven_day": {"resets_at": self.now + DAY}}}))
         missing_fields = self.run_script("--weekly")
 
-        reading = {"rate_limits": {"seven_day": {"used_percentage": 63.4, "resets_at": self.now - 10}},
-                   "reading_at": self.now - 300}
+        reading = {
+            "rate_limits": {"seven_day": {"used_percentage": 63.4, "resets_at": self.now - 10}},
+            "reading_at": self.now - 300,
+        }
         self.write_saved(json.dumps(reading))
         reset_passed = self.run_script("--weekly")
 
@@ -191,8 +207,7 @@ class StatuslineWeeklyTest(unittest.TestCase):
         self.assertEqual(self.saved()["rate_limits"]["seven_day"]["used_percentage"], 71.5)
 
         self.render(percent=5, resets_at=window + HOUR)
-        self.assertEqual(self.saved()["rate_limits"]["seven_day"],
-                         {"used_percentage": 5, "resets_at": window + HOUR})
+        self.assertEqual(self.saved()["rate_limits"]["seven_day"], {"used_percentage": 5, "resets_at": window + HOUR})
 
         self.render(percent=100, resets_at=window + 2 * HOUR)
         self.assertEqual(self.saved()["rate_limits"]["seven_day"]["used_percentage"], 100)
@@ -218,8 +233,9 @@ class StatuslineWeeklyTest(unittest.TestCase):
         self.assertEqual(self.saved()["reading_at"], first_reading + 60)
 
     def test_a_bad_saved_file_is_replaced(self):
-        parses_but_invalid = ('{"rate_limits":{"seven_day":{"used_percentage":99,'
-                              '"resets_at":99999999999999999999}},"reading_at":1}')
+        parses_but_invalid = (
+            '{"rate_limits":{"seven_day":{"used_percentage":99,"resets_at":99999999999999999999}},"reading_at":1}'
+        )
         for name, saved_text in (("not json", "not json"), ("parses but invalid", parses_but_invalid)):
             with self.subTest(case=name):
                 self.write_saved(saved_text)
@@ -276,12 +292,21 @@ class StatuslineWeeklyTest(unittest.TestCase):
     def test_an_array_value_never_runs_as_a_command(self):
         marker = self.tmp / "marker"
         array_value = ["1", "touch", str(marker)]
-        fields = ("reading_at", "transcript_path", "workspace.current_dir", "model.display_name",
-                  "rate_limits.seven_day.resets_at", "rate_limits.seven_day.used_percentage",
-                  "context_window.context_window_size", "context_window.used_percentage",
-                  "context_window.total_input_tokens", "context_window.total_output_tokens",
-                  "exceeds_200k_tokens", "rate_limits.five_hour.used_percentage",
-                  "rate_limits.five_hour.resets_at")
+        fields = (
+            "reading_at",
+            "transcript_path",
+            "workspace.current_dir",
+            "model.display_name",
+            "rate_limits.seven_day.resets_at",
+            "rate_limits.seven_day.used_percentage",
+            "context_window.context_window_size",
+            "context_window.used_percentage",
+            "context_window.total_input_tokens",
+            "context_window.total_output_tokens",
+            "exceeds_200k_tokens",
+            "rate_limits.five_hour.used_percentage",
+            "rate_limits.five_hour.resets_at",
+        )
         for field in fields:
             with self.subTest(field=field):
                 status = json.loads(self.status_json())
@@ -294,16 +319,23 @@ class StatuslineWeeklyTest(unittest.TestCase):
                 self.assertEqual(rendered.returncode, 0)
                 self.assertFalse(marker.exists())
 
-        saved = {"rate_limits": {"seven_day": {"used_percentage": 5, "resets_at": self.now + DAY}},
-                 "reading_at": array_value}
+        saved = {
+            "rate_limits": {"seven_day": {"used_percentage": 5, "resets_at": self.now + DAY}},
+            "reading_at": array_value,
+        }
         self.write_saved(json.dumps(saved))
         weekly = self.run_script("--weekly")
         self.assertFalse(marker.exists())
         self.assertEqual(weekly.returncode, 1)
 
     def test_a_percent_or_reset_time_that_is_not_a_valid_number_is_not_saved(self):
-        cases = [{"percent": "abc"}, {"percent": "063"}, {"percent": 1000},
-                 {"resets_at": 1796000000.5}, {"resets_at": 99999999999999999999}]
+        cases = [
+            {"percent": "abc"},
+            {"percent": "063"},
+            {"percent": 1000},
+            {"resets_at": 1796000000.5},
+            {"resets_at": 99999999999999999999},
+        ]
         for fields in cases:
             with self.subTest(fields=fields):
                 rendered = self.render(**fields)

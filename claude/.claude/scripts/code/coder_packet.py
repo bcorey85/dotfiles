@@ -7,6 +7,7 @@ them. The coder reads all of it in its first response and does not explore. When
 the rules tell the coder not to run checks. `--gate-evidence` is who released a gated phase, when, and what they
 released, in the caller's own words; the packet opens with it. The script refuses the placeholder text, a phase
 whose Phase Status line has no `— gate:` clause, and a closing phase."""
+
 import json
 import pathlib
 import re
@@ -123,7 +124,7 @@ def alias_targets(source_file, repo_root):
 def resolve_script_import(base, specifier, aliases):
     prefix = next((prefix for prefix in aliases if specifier.startswith(prefix)), None)
     if prefix is not None:
-        target = (aliases[prefix] / specifier[len(prefix):]).resolve()
+        target = (aliases[prefix] / specifier[len(prefix) :]).resolve()
     elif specifier.startswith("."):
         target = (base / specifier).resolve()
     else:
@@ -158,8 +159,9 @@ def gate_evidence_refusal(plan_lines, phase_number):
     entries, _ = plan_format.phase_status_entries(plan_lines, plan_format.closing_skill)
     entry = next((candidate for candidate in entries if candidate["number"] == phase_number), None)
     if entry is None or not entry["gate"]:
-        return (f"Phase {phase_number} has no `— gate:` clause in its Phase Status line, "
-                "so --gate-evidence does not apply")
+        return (
+            f"Phase {phase_number} has no `— gate:` clause in its Phase Status line, so --gate-evidence does not apply"
+        )
     if entry["closing"]:
         return f"Phase {phase_number} is a closing phase and takes no coder packet"
     return None
@@ -171,17 +173,23 @@ def gate_evidence_text(argv, plan_lines):
     if not flag_words:
         return ""
     placeholder = "<who>, <when>: <what was released, in your own words>"
-    if (len(flag_words) != 2 or flag_words[0] != "--gate-evidence" or not flag_words[1].strip()
-            or flag_words[1].strip() == placeholder):
+    if (
+        len(flag_words) != 2
+        or flag_words[0] != "--gate-evidence"
+        or not flag_words[1].strip()
+        or flag_words[1].strip() == placeholder
+    ):
         sys.exit(USAGE.replace("<text>", placeholder))
 
     refusal = gate_evidence_refusal(plan_lines, argv[2])
     if refusal:
         sys.exit(f"usage: coder_packet.py: {refusal}")
 
-    return (f"Gate evidence, as the caller gave it: {flag_words[1]}\n"
-            "The caller released this phase's gate with the evidence above. Proceed with the phase; do not ask for "
-            "the release again.\n\n")
+    return (
+        f"Gate evidence, as the caller gave it: {flag_words[1]}\n"
+        "The caller released this phase's gate with the evidence above. Proceed with the phase; do not ask for "
+        "the release again.\n\n"
+    )
 
 
 def bullet_list(paths, repo_root):
@@ -232,7 +240,8 @@ for helper_directory in test_helper_directories:
 plan_path = display_path(plan, repository_root)
 plan_ranges = [f"- {plan_path} lines {phase_start + 1}-{phase_end} (Phase {phase_argument})"]
 plan_ranges += [
-    f"- {plan_path} lines {start}-{end} ({title}, cited by the phase)" for title, start, end in cited_shared_sections
+    f"- {plan_path} lines {start}-{end} ({title}, cited by the phase)"
+    for title, start, end in cited_shared_sections
     if title != domain_language.CONTRACT_HEADING
 ]
 plan_ranges += [

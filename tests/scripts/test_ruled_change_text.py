@@ -96,5 +96,6 @@ class RuledNoteTest(unittest.TestCase):
                 text = ruled_change_text.changed_text("a.py:1 base", note, ruled_change_text.USER_CLAUSE)
                 self.assertTrue(ruled_change_text.is_no_code_finding(text))
 
+
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,7 @@ stopped on an API error, interrupted, or waiting on a question. `judge_last_turn
 A conversation record is a user or assistant record that is no sidechain record. A passed record is one the judgment
 looks through: a task notification, a tagged record (a command or shell echo), a meta record or a synthetic reply.
 The decided record is the newest conversation record that is not a passed record."""
+
 import itertools
 from typing import NamedTuple
 
@@ -32,6 +33,7 @@ SENT_ORIGIN_KINDS = ("peer", "human")
 
 class LastTurn(NamedTuple):
     """What the last turn was, and the uuid of the last conversation record (None when it has none)."""
+
     kind: str
     uuid: str | None
 
@@ -39,6 +41,7 @@ class LastTurn(NamedTuple):
 class PendingCalls(NamedTuple):
     """The tool names of the open calls, plus those of the calls the decided tool result's run answers, and whether
     a result of that run answers a call outside the tail."""
+
     names: set
     unmatched: bool
 

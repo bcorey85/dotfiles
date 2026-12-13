@@ -7,6 +7,7 @@ CLI: verifier_rows.py record --repo <repo> --base <commit> --criteria <ticket|di
   `--branch` defaults to the branch of the checkout. Prints {"criteria": <result>, "gaps": n, "deferred": m}.
   Exit 0 done, 2 bad input, 4 write failure or branch unresolved (rows marked failed=["branch"]).
 """
+
 import argparse
 import datetime
 import functools
@@ -155,8 +156,11 @@ def manual_items(plan_text, name):
     line with no ticket key or no Plan Deviations line."""
     parsed = plan_format.manual_verification(plan_text, name)
     moved_ids = {entry["number"] for entry in plan_format.moved_phases(plan_text, name)}
-    return [{"text": item["text"], "humanOnly": item["humanOnly"]} for item in parsed
-            if not item["checked"] and item["phase"] not in moved_ids]
+    return [
+        {"text": item["text"], "humanOnly": item["humanOnly"]}
+        for item in parsed
+        if not item["checked"] and item["phase"] not in moved_ids
+    ]
 
 
 def moved_phase_notes(plan_text, name):
@@ -167,8 +171,10 @@ def moved_phase_notes(plan_text, name):
     notes = []
     for entry in moved_entries:
         unchecked = sum(1 for item in parsed if item["phase"] == entry["number"] and not item["checked"])
-        notes.append(f"Phase {entry['number']} moved to {entry['movedTo']}: {unchecked} unchecked Manual Verification "
-                     "item(s) go with it")
+        notes.append(
+            f"Phase {entry['number']} moved to {entry['movedTo']}: {unchecked} unchecked Manual Verification "
+            "item(s) go with it"
+        )
     return notes
 
 
@@ -178,6 +184,7 @@ def log_text(text, limit=200):
 
 
 # ---------- inputs ----------
+
 
 def criteria_target(target, top):
     """Give the directory resolver a folder for a ticket or plan file. Never let an explicit ticket path
@@ -199,10 +206,12 @@ def criteria_target(target, top):
 def ticket_only_steps(ticket_path):
     """The exit-4 steps that put a ticket at `ticket_path`: GitHub issues through queue_ticket.py, any other ticket
     through the Jira ticket file."""
-    return ("no plan or task dir found. Ticket-only: for GitHub issues run "
-            f"`python3 ~/.claude/scripts/tools/queue_ticket.py {ticket_path} <issue>...`; for any other ticket, fetch "
-            f"it per _shared/jira-ticket.md and write its raw fields to {ticket_path}. Then rerun; "
-            "`--criteria ''` finds the branch's folder.")
+    return (
+        "no plan or task dir found. Ticket-only: for GitHub issues run "
+        f"`python3 ~/.claude/scripts/tools/queue_ticket.py {ticket_path} <issue>...`; for any other ticket, fetch "
+        f"it per _shared/jira-ticket.md and write its raw fields to {ticket_path}. Then rerun; "
+        "`--criteria ''` finds the branch's folder."
+    )
 
 
 def ticket_file_advice(resolver, top, steps_for=ticket_only_steps):
@@ -210,8 +219,10 @@ def ticket_file_advice(resolver, top, steps_for=ticket_only_steps):
     `steps_for(ticket_path)` words the steps."""
     home = run(["bash", resolver, "--branch-home"], cwd=top)
     if home.returncode != 0:
-        return (steps_for("<ticket file>") + f" The resolver could not name a folder for it "
-                f"(exit {home.returncode}): {home.stderr.strip()}")
+        return (
+            steps_for("<ticket file>") + f" The resolver could not name a folder for it "
+            f"(exit {home.returncode}): {home.stderr.strip()}"
+        )
     ticket_path = f"{home.stdout.strip()}/00-ticket.md"
     return steps_for(ticket_path)
 
@@ -221,8 +232,9 @@ def plan_only_inputs(task_dir):
     plan = task_dir / plan_format.PLAN_ONLY_PLAN_NAME
     missing = plan_format.plan_author_criteria_missing(plan)
     if missing:
-        raise CriteriaError(f"{task_dir}: no 00-ticket.md or *-00-ticket.md; missing for a plan-only run: "
-                            + " and ".join(missing))
+        raise CriteriaError(
+            f"{task_dir}: no 00-ticket.md or *-00-ticket.md; missing for a plan-only run: " + " and ".join(missing)
+        )
     return PLAN_ONLY_MODE, None, plan
 
 
@@ -297,6 +309,7 @@ def read_criteria(top, mode, ticket_path, plan_path):
 
 # ---------- the verifier's prompt ----------
 
+
 def fresh_output_dir(repo):
     """An empty folder in this checkout's git dir for the plan-verifier's command output. The git dir keeps it out of
     `git status`, the diff and the tree fingerprint; each call empties it so no run's output outlives the next."""
@@ -340,8 +353,10 @@ def criteria_id_lines(inputs):
     unlisted = [ac_id for ac_id in inputs.ids if ac_id not in inputs.labels]
     if not unlisted:
         return []
-    return [f"criteria file ids: {', '.join(unlisted)} ({inputs.criteria_path}): one row each besides the ticket "
-            "label rows, its `item` starting with the id"]
+    return [
+        f"criteria file ids: {', '.join(unlisted)} ({inputs.criteria_path}): one row each besides the ticket "
+        "label rows, its `item` starting with the id"
+    ]
 
 
 def hotspots(repo, base):
@@ -352,6 +367,7 @@ def hotspots(repo, base):
 
 
 # ---------- the verifier's rows ----------
+
 
 def is_gap(row):
     """True for a row that is a plan gap: partial, missing, failed-check, or overridden with no sign-off."""
@@ -392,7 +408,7 @@ def canonical_fallback_item(item, fallback_ids):
     prefix = re.match(rf"{LEADING_MARKS}(?i:ticket)(?:\s*/\s*|\s+)", unwrapped)
     if not prefix:
         return item
-    label = markdown_spans.unwrap_leading_span(unwrapped[prefix.end():])
+    label = markdown_spans.unwrap_leading_span(unwrapped[prefix.end() :])
     match = plan_format.AC_REFERENCE.match(label)
     if match is None or match["ticket"] or match.group() not in fallback_ids:
         return item
@@ -402,8 +418,11 @@ def canonical_fallback_item(item, fallback_ids):
 def labels_without_verdict_row(rows, labels):
     """Only a leading label owns the verdict. A ticket row can mention a separate criteria-file ID."""
     item_texts = [markdown_spans.unwrap_leading_span(str(row["item"])) for row in rows]
-    return [label for label in labels
-            if not any(re.match(LEADING_MARKS + re.escape(label) + r"\b", text) for text in item_texts)]
+    return [
+        label
+        for label in labels
+        if not any(re.match(LEADING_MARKS + re.escape(label) + r"\b", text) for text in item_texts)
+    ]
 
 
 def reply_rows(reply):
@@ -440,16 +459,25 @@ def normalized(rows, plan_rel):
     built = []
     for index, row in enumerate(rows):
         line, line_text = line_number_and_text(row.get("line"))
-        row = {**row, "item": str(row["item"]), "evidence": str(row.get("evidence") or ""),
-               "file": str(row.get("file") or ""), "line": line}
+        row = {
+            **row,
+            "item": str(row["item"]),
+            "evidence": str(row.get("evidence") or ""),
+            "file": str(row.get("file") or ""),
+            "line": line,
+        }
         if row["verdict"] == NO_CRITERION and not is_comment_row(row):
-            raise CriteriaError(f"row {index}: `{NO_CRITERION}` is only for a ticket comment that adds no AC "
-                                f"(`item` starting `{plan_format.COMMENT_LABEL}n`); `{log_text(row['item'], 120)}` "
-                                "needs another verdict (`overridden` with `signoff` for an item a recorded ruling "
-                                "moved out of the lane)")
+            raise CriteriaError(
+                f"row {index}: `{NO_CRITERION}` is only for a ticket comment that adds no AC "
+                f"(`item` starting `{plan_format.COMMENT_LABEL}n`); `{log_text(row['item'], 120)}` "
+                "needs another verdict (`overridden` with `signoff` for an item a recorded ruling "
+                "moved out of the lane)"
+            )
         if is_done_without_output(row):
-            raise CriteriaError(f"row {index}: the Agent-run item `{log_text(row['item'], 120)}` is marked done with "
-                                "no command output in `evidence`; run it and paste its output, or use another verdict")
+            raise CriteriaError(
+                f"row {index}: the Agent-run item `{log_text(row['item'], 120)}` is marked done with "
+                "no command output in `evidence`; run it and paste its output, or use another verdict"
+            )
         if line_text:
             row["evidence"] = f"{row['evidence']} (line given as `{line_text}`)".strip()
         if is_gap(row) and not row["file"]:
@@ -503,8 +531,9 @@ def checked_rows(reply, inputs, plan_lines):
     deferred = open_close_pass_rows(rows, plan_lines, inputs.plan_rel)
     labels = dict.fromkeys([*inputs.ids, *inputs.labels])
     for absent in labels_without_verdict_row(rows, labels):
-        rows.append({"item": absent, "verdict": "missing", "file": inputs.plan_rel, "line": 0,
-                     "evidence": NOT_VERDICTED})
+        rows.append(
+            {"item": absent, "verdict": "missing", "file": inputs.plan_rel, "line": 0, "evidence": NOT_VERDICTED}
+        )
     kept = [row for row in rows if not any(row is skipped for skipped in deferred)]
     return kept, deferred
 
@@ -530,6 +559,7 @@ def verdict_result(rows, not_applicable):
 
 
 # ---------- the logged rows ----------
+
 
 def state_path(repo_name, branch):
     folder = pathlib.Path(os.environ.get(STATE_DIR_ENV) or pathlib.Path.home() / ".claude" / "state") / STATE_FOLDER
@@ -577,8 +607,15 @@ def finding_prefix(repo_name, branch, gate="plan-verifier"):
     """The logger arguments every verify-lane row carries. With no `branch` the logger resolves it itself and writes
     failed=["branch"] when it cannot."""
     branch_args = [f"branch={branch}"] if branch else []
-    return [f"repo={repo_name}", *branch_args, "lane=verify", f"scope={SCOPE_BRANCH_EXIT}", "phase=-",
-            "iter=0", f"gate={gate}"]
+    return [
+        f"repo={repo_name}",
+        *branch_args,
+        "lane=verify",
+        f"scope={SCOPE_BRANCH_EXIT}",
+        "phase=-",
+        "iter=0",
+        f"gate={gate}",
+    ]
 
 
 def grade_args(row):
@@ -598,9 +635,19 @@ def verdict_writes(prefix, base, inputs, gaps, result):
         run_argv.append(f"result={result}")
     writes = [{"label": "plan-verifier run row", "argv": run_argv}]
     for row in gaps:
-        argv = ["bash", finder, "kind=finding", *prefix, "disposition=fix", "class=plan-drift",
-                f"file={row['file'] or inputs.plan_rel}", f"line={row['line']}", "actioned=none",
-                f"desc={log_text(row['item'])}", *grade_args(row)]
+        argv = [
+            "bash",
+            finder,
+            "kind=finding",
+            *prefix,
+            "disposition=fix",
+            "class=plan-drift",
+            f"file={row['file'] or inputs.plan_rel}",
+            f"line={row['line']}",
+            "actioned=none",
+            f"desc={log_text(row['item'])}",
+            *grade_args(row),
+        ]
         writes.append({"label": f"plan-drift finding: {log_text(row['item'], 80)}", "argv": argv})
     for write in writes:
         write["argv"].append("strict=1")
@@ -689,8 +736,9 @@ def checklist_lines(inputs, rows, hotspot_paths):
         criteria_text = read_source(inputs.criteria_path, "criteria file")
         criteria_entries, manual_entries = plan_format.parse_criteria_file(criteria_text, inputs.criteria_path)
     ticket_text = None if inputs.ticket is None else read_source(inputs.ticket, "ticket")
-    ticket_entries = plan_format.run_criteria_entries(ticket_text, inputs.ticket, criteria_entries,
-                                                      inputs.criteria_path)
+    ticket_entries = plan_format.run_criteria_entries(
+        ticket_text, inputs.ticket, criteria_entries, inputs.criteria_path
+    )
     lines = ["## Smoke-test checklist (fill each steps: with concrete steps)"]
     for entry in ticket_entries:
         lines.append(f"- [ ] {entry['label']}: {entry['text']}\n      steps: <model>")
@@ -699,8 +747,11 @@ def checklist_lines(inputs, rows, hotspot_paths):
     moved_notes = []
     if inputs.plan:
         plan_text = read_source(inputs.plan, "plan")
-        lines.extend(f"- [ ] (human-only) {item['text']}\n      steps: <model>"
-                     for item in manual_items(plan_text, inputs.plan) if item["humanOnly"])
+        lines.extend(
+            f"- [ ] (human-only) {item['text']}\n      steps: <model>"
+            for item in manual_items(plan_text, inputs.plan)
+            if item["humanOnly"]
+        )
         moved_notes = moved_phase_notes(plan_text, inputs.plan)
     for row in rows:
         if row["verdict"] == "needs-manual":
@@ -721,6 +772,7 @@ def checklist_lines(inputs, rows, hotspot_paths):
 
 
 # ---------- record ----------
+
 
 def report_reply(path):
     """Accept JSON under the old .md name, but never interpret a broken .json file as Markdown
@@ -743,8 +795,9 @@ def record_report(args):
     inputs = resolve_inputs(top, args.criteria)
     reply = report_reply(args.report)
     choice = BranchChoice(args.branch, None) if args.branch else branch_for_rows(top)
-    record = record_verdict(top, choice.name, args.base, inputs, reply,
-                            report_id=str(pathlib.Path(args.report).resolve()))
+    record = record_verdict(
+        top, choice.name, args.base, inputs, reply, report_id=str(pathlib.Path(args.report).resolve())
+    )
     counts = {"criteria": record.result, "gaps": len(record.gaps), "deferred": len(record.deferred)}
     return counts, choice
 
@@ -755,8 +808,11 @@ def main(argv=None):
     record = verbs.add_parser("record", help="log the plan-verifier rows and store the verdict")
     record.add_argument("--repo", required=True)
     record.add_argument("--base", required=True)
-    record.add_argument("--criteria", required=True, help="ticket id, ticket file (absolute or repo-relative), "
-                        "plan folder or plan; empty finds the branch's ticket")
+    record.add_argument(
+        "--criteria",
+        required=True,
+        help="ticket id, ticket file (absolute or repo-relative), plan folder or plan; empty finds the branch's ticket",
+    )
     record.add_argument("--report", required=True, help="verifier JSON object with rows, or a legacy Markdown report")
     record.add_argument("--branch", default=None, help="default: the branch of the checkout")
     args = parser.parse_args(argv)
@@ -770,8 +826,7 @@ def main(argv=None):
         return 2
     print(json.dumps(counts))
     if choice.problem:
-        print(f"verifier_rows: branch unresolved, rows written with failed=[branch]: {choice.problem}",
-              file=sys.stderr)
+        print(f"verifier_rows: branch unresolved, rows written with failed=[branch]: {choice.problem}", file=sys.stderr)
         return branch_identity.UNRESOLVED_EXIT
     return 0
 

@@ -1,4 +1,5 @@
 """Tests for path_summary.collapse_paths: a long path list folds by directory."""
+
 import sys
 import unittest
 

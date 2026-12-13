@@ -3,6 +3,7 @@
 take their values, and `--pathspec-from-file` (shared by checkout, restore and commit), and the
 `refspecs_without_tag_pairs` push helper. The git discipline gate (which imports the refspec helper) and
 git_destructive_calls.py import them from here. Imports command_words only."""
+
 import os
 import posixpath
 import re
@@ -101,11 +102,32 @@ def is_plain_name(name):
 
 
 # git's own options that take the next word as their value.
-GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix",
-                     "--attr-source"}
-GIT_GLOBAL_FLAGS = ("-p", "--paginate", "-P", "--no-pager", "--bare", "--no-replace-objects", "--literal-pathspecs",
-                    "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks",
-                    "--no-lazy-fetch", "--no-advice", "--exec-path")
+GIT_VALUE_OPTIONS = {
+    "-C",
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--config-env",
+    "--super-prefix",
+    "--attr-source",
+}
+GIT_GLOBAL_FLAGS = (
+    "-p",
+    "--paginate",
+    "-P",
+    "--no-pager",
+    "--bare",
+    "--no-replace-objects",
+    "--literal-pathspecs",
+    "--glob-pathspecs",
+    "--noglob-pathspecs",
+    "--icase-pathspecs",
+    "--no-optional-locks",
+    "--no-lazy-fetch",
+    "--no-advice",
+    "--exec-path",
+)
 # Options that take a value in the `--name=value` form; --exec-path takes one only in this form.
 GIT_EQUALS_OPTIONS = GIT_VALUE_OPTIONS | {"--exec-path"}
 # The `-c` settings that move no directory, in lower case: git reads section and key names without case.

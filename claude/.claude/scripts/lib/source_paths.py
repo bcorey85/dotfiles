@@ -5,12 +5,23 @@ stylesheet), which simplify slicing leaves out of its counts. It also owns the c
 `is_package_path` (JS/TS/CSS/HTML/JSON), `is_shared_path` (HTML and JSON, which both kinds of code read) and
 `is_python_path` (.py and Python project config), which check discovery narrows the full check by, and
 `is_code_path` (code, not prose or data/config), which the concentration gate, fix churn and the collapse check read."""
+
 import pathlib
 
 import notes_paths
 
-LOCKFILE_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "uv.lock", "Cargo.lock",
-                  "Gemfile.lock", "composer.lock", "go.sum", "bun.lockb"}
+LOCKFILE_NAMES = {
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "poetry.lock",
+    "uv.lock",
+    "Cargo.lock",
+    "Gemfile.lock",
+    "composer.lock",
+    "go.sum",
+    "bun.lockb",
+}
 SCRIPT_SUFFIXES = (".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs")
 INDEX_NAMES = {"index.js", "index.jsx", "index.ts", "index.tsx", "index.mjs", "index.cjs", "__init__.py"}
 STYLE_SUFFIXES = (".css", ".scss", ".sass", ".less", ".styl", ".pcss")
@@ -58,8 +69,11 @@ def is_shared_path(path):
 def is_python_path(path):
     """Whether a changed path belongs to a Python part: a .py file or a Python project config file."""
     name = path.rsplit("/", 1)[-1]
-    return name.endswith(".py") or name in PYTHON_CONFIG_NAMES or (name.startswith("requirements")
-                                                                   and name.endswith(".txt"))
+    return (
+        name.endswith(".py")
+        or name in PYTHON_CONFIG_NAMES
+        or (name.startswith("requirements") and name.endswith(".txt"))
+    )
 
 
 def is_test_path(path):
@@ -73,8 +87,13 @@ def is_test_path(path):
 
 
 def is_test_name(name):
-    return (name.startswith("test_") or ".test." in name or is_spec_name(name) or "_test." in name
-            or name in ("test.py", "tests.py"))
+    return (
+        name.startswith("test_")
+        or ".test." in name
+        or is_spec_name(name)
+        or "_test." in name
+        or name in ("test.py", "tests.py")
+    )
 
 
 def test_subject_stem(name):
@@ -85,7 +104,7 @@ def test_subject_stem(name):
         return base
     for prefix in ("test_", "test-"):
         if base.startswith(prefix):
-            return base[len(prefix):]
+            return base[len(prefix) :]
     for suffix in ("_test", "-test"):
         if base.endswith(suffix):
             return base[: -len(suffix)]
@@ -138,9 +157,18 @@ def is_migration_metadata(lowered_path):
 def is_uncounted_path(path):
     lowered = path.lower()
     name = lowered.rsplit("/", 1)[-1]
-    return (path.rsplit("/", 1)[-1] in LOCKFILE_NAMES or name.endswith(".lock") or "__snapshots__" in lowered
-            or name.endswith(".snap") or "generated" in lowered or ".generated." in name or ".gen." in name
-            or name.endswith(".min.js") or "dist" in lowered.split("/")[:-1] or is_migration_metadata(lowered))
+    return (
+        path.rsplit("/", 1)[-1] in LOCKFILE_NAMES
+        or name.endswith(".lock")
+        or "__snapshots__" in lowered
+        or name.endswith(".snap")
+        or "generated" in lowered
+        or ".generated." in name
+        or ".gen." in name
+        or name.endswith(".min.js")
+        or "dist" in lowered.split("/")[:-1]
+        or is_migration_metadata(lowered)
+    )
 
 
 def is_counted_source(path):

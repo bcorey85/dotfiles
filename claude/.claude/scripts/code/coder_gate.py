@@ -70,6 +70,7 @@ A failure whose output names a path that does not exist where the command ran (p
 found`, python's `can't open file`, a shell or `cd` error) is a command error: the command is wrong, not the code. It
 never blocks the call or counts toward the cap, a run whose only failures are command errors has the result
 "command-error", and the stamp names each one with its missing-path line."""
+
 import json
 import os
 import pathlib
@@ -132,14 +133,19 @@ CODER_GATE_FILE = "coder-gate.json"
 # The folder under the home's .claude that holds one pointer file per session: the gate file its `set` wrote.
 SESSION_POINTER_DIR = ".claude/coder-gate-sessions"
 
-WHOLE_PACKAGE_REASON = ("This command runs a whole test suite, lints a whole package or runs a build. Run the "
-                        "typecheck, and lint and tests for only the files you changed. The review loop runs the full "
-                        "check once, at its end.")
-UNREADABLE_REASON = ("This command text cannot be read as bash, so the gate cannot tell what it runs. Rewrite it in "
-                     "plain bash syntax.")
-SHELL_WRITE_REASON = ("This command writes {paths} through the shell, which skips the Write and Edit gates. Write "
-                      "or change a repo file with Write or Edit, and move a tracked one with git mv; put a scratch "
-                      "file in your scratchpad.")
+WHOLE_PACKAGE_REASON = (
+    "This command runs a whole test suite, lints a whole package or runs a build. Run the "
+    "typecheck, and lint and tests for only the files you changed. The review loop runs the full "
+    "check once, at its end."
+)
+UNREADABLE_REASON = (
+    "This command text cannot be read as bash, so the gate cannot tell what it runs. Rewrite it in plain bash syntax."
+)
+SHELL_WRITE_REASON = (
+    "This command writes {paths} through the shell, which skips the Write and Edit gates. Write "
+    "or change a repo file with Write or Edit, and move a tracked one with git mv; put a scratch "
+    "file in your scratchpad."
+)
 # What a command did at the gate. A coder's stored "commands" map holds {command: {"outcome": ..., "detail": ...}} for
 # each command that did not pass: the detail is the output tail of a timeout or setup-fault, the missing-path line of a
 # command error, else "".
@@ -158,41 +164,57 @@ RESULT_SETUP_FAULT = "setup-fault"
 RESULT_TIMEOUT = "timeout"
 RESULT_PASS = "pass"
 # The command outcomes that clear prints after a coder's result, each with its label, in print order.
-CLEAR_COMMAND_OUTCOMES = ((FAILED, "failed"), (TIMED_OUT, "timed out (no test result)"),
-                          (SETUP_FAULT, "setup fault (no test result)"),
-                          (COMMAND_ERROR, "command error (missing path)"),
-                          (NOT_STARTED, "not started (time budget used up)"), (SKIPPED, "skipped"))
+CLEAR_COMMAND_OUTCOMES = (
+    (FAILED, "failed"),
+    (TIMED_OUT, "timed out (no test result)"),
+    (SETUP_FAULT, "setup fault (no test result)"),
+    (COMMAND_ERROR, "command error (missing path)"),
+    (NOT_STARTED, "not started (time budget used up)"),
+    (SKIPPED, "skipped"),
+)
 # The stamp section of each kind of command that gave no test result: (outcome, heading, closing advice, line format
 # of one command). The heading fills {budget_seconds}; a line fills {command}, {detail} and, for a timeout,
 # {timeout_seconds}, the timeout that command got, and, for a setup-fault, {tool_note}, the missing program, the
 # test-database collision and its fix, or "".
 NO_RESULT_STAMP_SECTIONS = (
-    (TIMED_OUT,
-     "\nHAND-BACK GATE TIMEOUT: these commands timed out with no test result:",
-     "\nThe gate got no result from these commands; they are not among the failures. The command is too broad for the "
-     "gate, or a test hangs. Read the output tail for a failure printed before the hang.",
-     "\n  `{command}`, timed out after {timeout_seconds} s, output tail:\n{detail}"),
-    (SETUP_FAULT,
-     "\nHAND-BACK GATE SETUP FAULT: these commands could not run the checks in this environment:",
-     "\nThe gate got no test result from these commands; they are not among the failures. The command misses the "
-     "repo's test runner or virtualenv, or a dependency is not installed, or no package manifest is where it ran, or "
-     "it ran no test, or the package-manager or engine version does not match. Run the repo's own test command for "
-     "these files.",
-     "\n  `{command}`{tool_note}, output tail:\n{detail}"),
-    (COMMAND_ERROR,
-     "\nHAND-BACK GATE COMMAND ERROR: these commands name a path that does not exist where they ran:",
-     "\nThe gate got no test result from these commands; they are not among the failures and spent no denial. The gate "
-     "command is wrong, not the code. Run the repo's own test command for these files.",
-     "\n  `{command}`: {detail}"),
-    (NOT_STARTED,
-     "\nHAND-BACK GATE TIME BUDGET: the gate ran out of its {budget_seconds} s budget, so these commands were not "
-     "started:",
-     "\nThe gate got no test result from these commands; they are not among the failures. The commands before them "
-     "were too slow. Run the repo's own test command for these files.",
-     "\n  `{command}`"),
+    (
+        TIMED_OUT,
+        "\nHAND-BACK GATE TIMEOUT: these commands timed out with no test result:",
+        "\nThe gate got no result from these commands; they are not among the failures. "
+        "The command is too broad for the "
+        "gate, or a test hangs. Read the output tail for a failure printed before the hang.",
+        "\n  `{command}`, timed out after {timeout_seconds} s, output tail:\n{detail}",
+    ),
+    (
+        SETUP_FAULT,
+        "\nHAND-BACK GATE SETUP FAULT: these commands could not run the checks in this environment:",
+        "\nThe gate got no test result from these commands; they are not among the failures. The command misses the "
+        "repo's test runner or virtualenv, or a dependency is not installed, or no package manifest is where it ran, "
+        "or "
+        "it ran no test, or the package-manager or engine version does not match. Run the repo's own test command for "
+        "these files.",
+        "\n  `{command}`{tool_note}, output tail:\n{detail}",
+    ),
+    (
+        COMMAND_ERROR,
+        "\nHAND-BACK GATE COMMAND ERROR: these commands name a path that does not exist where they ran:",
+        "\nThe gate got no test result from these commands; they are not among the failures and spent no denial. "
+        "The gate command is wrong, not the code. Run the repo's own test command for these files.",
+        "\n  `{command}`: {detail}",
+    ),
+    (
+        NOT_STARTED,
+        "\nHAND-BACK GATE TIME BUDGET: the gate ran out of its {budget_seconds} s budget, so these commands were not "
+        "started:",
+        "\nThe gate got no test result from these commands; they are not among the failures. The commands before them "
+        "were too slow. Run the repo's own test command for these files.",
+        "\n  `{command}`",
+    ),
 )
-RESTORED_NOTE = ("\nHAND-BACK GATE TREE: the gate's test run deleted these tracked files, and the gate put them back "
-                 "from the index: {paths}")
+RESTORED_NOTE = (
+    "\nHAND-BACK GATE TREE: the gate's test run deleted these tracked files, and the gate put them back "
+    "from the index: {paths}"
+)
 
 
 def gate_path(cwd):
@@ -219,7 +241,8 @@ def read_session_pointer(session_id):
     # Return the path even after clear: a missing target must not fall back to a different checkout's gate.
     # Fail-open: a pointer that cannot be read is reported on stderr and the cwd's gate is used, as with no pointer.
     pointer = script_utils.read_session_state(
-        session_pointer_dir(), session_id, "coder-gate: unreadable session pointer")
+        session_pointer_dir(), session_id, "coder-gate: unreadable session pointer"
+    )
     if pointer is None:
         return None
     if not isinstance(pointer.get("gateFile"), str):
@@ -243,8 +266,10 @@ def read_gate(gate_file):
 
 def whole_recipe_lines(scan):
     # One line for each make recipe command that runs a whole suite: the make call, the recipe command and its target.
-    return [f"`{make_call}` runs `{recipe_command}` in target `{target}`."
-            for make_call, target, recipe_command in dict.fromkeys(scan.whole_recipes)]
+    return [
+        f"`{make_call}` runs `{recipe_command}` in target `{target}`."
+        for make_call, target, recipe_command in dict.fromkeys(scan.whole_recipes)
+    ]
 
 
 def refusal_kind(command, scan):
@@ -273,8 +298,9 @@ def whole_package_reason(command, cwd):
     recipe_lines = whole_recipe_lines(scan)
     if not recipe_lines:
         return WHOLE_PACKAGE_REASON
-    return "\n".join([WHOLE_PACKAGE_REASON, *recipe_lines,
-                      "Run the targeted command from the recipe directly on the changed files."])
+    return "\n".join(
+        [WHOLE_PACKAGE_REASON, *recipe_lines, "Run the targeted command from the recipe directly on the changed files."]
+    )
 
 
 def set_gate(commands, gate_assignments=()):
@@ -299,12 +325,17 @@ def set_gate(commands, gate_assignments=()):
             refused_lines.append(f"  {command}")
             refused_lines.extend(f"    {recipe_line}" for recipe_line in whole_recipe_lines(scan))
     if unreadable_lines:
-        sys.exit("coder-gate: refused. These command texts cannot be read as bash; rewrite them in plain bash "
-                 "syntax:\n" + "\n".join(unreadable_lines))
+        sys.exit(
+            "coder-gate: refused. These command texts cannot be read as bash; rewrite them in plain bash "
+            "syntax:\n" + "\n".join(unreadable_lines)
+        )
     if refused_lines:
-        sys.exit("coder-gate: refused. These commands run a whole test suite, lint a whole package or run a build:\n"
-                 + "\n".join(refused_lines) + "\nName the test files, test names or lint paths that the phase "
-                 "changes, or use {files} or {tests}. The full check runs at /close-branch.")
+        sys.exit(
+            "coder-gate: refused. These commands run a whole test suite, lint a whole package or run a build:\n"
+            + "\n".join(refused_lines)
+            + "\nName the test files, test names or lint paths that the phase "
+            "changes, or use {files} or {tests}. The full check runs at /close-branch."
+        )
 
     try:
         environment = script_utils.environment_from_assignments(gate_assignments)
@@ -365,18 +396,24 @@ def finish_gate(gate_file, checked_gate):
         return
 
     finish = report.coder
-    print(f"coder gate: no coder handed back through the hook; ran the stored commands: {finish['result']} after "
-          f"{finish['runs']} run(s), {command_lists_text(finish)}{restored_note(finish)}")
+    print(
+        f"coder gate: no coder handed back through the hook; ran the stored commands: {finish['result']} after "
+        f"{finish['runs']} run(s), {command_lists_text(finish)}{restored_note(finish)}"
+    )
     if finish["result"] == "deny":
         print(failure_text(report.failures))
-        print("The coder ended without handing back through the gate, and these checks fail. SendMessage this output "
-              "to the coder's agent id, wait for it to return, then run `coder_gate.py finish` again.")
+        print(
+            "The coder ended without handing back through the gate, and these checks fail. SendMessage this output "
+            "to the coder's agent id, wait for it to return, then run `coder_gate.py finish` again."
+        )
         sys.exit(1)
 
     if finish["result"] == "cap":
         print(failure_text(report.failures))
-        print(f"coder gate: still failing after {MAX_DENIES} sends to the coder. This is no pass: carry each failing "
-              "command above and its result as a failing check until a later check covers it.")
+        print(
+            f"coder gate: still failing after {MAX_DENIES} sends to the coder. This is no pass: carry each failing "
+            "command above and its result as a failing check until a later check covers it."
+        )
     delete_gate(gate_file)
 
 
@@ -448,10 +485,12 @@ def run_commands(gate, budget_seconds=None):
             run.not_started.append(command)
             continue
 
-        code, output, used_timeout = _run_retrying_collision(filled_command, gate["repoRoot"], environment,
-                                                             command_timeout, budget_seconds, started)
-        code, output = retry_stale_vitest(filled_command, gate["repoRoot"], environment,
-                                          _timeout_within_budget(budget_seconds, started), code, output)
+        code, output, used_timeout = _run_retrying_collision(
+            filled_command, gate["repoRoot"], environment, command_timeout, budget_seconds, started
+        )
+        code, output = retry_stale_vitest(
+            filled_command, gate["repoRoot"], environment, _timeout_within_budget(budget_seconds, started), code, output
+        )
         verdict = check_output.check_verdict(command, code, output)
         if verdict == check_output.NOT_RUN:
             run.timed_out.append((command, output, used_timeout))
@@ -520,8 +559,11 @@ def sort_failures(failures, repo_root):
         error_line = missing_path_line(command, output, repo_root)
         if error_line:
             command_errors.append((command, error_line))
-        elif (check_output.is_test_db_collision(output) or is_setup_fault(code, output, repo_root)
-              or is_django_settings_fault(command, output, changed_file_list)):
+        elif (
+            check_output.is_test_db_collision(output)
+            or is_setup_fault(code, output, repo_root)
+            or is_django_settings_fault(command, output, changed_file_list)
+        ):
             setup_faults.append(SetupFault(command, code, output))
         else:
             real_failures.append((command, outcome, output))
@@ -549,11 +591,17 @@ def command_outcomes(sorted_failures, timed_out, skipped, not_started=()):
     for command, _outcome, _output in sorted_failures.real_failures:
         outcomes[command] = {"outcome": FAILED, "detail": ""}
     for command, output, command_timeout in timed_out:
-        outcomes[command] = {"outcome": TIMED_OUT, "detail": output[-TIMEOUT_TAIL_CHARS:],
-                             "timeout_seconds": round(command_timeout)}
+        outcomes[command] = {
+            "outcome": TIMED_OUT,
+            "detail": output[-TIMEOUT_TAIL_CHARS:],
+            "timeout_seconds": round(command_timeout),
+        }
     for fault in sorted_failures.setup_faults:
-        outcomes[fault.command] = {"outcome": SETUP_FAULT, "detail": fault.output[-TIMEOUT_TAIL_CHARS:],
-                                   "tool_note": setup_fault_note(fault)}
+        outcomes[fault.command] = {
+            "outcome": SETUP_FAULT,
+            "detail": fault.output[-TIMEOUT_TAIL_CHARS:],
+            "tool_note": setup_fault_note(fault),
+        }
     for command, missing_line in sorted_failures.command_errors:
         outcomes[command] = {"outcome": COMMAND_ERROR, "detail": missing_line}
     for command in not_started:
@@ -573,17 +621,22 @@ def failure_text(failures):
 
 def denial(failures):
     failed = failure_text(failures)
-    reason = ("The hand-back gate ran the phase's checks and they failed.\n\n" + failed
-              + "\n\nFix these. Do not run the checks yourself. Then call SubagentHandback again.")
+    reason = (
+        "The hand-back gate ran the phase's checks and they failed.\n\n"
+        + failed
+        + "\n\nFix these. Do not run the checks yourself. Then call SubagentHandback again."
+    )
     return reason
 
 
 def stamped_handback(tool_input, coder):
     # The coder writes its report before the gate runs, so the report can still say that a re-run is pending.
-    stamp = (f"{script_utils.HAND_BACK_GATE_MARKER} {coder['result']} after {coder['runs']} run(s), "
-             f"failed: {joined_commands(coder, FAILED)}, "
-             f"skipped (no changed files): {joined_commands(coder, SKIPPED)}. "
-             "The gate ran after this report was written. The report is final.")
+    stamp = (
+        f"{script_utils.HAND_BACK_GATE_MARKER} {coder['result']} after {coder['runs']} run(s), "
+        f"failed: {joined_commands(coder, FAILED)}, "
+        f"skipped (no changed files): {joined_commands(coder, SKIPPED)}. "
+        "The gate ran after this report was written. The report is final."
+    )
     stored_commands = coder.get("commands", {})
     for outcome, heading, advice, line_format in NO_RESULT_STAMP_SECTIONS:
         no_result = script_utils.details_with_outcome(stored_commands, outcome)
@@ -594,14 +647,20 @@ def stamped_handback(tool_input, coder):
         for command, detail in no_result.items():
             command_timeout = stored_commands[command].get("timeout_seconds")
             tool_note = stored_commands[command].get("tool_note", "")
-            lines += line_format.format(command=command, detail=detail, timeout_seconds=command_timeout,
-                                        tool_note=tool_note)
+            lines += line_format.format(
+                command=command, detail=detail, timeout_seconds=command_timeout, tool_note=tool_note
+            )
         stamp += heading.format(budget_seconds=GATE_BUDGET_SECONDS) + lines + advice
     stamp += restored_note(coder)
     stamped_input = dict(tool_input)
     stamped_input["message"] = str(tool_input.get("message", "")) + stamp
-    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
-                                   "updatedInput": stamped_input}}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "updatedInput": stamped_input,
+        }
+    }
 
 
 def append_gate_log(row):
@@ -616,9 +675,17 @@ GateCounts = namedtuple("GateCounts", ["failed", "timed_out", "setup_faults", "n
 
 def log_gate_run(gate, coder, seconds, counts):
     repo_name = pathlib.Path(gate["repoRoot"]).name
-    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "repo": repo_name, "result": coder["result"],
-           "run": coder["runs"], "seconds": seconds, "failed": counts.failed, "timed_out": counts.timed_out,
-           "setup_faults": counts.setup_faults, "not_started": counts.not_started}
+    row = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "repo": repo_name,
+        "result": coder["result"],
+        "run": coder["runs"],
+        "seconds": seconds,
+        "failed": counts.failed,
+        "timed_out": counts.timed_out,
+        "setup_faults": counts.setup_faults,
+        "not_started": counts.not_started,
+    }
     append_gate_log(row)
 
 
@@ -648,8 +715,12 @@ def _run_stored_gate(gate, budget_seconds, earlier):
 
     sorted_failures = sort_failures(failures, gate["repoRoot"])
     real_failures, setup_faults, command_errors = sorted_failures
-    record = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
-              "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
+    record = {
+        "runs": earlier.get("runs", 0) + 1,
+        "denies": earlier.get("denies", 0),
+        "result": "none",
+        "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started),
+    }
     if restored:
         record["restored"] = restored
     outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
@@ -664,7 +735,6 @@ def _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started=None):
     # counts from hook_started, so the lock wait comes off it; a finish run gets the whole budget.
     lock_path = gate_file.with_suffix(".lock")
     with file_lock.hold_exclusive(lock_path, GATE_BUDGET_SECONDS):
-
         # Fail-open: a gate cleared, or set again (new setAt) during the lock wait, is not the gate
         # that was checked above, so the hand-back goes through.
         gate = read_gate(gate_file)
@@ -742,8 +812,11 @@ def run_bash_hook():
     if written_paths:
         log_bash_deny(cwd, "shell-write-deny")
         paths = ", ".join(written_paths)
-        reason = (f"The code-fork cannot write {paths}. Dispatch a coder and run review before ticking the phase."
-                  if agent_type == FORK_AGENT_TYPE else SHELL_WRITE_REASON.format(paths=paths))
+        reason = (
+            f"The code-fork cannot write {paths}. Dispatch a coder and run review before ticking the phase."
+            if agent_type == FORK_AGENT_TYPE
+            else SHELL_WRITE_REASON.format(paths=paths)
+        )
         hook_input.emit_decision("deny", reason)
         return
     if agent_type == FORK_AGENT_TYPE:

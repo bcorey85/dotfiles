@@ -19,6 +19,7 @@ hashes to <tree>, since the run then did not test one tree, or when <summary> is
                         no receipt names its tree, or the latest one on that tree failed
   exit 2                a git call failed or a receipt row is not JSON; the message is on stderr
 """
+
 import argparse
 import datetime
 import json
@@ -77,16 +78,21 @@ def check(repo, branch, base):
     """(exit code, message) for whether `branch` needs a suite run before it merges into `base`."""
     branch_tree = receipt_git(repo, "rev-parse", f"{branch}^{{tree}}")
     if not git_succeeds(repo, "merge-base", "--is-ancestor", base, branch):
-        return EXIT_RERUN, (f"rerun: {branch} does not fast-forward {base}; "
-                            "trial-merge it and run the suite on the result")
+        return EXIT_RERUN, (
+            f"rerun: {branch} does not fast-forward {base}; trial-merge it and run the suite on the result"
+        )
     row = latest_suite_receipt(repo, branch_tree)
     if row is None:
         return EXIT_RERUN, f"rerun: no suite run is recorded on the tree of {branch} ({branch_tree[:12]})"
     if not is_green(row):
-        return EXIT_RERUN, (f"rerun: the last suite run on the tree of {branch} failed "
-                            f"(exit {row['exit']}, {row['failed']} failed files, {row['ts']})")
-    return EXIT_SKIP, (f"skip: the suite ran green on the tree of {branch} "
-                       f"({row['tests']} tests, scope {row['scope']}, {row['ts']}) and it fast-forwards {base}")
+        return EXIT_RERUN, (
+            f"rerun: the last suite run on the tree of {branch} failed "
+            f"(exit {row['exit']}, {row['failed']} failed files, {row['ts']})"
+        )
+    return EXIT_SKIP, (
+        f"skip: the suite ran green on the tree of {branch} "
+        f"({row['tests']} tests, scope {row['scope']}, {row['ts']}) and it fast-forwards {base}"
+    )
 
 
 def parse_command_line(argv):

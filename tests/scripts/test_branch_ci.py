@@ -1,4 +1,5 @@
 """Checks for lib/branch_ci.py: the CI lines of the checked-out branch and the default branch. A fake gh is GitHub."""
+
 import os
 import pathlib
 import subprocess
@@ -50,10 +51,13 @@ class RunLinesTest(BranchCiTestCase):
 
         found = self.lines({"feature": [failed], "master": [ENTRY(5, sha="aaaaaaaaa9999")]})
 
-        self.assertEqual(found, [
-            "CI is red on feature: script-tests run 46166654924 on 675b9534d concluded failure.",
-            "CI on master: script-tests run 5 on aaaaaaaaa concluded success.",
-        ])
+        self.assertEqual(
+            found,
+            [
+                "CI is red on feature: script-tests run 46166654924 on 675b9534d concluded failure.",
+                "CI on master: script-tests run 5 on aaaaaaaaa concluded success.",
+            ],
+        )
 
     def test_a_failed_run_on_master_is_named_when_another_branch_is_checked_out(self):
         found = self.lines({"feature": [ENTRY(7)], "master": [ENTRY(6, conclusion="failure")]})
@@ -79,23 +83,28 @@ class RunLinesTest(BranchCiTestCase):
             "in progress over a failed run": (
                 [running, red],
                 "CI on feature: script-tests run 5 on abc123def is in_progress; the last run with a verdict, 4 on "
-                "123abc456, concluded failure, so feature is red."),
+                "123abc456, concluded failure, so feature is red.",
+            ),
             "in progress over a green run": (
                 [running, green],
                 "CI on feature: script-tests run 5 on abc123def is in_progress; the last run with a verdict, 4 on "
-                "abc123def, concluded success."),
+                "abc123def, concluded success.",
+            ),
             "queued with no verdict behind it": (
                 [queued],
                 "CI on feature: script-tests run 5 on abc123def is queued; no run of this workflow among the "
-                "last 20 runs of the branch has a verdict."),
+                "last 20 runs of the branch has a verdict.",
+            ),
             "cancelled over a failed run": (
                 [cancelled, red],
                 "CI on feature: script-tests run 5 on abc123def concluded cancelled; the last run with a verdict, 4 on "
-                "123abc456, concluded failure, so feature is red."),
+                "123abc456, concluded failure, so feature is red.",
+            ),
             "neutral then stale with no verdict behind it": (
                 [ENTRY(5, conclusion="neutral"), ENTRY(4, conclusion="stale")],
                 "CI on feature: script-tests run 5 on abc123def concluded neutral; no run of this workflow among "
-                "the last 20 runs of the branch has a verdict."),
+                "the last 20 runs of the branch has a verdict.",
+            ),
         }
         for name, (runs, expected) in cases.items():
             with self.subTest(name):
@@ -113,16 +122,23 @@ class RunLinesTest(BranchCiTestCase):
         self.assertEqual(only_skipped, [])
 
     def test_each_workflow_gets_a_line_and_a_comment_workflow_does_not_hide_script_tests(self):
-        runs = [ENTRY(9, workflow="comment"), ENTRY(8, conclusion="failure"), ENTRY(7, workflow="comment"),
-                ENTRY(6, workflow="")]
+        runs = [
+            ENTRY(9, workflow="comment"),
+            ENTRY(8, conclusion="failure"),
+            ENTRY(7, workflow="comment"),
+            ENTRY(6, workflow=""),
+        ]
 
         found = self.lines({"feature": runs, "master": []})
 
-        self.assertEqual(found, [
-            "CI on feature: comment run 9 on abc123def concluded success.",
-            "CI is red on feature: script-tests run 8 on abc123def concluded failure.",
-            f"CI on feature: {branch_ci.UNNAMED_WORKFLOW} run 6 on abc123def concluded success.",
-        ])
+        self.assertEqual(
+            found,
+            [
+                "CI on feature: comment run 9 on abc123def concluded success.",
+                "CI is red on feature: script-tests run 8 on abc123def concluded failure.",
+                f"CI on feature: {branch_ci.UNNAMED_WORKFLOW} run 6 on abc123def concluded success.",
+            ],
+        )
 
     def test_no_runs_give_no_line(self):
         found = self.lines({"feature": [], "master": []})
@@ -158,8 +174,13 @@ class RunLinesTest(BranchCiTestCase):
         self.assertEqual((self.folder / "stdin.log").read_text(), "")
 
     def test_a_network_origin_in_any_url_form_starts_gh(self):
-        for url in ("https://github.com/o/r.git", "ssh://git@github.com/o/r.git", "git://example.com/r.git",
-                    "git@github.com:o/r.git", "github.example.com:o/r.git"):
+        for url in (
+            "https://github.com/o/r.git",
+            "ssh://git@github.com/o/r.git",
+            "git://example.com/r.git",
+            "git@github.com:o/r.git",
+            "github.example.com:o/r.git",
+        ):
             with self.subTest(url):
                 self.git("config", "remote.origin.url", url)
                 self.lines({"feature": [ENTRY(1)]})
@@ -203,14 +224,23 @@ class NoLineTest(BranchCiTestCase):
 class NotReadTest(BranchCiTestCase):
     def test_a_gh_that_fails_gives_one_line_and_one_call(self):
         cases = {
-            "non-zero exit": ({"feature": "", "master": []}, {"code": 4, "stderr": "not logged in"},
-                              "CI state not read: gh run list exited 4: not logged in."),
+            "non-zero exit": (
+                {"feature": "", "master": []},
+                {"code": 4, "stderr": "not logged in"},
+                "CI state not read: gh run list exited 4: not logged in.",
+            ),
             "no JSON": ({"feature": "not json"}, {}, "printed no JSON"),
             "an object": ({"feature": "{}"}, {}, "printed no list of runs"),
             "a run that is no object": ({"feature": "[1]"}, {}, "printed no list of runs"),
             "a missing field": ({"feature": '[{"databaseId": 1}]'}, {}, "printed no list of runs"),
-            "a text run id": ({"feature": '[{"databaseId": "1", "workflowName": "w", "status": "completed", '
-                                          '"conclusion": "success", "headSha": "a"}]'}, {}, "printed no list"),
+            "a text run id": (
+                {
+                    "feature": '[{"databaseId": "1", "workflowName": "w", "status": "completed", '
+                    '"conclusion": "success", "headSha": "a"}]'
+                },
+                {},
+                "printed no list",
+            ),
         }
         for name, (answers, options, expected) in cases.items():
             with self.subTest(name):

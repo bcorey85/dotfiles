@@ -18,8 +18,30 @@ CRITERION_LINE = re.compile(r"^\s*[-*]\s+\**(AC\d+[a-z]?)\**\s*[:.—–-]*\s*(.
 
 CONTENT_WORD = re.compile(r"[a-z]{4,}")
 
-AC_STOP_WORDS = frozenset({"that", "this", "with", "from", "when", "then", "than", "into", "must", "shall", "will",
-                           "have", "does", "each", "every", "criterion", "criteria", "ticket", "spec", "plan"})
+AC_STOP_WORDS = frozenset(
+    {
+        "that",
+        "this",
+        "with",
+        "from",
+        "when",
+        "then",
+        "than",
+        "into",
+        "must",
+        "shall",
+        "will",
+        "have",
+        "does",
+        "each",
+        "every",
+        "criterion",
+        "criteria",
+        "ticket",
+        "spec",
+        "plan",
+    }
+)
 
 
 PLAN_OWNER_RULE_CONDITION = "the ticket's own words, or with no ticket the user's own request, stay met"
@@ -33,6 +55,7 @@ MIN_SHARED_WORDS = 2
 CRITERIA_FILE_NAME = "acceptance-criteria.md"
 
 PLAN_ONLY_PLAN_NAME = "plan.md"
+
 
 def criteria_by_id(criteria_text, name=CRITERIA_FILE_NAME):
     """{"AC<n>": criterion text} for each `- **AC<n>** — text` line of the criteria file. A duplicate id raises
@@ -48,9 +71,11 @@ def criteria_by_id(criteria_text, name=CRITERIA_FILE_NAME):
         criteria[criterion_id] = match.group(2)
     return criteria
 
+
 def content_words(text):
     words = CONTENT_WORD.findall(text.lower())
     return set(words) - AC_STOP_WORDS
+
 
 def criterion_ids_in(text):
     """Every criterion id the text names, in order of appearance: a bare upper-case `AC<n>`, with an optional
@@ -63,11 +88,10 @@ def criterion_ids_in(text):
     return ids
 
 
-
 def criterion_id_order(criterion_id):
     """Sort key for `AC<n>` and `AC<n><letter>` ids: by number, then by suffix (AC12 before AC12a)."""
     number = criterion_id[2:].rstrip("abcdefghijklmnopqrstuvwxyz")
-    return int(number), criterion_id[2 + len(number):]
+    return int(number), criterion_id[2 + len(number) :]
 
 
 def unread_criterion_tokens(text):
@@ -80,14 +104,18 @@ def unread_criterion_tokens(text):
 def _ac_reference_failure(criterion_id, where, criteria, criteria_name, nearby):
     """The failure row for one bare `AC<n>` reference, or None when it names its AC."""
     if criterion_id not in criteria:
-        return (f"{where} {criterion_id} is not an id in {criteria_name}; write "
-                f"`ticket {criterion_id}` for the ticket's number, or cite the criteria file's id")
+        return (
+            f"{where} {criterion_id} is not an id in {criteria_name}; write "
+            f"`ticket {criterion_id}` for the ticket's number, or cite the criteria file's id"
+        )
     criterion_words = content_words(criteria[criterion_id])
     if len(nearby & criterion_words) >= MIN_SHARED_WORDS:
         return None
-    return (f"{where} {criterion_id} shares no wording with {criterion_id} in {criteria_name} "
-            f"({criteria[criterion_id][:60]!r}); it may be the ticket's number. Write "
-            f"`ticket {criterion_id}`, or name the AC's behavior beside it")
+    return (
+        f"{where} {criterion_id} shares no wording with {criterion_id} in {criteria_name} "
+        f"({criteria[criterion_id][:60]!r}); it may be the ticket's number. Write "
+        f"`ticket {criterion_id}`, or name the AC's behavior beside it"
+    )
 
 
 # The ticket's acceptance criteria. The plan check and lib/verifier_rows.py read them through ticket_criteria.
@@ -181,17 +209,22 @@ def parse_criteria_file(text, name=CRITERIA_FILE_NAME):
         if not match and not (ID_START.search(line) or ID_SPAN.search(line)):
             continue
         if not match:
-            raise PlanFormatError(f"{name}:{number}: line names an acceptance id but does not match "
-                                  f"`- **ACn** — text`: {line.strip()[:80]}")
+            raise PlanFormatError(
+                f"{name}:{number}: line names an acceptance id but does not match "
+                f"`- **ACn** — text`: {line.strip()[:80]}"
+            )
         target = manual_entries if in_manual else entries
         ac_ids = criterion_ids_in(match.group(1))
         unread = unread_criterion_tokens(match.group(1))
         if unread:
-            raise PlanFormatError(f"{name}:{number}: id span holds {', '.join(unread)}, which is not a readable "
-                              f"AC id (expected `**ACn**`): {line.strip()[:80]}")
+            raise PlanFormatError(
+                f"{name}:{number}: id span holds {', '.join(unread)}, which is not a readable "
+                f"AC id (expected `**ACn**`): {line.strip()[:80]}"
+            )
         if not ac_ids:
-            raise PlanFormatError(f"{name}:{number}: id span names no readable AC id "
-                              f"(expected `**ACn**`): {line.strip()[:80]}")
+            raise PlanFormatError(
+                f"{name}:{number}: id span names no readable AC id (expected `**ACn**`): {line.strip()[:80]}"
+            )
         for ac_id in ac_ids:
             target.append({"id": ac_id, "text": match.group(2).strip()})
     return entries, manual_entries
@@ -200,8 +233,10 @@ def parse_criteria_file(text, name=CRITERIA_FILE_NAME):
 def draft_criteria_step(ticket_path):
     """The step that gives a ticket with no criteria heading its criteria: spec-criteria drafts the file beside it."""
     folder = pathlib.Path(ticket_path).parent
-    return (f"dispatch the `spec-criteria` agent with {ticket_path} and the task dir {folder} (no plan) to write "
-            f"{folder / CRITERIA_FILE_NAME}, then pass {folder} as the criteria")
+    return (
+        f"dispatch the `spec-criteria` agent with {ticket_path} and the task dir {folder} (no plan) to write "
+        f"{folder / CRITERIA_FILE_NAME}, then pass {folder} as the criteria"
+    )
 
 
 def no_criteria_message(name):
@@ -224,7 +259,7 @@ def section_body(lines, start_index):
     """Lines under lines[start_index] up to a heading of the same or higher level, or a `---` rule."""
     level = heading_level(lines[start_index])
     body = []
-    for line in lines[start_index + 1:]:
+    for line in lines[start_index + 1 :]:
         if line.strip() == "---":
             break
         next_level = heading_level(line)
@@ -242,7 +277,8 @@ def test_strategy_range(plan_lines):
     first_phase = min((span["start"] for _, span in spans), default=0)
     start = next(
         (
-            index for index, line in enumerate(plan_lines)
+            index
+            for index, line in enumerate(plan_lines)
             if index >= first_phase and index not in fenced and TEST_STRATEGY_HEADING.match(line)
         ),
         None,
@@ -272,15 +308,19 @@ def top_level_items(body, name="section", first_line=1):
     items = []
     for offset, line in enumerate(body):
         match = LISTITEM.match(line)
-        is_prose = (not match and line.strip() and not line.startswith((" ", "\t")) and re.search(r"\w", line))
+        is_prose = not match and line.strip() and not line.startswith((" ", "\t")) and re.search(r"\w", line)
         if is_prose:
-            raise PlanFormatError(f"{name}:{first_line + offset}: prose in the criteria section is not a list item, "
-                                  f"so it would be skipped: {line.strip()[:80]} "
-                                  "(make it a list item, or move it under another heading)")
+            raise PlanFormatError(
+                f"{name}:{first_line + offset}: prose in the criteria section is not a list item, "
+                f"so it would be skipped: {line.strip()[:80]} "
+                "(make it a list item, or move it under another heading)"
+            )
         _fold_item_line(items, match, line)
         if not items and re.search(r"\w", line):
-            raise PlanFormatError(f"{name}:{first_line + offset}: text stands before the first "
-                                  f"top-level AC and would be dropped: {line.strip()[:80]}")
+            raise PlanFormatError(
+                f"{name}:{first_line + offset}: text stands before the first "
+                f"top-level AC and would be dropped: {line.strip()[:80]}"
+            )
     return items
 
 
@@ -344,8 +384,10 @@ def criteria_sections(lines, name):
     NoCriteriaHeadingError when there is no criteria heading and PlanFormatError when none holds items."""
     candidates = [i for i, line in enumerate(lines) if AC_HEADING.match(line)]
     if not candidates:
-        raise NoCriteriaHeadingError(f"{name}: no criteria heading ({CRITERIA_HEADING_NAMES}) in "
-                                     "the ticket; refusing to treat zero criteria as a pass")
+        raise NoCriteriaHeadingError(
+            f"{name}: no criteria heading ({CRITERIA_HEADING_NAMES}) in "
+            "the ticket; refusing to treat zero criteria as a pass"
+        )
 
     candidates.sort(key=lambda i: (heading_level(lines[i]), i))
     for level in sorted({heading_level(lines[i]) for i in candidates}):
@@ -430,9 +472,11 @@ def ticket_comments(ticket_text, name="ticket"):
         if not line.strip():
             continue
         if not comments:
-            raise PlanFormatError(f"{name}:{start + 2 + offset}: text under `{lines[start].strip()}` before the "
-                                  f"first `{'#' * sub_level}` comment heading belongs to no comment: "
-                                  f"{line.strip()[:80]}")
+            raise PlanFormatError(
+                f"{name}:{start + 2 + offset}: text under `{lines[start].strip()}` before the "
+                f"first `{'#' * sub_level}` comment heading belongs to no comment: "
+                f"{line.strip()[:80]}"
+            )
         comments[-1].append(line.strip())
     return comment_entries([" ".join(parts) for parts in comments])
 
@@ -445,11 +489,11 @@ CRITERIA_OWNER_SESSION = "session"
 CRITERIA_OWNER_RULES = {
     CRITERIA_OWNER_USER: "only the user's recorded sign-off (who and when) cuts, narrows or rewords an AC",
     CRITERIA_OWNER_PLAN: "the plan author wrote the criteria (the ticket has no criteria heading, or there is no "
-                         f"ticket): the session may cut or reword one while {PLAN_OWNER_RULE_CONDITION}, "
-                         "records the ruling in the plan's decision log "
-                         "(`03-decisions.md` or `## Plan Deviations`), and asks the user otherwise",
+    f"ticket): the session may cut or reword one while {PLAN_OWNER_RULE_CONDITION}, "
+    "records the ruling in the plan's decision log "
+    "(`03-decisions.md` or `## Plan Deviations`), and asks the user otherwise",
     CRITERIA_OWNER_SESSION: "a session wrote this ticket's criteria: the session may rule on a change to one and "
-                            "records the ruling; no user sign-off is needed",
+    "records the ruling; no user sign-off is needed",
 }
 ISSUE_URL_PREFIX = "https://github.com/"
 ISSUE_URL_PATTERN = rf"{re.escape(ISSUE_URL_PREFIX)}(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)/issues/(?P<number>\d+)"
@@ -468,6 +512,8 @@ def issue_source_text(url, label_names):
     if not label_names:
         return url
     return f"{url} labels: {', '.join(label_names)}"
+
+
 SOURCE_LINE = re.compile(r"^(?:-\s+)?source:\s*(.*)$", re.I)
 
 
@@ -491,8 +537,12 @@ def issue_source_lines(ticket_lines):
 
 
 def owner_record(ticket_path, owner, source):
-    return {"owner": owner, "ticket": str(ticket_path) if ticket_path is not None else None, "source": source,
-            "rule": CRITERIA_OWNER_RULES[owner]}
+    return {
+        "owner": owner,
+        "ticket": str(ticket_path) if ticket_path is not None else None,
+        "source": source,
+        "rule": CRITERIA_OWNER_RULES[owner],
+    }
 
 
 def issue_sources_owner(ticket_path, ticket_text, issue_sources):
@@ -598,8 +648,10 @@ def plan_author_criteria_missing(plan_path):
 
 def criteria_entries_as_labelled(criteria_entries):
     """The criteria-file entries as ticket-shaped entries, each labelled by its id."""
-    return [{"number": number, "label": entry["id"], "text": entry["text"]}
-            for number, entry in enumerate(criteria_entries, 1)]
+    return [
+        {"number": number, "label": entry["id"], "text": entry["text"]}
+        for number, entry in enumerate(criteria_entries, 1)
+    ]
 
 
 def labelled_ticket_criteria(ticket_text, ticket_name="ticket", criteria_entries=None):
@@ -760,8 +812,15 @@ def names_ticket_criterion(lines, entry):
     return any(label.search(line) for line in lines)
 
 
-def ac_drift_failures(ticket_text, criteria_text, spec_text, ticket_name=TICKET_FILE_NAME,
-                      criteria_name=CRITERIA_FILE_NAME, owner=CRITERIA_OWNER_USER, rewords_ruled=False):
+def ac_drift_failures(
+    ticket_text,
+    criteria_text,
+    spec_text,
+    ticket_name=TICKET_FILE_NAME,
+    criteria_name=CRITERIA_FILE_NAME,
+    owner=CRITERIA_OWNER_USER,
+    rewords_ruled=False,
+):
     """One message for each ticket AC whose text (compared after markdown marks and whitespace are normalised)
     is the text of no AC in the criteria file, unless a line of the criteria file or of the spec's `## Plan Deviations`
     section holds a sign-off that names it. For a `session` owner, a line holding a ruling (`ruled`, `ruling`) counts
@@ -776,8 +835,9 @@ def ac_drift_failures(ticket_text, criteria_text, spec_text, ticket_name=TICKET_
     ac_texts = list(criteria_by_id(criteria_text, criteria_name).values())
     criteria_texts = {normalized_words(text) for text in ac_texts}
     spec_lines = spec_text.splitlines()
-    deviation_lines = [spec_lines[index]
-                       for index in script_utils.heading_section_indexes(spec_lines, DEVIATIONS_HEADING)]
+    deviation_lines = [
+        spec_lines[index] for index in script_utils.heading_section_indexes(spec_lines, DEVIATIONS_HEADING)
+    ]
     sign_off_lines = criteria_text.splitlines() + deviation_lines
     session_owned = owner == CRITERIA_OWNER_SESSION
     mark = SESSION_RULING_MARK if session_owned else SIGN_OFF
@@ -788,13 +848,17 @@ def ac_drift_failures(ticket_text, criteria_text, spec_text, ticket_name=TICKET_
         if rewords_ruled and names_ticket_criterion(ac_texts, entry):
             continue
         if session_owned:
-            failures.append(f"{criteria_name}: ticket AC {entry['number']} reads {entry['text'][:100]!r}: no AC "
-                            "in the criteria file carries this wording and no sign-off or ruling names it. Copy it "
-                            "verbatim into one AC, or add a line under `## Plan Deviations` that holds `ruling` and "
-                            f"names `Ticket #{entry['number']}`, with who and when (in `decide`, put "
-                            f"`Ticket #{entry['number']}` in `--ruling`)")
+            failures.append(
+                f"{criteria_name}: ticket AC {entry['number']} reads {entry['text'][:100]!r}: no AC "
+                "in the criteria file carries this wording and no sign-off or ruling names it. Copy it "
+                "verbatim into one AC, or add a line under `## Plan Deviations` that holds `ruling` and "
+                f"names `Ticket #{entry['number']}`, with who and when (in `decide`, put "
+                f"`Ticket #{entry['number']}` in `--ruling`)"
+            )
             continue
-        failures.append(f"{criteria_name}: ticket AC {entry['number']} reads {entry['text'][:100]!r}: no AC in "
-                        f"the criteria file carries this wording and no sign-off names it. Copy it verbatim into one "
-                        f"AC, or record the user's sign-off (who and when) naming it")
+        failures.append(
+            f"{criteria_name}: ticket AC {entry['number']} reads {entry['text'][:100]!r}: no AC in "
+            f"the criteria file carries this wording and no sign-off names it. Copy it verbatim into one "
+            f"AC, or record the user's sign-off (who and when) naming it"
+        )
     return failures

@@ -4,6 +4,7 @@
 place and adds in another; indentation changes still count as a move. Readers that measure growth subtract these lines
 from the added lines, so a behavior-neutral split does not read as new code.
 """
+
 import pathlib
 import re
 import sys
@@ -15,18 +16,36 @@ from script_utils import git_output
 MOVED_COLOR = "\x1b[35m"
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 COLOR_ARGS = (
-    "-c", "color.diff.new=green",
-    "-c", "color.diff.newMoved=magenta",
-    "-c", "color.diff.newMovedAlternative=magenta",
-    "-c", "color.diff.newMovedDimmed=magenta",
-    "-c", "color.diff.newMovedAlternativeDimmed=magenta",
-    "-c", "color.diff.oldMoved=magenta",
-    "-c", "color.diff.oldMovedAlternative=magenta",
-    "-c", "color.diff.oldMovedDimmed=magenta",
-    "-c", "color.diff.oldMovedAlternativeDimmed=magenta",
+    "-c",
+    "color.diff.new=green",
+    "-c",
+    "color.diff.newMoved=magenta",
+    "-c",
+    "color.diff.newMovedAlternative=magenta",
+    "-c",
+    "color.diff.newMovedDimmed=magenta",
+    "-c",
+    "color.diff.newMovedAlternativeDimmed=magenta",
+    "-c",
+    "color.diff.oldMoved=magenta",
+    "-c",
+    "color.diff.oldMovedAlternative=magenta",
+    "-c",
+    "color.diff.oldMovedDimmed=magenta",
+    "-c",
+    "color.diff.oldMovedAlternativeDimmed=magenta",
 )
-DIFF_ARGS = ("diff", "--color=always", "--color-moved=blocks", "--color-moved-ws=allow-indentation-change",
-             "--no-ext-diff", "--no-textconv", "--no-relative", "--src-prefix=a/", "--dst-prefix=b/")
+DIFF_ARGS = (
+    "diff",
+    "--color=always",
+    "--color-moved=blocks",
+    "--color-moved-ws=allow-indentation-change",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-relative",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+)
 
 
 def moved_added_lines(repo_dir, *diff_args):

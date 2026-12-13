@@ -1,4 +1,5 @@
 """Linter selection, diagnostics and pre-commit exclusions for format_files.py."""
+
 import contextlib
 import io
 import os
@@ -60,13 +61,16 @@ class PreCommitExcludeTest(unittest.TestCase):
         self.assertEqual((self.repo / "app/migrations/0001_initial.py").read_text(), "x = 1\n")
         self.assertEqual(len(problems), 1, problems)
         self.assertNotIn("migrations", self.calls.read_text())
-        sorted_files = format_files.sort_files(str(self.repo), names, include_python=True,
-                                                  pre_commit=format_files.read_pre_commit_config(str(self.repo)))
+        sorted_files = format_files.sort_files(
+            str(self.repo), names, include_python=True, pre_commit=format_files.read_pre_commit_config(str(self.repo))
+        )
         self.assertEqual((sorted_files.web, sorted_files.python), ([], ["app/models.py"]))
 
     def test_a_file_a_ruff_hooks_own_exclude_matches_is_left_out_of_that_hooks_command(self):
-        config = (HOOKS_PREFIX + "      - id: ruff\n        exclude: ^gen/\n      - id: ruff-format\n"
-                  "      - id: mypy\n        exclude: ^app/\n")
+        config = (
+            HOOKS_PREFIX + "      - id: ruff\n        exclude: ^gen/\n      - id: ruff-format\n"
+            "      - id: mypy\n        exclude: ^app/\n"
+        )
         for with_config_file in (False, True):
             with self.subTest(with_config_file=with_config_file):
                 self.calls.unlink(missing_ok=True)
@@ -77,8 +81,10 @@ class PreCommitExcludeTest(unittest.TestCase):
 
                 format_files.run_formatters(str(self.repo), ["gen/x.py", "app/y.py"], include_python=True)
 
-                self.assertEqual(self.calls.read_text().splitlines(),
-                                 ["format --force-exclude gen/x.py app/y.py", "check --fix --force-exclude app/y.py"])
+                self.assertEqual(
+                    self.calls.read_text().splitlines(),
+                    ["format --force-exclude gen/x.py app/y.py", "check --fix --force-exclude app/y.py"],
+                )
 
     def test_a_file_only_one_of_two_hooks_of_a_kind_excludes_still_goes_to_the_command(self):
         config = HOOKS_PREFIX + "      - id: ruff\n        exclude: ^gen/\n      - id: ruff-check\n"
@@ -90,36 +96,40 @@ class PreCommitExcludeTest(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
 
     def test_each_exclude_shape_reads_as_its_regex(self):
-        shapes = {"exclude: ^gen/": "^gen/",
-                  "exclude: '^gen/'  # generated": "^gen/",
-                  "exclude: |\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$":
-                      "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$\n",
-                  "exclude: >\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$\n"
-                  "          $":
-                      "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$ $\n",
-                  "exclude: >-  # folded\n          ^gen/": "^gen/",
-                  "exclude: >\n          ^gen/\n          |^vendor/": "^gen/ |^vendor/\n",
-                  "exclude: >\n          ^gen/\n\n          |^vendor/\n\n\n          |^dist/":
-                      "^gen/\n|^vendor/\n\n|^dist/\n",
-                  "exclude: >\n          ^gen/\n            |^vendor/\n          |^dist/":
-                      "^gen/\n  |^vendor/\n|^dist/\n",
-                  "exclude: >\n          ^gen/\n        files: ^x/": "^gen/\n"}
+        shapes = {
+            "exclude: ^gen/": "^gen/",
+            "exclude: '^gen/'  # generated": "^gen/",
+            "exclude: |\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$": (
+                "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$\n"
+            ),
+            "exclude: >\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$\n"
+            "          $": "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$ $\n",
+            "exclude: >-  # folded\n          ^gen/": "^gen/",
+            "exclude: >\n          ^gen/\n          |^vendor/": "^gen/ |^vendor/\n",
+            "exclude: >\n          ^gen/\n\n          |^vendor/\n\n\n          |^dist/": (
+                "^gen/\n|^vendor/\n\n|^dist/\n"
+            ),
+            "exclude: >\n          ^gen/\n            |^vendor/\n          |^dist/": "^gen/\n  |^vendor/\n|^dist/\n",
+            "exclude: >\n          ^gen/\n        files: ^x/": "^gen/\n",
+        }
         for value, regex in shapes.items():
             with self.subTest(value=value):
                 config = HOOKS_PREFIX + f"      - id: ruff\n        {value}\n      - id: ruff-format\n"
 
                 hooks = format_files.parse_ruff_hooks(config)
 
-                self.assertEqual([(hook.hook_id, hook.exclude) for hook in hooks],
-                                 [("ruff", regex), ("ruff-format", None)])
+                self.assertEqual(
+                    [(hook.hook_id, hook.exclude) for hook in hooks], [("ruff", regex), ("ruff-format", None)]
+                )
 
     def test_an_exclude_the_parser_cannot_read_excludes_no_file(self):
         for value in ("", "|", ">-", "&anchor ^a/", "[^a/]", "'^a/", "^a(", "|\n          ^a("):
             with self.subTest(value=value):
                 config = f"exclude: {value}\n" + HOOKS_PREFIX + f"      - id: ruff\n        exclude: {value}\n"
 
-                parsed = format_files.PreCommitConfig(config, format_files.parse_ruff_hooks(config),
-                                                      format_files.top_level_exclude(config))
+                parsed = format_files.PreCommitConfig(
+                    config, format_files.parse_ruff_hooks(config), format_files.top_level_exclude(config)
+                )
 
                 self.assertEqual((parsed.exclude, parsed.ruff_hooks[0].exclude), (None, None))
                 self.assertFalse(parsed.excludes("a/x.py"))
@@ -133,8 +143,11 @@ class PreCommitExcludeTest(unittest.TestCase):
             hooks = format_files.parse_ruff_hooks(config)
 
         self.assertEqual((top_level, hooks[0].exclude), (None, "^gen/"))
-        self.assertEqual(stderr.getvalue(), "format_files: .pre-commit-config.yaml:1: exclude value not read "
-                                            "(expected a one-line regex or a | or > block)\n")
+        self.assertEqual(
+            stderr.getvalue(),
+            "format_files: .pre-commit-config.yaml:1: exclude value not read "
+            "(expected a one-line regex or a | or > block)\n",
+        )
 
     def test_a_hooks_exclude_is_not_the_top_level_exclude(self):
         config = HOOKS_PREFIX + "      - id: ruff\n        exclude: ^gen/\n"
@@ -245,8 +258,10 @@ class RuffMissingFromPathTest(unittest.TestCase):
             (repo / "ruff.toml").write_text('[lint]\nselect = ["N802"]\n')
             (repo / "x.py").write_text("def testCamel():\n    pass\n")
 
-            with mock.patch.dict(os.environ, {"PATH": str(empty_bin)}), \
-                    mock.patch.object(script_utils, "run_command") as run_command:
+            with (
+                mock.patch.dict(os.environ, {"PATH": str(empty_bin)}),
+                mock.patch.object(script_utils, "run_command") as run_command,
+            ):
                 problems = format_files.lint_problems(str(repo), ["x.py"])
 
         self.assertEqual(problems, [])
@@ -269,13 +284,13 @@ class WebLintProblemsTest(unittest.TestCase):
 
     def install_fake_npx(self, exit_code):
         npx = self.bin / "npx"
-        npx.write_text(f"#!/bin/sh\necho \"npx $*\"\nexit {exit_code}\n")
+        npx.write_text(f'#!/bin/sh\necho "npx $*"\nexit {exit_code}\n')
         npx.chmod(0o755)
 
     def install_linter(self, directory, name, exit_code):
         directory.mkdir(parents=True, exist_ok=True)
         linter = directory / name
-        linter.write_text(f"#!/bin/sh\necho \"{name} from {directory.name} $*\"\nexit {exit_code}\n")
+        linter.write_text(f'#!/bin/sh\necho "{name} from {directory.name} $*"\nexit {exit_code}\n')
         linter.chmod(0o755)
 
     def install_local_linter(self, name, exit_code):
@@ -356,10 +371,12 @@ class WebLintProblemsTest(unittest.TestCase):
         local_bin = self.repo / "node_modules" / ".bin"
         local_bin.mkdir(parents=True)
         oxlint = local_bin / "oxlint"
-        oxlint.write_text(f"#!/bin/sh\nif [ \"$1\" = --help ]; then echo '{help_text}'; exit 0; fi\n"
-                          f"echo \"$@\" >> {calls}\n"
-                          "case \"$*\" in *--no-error-on-unmatched-pattern*) exit 0;; esac\n"
-                          "echo 'No files found to lint.'\nexit 1\n")
+        oxlint.write_text(
+            f"#!/bin/sh\nif [ \"$1\" = --help ]; then echo '{help_text}'; exit 0; fi\n"
+            f'echo "$@" >> {calls}\n'
+            'case "$*" in *--no-error-on-unmatched-pattern*) exit 0;; esac\n'
+            "echo 'No files found to lint.'\nexit 1\n"
+        )
         oxlint.chmod(0o755)
         return calls
 
@@ -436,7 +453,8 @@ class WebLintProblemsTest(unittest.TestCase):
     def test_a_file_the_oxlint_config_ignore_patterns_name_is_not_given_to_oxlint(self):
         self.make_repo_a_git_work_tree()
         (self.repo / ".oxlintrc.json").write_text(
-            '{\n  // generated clients\n  "ignorePatterns": ["gen/**", "**/*.gen.ts",],\n}\n')
+            '{\n  // generated clients\n  "ignorePatterns": ["gen/**", "**/*.gen.ts",],\n}\n'
+        )
         (self.repo / "gen").mkdir()
         (self.repo / "gen" / "b.ts").write_text("const b = 1\n")
         (self.repo / "c.gen.ts").write_text("const c = 1\n")
@@ -481,7 +499,7 @@ class WebLintProblemsTest(unittest.TestCase):
         local_bin = self.repo / "node_modules" / ".bin"
         local_bin.mkdir(parents=True)
         oxlint = local_bin / "oxlint"
-        oxlint.write_text(f"#!/bin/sh\necho \"$@\" >> {oxlint_calls}\nexit 1\n")
+        oxlint.write_text(f'#!/bin/sh\necho "$@" >> {oxlint_calls}\nexit 1\n')
         oxlint.chmod(0o755)
         (self.repo / "a.ts").write_text("const a = 1\n")
 
@@ -515,11 +533,11 @@ class WebLintProblemsTest(unittest.TestCase):
         (self.repo / ".oxlintrc.json").write_text("{}")
         npx_calls = self.bin.parent / "npx-calls.txt"
         npx = self.bin / "npx"
-        npx.write_text(f"#!/bin/sh\necho \"$@\" >> {npx_calls}\n")
+        npx.write_text(f'#!/bin/sh\necho "$@" >> {npx_calls}\n')
         npx.chmod(0o755)
         oxlint_calls = self.bin.parent / "oxlint-calls.txt"
         oxlint = self.bin / "oxlint"
-        oxlint.write_text(f"#!/bin/sh\necho \"$@\" >> {oxlint_calls}\n")
+        oxlint.write_text(f'#!/bin/sh\necho "$@" >> {oxlint_calls}\n')
         oxlint.chmod(0o755)
 
         format_files.run_formatters(str(self.repo), ["a.ts"], configured_only=True)
@@ -559,10 +577,12 @@ class WebLintProblemsTest(unittest.TestCase):
     def test_a_timed_out_linter_is_a_lint_problem(self):
         timed_out = (script_utils.TIMEOUT_EXIT_CODE, "x")
         with mock.patch.object(script_utils, "run_command", return_value=timed_out) as run_command:
-            self.assertEqual(format_files.lint_command_problem(["ruff", "check"], str(self.repo)),
-                             [("ruff check", "x")])
-        run_command.assert_called_once_with(["ruff", "check"], str(self.repo),
-                                            timeout=format_files.LINT_TIMEOUT_SECONDS)
+            self.assertEqual(
+                format_files.lint_command_problem(["ruff", "check"], str(self.repo)), [("ruff check", "x")]
+            )
+        run_command.assert_called_once_with(
+            ["ruff", "check"], str(self.repo), timeout=format_files.LINT_TIMEOUT_SECONDS
+        )
 
 
 if __name__ == "__main__":

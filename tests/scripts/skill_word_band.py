@@ -6,6 +6,7 @@ Prints `<words> <path>` for each file, then `<total> total (limit <limit>)`. A w
 `str.split()`, except a bare list marker (`-`, `*`, `+` or `<digits>.`).
 Exit 0 when the total is at or under the limit, 1 when it is above, 2 for a limit that is not an integer, a missing
 file or no file named."""
+
 import pathlib
 import sys
 

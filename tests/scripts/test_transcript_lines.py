@@ -1,4 +1,5 @@
 """Checks for lib/transcript_lines.py: the byte search over the lines of a transcript file."""
+
 import pathlib
 import sys
 import tempfile

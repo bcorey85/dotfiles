@@ -2,6 +2,7 @@
 
 BRANCH_BASE_SCRIPT overrides the script path; it defaults to the one in this tree.
 """
+
 import os
 import subprocess
 import tempfile
@@ -9,21 +10,20 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = os.environ.get(
-    "BRANCH_BASE_SCRIPT", str(toolkit_paths.TOOLS_DIR / "branch-base")
-)
+SCRIPT = os.environ.get("BRANCH_BASE_SCRIPT", str(toolkit_paths.TOOLS_DIR / "branch-base"))
 GIT_ENV = {
     **os.environ,
-    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
-    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
-    "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.invalid",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
 }
 
 
 def git(cwd, *args):
-    done = subprocess.run(
-        ["git", *args], cwd=cwd, env=GIT_ENV, capture_output=True, text=True
-    )
+    done = subprocess.run(["git", *args], cwd=cwd, env=GIT_ENV, capture_output=True, text=True)
     if done.returncode != 0:
         raise AssertionError(f"git {args} failed: {done.stderr}")
     return done.stdout.strip()
@@ -37,9 +37,7 @@ def commit(cwd, name):
 
 
 def run_script(cwd, *args):
-    return subprocess.run(
-        [SCRIPT, *args], cwd=cwd, env=GIT_ENV, capture_output=True, text=True
-    )
+    return subprocess.run([SCRIPT, *args], cwd=cwd, env=GIT_ENV, capture_output=True, text=True)
 
 
 class BranchBaseTest(unittest.TestCase):
@@ -142,9 +140,7 @@ class BranchBaseTest(unittest.TestCase):
             handle.write("#!/bin/sh\necho Sprint-3-2026\n")
         os.chmod(fake_gh, 0o755)
         env = {**GIT_ENV, "PATH": bin_dir + os.pathsep + GIT_ENV["PATH"]}
-        branch_base_run = subprocess.run(
-            [SCRIPT], cwd=path, env=env, capture_output=True, text=True
-        )
+        branch_base_run = subprocess.run([SCRIPT], cwd=path, env=env, capture_output=True, text=True)
         self.assert_base(branch_base_run, "origin/Sprint-3-2026 pr-base")
 
     def test_gh_merge_base_config_beats_origin_head(self):

@@ -11,6 +11,7 @@ diff_ranges and script_utils, which sit in the same folder.
                                                          with the error on stderr when git fails or its output
                                                          does not parse
 """
+
 import argparse
 import ast
 import collections
@@ -59,6 +60,7 @@ class Census(NamedTuple):
 
 class Reference(NamedTuple):
     """One place that names a def: the caller is the innermost function around it, None at module level."""
+
     path: str
     is_call: bool
     caller: object
@@ -256,7 +258,7 @@ class _BlameTimes:
                 if is_uncommitted:
                     times[final_line] = UNCOMMITTED_TIME
                 else:
-                    author_time = int(text[len(BLAME_TIME_PREFIX):])
+                    author_time = int(text[len(BLAME_TIME_PREFIX) :])
                     times[final_line] = author_time
         return times
 
@@ -423,8 +425,10 @@ def _superseded_entries(index, added, times):
 
         callers = sorted({site.caller.name for site in sites})
         newer = ", ".join(f"`{name}`" for name in names)
-        detail = (f"every caller ({', '.join(callers)}) also calls the newer {newer} with every argument it passes "
-                  f"`{definition.node.name}`; check whether each of {newer} gives the same output")
+        detail = (
+            f"every caller ({', '.join(callers)}) also calls the newer {newer} with every argument it passes "
+            f"`{definition.node.name}`; check whether each of {newer} gives the same output"
+        )
         entry = Entry(SUPERSEDED_HELPER, definition.path, definition.node.lineno, definition.node.name, detail)
         entries.append(entry)
     return entries

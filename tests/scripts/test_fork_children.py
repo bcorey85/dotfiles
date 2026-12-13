@@ -33,8 +33,7 @@ def tool_result_record(tool_use_id, text):
 
 
 def launch_result_for(tool_use_id, agent_id):
-    return tool_result_record(tool_use_id,
-                              f"Async agent launched successfully.\nagentId: {agent_id} (internal ID)")
+    return tool_result_record(tool_use_id, f"Async agent launched successfully.\nagentId: {agent_id} (internal ID)")
 
 
 def unresolved_launch_result(tool_use_id):
@@ -65,8 +64,11 @@ class ForkChildrenTest(unittest.TestCase):
         self.repo = os.path.join(tmp.name, "repo")
         os.makedirs(self.repo)
         subprocess.run(["git", "init", "-q", self.repo], check=True)
-        self.env = {**os.environ, "HANDBACK_STORE_DIR": os.path.join(tmp.name, "store"),
-                    "CLAUDE_CONFIG_DIR": config_dir}
+        self.env = {
+            **os.environ,
+            "HANDBACK_STORE_DIR": os.path.join(tmp.name, "store"),
+            "CLAUDE_CONFIG_DIR": config_dir,
+        }
         self.env.pop("CLAUDE_SKIP_HOOKS", None)
 
     def write_agent(self, agent_id, records, meta):
@@ -89,15 +91,26 @@ class ForkChildrenTest(unittest.TestCase):
         self.write_agent(CODER_ID, records, {"agentType": "coder"} if coder_meta is None else coder_meta)
 
     def run_script(self, args, stdin=None):
-        return subprocess.run([sys.executable, "-B", SCRIPT, *args], input=stdin, capture_output=True, text=True,
-                              env=self.env, check=False)
+        return subprocess.run(
+            [sys.executable, "-B", SCRIPT, *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env=self.env,
+            check=False,
+        )
 
     def hook(self, task_id=FORK_ID, tool_name="TaskStop", session_id="s1"):
         # No captured TaskStop hook event exists on this machine. The fields follow the PreToolUse hook schema
         # (tool_name, tool_input.task_id, session_id, transcript_path); a real TaskStop call in a transcript holds
         # the same tool_input.task_id.
-        event = {"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_input": {"task_id": task_id},
-                 "session_id": session_id, "transcript_path": os.path.join(self.subagents, "..", "main.jsonl")}
+        event = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": tool_name,
+            "tool_input": {"task_id": task_id},
+            "session_id": session_id,
+            "transcript_path": os.path.join(self.subagents, "..", "main.jsonl"),
+        }
         return self.run_script(["hook"], stdin=json.dumps(event))
 
     def report(self):
@@ -117,8 +130,11 @@ class ForkChildrenTest(unittest.TestCase):
         self.assertTrue(reason.startswith("[fork-children] "), reason)
         self.assertIn(f"fork_children.py {FORK_ID}", reason)
         self.assertIn(f"code-fork {FORK_ID} has live children: ", reason)
-        self.assertIn("TaskStop each agent id it names; for a dispatch with no agent id yet, rerun it once the "
-                      "dispatch result names one.", reason)
+        self.assertIn(
+            "TaskStop each agent id it names; for a dispatch with no agent id yet, rerun it once the "
+            "dispatch result names one.",
+            reason,
+        )
         self.assertIn("It stops a /code review.", reason)
         self.assertTrue(reason.endswith("Then TaskStop the code-fork."), reason)
         for name in names:
@@ -133,8 +149,10 @@ class ForkChildrenTest(unittest.TestCase):
         store_file = os.path.join(self.env["HANDBACK_STORE_DIR"], "s1.jsonl")
         with open(store_file, encoding="utf-8") as fh:
             rows = [json.loads(line) for line in fh if line.strip()]
-        self.assertEqual([(row["kind"], row["agent_id"], row["children"]) for row in rows],
-                         [("taskstop_children_denied", FORK_ID, [CODER_ID])])
+        self.assertEqual(
+            [(row["kind"], row["agent_id"], row["children"]) for row in rows],
+            [("taskstop_children_denied", FORK_ID, [CODER_ID])],
+        )
 
     def test_a_launch_with_no_agent_id_yet_is_named_in_the_deny(self):
         self.write_fork([launch("toolu_x", subagent_type="coder"), unresolved_launch_result("toolu_x")])
@@ -182,8 +200,9 @@ class ForkChildrenTest(unittest.TestCase):
 
     def test_a_meta_named_child_that_ends_on_an_interrupt_record_is_not_listed(self):
         self.write_fork([])
-        self.write_agent(CODER_ID, [assistant_record(), interrupt_record()],
-                         {"agentType": "coder", "parentAgentId": FORK_ID})
+        self.write_agent(
+            CODER_ID, [assistant_record(), interrupt_record()], {"agentType": "coder", "parentAgentId": FORK_ID}
+        )
 
         self.assertEqual(self.report()["children"], [])
 
@@ -226,11 +245,21 @@ class ForkChildrenTest(unittest.TestCase):
                 self.assert_denied_naming(self.hook(session_id=f"running-{number}"), CODER_ID)
 
     def test_a_meta_named_child_with_a_delivered_handback_is_not_listed(self):
-        handback = {"type": "assistant", "message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "toolu_hb", "name": "SubagentHandback", "input": {"message": "done"}}]}}
+        handback = {
+            "type": "assistant",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {"type": "tool_use", "id": "toolu_hb", "name": "SubagentHandback", "input": {"message": "done"}}
+                ],
+            },
+        }
         self.write_fork([])
-        self.write_agent(CODER_ID, [assistant_record(), handback, tool_result_record("toolu_hb", "ok")],
-                         {"agentType": "coder", "parentAgentId": FORK_ID})
+        self.write_agent(
+            CODER_ID,
+            [assistant_record(), handback, tool_result_record("toolu_hb", "ok")],
+            {"agentType": "coder", "parentAgentId": FORK_ID},
+        )
 
         self.assertEqual(self.report()["children"], [])
 
@@ -255,20 +284,35 @@ class ForkChildrenTest(unittest.TestCase):
         self.assertTrue(proc.stderr.startswith("fork-children-hook: skipped"), proc.stderr)
 
     def test_the_report_lists_live_launches_and_leaves_out_a_launch_that_reported(self):
-        self.write_fork([launch("toolu_c", subagent_type="coder"), launch_result("toolu_c"),
-                         launch("toolu_n", subagent_type="coder"), launch_result_for("toolu_n", OTHER_ID),
-                         notification("toolu_n"),
-                         launch("toolu_x", subagent_type="coder"), unresolved_launch_result("toolu_x")])
+        self.write_fork(
+            [
+                launch("toolu_c", subagent_type="coder"),
+                launch_result("toolu_c"),
+                launch("toolu_n", subagent_type="coder"),
+                launch_result_for("toolu_n", OTHER_ID),
+                notification("toolu_n"),
+                launch("toolu_x", subagent_type="coder"),
+                unresolved_launch_result("toolu_x"),
+            ]
+        )
         self.write_agent(CODER_ID, [assistant_record()], {"agentType": "coder"})
 
-        self.assertEqual(self.report(), {"fork": FORK_ID, "children": [CODER_ID], "unresolved_launches": ["toolu_x"],
-                                         "loop": {"pid": None, "stopped": False, "reason": "none"}})
+        self.assertEqual(
+            self.report(),
+            {
+                "fork": FORK_ID,
+                "children": [CODER_ID],
+                "unresolved_launches": ["toolu_x"],
+                "loop": {"pid": None, "stopped": False, "reason": "none"},
+            },
+        )
 
     def test_a_child_named_only_by_its_meta_parent_is_listed_unless_it_finished(self):
         self.write_fork([])
         self.write_agent(CODER_ID, [assistant_record()], {"agentType": "coder", "parentAgentId": FORK_ID})
-        self.write_agent(OTHER_ID, [assistant_record()],
-                         {"agentType": "coder", "parentAgentId": FORK_ID, "finished": True})
+        self.write_agent(
+            OTHER_ID, [assistant_record()], {"agentType": "coder", "parentAgentId": FORK_ID, "finished": True}
+        )
 
         self.assertEqual(self.report()["children"], [CODER_ID])
 
@@ -291,8 +335,12 @@ class ForkChildrenTest(unittest.TestCase):
         return process
 
     def record_loop_pid(self, pid):
-        git_path = subprocess.run(["git", "-C", self.repo, "rev-parse", "--path-format=absolute", "--git-path",
-                                   "code-phase"], capture_output=True, text=True, check=True)
+        git_path = subprocess.run(
+            ["git", "-C", self.repo, "rev-parse", "--path-format=absolute", "--git-path", "code-phase"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         phase_dir = git_path.stdout.strip()
         os.makedirs(phase_dir, exist_ok=True)
         self.pid_file = os.path.join(phase_dir, "pid")
@@ -325,13 +373,20 @@ class ForkChildrenTest(unittest.TestCase):
     def test_a_loop_whose_child_outlives_it_reads_as_signalled(self):
         self.write_review_fork()
         child_code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)"
-        leader_code = ("import subprocess, sys, time\n"
-                       f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
-                       "print(child.pid, flush=True)\n"
-                       "time.sleep(120)\n")
-        leader = subprocess.Popen([sys.executable, "-c", leader_code, "review_driver.py"],
-                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  text=True, start_new_session=True)
+        leader_code = (
+            "import subprocess, sys, time\n"
+            f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+            "print(child.pid, flush=True)\n"
+            "time.sleep(120)\n"
+        )
+        leader = subprocess.Popen(
+            [sys.executable, "-c", leader_code, "review_driver.py"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            start_new_session=True,
+        )
         reaper = threading.Thread(target=leader.wait, daemon=True)
         reaper.start()
         self.addCleanup(reaper.join)
@@ -389,8 +444,9 @@ class ForkChildrenTest(unittest.TestCase):
 
         proc = self.run_script([FORK_ID, "--repo", self.repo])
 
-        self.assertEqual(json.loads(proc.stdout)["loop"],
-                         {"pid": process.pid, "stopped": False, "reason": "not_this_run"})
+        self.assertEqual(
+            json.loads(proc.stdout)["loop"], {"pid": process.pid, "stopped": False, "reason": "not_this_run"}
+        )
         self.assertIn("no readable record time", proc.stderr)
         self.assertIsNone(process.poll())
 
@@ -409,8 +465,14 @@ class ForkChildrenTest(unittest.TestCase):
         process = self.start_process(["review_driver.py"])
         self.record_loop_pid(process.pid)
 
-        proc = subprocess.run([sys.executable, "-B", SCRIPT, FORK_ID], capture_output=True, text=True, env=self.env,
-                              cwd=tempfile.gettempdir(), check=False)
+        proc = subprocess.run(
+            [sys.executable, "-B", SCRIPT, FORK_ID],
+            capture_output=True,
+            text=True,
+            env=self.env,
+            cwd=tempfile.gettempdir(),
+            check=False,
+        )
 
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(json.loads(proc.stdout)["loop"], {"pid": process.pid, "stopped": True, "reason": "stopped"})
@@ -420,8 +482,14 @@ class ForkChildrenTest(unittest.TestCase):
         process = self.start_process(["review_driver.py"])
         self.record_loop_pid(process.pid)
 
-        proc = subprocess.run([sys.executable, "-B", SCRIPT, FORK_ID], capture_output=True, text=True, env=self.env,
-                              cwd=self.repo, check=False)
+        proc = subprocess.run(
+            [sys.executable, "-B", SCRIPT, FORK_ID],
+            capture_output=True,
+            text=True,
+            env=self.env,
+            cwd=self.repo,
+            check=False,
+        )
 
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(json.loads(proc.stdout)["loop"], {"pid": process.pid, "stopped": True, "reason": "stopped"})
@@ -434,8 +502,15 @@ class ForkChildrenTest(unittest.TestCase):
         proc = self.run_script([FORK_ID, "--repo", not_a_repo])
 
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(json.loads(proc.stdout), {"fork": FORK_ID, "children": [CODER_ID], "unresolved_launches": [],
-                                                   "loop": {"pid": None, "stopped": False, "reason": "no_repo"}})
+        self.assertEqual(
+            json.loads(proc.stdout),
+            {
+                "fork": FORK_ID,
+                "children": [CODER_ID],
+                "unresolved_launches": [],
+                "loop": {"pid": None, "stopped": False, "reason": "no_repo"},
+            },
+        )
 
     def test_usage_errors_exit_2(self):
         self.write_agent(CODER_ID, [assistant_record()], {"agentType": "coder"})
@@ -468,14 +543,16 @@ class StopLoopBranchTest(unittest.TestCase):
 
     def stop_loop_with(self, command_line, terminated=True, exited=True):
         module = self.module
-        with mock.patch.object(module.code_wait, "running_review_pid", return_value=4242), \
-                mock.patch.object(module.process_group, "command_line", command_line), \
-                mock.patch.object(module.process_group, "terminate_group", return_value=terminated), \
-                mock.patch.object(module.process_group, "group_id", return_value=4242), \
-                mock.patch.object(module.process_group, "wait_until_group_gone", return_value=exited), \
-                mock.patch.object(module, "started_inside_fork_run", return_value=True), \
-                mock.patch.object(module, "scan_fork_commands", return_value=self.review_start_commands()), \
-                contextlib.redirect_stderr(io.StringIO()) as stderr:
+        with (
+            mock.patch.object(module.code_wait, "running_review_pid", return_value=4242),
+            mock.patch.object(module.process_group, "command_line", command_line),
+            mock.patch.object(module.process_group, "terminate_group", return_value=terminated),
+            mock.patch.object(module.process_group, "group_id", return_value=4242),
+            mock.patch.object(module.process_group, "wait_until_group_gone", return_value=exited),
+            mock.patch.object(module, "started_inside_fork_run", return_value=True),
+            mock.patch.object(module, "scan_fork_commands", return_value=self.review_start_commands()),
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
             return module.stop_fork_loop("repo", "transcript"), stderr.getvalue()
 
     def review_start_commands(self, ends_on_review_start=False):
@@ -537,12 +614,13 @@ class StopLoopBranchTest(unittest.TestCase):
 
     def test_an_os_error_from_the_signal_exits_with_a_named_error_line(self):
         module = self.module
-        with mock.patch.object(module.code_wait, "running_review_pid", return_value=4242), \
-                mock.patch.object(module, "loop_not_linked_reason", return_value=None), \
-                mock.patch.object(module.process_group, "group_id", return_value=4242), \
-                mock.patch.object(module.process_group, "terminate_group",
-                                  side_effect=PermissionError("not permitted")), \
-                self.assertRaises(SystemExit) as raised:
+        with (
+            mock.patch.object(module.code_wait, "running_review_pid", return_value=4242),
+            mock.patch.object(module, "loop_not_linked_reason", return_value=None),
+            mock.patch.object(module.process_group, "group_id", return_value=4242),
+            mock.patch.object(module.process_group, "terminate_group", side_effect=PermissionError("not permitted")),
+            self.assertRaises(SystemExit) as raised,
+        ):
             module.stop_fork_loop("repo", "transcript")
 
         self.assertIn("fork_children: could not signal the review loop of repo", str(raised.exception.code))
@@ -551,9 +629,11 @@ class StopLoopBranchTest(unittest.TestCase):
     def test_an_unreadable_transcript_reads_as_query_failed_and_not_as_a_failed_signal(self):
         module = self.module
         missing = "/nonexistent/agent-transcript.jsonl"
-        with mock.patch.object(module.code_wait, "running_review_pid", return_value=4242), \
-                mock.patch.object(module.process_group, "terminate_group") as terminate, \
-                contextlib.redirect_stderr(io.StringIO()) as stderr:
+        with (
+            mock.patch.object(module.code_wait, "running_review_pid", return_value=4242),
+            mock.patch.object(module.process_group, "terminate_group") as terminate,
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
             loop = module.stop_fork_loop("repo", missing)
 
         self.assertEqual(loop, {"pid": 4242, "stopped": False, "reason": "query_failed"})

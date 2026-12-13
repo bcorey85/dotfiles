@@ -1,4 +1,5 @@
 """Tests for code_wait.py: the agent wait and the review wait of the /code fork."""
+
 import contextlib
 import importlib.util
 import io
@@ -29,10 +30,15 @@ STORE_SESSION = "sess-store"
 
 def handback_records(report, call_id="toolu_1"):
     call = {"type": "tool_use", "id": call_id, "name": "SubagentHandback", "input": {"message": report}}
-    result = {"type": "tool_result", "tool_use_id": call_id,
-              "content": [{"type": "text", "text": '{"success":true,"message":"Report delivered to your caller."}'}]}
-    return [{"type": "assistant", "message": {"content": [{"type": "text", "text": "Done."}, call]}},
-            {"type": "user", "message": {"content": [result]}}]
+    result = {
+        "type": "tool_result",
+        "tool_use_id": call_id,
+        "content": [{"type": "text", "text": '{"success":true,"message":"Report delivered to your caller."}'}],
+    }
+    return [
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": "Done."}, call]}},
+        {"type": "user", "message": {"content": [result]}},
+    ]
 
 
 def temp_dir(test):
@@ -54,9 +60,11 @@ def printed(call, *args):
 
 def patch_projects_and_waits(test):
     """Points the transcript folder at `test.projects` and zeroes the waits for the test's lifetime."""
-    patchers = [mock.patch.object(code_wait.session_registry, "projects_dir", return_value=test.projects),
-                mock.patch.object(code_wait, "WAIT_SECONDS", 0),
-                mock.patch.object(code_wait, "SETTLE_SECONDS", 0)]
+    patchers = [
+        mock.patch.object(code_wait.session_registry, "projects_dir", return_value=test.projects),
+        mock.patch.object(code_wait, "WAIT_SECONDS", 0),
+        mock.patch.object(code_wait, "SETTLE_SECONDS", 0),
+    ]
     for patcher in patchers:
         patcher.start()
         test.addCleanup(patcher.stop)
@@ -145,8 +153,12 @@ class WaitAgentTest(unittest.TestCase):
         self.write_transcript(handback_records(REPORT))
         record_file = code_wait.printed_report_file(AGENT_ID)
         record_file.parent.mkdir(parents=True)
-        bad_contents = {"not json": "not json", "no line": '{"time": "t"}', "no time": '{"line": 1}',
-                        "line not a number": '{"line": "abc", "time": "t"}'}
+        bad_contents = {
+            "not json": "not json",
+            "no line": '{"time": "t"}',
+            "no time": '{"line": 1}',
+            "line not a number": '{"line": "abc", "time": "t"}',
+        }
         for name, contents in bad_contents.items():
             with self.subTest(name):
                 record_file.write_text(contents)
@@ -196,8 +208,9 @@ class WaitAgentTest(unittest.TestCase):
         self.assertNotIn(REPORT, output)
 
     def test_a_last_text_with_no_hand_back_prints_once(self):
-        self.write_transcript([{"type": "assistant", "message": {"content": [{"type": "text", "text": REPORT}]}}],
-                              finished=True)
+        self.write_transcript(
+            [{"type": "assistant", "message": {"content": [{"type": "text", "text": REPORT}]}}], finished=True
+        )
 
         first = self.wait()
         second = self.wait()
@@ -230,8 +243,9 @@ class WaitAgentTest(unittest.TestCase):
         self.assertEqual(self.wait().strip(), code_wait.STILL_WORKING)
 
     def test_a_finished_meta_without_a_hand_back_prints_the_last_text(self):
-        self.write_transcript([{"type": "assistant", "message": {"content": [{"type": "text", "text": REPORT}]}}],
-                              finished=True)
+        self.write_transcript(
+            [{"type": "assistant", "message": {"content": [{"type": "text", "text": REPORT}]}}], finished=True
+        )
 
         self.assertEqual(self.wait().strip(), REPORT)
 
@@ -281,10 +295,12 @@ class ReviewWaitTest(unittest.TestCase):
         run_folder.mkdir()
         (run_folder / "review-result.json").write_text('{"action": "done"}')
         output = io.StringIO()
-        with mock.patch.object(code_wait, "REVIEW_DRIVER", driver), \
-                mock.patch.object(code_wait, "WAIT_SECONDS", 20), \
-                mock.patch.object(code_wait, "POLL_SECONDS", 0.05), \
-                contextlib.redirect_stdout(output):
+        with (
+            mock.patch.object(code_wait, "REVIEW_DRIVER", driver),
+            mock.patch.object(code_wait, "WAIT_SECONDS", 20),
+            mock.patch.object(code_wait, "POLL_SECONDS", 0.05),
+            contextlib.redirect_stdout(output),
+        ):
             code = code_wait.main(["code_wait.py", "review", str(repo), "--", "--harness", "claude"])
 
         self.assertEqual(code, 1)
@@ -317,8 +333,10 @@ class ReviewWaitTest(unittest.TestCase):
         driver.write_text(STUB_DRIVER)
         start = ["code_wait.py", "review", str(repo), "--", "--harness", "claude"]
         run_folder = repo / ".git" / "code-phase"
-        patchers = [mock.patch.object(code_wait, "REVIEW_DRIVER", driver),
-                    mock.patch.object(code_wait, "WAIT_SECONDS", 0)]
+        patchers = [
+            mock.patch.object(code_wait, "REVIEW_DRIVER", driver),
+            mock.patch.object(code_wait, "WAIT_SECONDS", 0),
+        ]
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)

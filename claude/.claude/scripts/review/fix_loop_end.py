@@ -72,13 +72,13 @@ def load_loop_end(path):
     except (OSError, ValueError) as error:
         raise LoopEndError(f"{path}: {error}") from error
     if not isinstance(loop_end, dict) or not isinstance(loop_end.get("repo"), str) or not loop_end.get("reason"):
-        raise LoopEndError(f"{path}: expected an object with \"repo\" and \"reason\"")
+        raise LoopEndError(f'{path}: expected an object with "repo" and "reason"')
     blocker = loop_end.get("blocker")
     if isinstance(blocker, str) and blocker.strip().lower() == NO_BLOCKER:
         loop_end["blocker"] = None
     findings = loop_end.get("findings")
     if not isinstance(findings, list):
-        raise LoopEndError(f"{path}: \"findings\" must be a list")
+        raise LoopEndError(f'{path}: "findings" must be a list')
     for index, item in enumerate(findings):
         missing = [key for key in FINDING_KEYS if not isinstance(item, dict) or key not in item]
         if missing:
@@ -236,7 +236,7 @@ def seeded_findings_path(state_path):
     """The seeded findings file that sits beside a loop-end state file."""
     state = pathlib.Path(state_path)
     if state.name.startswith(LOOP_END_PREFIX):
-        return state.with_name(SEEDED_PREFIX + state.name[len(LOOP_END_PREFIX):])
+        return state.with_name(SEEDED_PREFIX + state.name[len(LOOP_END_PREFIX) :])
 
     return state.with_name(state.stem + SEEDED_STEM_SUFFIX)
 

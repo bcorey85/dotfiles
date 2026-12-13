@@ -1,4 +1,5 @@
 """Checks for lib/named_test_targets.py."""
+
 import pathlib
 import sys
 import tempfile
@@ -26,8 +27,12 @@ class NamedTargetsTest(unittest.TestCase):
         (self.repo / "app.py").write_text("limit = 1\n")
 
     def test_the_targets_are_the_existing_test_files_and_node_ids_the_test_commands_name(self):
-        commands = [f"python3 -m pytest tests/test_b.py {TARGET}", f"python3 -m pytest {TARGET}",
-                    "grep -q limit app.py", "pytest tests/test_gone.py::test_z"]
+        commands = [
+            f"python3 -m pytest tests/test_b.py {TARGET}",
+            f"python3 -m pytest {TARGET}",
+            "grep -q limit app.py",
+            "pytest tests/test_gone.py::test_z",
+        ]
 
         targets = named_test_targets.named_targets(commands, self.repo)
 

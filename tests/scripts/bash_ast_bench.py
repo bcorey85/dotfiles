@@ -9,6 +9,7 @@ files that read as a statement, the replay corpus), reads each with both sides' 
 share one tree-sitter grammar, and writes DIR/commands.jsonl and DIR/report.json. `check` exits 1 on a changed
 decision of a decision probe that the classes file does not class, and on any `regression`.
 """
+
 import argparse
 import ast
 import collections
@@ -29,8 +30,11 @@ READER_PROBES = frozenset({"steps"})
 # The library readers that read a command through read_command, with the value each gives for text it cannot read
 # (the value its docstring states). and_step_scopes gives the stripped text as its one step.
 UNREADABLE_VALUES = {
-    "check_scope.command_check_scope": "unresolved", "check_scope.runs_whole_check": False,
-    "check_scope.runs_tests": False, "check_scope.runs_cargo_clippy": False, "criteria_verdict.has_pipe": False,
+    "check_scope.command_check_scope": "unresolved",
+    "check_scope.runs_whole_check": False,
+    "check_scope.runs_tests": False,
+    "check_scope.runs_cargo_clippy": False,
+    "criteria_verdict.has_pipe": False,
     "suites_on_github.may_run_locally": False,
     "bash_opened_paths.bash_opened_paths": [],
     "docker_run_names.unnamed_docker_runs": [],
@@ -49,34 +53,51 @@ SUBSTITUTION_PLACEHOLDER = b"x"
 LIVE_SUBSTITUTION = re.compile(r"(?<!\\)(?:\\\\)*(\$\(|`)")
 # A heredoc fed to one of these is code, so its body is not explained as data.
 SHELL_PROGRAMS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "ssh", "eval", "source", "."})
-ANY_TRUE_PROBES = frozenset({
-    "check_scope.runs_whole_check", "check_scope.runs_tests", "check_scope.runs_cargo_clippy",
-    "criteria_verdict.has_pipe"})
+ANY_TRUE_PROBES = frozenset(
+    {
+        "check_scope.runs_whole_check",
+        "check_scope.runs_tests",
+        "check_scope.runs_cargo_clippy",
+        "criteria_verdict.has_pipe",
+    }
+)
 GROUP_OR_LOOP_START = re.compile(r"(!\s*)?(\(|\{|\[\[|(for|while|until|if|case|select)\b)")
 SAMPLES_PER_GROUP = 10
 SAMPLE_CHARACTERS = 160
 MAX_CONSTANT_CHARACTERS = 2000
 COMMAND_SECONDS = 10
 SHARDS_PER_SIDE = 7
-SIDE_HOLD_PROBES = frozenset({
-    "git_calls.git_calls", "git_commit_calls.git_commit_dirs", "directory_emptying_deletes.rm_target_paths",
-    "masked_commit_pipelines.has_masked_commit", "land_lane_calls.runs_script"})
+SIDE_HOLD_PROBES = frozenset(
+    {
+        "git_calls.git_calls",
+        "git_commit_calls.git_commit_dirs",
+        "directory_emptying_deletes.rm_target_paths",
+        "masked_commit_pipelines.has_masked_commit",
+        "land_lane_calls.runs_script",
+    }
+)
 SOURCE_RANK = {"corpus": 0, "test": 1, "transcript": 2}
 MISSING = "missing"
 
 # (module, function, argument kind) per decision probe; the probe is named `<module>.<function>`.
 DECISION_PROBES = (
-    ("wait_loop_gate", "deny_reason", "command"), ("wait_loop_gate", "kill_reason", "command"),
+    ("wait_loop_gate", "deny_reason", "command"),
+    ("wait_loop_gate", "kill_reason", "command"),
     ("wait_loop_gate", "starts_detached_job", "command"),
-    ("rg_path_gate", "hanging_rg", "command"), ("rg_path_gate", "rewrite_hanging_rg", "command"),
+    ("rg_path_gate", "hanging_rg", "command"),
+    ("rg_path_gate", "rewrite_hanging_rg", "command"),
     ("inline_interpreter_hint", "runs_stdin_code", "command"),
     ("inline_interpreter_hint", "runs_inline_code", "command"),
     ("pipe_shell_check", "pipes_into_shell", "command"),
-    ("memory_cap_scope", "capped_command", "command"), ("memory_cap_scope", "uncapped_test_run", "command"),
+    ("memory_cap_scope", "capped_command", "command"),
+    ("memory_cap_scope", "uncapped_test_run", "command"),
     ("memory_cap_scope", "foreground_full_suite", "command"),
-    ("check_scope", "command_check_scope", "command_cwd"), ("check_scope", "and_step_scopes", "command_cwd"),
-    ("check_scope", "runs_whole_check", "command_cwd"), ("check_scope", "runs_cargo_clippy", "command"),
-    ("check_scope", "runs_tests", "command"), ("check_scope", "names_test_runner", "command"),
+    ("check_scope", "command_check_scope", "command_cwd"),
+    ("check_scope", "and_step_scopes", "command_cwd"),
+    ("check_scope", "runs_whole_check", "command_cwd"),
+    ("check_scope", "runs_cargo_clippy", "command"),
+    ("check_scope", "runs_tests", "command"),
+    ("check_scope", "names_test_runner", "command"),
     ("masked_commit_pipelines", "has_masked_commit", "command"),
     ("git_calls", "git_calls", "command_dot"),
     ("git_commit_calls", "git_commit_dirs", "commit_dirs"),
@@ -107,16 +128,19 @@ def _raise_timeout(_signal_number, _frame):
 
 def jsonable(value):
     """The value as JSON data, with repr for what JSON cannot hold."""
+
     def fallback(item):
         if isinstance(item, (set, frozenset)):
             return sorted(repr(member) for member in item)
         return repr(item)
+
     return json.loads(json.dumps(value, default=fallback, sort_keys=True))
 
 
 def load_side_module(name):
     """The module, or MISSING when this side has no file of that name."""
     import importlib
+
     try:
         return importlib.import_module(name)
     except ModuleNotFoundError as error:
@@ -178,7 +202,8 @@ class Side:
         else:
             steps = self.bash_ast.read_command(command)
         checks, _format_indexes = quality_check_cap.collect_command_steps(
-            steps, self.workdir, self.home, self.state_dir, "bench")
+            steps, self.workdir, self.home, self.state_dir, "bench"
+        )
         return [check.norm for check in checks]
 
     def call_arguments(self, kind, command):
@@ -218,8 +243,7 @@ class Side:
         reductions = {}
         if not reader_only:
             reductions = self.reductions(command)
-            probes["quality_check_cap.collect_command_steps"] = self.guarded(
-                lambda: self.quality_steps_probe(command))
+            probes["quality_check_cap.collect_command_steps"] = self.guarded(lambda: self.quality_steps_probe(command))
             for module_name, function_name, kind in DECISION_PROBES:
                 name = f"{module_name}.{function_name}"
                 probes[name] = self.run_probe(module_name, function_name, kind, command)
@@ -232,8 +256,14 @@ class Side:
                 probe_tags["quality_check_cap.collect_command_steps"] = ["cli-error-tree"]
         if self.cli_error_tree(command):
             tags.append("cli-error-tree")
-        return {"readable": readable, "reason": reason, "tags": tags, "probe_tags": probe_tags, "probes": probes,
-                "reductions": reductions}
+        return {
+            "readable": readable,
+            "reason": reason,
+            "tags": tags,
+            "probe_tags": probe_tags,
+            "probes": probes,
+            "reductions": reductions,
+        }
 
     def read_tags(self, command, probes):
         """The tag on has_pipe when its value agrees with the tree's own pipeline nodes."""
@@ -258,7 +288,8 @@ class Side:
             inner = [substitution_body(node) for node in substitutions]
             result[SUBSTITUTION_TAG] = {
                 "probes": self.read_probe_values(reduced),
-                "inner": [{"text": text, "probes": self.read_probe_values(text)} for text in inner]}
+                "inner": [{"text": text, "probes": self.read_probe_values(text)} for text in inner],
+            }
         bodies = outer_nodes(root, frozenset({"heredoc_body"}))
         if bodies and not self.feeds_shell(command) and not has_live_substitution(root):
             reduced = without_nodes(command, bodies, b"")
@@ -335,7 +366,7 @@ def outer_nodes(node, kinds):
 def without_nodes(command, nodes, replacement):
     source = command.encode("utf-8", errors="replace")
     for node in sorted(nodes, key=lambda node: node.start, reverse=True):
-        source = source[:node.start] + replacement + source[node.end:]
+        source = source[: node.start] + replacement + source[node.end :]
     return source.decode("utf-8", errors="replace")
 
 
@@ -356,8 +387,13 @@ def side_main(arguments):
                 try:
                     row = side.row(entry["command"], arguments.reader_only)
                 except Exception as error:
-                    row = {"readable": False, "reason": f"bench-error {type(error).__name__}", "tags": [],
-                           "probe_tags": {}, "probes": {}}
+                    row = {
+                        "readable": False,
+                        "reason": f"bench-error {type(error).__name__}",
+                        "tags": [],
+                        "probe_tags": {},
+                        "probes": {},
+                    }
                 finally:
                     signal.alarm(0)
                 row["id"] = entry["id"]
@@ -409,14 +445,19 @@ def docstring_constants(tree):
 
 def test_file_constants(old_ref, repo_root):
     """Every string constant (docstrings aside) in the ref's tests/scripts/test_*.py, read with `git show`."""
-    listing = subprocess.run(["git", "-C", str(repo_root), "ls-tree", "-r", "--name-only", old_ref, "tests/scripts"],
-                             capture_output=True, text=True, check=True).stdout.split("\n")
+    listing = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-tree", "-r", "--name-only", old_ref, "tests/scripts"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split("\n")
     constants = set()
     for path in listing:
         if not pathlib.PurePosixPath(path).name.startswith("test_") or not path.endswith(".py"):
             continue
-        source = subprocess.run(["git", "-C", str(repo_root), "show", f"{old_ref}:{path}"],
-                                capture_output=True, text=True, check=True).stdout
+        source = subprocess.run(
+            ["git", "-C", str(repo_root), "show", f"{old_ref}:{path}"], capture_output=True, text=True, check=True
+        ).stdout
         try:
             tree = ast.parse(source)
         except SyntaxError:
@@ -440,8 +481,20 @@ def side_environment(grammar_dir, workdir):
 
 
 def start_side(scripts_dir, commands_file, out_file, workdir, environment, reader_only=False):
-    arguments = [sys.executable, "-I", str(pathlib.Path(__file__).resolve()), "side", "--scripts", str(scripts_dir),
-                 "--commands", str(commands_file), "--out", str(out_file), "--workdir", str(workdir)]
+    arguments = [
+        sys.executable,
+        "-I",
+        str(pathlib.Path(__file__).resolve()),
+        "side",
+        "--scripts",
+        str(scripts_dir),
+        "--commands",
+        str(commands_file),
+        "--out",
+        str(out_file),
+        "--workdir",
+        str(workdir),
+    ]
     if reader_only:
         arguments.append("--reader-only")
     error_file = open(f"{out_file}.err", "w", encoding="utf-8")  # noqa: SIM115  (the side process owns it until exit)
@@ -455,7 +508,7 @@ def split_commands_file(commands_file, out_dir):
     shard_files = []
     for number, start in enumerate(range(0, len(lines), size)):
         shard_file = pathlib.Path(out_dir) / f"shard-{number}.jsonl"
-        shard_file.write_text("\n".join(lines[start:start + size]) + "\n", encoding="utf-8")
+        shard_file.write_text("\n".join(lines[start : start + size]) + "\n", encoding="utf-8")
         shard_files.append(shard_file)
     return shard_files
 
@@ -490,8 +543,11 @@ def readable_by_either(constants, sides, out_dir, grammar_dir):
     rows = run_both_sides(sides, candidates_file, out_dir, grammar_dir, reader_only=True)
     kept = []
     for index, command in enumerate(ordered):
-        counts = [len(rows[name][index]["probes"]["steps"]) for name in rows
-                  if isinstance(rows[name][index]["probes"]["steps"], list)]
+        counts = [
+            len(rows[name][index]["probes"]["steps"])
+            for name in rows
+            if isinstance(rows[name][index]["probes"]["steps"], list)
+        ]
         if any(counts):
             kept.append(command)
     return kept
@@ -500,6 +556,7 @@ def readable_by_either(constants, sides, out_dir, grammar_dir):
 def collect_entries(arguments, sides, out_dir):
     import gate_replay
     import toolkit_paths
+
     entries = {}
 
     def add(command, source):
@@ -508,7 +565,7 @@ def collect_entries(arguments, sides, out_dir):
 
     unique = sorted(transcript_commands(arguments.transcripts))
     random.Random(arguments.seed).shuffle(unique)
-    for command in unique[:arguments.sample]:
+    for command in unique[: arguments.sample]:
         add(command, "transcript")
     constants = test_file_constants(arguments.old_ref, toolkit_paths.REPO_ROOT)
     for command in readable_by_either(constants, sides, out_dir, arguments.grammar_dir):
@@ -533,7 +590,7 @@ def classify_change(probe, old_value, new_value, old_readable, new_readable):
 
 
 def leading_blanks(command):
-    return command[:len(command) - len(command.lstrip())]
+    return command[: len(command) - len(command.lstrip())]
 
 
 def changed_tags(probe, command, old_row, new_row, old_value, new_value):
@@ -652,7 +709,7 @@ def substitution_explains(probe, old_row, new_row, old_value, new_value):
     reduced_value = new_reduction["probes"][probe]
     if comparable(probe, reduced_value) != comparable(probe, old_reduction["probes"][probe]):
         return False
-    inner =new_reduction["inner"]
+    inner = new_reduction["inner"]
     if probe == "suites_on_github.may_run_locally":
         return new_value is False
     if probe == AND_STEP_PROBE:
@@ -709,9 +766,20 @@ def build_report(entries, old_rows, new_rows):
                 continue
             tags = changed_tags(probe, command, old_row, new_row, old_value, new_value)
             key = group_id(probe, category, old_value, new_value, tags)
-            group = groups.setdefault(key, {"id": key, "probe": probe, "category": category, "old": cut(old_value),
-                                            "new": cut(new_value), "tags": tags, "count": 0, "hashes": [],
-                                            "samples": []})
+            group = groups.setdefault(
+                key,
+                {
+                    "id": key,
+                    "probe": probe,
+                    "category": category,
+                    "old": cut(old_value),
+                    "new": cut(new_value),
+                    "tags": tags,
+                    "count": 0,
+                    "hashes": [],
+                    "samples": [],
+                },
+            )
             group["count"] += 1
             group["hashes"].append(command_hash(probe, command))
             if len(group["samples"]) < SAMPLES_PER_GROUP:
@@ -721,21 +789,29 @@ def build_report(entries, old_rows, new_rows):
                 group["samples"].append(sample)
     sources = collections.Counter(entry["source"] for entry in entries)
     ordered_groups = sorted(groups.values(), key=lambda group: (group["probe"], group["category"], group["id"]))
-    return {"summary": {"commands": len(entries), "sources": dict(sources),
-                        "probes": {probe: dict(counter) for probe, counter in sorted(counts.items())}},
-            "groups": ordered_groups}
+    return {
+        "summary": {
+            "commands": len(entries),
+            "sources": dict(sources),
+            "probes": {probe: dict(counter) for probe, counter in sorted(counts.items())},
+        },
+        "groups": ordered_groups,
+    }
 
 
 def run_main(arguments):
     import gate_replay
     import toolkit_paths
+
     out_dir = pathlib.Path(arguments.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="bash-ast-bench-") as ref_root:
         old_scripts = gate_replay.scripts_at_ref(arguments.old_ref, ref_root)
         sides = {"old": old_scripts, "new": toolkit_paths.SCRIPTS_DIR}
-        entries = [{"id": index, "source": source, "command": command}
-                   for index, (command, source) in enumerate(collect_entries(arguments, sides, out_dir))]
+        entries = [
+            {"id": index, "source": source, "command": command}
+            for index, (command, source) in enumerate(collect_entries(arguments, sides, out_dir))
+        ]
         commands_file = out_dir / "commands.jsonl"
         write_commands(commands_file, [(entry["command"], entry["source"]) for entry in entries])
         rows = run_both_sides(sides, commands_file, out_dir, arguments.grammar_dir)
@@ -791,8 +867,10 @@ def group_class(group, classes):
 def describe(group):
     sample = group["samples"][0] if group["samples"] else {}
     text = sample.get("text", sample.get("hash", ""))
-    return (f"{group['probe']} {group['category']} x{group['count']} id={group['id']} "
-            f"old={group['old']} new={group['new']} tags={group['tags']} sample={text!r}")
+    return (
+        f"{group['probe']} {group['category']} x{group['count']} id={group['id']} "
+        f"old={group['old']} new={group['new']} tags={group['tags']} sample={text!r}"
+    )
 
 
 def check_main(arguments):

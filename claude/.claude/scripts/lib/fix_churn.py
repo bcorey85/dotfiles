@@ -6,6 +6,7 @@ pass, diff, induced, finding, only or churn. A collapse pass resets a file's cou
 `collapse/<name>` branch and merges master into it before it lands, and git names that merge
 `Merge ... into collapse/<name>`. Only fix commits newer than the newest such merge whose branch changed the file count.
 """
+
 import pathlib
 import re
 import sys
@@ -82,9 +83,11 @@ def churn_summary(counts, minimum=1):
     if not ranked:
         return []
 
-    lines = [f"Churn: fix commits per file in the last {CHURN_WINDOW_DAYS} days since its last collapse pass. A file "
-             f"with {COLLAPSE_THRESHOLD} or more shows Accretion: a change to it weighs a Collapse pass against one "
-             "more patch."]
+    lines = [
+        f"Churn: fix commits per file in the last {CHURN_WINDOW_DAYS} days since its last collapse pass. A file "
+        f"with {COLLAPSE_THRESHOLD} or more shows Accretion: a change to it weighs a Collapse pass against one "
+        "more patch."
+    ]
     for negative_count, path in ranked[:LISTED_FILES]:
         count = -negative_count
         mark = f"  Collapse pass: `/refactor simplify {module_of(path)}`" if count >= COLLAPSE_THRESHOLD else ""

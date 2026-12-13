@@ -24,6 +24,7 @@ $CLAUDE_CODE_SESSION_ID, else from the session id of the herdr pane the command 
 each looked up through session_registry.session_display_name.
 Otherwise it prints {"name": null, "reason": "<why>"}: exit 1 when neither source gives a name, exit 2 when the
 herdr-api call fails (the reason names the call). Callers read `.name` and `.reason`, never stderr."""
+
 import json
 import os
 import pathlib
@@ -73,8 +74,7 @@ def sender():
     except PaneCallError as error:
         return not_found(str(error), EXIT_TOOL_FAILED)
     if not session_id:
-        return not_found("no CLAUDE_CODE_SESSION_ID name and the current pane has no agent session",
-                         EXIT_NO_NAME)
+        return not_found("no CLAUDE_CODE_SESSION_ID name and the current pane has no agent session", EXIT_NO_NAME)
 
     pane_name = session_registry.session_display_name(session_id)
     if not pane_name:

@@ -1,13 +1,14 @@
 """A stub `gh` for the merge gate and land_lane tests. It answers `gh issue list` (the `issues` state),
 `gh run list`, `gh run rerun` and the workflow dispatch call from a state file the test writes, and logs every call.
 Shared by merge-gate, lane-landing, and GitHub-run tests."""
+
 import json
 import os
 import pathlib
 import stat
 import sys
 
-STUB_SOURCE = '''#!{python}
+STUB_SOURCE = """#!{python}
 import json, os, pathlib, subprocess, sys
 folder = pathlib.Path(os.environ["GH_STUB_DIR"])
 with (folder / "calls.log").open("a") as log:
@@ -94,10 +95,16 @@ if arguments[:2] == ["workflow", "run"]:
     sys.exit(state.get("dispatch_exit", 0))
 sys.stderr.write("gh stub: unexpected call " + " ".join(arguments) + "\\n")
 sys.exit(64)
-'''
+"""
 
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
 GREEN = {"status": "completed", "conclusion": "success"}
 FAILED = {"status": "completed", "conclusion": "failure"}
 CANCELLED = {"status": "completed", "conclusion": "cancelled"}
@@ -106,8 +113,14 @@ PENDING = {"status": "in_progress", "conclusion": None}
 
 def run_entry(number, outcome, event="push", sha="@COMMIT", attempt=1):
     """One `gh run list` entry. `sha` defaults to the commit the call asked about."""
-    return {"databaseId": number, "headSha": sha, "event": event, "url": f"https://example.invalid/runs/{number}",
-            "attempt": attempt, **outcome}
+    return {
+        "databaseId": number,
+        "headSha": sha,
+        "event": event,
+        "url": f"https://example.invalid/runs/{number}",
+        "attempt": attempt,
+        **outcome,
+    }
 
 
 def listing(*entries):

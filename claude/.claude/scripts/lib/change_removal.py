@@ -138,5 +138,7 @@ def removal_blocker(added_by_file, removed, written=0):
     worst = sorted(removed, key=lambda path: (-removed[path], path))[:3]
     files = ", ".join(f"{path} ({removed[path]})" for path in worst)
     wrote = f" and wrote {written} of them again with edits" if written else ""
-    return (f"the fix passes removed {lost} of the {total} source lines the change under review adds{wrote}; "
-            f"most lost in {files}")
+    return (
+        f"the fix passes removed {lost} of the {total} source lines the change under review adds{wrote}; "
+        f"most lost in {files}"
+    )

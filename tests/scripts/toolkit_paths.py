@@ -3,6 +3,7 @@ TOOLKIT_CLAUDE_DIR names.
 
 Importing it also guards the real review row files (see guard_real_review_files), and sets MISE_OFFLINE (see
 set_mise_offline)."""
+
 import os
 import pathlib
 import shutil
@@ -27,45 +28,100 @@ GATES_DIR = SCRIPTS_DIR / "gates"
 LAND_LANE_SCRIPT = pathlib.Path(os.environ.get("LAND_LANE_SCRIPT") or TOOLS_DIR / "land_lane.py")
 MERGE_GATE_SCRIPT = pathlib.Path(os.environ.get("MERGE_GATE_SCRIPT") or TOOLS_DIR / "merge_gate.py")
 MERGE_GATE_REVERT_SCRIPT = pathlib.Path(
-    os.environ.get("MERGE_GATE_REVERT_SCRIPT") or TOOLS_DIR / "merge_gate_revert.py")
+    os.environ.get("MERGE_GATE_REVERT_SCRIPT") or TOOLS_DIR / "merge_gate_revert.py"
+)
 CODE_SKILL_FILE = CLAUDE_DIR / "skills" / "code" / "SKILL.md"
 CODE_PHASE_END_FILE = CLAUDE_DIR / "skills" / "code" / "phase-end-block.md"
 CODE_FORK_AGENT_FILE = CLAUDE_DIR / "agents" / "code-fork.md"
 # The hooks come from the work repo's CB Security Hooks package and are not tested here, except
 # agent-model-guard.sh: it carries a local fork pass and a code-fork deny, both tested in
 # test_agent_model_guard.py, that the package must carry too.
-WORK_HOOKS = ("scripts/bash-safety-gate.sh", "scripts/block-credential-read.sh", "scripts/write-edit-safety-gate.sh",
-              "scripts/agent-model-guard.sh", "scripts/warn-skip-hooks.sh")
+WORK_HOOKS = (
+    "scripts/bash-safety-gate.sh",
+    "scripts/block-credential-read.sh",
+    "scripts/write-edit-safety-gate.sh",
+    "scripts/agent-model-guard.sh",
+    "scripts/warn-skip-hooks.sh",
+)
 # The lib modules a copied hook_input.py imports.
 HOOK_INPUT_LIB_MODULES = (
-    "hook_input.py", "script_utils.py", "script_core.py",
-    "script_state_io.py", "import_guard.py", "gate_refusal.py",
+    "hook_input.py",
+    "script_utils.py",
+    "script_core.py",
+    "script_state_io.py",
+    "import_guard.py",
+    "gate_refusal.py",
     "code_text.py",
-    "command_words.py", "launched_command.py", "git_subcommand_options.py", "bash_ast.py", "bash_ast_steps.py",
-    "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_parse.py", "tree_sitter_xml.py",
+    "command_words.py",
+    "launched_command.py",
+    "git_subcommand_options.py",
+    "bash_ast.py",
+    "bash_ast_steps.py",
+    "bash_ast_words.py",
+    "bash_ast_walk.py",
+    "bash_ast_parse.py",
+    "tree_sitter_xml.py",
 )
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = (
-    "criteria_verdict.py", "coder_gate_commands.py",
-    "command_words.py", "launched_command.py",
-                          "git_subcommand_options.py",
-                          "makefile_text.py",
-                          "test_run_output.py", "check_output.py", "check_scope.py", "numstat.py", "source_paths.py",
-                          "worktree_snapshot.py", "expected_red.py", "full_check_receipt.py",
-                          "reviewed_tree.py", "review_credit.py", "file_lock.py", "git_raw_diff.py",
-                          "pytest_config.py", "notes_paths.py",
-                          "ansi_text.py", "path_list.py", "code_text.py",
-                          "gate_env.py", "plan_format.py", "plan_sections.py", "plan_criteria.py",
-                          "source_text.py", "collision_retry.py",
-                          "ask_outcome_words.py", "import_guard.py", "code_run_names.py",
-                          "fork_review.py", "stored_result.py", "loop_transcript.py", "transcript_time.py",
-                          "iso_time.py",
-                          "stop_file_names.py", "memory_cap_scope.py",
-                          "message_text.py", "agent_names.py", "fork_close_pass.py", "close_pass_boxes.py",
-                          "session_registry.py", "process_group.py", "file_lock.py", "bash_ast.py",
-                          "bash_ast_steps.py", "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_parse.py",
-                          "bash_ast_file_writes.py", "repo_file_writes.py", "command_file_writes.py",
-                          "inline_python_writes.py", "python_calls.py", "tree_sitter_xml.py")
+    "criteria_verdict.py",
+    "coder_gate_commands.py",
+    "command_words.py",
+    "launched_command.py",
+    "git_subcommand_options.py",
+    "makefile_text.py",
+    "test_run_output.py",
+    "check_output.py",
+    "check_scope.py",
+    "numstat.py",
+    "source_paths.py",
+    "worktree_snapshot.py",
+    "expected_red.py",
+    "full_check_receipt.py",
+    "reviewed_tree.py",
+    "review_credit.py",
+    "file_lock.py",
+    "git_raw_diff.py",
+    "pytest_config.py",
+    "notes_paths.py",
+    "ansi_text.py",
+    "path_list.py",
+    "code_text.py",
+    "gate_env.py",
+    "plan_format.py",
+    "plan_sections.py",
+    "plan_criteria.py",
+    "source_text.py",
+    "collision_retry.py",
+    "ask_outcome_words.py",
+    "import_guard.py",
+    "code_run_names.py",
+    "fork_review.py",
+    "stored_result.py",
+    "loop_transcript.py",
+    "transcript_time.py",
+    "iso_time.py",
+    "stop_file_names.py",
+    "memory_cap_scope.py",
+    "message_text.py",
+    "agent_names.py",
+    "fork_close_pass.py",
+    "close_pass_boxes.py",
+    "session_registry.py",
+    "process_group.py",
+    "file_lock.py",
+    "bash_ast.py",
+    "bash_ast_steps.py",
+    "bash_ast_words.py",
+    "bash_ast_walk.py",
+    "bash_ast_parse.py",
+    "bash_ast_file_writes.py",
+    "repo_file_writes.py",
+    "command_file_writes.py",
+    "inline_python_writes.py",
+    "python_calls.py",
+    "tree_sitter_xml.py",
+)
 
 
 def first_python_that_starts(names):
@@ -77,8 +133,9 @@ def first_python_that_starts(names):
         found = shutil.which(name)
         if not found:
             continue
-        started = subprocess.run([found, "-c", "import sys; print(sys.executable)"],
-                                 capture_output=True, text=True, check=False)
+        started = subprocess.run(
+            [found, "-c", "import sys; print(sys.executable)"], capture_output=True, text=True, check=False
+        )
         if started.returncode != 0:
             continue
         return started.stdout.strip()
@@ -154,7 +211,8 @@ def absolutize_import_paths():
         if not entries:
             continue
         os.environ[variable] = os.pathsep.join(
-            os.path.abspath(entry) if entry else entry for entry in entries.split(os.pathsep))
+            os.path.abspath(entry) if entry else entry for entry in entries.split(os.pathsep)
+        )
 
 
 def set_mise_offline():

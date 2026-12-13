@@ -9,6 +9,7 @@ A standing ruling is one line in the plan's `## Plan Deviations` section or in `
 
 The reader does not check who wrote it or who owns the AC. `covers` is `rewords` or `owner-lines`. A cut or a
 narrowing is never covered. The paraphrase holds no quote mark: a standing ruling never stores the user's words."""
+
 import re
 from typing import NamedTuple
 
@@ -18,12 +19,14 @@ import script_utils
 
 COVERS_REWORDS = "rewords"
 COVERS_OWNER_LINES = "owner-lines"
-STANDING_RULING_FORM = ("Standing ruling by <who> at <YYYY-MM-DD>: <a short paraphrase, no quote marks> "
-                        "covers: rewords|owner-lines")
+STANDING_RULING_FORM = (
+    "Standing ruling by <who> at <YYYY-MM-DD>: <a short paraphrase, no quote marks> covers: rewords|owner-lines"
+)
 STANDING_RULING_START = re.compile(r"^\s*(?:[-*]\s+)?Standing ruling\b")
 STANDING_RULING_LINE = re.compile(
     r'^\s*(?:[-*]\s+)?Standing ruling by (?P<who>\S.*?) at (?P<at>\d{4}-\d\d-\d\d): (?P<summary>[^"\u201c\u201d]+?) '
-    rf"covers: (?P<covers>{COVERS_REWORDS}|{COVERS_OWNER_LINES})\s*\.?\s*$")
+    rf"covers: (?P<covers>{COVERS_REWORDS}|{COVERS_OWNER_LINES})\s*\.?\s*$"
+)
 
 
 def standing_rulings_in(source):
@@ -34,7 +37,8 @@ def standing_rulings_in(source):
         if match is None:
             raise plan_format.PlanFormatError(
                 f"{source.name}:{number}: a standing ruling line reads {line.strip()[:100]!r}; expected "
-                f"`{STANDING_RULING_FORM}`")
+                f"`{STANDING_RULING_FORM}`"
+            )
         rulings.append(match.groupdict())
     return rulings
 
@@ -42,6 +46,7 @@ def standing_rulings_in(source):
 class RulingSource(NamedTuple):
     """One file a ruling is read from: its `name`, its `lines`, and the 0-based `indexes` that hold rulings (None: all
     of the lines)."""
+
     name: str
     lines: list
     indexes: list | None

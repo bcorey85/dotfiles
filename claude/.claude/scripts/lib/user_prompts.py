@@ -4,6 +4,7 @@ notification), a compaction summary and a shell or command echo are not the user
 marks every main-session record that begins a turn, typed or not (a shell echo, a task notification, a peer
 message). `turn_handed_off_in` reads whether the current turn messaged a peer session or started a herdr lane. Not a
 hook itself."""
+
 import re
 
 import script_utils
@@ -14,8 +15,12 @@ NOT_USER_WORDS = re.compile(r"<(pasted_content|system-reminder)\b.*?</\1[^>]*>",
 # Claude Code's own shell and command echoes.
 ECHO_PREFIXES = ("<bash-input>", "<bash-stdout>", "<bash-stderr>", "<local-command-")
 # Records a user prompt never is: the echoes, a peer session's message and a task notification (old forms).
-NOT_TYPED_PREFIXES = (*ECHO_PREFIXES, "<cross-session-message", "Another Claude session sent a message",
-                        "<task-notification>")
+NOT_TYPED_PREFIXES = (
+    *ECHO_PREFIXES,
+    "<cross-session-message",
+    "Another Claude session sent a message",
+    "<task-notification>",
+)
 LANE_START_SCRIPTS = ("herdr-worktree", "herdr-phase-change", "herdr-lane-resume")
 # A call with one of these starts no lane: it prints help, closes one or records a new owner.
 NO_START_OPTIONS = {"--help", "-h", "--close", "--reown"}
@@ -29,8 +34,7 @@ def prompt_text(record):
     if record.get("isCompactSummary") or (isinstance(origin, dict) and origin.get("kind") != "human"):
         return None
     content = (record.get("message") or {}).get("content")
-    if isinstance(content, list) and all(isinstance(block, dict) and block.get("type") == "text"
-                                         for block in content):
+    if isinstance(content, list) and all(isinstance(block, dict) and block.get("type") == "text" for block in content):
         content = "".join(str(block.get("text", "")) for block in content)
     if not isinstance(content, str) or content.lstrip().startswith(NOT_TYPED_PREFIXES):
         return None

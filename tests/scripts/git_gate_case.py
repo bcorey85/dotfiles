@@ -1,4 +1,5 @@
 """GateCaseBase, the helpers test_git_discipline_gate.py runs git_discipline_gate.py through."""
+
 import functools
 import json
 import os
@@ -19,8 +20,7 @@ import git_discipline_gate
 
 # The in-process gate is always the toolkit's, so a HOOK_SCRIPTS_DIR run uses a subprocess instead,
 # which loads that directory's gate and libs together.
-SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR")
-                      or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
+SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or toolkit_paths.GATES_DIR) / "git_discipline_gate.py"
 
 DIRECT_EDIT = "This is a direct-edit repo.\n"
 DESTRUCTIVE_DENIED = "[git-discipline-gate] "
@@ -51,8 +51,14 @@ class GateCaseBase(unittest.TestCase):
 
     def run_raw(self, stdin, cwd, env_extra=None):
         """Runs the gate as its own process, for a test of what crosses the process boundary: stdin or the env."""
-        return subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True,
-                              env=self.hook_env(env_extra), cwd=str(cwd))
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env=self.hook_env(env_extra),
+            cwd=str(cwd),
+        )
 
     def run_payload(self, stdin, cwd):
         """Runs the gate's main() in this process; under HOOK_SCRIPTS_DIR it runs the gate as its own process."""
@@ -76,8 +82,13 @@ class GateCaseBase(unittest.TestCase):
         return str(transcript)
 
     def typed_prompt(self, text, **extra):
-        return {"type": "user", "origin": {"kind": "human"}, "promptSource": "typed",
-                "message": {"role": "user", "content": text}, **extra}
+        return {
+            "type": "user",
+            "origin": {"kind": "human"},
+            "promptSource": "typed",
+            "message": {"role": "user", "content": text},
+            **extra,
+        }
 
     def reason_of(self, finished):
         self.assertEqual(finished.returncode, 0)

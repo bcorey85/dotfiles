@@ -12,6 +12,7 @@ Also whether a `switch` or `checkout` moves HEAD (`moves_head`), read by rule 8'
 
 Flags are read from the call's arguments after git's own options are dropped, so `git -C d reset -q --hard` and
 `git --no-pager push -f origin x` read as `reset` and `push`."""
+
 from command_words import (
     flags_before_value,
     is_long_prefix,
@@ -128,13 +129,14 @@ def is_forced_clean(call):
 def pathspecs_of(call):
     """The words that follow `--`, else the words that are not options."""
     if "--" in call.arguments:
-        return call.arguments[call.arguments.index("--") + 1:]
+        return call.arguments[call.arguments.index("--") + 1 :]
     return [argument for argument in call.arguments if not argument.startswith("-")]
 
 
 def checkout_words(options, value_letters):
     """The words of a `checkout` that are not options, with the value of each option that takes a separate word (the
     branch name after `-b`, `-B` or `--orphan`, `--conflict <style>`) dropped. A bare `-` stays."""
+
     def takes_next_word(argument):
         if value_letter_ends_cluster(argument, value_letters):
             return True
@@ -286,10 +288,13 @@ def destructive_reason(call):
     return None
 
 
-CLEAN_CONFIG_NOTE = ("a git config override (-c clean.requireForce, --config-env or a GIT_CONFIG_* variable) can turn "
-                     "off clean's force check")
-HOOKS_CONFIG_NOTE = ("a git config override (-c core.hooksPath, --config-env or a GIT_CONFIG_* variable) can set "
-                     "core.hooksPath")
+CLEAN_CONFIG_NOTE = (
+    "a git config override (-c clean.requireForce, --config-env or a GIT_CONFIG_* variable) can turn "
+    "off clean's force check"
+)
+HOOKS_CONFIG_NOTE = (
+    "a git config override (-c core.hooksPath, --config-env or a GIT_CONFIG_* variable) can set core.hooksPath"
+)
 
 
 def config_trigger_note(call, reason):

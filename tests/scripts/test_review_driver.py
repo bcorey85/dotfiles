@@ -174,8 +174,20 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         env = self.claude_env(root, ARGV_RECORDING_CLAUDE, ARGV_LOG=argv_log)
 
         subprocess.run(
-            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
-             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            [
+                sys.executable,
+                SCRIPT,
+                "--harness",
+                "claude",
+                "--repo",
+                repo,
+                "--max-rounds",
+                "1",
+                "--state",
+                os.path.join(root, "state.json"),
+                "--agents-dir",
+                os.path.join(root, "agents"),
+            ],
             capture_output=True,
             text=True,
             env=env,
@@ -195,8 +207,18 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         env = self.claude_env(root, f"#!/bin/sh\nprintf '%s' {shlex.quote(stdout)}\nexit 1\n")
 
         return subprocess.run(
-            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo,
-             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            [
+                sys.executable,
+                SCRIPT,
+                "--harness",
+                "claude",
+                "--repo",
+                repo,
+                "--state",
+                os.path.join(root, "state.json"),
+                "--agents-dir",
+                os.path.join(root, "agents"),
+            ],
             capture_output=True,
             text=True,
             env=env,
@@ -223,8 +245,20 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         env = self.claude_env(root, COMMENT_FINDING_CLAUDE, CODER_PROMPT_FILE=prompt_file)
 
         subprocess.run(
-            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
-             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            [
+                sys.executable,
+                SCRIPT,
+                "--harness",
+                "claude",
+                "--repo",
+                repo,
+                "--max-rounds",
+                "1",
+                "--state",
+                os.path.join(root, "state.json"),
+                "--agents-dir",
+                os.path.join(root, "agents"),
+            ],
             capture_output=True,
             text=True,
             env=env,
@@ -237,13 +271,25 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         driver = driver_module()
         root, repo = self.make_repo()
         log_file = os.path.join(root, "state.json.check.log")
-        action = {"action": "fix_checks", "round": 1, "files": ["app.py"],
-                  "check": {"tail": "x" * 1000, "log": log_file}}
-        with mock.patch.object(driver, "invoke_harness", return_value="done") as harness_call, \
-                mock.patch.object(driver, "format_review_files"), \
-                mock.patch.object(driver, "run_core", return_value=(0, {"next": {}})):
-            driver.run_fix_step("claude", repo, action, {"agents_dir": os.path.join(root, "agents")}, root,
-                                os.path.join(root, "state.json"))
+        action = {
+            "action": "fix_checks",
+            "round": 1,
+            "files": ["app.py"],
+            "check": {"tail": "x" * 1000, "log": log_file},
+        }
+        with (
+            mock.patch.object(driver, "invoke_harness", return_value="done") as harness_call,
+            mock.patch.object(driver, "format_review_files"),
+            mock.patch.object(driver, "run_core", return_value=(0, {"next": {}})),
+        ):
+            driver.run_fix_step(
+                "claude",
+                repo,
+                action,
+                {"agents_dir": os.path.join(root, "agents")},
+                root,
+                os.path.join(root, "state.json"),
+            )
 
         prompt = harness_call.call_args.args[2]
         self.assertIn(log_file, prompt)
@@ -252,12 +298,29 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    # subtracts b\n    return a + b\n")
         home = os.path.join(root, "home")
-        env = self.claude_env(root, COMMENT_FINDING_CLAUDE, CODER_PROMPT_FILE=os.path.join(root, "coder-prompt.txt"),
-                              HOME=home, CLAUDE_CODE_SESSION_ID="credit-test")
+        env = self.claude_env(
+            root,
+            COMMENT_FINDING_CLAUDE,
+            CODER_PROMPT_FILE=os.path.join(root, "coder-prompt.txt"),
+            HOME=home,
+            CLAUDE_CODE_SESSION_ID="credit-test",
+        )
 
         proc = subprocess.run(
-            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--max-rounds", "1",
-             "--state", os.path.join(root, "state.json"), "--agents-dir", os.path.join(root, "agents")],
+            [
+                sys.executable,
+                SCRIPT,
+                "--harness",
+                "claude",
+                "--repo",
+                repo,
+                "--max-rounds",
+                "1",
+                "--state",
+                os.path.join(root, "state.json"),
+                "--agents-dir",
+                os.path.join(root, "agents"),
+            ],
             capture_output=True,
             text=True,
             env=env,
@@ -313,9 +376,21 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         receipt_repo.plant_receipt(repo)
 
         proc = subprocess.run(
-            [sys.executable, SCRIPT, "--harness", "agy", "--repo", repo, "--state", os.path.join(root, "state.json"),
-             "--agents-dir", os.path.join(root, "agents")],
-            capture_output=True, text=True, env=env,
+            [
+                sys.executable,
+                SCRIPT,
+                "--harness",
+                "agy",
+                "--repo",
+                repo,
+                "--state",
+                os.path.join(root, "state.json"),
+                "--agents-dir",
+                os.path.join(root, "agents"),
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
         )
 
         self.assertEqual(json.loads(proc.stdout)["credit"], "recorded")
@@ -397,19 +472,46 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         state = os.path.join(root, "state.json")
-        subprocess.run([sys.executable, str(CORE), "start", "--repo", repo, "--base", "HEAD", "--state", state,
-                        "--max-rounds", "1"], check=True, capture_output=True)
+        subprocess.run(
+            [
+                sys.executable,
+                str(CORE),
+                "start",
+                "--repo",
+                repo,
+                "--base",
+                "HEAD",
+                "--state",
+                state,
+                "--max-rounds",
+                "1",
+            ],
+            check=True,
+            capture_output=True,
+        )
         findings = os.path.join(root, "findings.json")
         finding = graded({"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"})
         write_text(findings, json.dumps({"findings": [finding]}))
-        subprocess.run([sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True,
-                       capture_output=True)
+        subprocess.run(
+            [sys.executable, str(CORE), "record", "--state", state, "--in", findings], check=True, capture_output=True
+        )
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a + b  # ok\n")
         subprocess.run([sys.executable, str(CORE), "verify", "--state", state], check=True, capture_output=True)
         run_id = full_check_receipt.write_started_row(repo, "make test", "make test")
         tree = full_check_receipt.current_tree(repo)
-        full_check_receipt.write_finished_row(repo, run_id, "not run (skipped by the suites-on-GitHub setting)", 0,
-                                              False, False, True, tree, "", skipped=True, skipped_by="setting")
+        full_check_receipt.write_finished_row(
+            repo,
+            run_id,
+            "not run (skipped by the suites-on-GitHub setting)",
+            0,
+            False,
+            False,
+            True,
+            tree,
+            "",
+            skipped=True,
+            skipped_by="setting",
+        )
         return root, repo
 
     def test_round_cap_on_a_setting_skipped_check_is_credited_only_once_a_suite_run_covers_the_tree(self):
@@ -422,12 +524,29 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         self.assertEqual(refused["reason"], "max_rounds_reached")
         self.assertIn("--resume", refused["credit"])
         suite_receipt = str(Path(SCRIPT).resolve().parents[1] / "tools" / "suite_receipt.py")
-        suite_tree = subprocess.run([sys.executable, suite_receipt, "tree", repo], check=True, capture_output=True,
-                                    text=True).stdout.strip()
+        suite_tree = subprocess.run(
+            [sys.executable, suite_receipt, "tree", repo], check=True, capture_output=True, text=True
+        ).stdout.strip()
         summary = os.path.join(root, "summary.json")
         write_text(summary, json.dumps({"tests": 3, "failed_files": []}))
-        subprocess.run([sys.executable, suite_receipt, "record", repo, "--tree", suite_tree, "--exit", "0",
-                        "--scope", "full", "--summary", summary], check=True, capture_output=True)
+        subprocess.run(
+            [
+                sys.executable,
+                suite_receipt,
+                "record",
+                repo,
+                "--tree",
+                suite_tree,
+                "--exit",
+                "0",
+                "--scope",
+                "full",
+                "--summary",
+                summary,
+            ],
+            check=True,
+            capture_output=True,
+        )
 
         credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
@@ -443,13 +562,16 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         root, repo = self.round_capped_setting_skipped_repo()
         env = self.scripted_env(root)
         tree = full_check_receipt.current_tree(repo)
-        cases = (("not run (no check found; the coder's scoped tests stand)", False, False),
-                 ("not run (CI gate: https://example.test/runs/7)", True, True))
+        cases = (
+            ("not run (no check found; the coder's scoped tests stand)", False, False),
+            ("not run (CI gate: https://example.test/runs/7)", True, True),
+        )
         for result, ci_gate, credited in cases:
             with self.subTest(result=result):
                 run_id = full_check_receipt.write_started_row(repo, None, None)
-                full_check_receipt.write_finished_row(repo, run_id, result, 0, False, ci_gate, True, tree, "",
-                                                      ci_gate=ci_gate)
+                full_check_receipt.write_finished_row(
+                    repo, run_id, result, 0, False, ci_gate, True, tree, "", ci_gate=ci_gate
+                )
 
                 ended = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
@@ -458,16 +580,29 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
 
     def test_round_cap_on_a_setting_skipped_check_is_credited_when_a_green_github_run_covers_head(self):
         root, repo = self.round_capped_setting_skipped_repo()
-        subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam",
-                        "the fix"], check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "the fix"],
+            check=True,
+            capture_output=True,
+        )
         head = self.git(repo, "rev-parse", "HEAD")
-        listed = [{"databaseId": 42, "headSha": head, "event": "push", "status": "completed",
-                   "conclusion": "success", "url": "https://example.test/runs/42"}]
+        listed = [
+            {
+                "databaseId": 42,
+                "headSha": head,
+                "event": "push",
+                "status": "completed",
+                "conclusion": "success",
+                "url": "https://example.test/runs/42",
+            }
+        ]
         viewed = {"status": "completed", "conclusion": "success", "headSha": head}
         env = self.scripted_env(root)
-        write_executable(os.path.join(root, "bin", "gh"),
-                   f"#!/bin/sh\ncase \"$2\" in\n  list) echo '{json.dumps(listed)}' ;;\n"
-                   f"  view) echo '{json.dumps(viewed)}' ;;\n  *) exit 1 ;;\nesac\n")
+        write_executable(
+            os.path.join(root, "bin", "gh"),
+            f"#!/bin/sh\ncase \"$2\" in\n  list) echo '{json.dumps(listed)}' ;;\n"
+            f"  view) echo '{json.dumps(viewed)}' ;;\n  *) exit 1 ;;\nesac\n",
+        )
 
         credited = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
@@ -500,9 +635,7 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         root, repo = self.make_repo()
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
         finding = graded({"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "?"})
-        env = self.scripted_env(
-            root, FAKE_FINDINGS=json.dumps([finding]), FAKE_CODER_REPLY="SKIPPED 1: false positive"
-        )
+        env = self.scripted_env(root, FAKE_FINDINGS=json.dumps([finding]), FAKE_CODER_REPLY="SKIPPED 1: false positive")
         receipt_repo.plant_receipt(repo)
 
         result = json.loads(self.run_driver(root, repo, env).stdout)
@@ -513,16 +646,20 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
 
     def test_a_lane_run_writes_graded_finding_run_and_metrics_rows_to_the_local_files(self):
         root, repo = self.make_repo()
-        write_text(os.path.join(repo, "app.py"),
-                   "def add(a, b):\n    first = a\n    second = b\n    total = first - second\n    return total\n")
-        write_text(os.path.join(repo, "test_app.py"),
-                   "from app import add\n\n\ndef test_add():\n    assert add(1, 2)\n")
+        write_text(
+            os.path.join(repo, "app.py"),
+            "def add(a, b):\n    first = a\n    second = b\n    total = first - second\n    return total\n",
+        )
+        write_text(
+            os.path.join(repo, "test_app.py"), "from app import add\n\n\ndef test_add():\n    assert add(1, 2)\n"
+        )
         row_env = row_files.install(root)
         env = self.scripted_env(root, CLAUDE_TOOLKIT_TELEMETRY="1", **row_env)
         write_executable(os.path.join(root, "bin", "claude"), MUST_FIX_THEN_FIX_CLAUDE)
 
-        proc = self.run_driver(root, repo, env, "--lane", "code", "--scope", "phase", "--phase", "1",
-                               "--max-rounds", "1")
+        proc = self.run_driver(
+            root, repo, env, "--lane", "code", "--scope", "phase", "--phase", "1", "--max-rounds", "1"
+        )
 
         self.assertEqual(proc.returncode, 0, proc.stderr)
         finding_rows = row_files.local_rows(env, "review_finding")
@@ -538,15 +675,27 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         run_rows = row_files.local_rows(env, "review_run")
         self.assertEqual(len(run_rows), 1)
         run = run_rows[0]
-        self.assertEqual((run["gate"], run["n_findings"], run["result"], run["source"]),
-                         ("test-reviewer", 2, "NEEDS CHANGES", "round"))
+        self.assertEqual(
+            (run["gate"], run["n_findings"], run["result"], run["source"]),
+            ("test-reviewer", 2, "NEEDS CHANGES", "round"),
+        )
         self.assertEqual((run["lane"], run["scope"], run["phase"]), ("code", "phase", 1))
         metrics_rows = row_files.local_rows(env, "review_metrics")
         self.assertEqual(len(metrics_rows), 1)
         metrics = metrics_rows[0]
-        self.assertEqual((metrics["fix"], metrics["fixed"], metrics["blocker"], metrics["level_must_fix"],
-                          metrics["level_should_fix"], metrics["level_nit"], metrics["result"],
-                          metrics["test_intent_ran"]), (2, 2, 1, 1, 1, 0, "NEEDS CHANGES", 0))
+        self.assertEqual(
+            (
+                metrics["fix"],
+                metrics["fixed"],
+                metrics["blocker"],
+                metrics["level_must_fix"],
+                metrics["level_should_fix"],
+                metrics["level_nit"],
+                metrics["result"],
+                metrics["test_intent_ran"],
+            ),
+            (2, 2, 1, 1, 1, 0, "NEEDS CHANGES", 0),
+        )
 
     def test_a_fix_in_an_untouched_module_the_finding_names_is_kept(self):
         root, repo = self.make_repo()
@@ -617,8 +766,9 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
             self.assertNotEqual(merged.returncode, 0)
             write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a % b\n")
             self.git(repo, "commit", "-q", "-a", "-m", "resolve the conflict")
-            merge_base = subprocess.run([*git, "merge-base", "origin/master", "HEAD"], check=True,
-                                        capture_output=True, text=True).stdout.strip()
+            merge_base = subprocess.run(
+                [*git, "merge-base", "origin/master", "HEAD"], check=True, capture_output=True, text=True
+            ).stdout.strip()
             driver = driver_module()
             self.assertEqual(review_credit.check_credit(repo).status, review_credit.CREDIT_CHANGED)
             resolved = driver.resolved_base(repo, merge_base).used
@@ -633,12 +783,14 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         # The fold writes a new commit on each call, so its sha varies with the commit time. Compare what the
         # review measures from: the base tree and the files that differ from HEAD.
         def tree_of(commit):
-            return subprocess.run([*git, "rev-parse", f"{commit}^{{tree}}"], check=True, capture_output=True,
-                                  text=True).stdout
+            return subprocess.run(
+                [*git, "rev-parse", f"{commit}^{{tree}}"], check=True, capture_output=True, text=True
+            ).stdout
 
         def changed_since(commit):
-            return subprocess.run([*git, "diff", "--name-only", commit], check=True, capture_output=True,
-                                  text=True).stdout
+            return subprocess.run(
+                [*git, "diff", "--name-only", commit], check=True, capture_output=True, text=True
+            ).stdout
 
         self.assertEqual(tree_of(started), tree_of(resolved))
         self.assertEqual(changed_since(started), changed_since(resolved))
@@ -760,8 +912,17 @@ class ReviewDriverFailureClassesTest(ReviewDriverHelpers, unittest.TestCase):
         self.git(repo, "add", ".")
         self.git(repo, "commit", "-q", "-m", "ticket")
         write_text(os.path.join(repo, "app.py"), "def add(a, b):\n    return a - b\n")
-        verdict = {"rows": [{"item": "Ticket #1: First thing works", "verdict": "done", "file": "app.py", "line": 2,
-                             "evidence": "app.py:2"}]}
+        verdict = {
+            "rows": [
+                {
+                    "item": "Ticket #1: First thing works",
+                    "verdict": "done",
+                    "file": "app.py",
+                    "line": 2,
+                    "evidence": "app.py:2",
+                }
+            ]
+        }
         row_env = row_files.install(root)
         env = self.scripted_env(root, FAKE_VERDICT=json.dumps(verdict), CLAUDE_TOOLKIT_TELEMETRY="1", **row_env)
         write_executable(os.path.join(root, "bin", "claude"), VERDICT_CLAUDE)

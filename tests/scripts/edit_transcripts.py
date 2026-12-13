@@ -1,4 +1,5 @@
 """Transcript text for tests: assistant lines that each hold one Edit call."""
+
 import json
 
 AFTER_HEAD = "2099-01-01T00:00:00Z"

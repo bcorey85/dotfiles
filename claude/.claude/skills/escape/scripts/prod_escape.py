@@ -19,6 +19,7 @@
 
 Review rows of the repo come from REVIEW_FINDINGS_FILE (default ~/.claude/review-findings.jsonl).
 """
+
 import argparse
 import contextlib
 import datetime
@@ -50,8 +51,19 @@ PATH_HISTORY_LIMIT = 5
 CANNOT_SAY = 125
 NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 MANIFEST_PATTERNS = (
-    "package.json", "*lock*", "requirements*.txt", "pyproject.toml", "go.mod", "go.sum", "Cargo.toml", "Gemfile*",
-    "*.toml", "*.yaml", "*.yml", "*.ini", ".env*",
+    "package.json",
+    "*lock*",
+    "requirements*.txt",
+    "pyproject.toml",
+    "go.mod",
+    "go.sum",
+    "Cargo.toml",
+    "Gemfile*",
+    "*.toml",
+    "*.yaml",
+    "*.yml",
+    "*.ini",
+    ".env*",
 )
 FIRST_BAD = re.compile(r"^([0-9a-f]{40}) is the first '?bad'? commit", re.MULTILINE)
 SKIPPED_CANDIDATES = re.compile(r"could be any of:\n((?:[0-9a-f]{40}\n)+)")
@@ -252,8 +264,9 @@ def detached_worktree(repo, rev):
         yield folder
     finally:
         if added.returncode == 0:
-            subprocess.run(["git", "worktree", "remove", "--force", str(folder)], cwd=repo, capture_output=True,
-                           check=False)
+            subprocess.run(
+                ["git", "worktree", "remove", "--force", str(folder)], cwd=repo, capture_output=True, check=False
+            )
         shutil.rmtree(scratch, ignore_errors=True)
 
 
@@ -297,8 +310,13 @@ def first_bad_commit(repo, merge, until, test_cmd):
             return None, f"the test cannot run at {until_name} (exit 125)"
         if bad_status == 0:
             return None, f"the test passes at {until_name}"
-        started = subprocess.run(["git", *NO_HOOKS, "bisect", "start", "--first-parent", until, merge], cwd=folder,
-                                 capture_output=True, text=True, check=False)
+        started = subprocess.run(
+            ["git", *NO_HOOKS, "bisect", "start", "--first-parent", until, merge],
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         try:
             run_cmd = ["git", *NO_HOOKS, "bisect", "run", "sh", "-c", test_cmd]
             ran = subprocess.run(run_cmd, cwd=folder, env=test_env(repo), capture_output=True, text=True, check=False)
@@ -365,8 +383,9 @@ def verdict_after_merge_fails(repo, merge, test_cmd, commits):
     if parent_status != 0:
         fixed_head = git_text(repo, "rev-parse", "HEAD")
         if test_status_at(repo, fixed_head, test_cmd) != 0:
-            return Verdict(UNDETERMINED,
-                           f"the test does not pass at the fixed HEAD {fixed_head[:9]} in a clean worktree")
+            return Verdict(
+                UNDETERMINED, f"the test does not pass at the fixed HEAD {fixed_head[:9]} in a clean worktree"
+            )
         return Verdict(PRE_EXISTING, f"the test already fails at {parent[:9]}, before the merge")
     head = last_reviewed_head(repo, commits)
     if head is None:
@@ -414,8 +433,11 @@ def merge_branch_name(repo, merge, named):
 
 def write_escape_findings(repo, merge, test_cmd, named_branch):
     """Writes the prod escape findings JSON in the current folder and returns its path."""
-    payload = {"stage": PROD_STAGE, "line_commit": merge,
-               "findings": [{"file": escape_file(repo, merge, test_cmd), "user_reported": True}]}
+    payload = {
+        "stage": PROD_STAGE,
+        "line_commit": merge,
+        "findings": [{"file": escape_file(repo, merge, test_cmd), "user_reported": True}],
+    }
     branch = merge_branch_name(repo, merge, named_branch)
     if branch:
         payload["branch"] = branch
@@ -426,8 +448,14 @@ def write_escape_findings(repo, merge, test_cmd, named_branch):
 
 
 def append_verdict(repo, branch, merge, verdict):
-    row = {"date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "repo": str(repo),
-           "branch": branch or "", "merge": merge, "verdict": verdict.name, "reason": verdict.reason}
+    row = {
+        "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "repo": str(repo),
+        "branch": branch or "",
+        "merge": merge,
+        "verdict": verdict.name,
+        "reason": verdict.reason,
+    }
     append_jsonl(verdicts_path(), row)
 
 

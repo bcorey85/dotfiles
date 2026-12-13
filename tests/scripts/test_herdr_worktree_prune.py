@@ -4,6 +4,7 @@ Checks that only a clean, merged, unused linked worktree is listed and removed, 
 a reason, and that --apply and --branches change nothing else. herdr-api is a stub; git is the real one, isolated
 from the user's configuration.
 """
+
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -23,8 +24,10 @@ from unittest import mock
 
 from stubs import write_stub
 
-HERDR_WORKTREE_PRUNE = pathlib.Path(os.environ.get("HERDR_WORKTREE_PRUNE") or (
-    pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin" / "herdr-worktree-prune"))
+HERDR_WORKTREE_PRUNE = pathlib.Path(
+    os.environ.get("HERDR_WORKTREE_PRUNE")
+    or (pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin" / "herdr-worktree-prune")
+)
 LANES_CLI = pathlib.Path(__file__).resolve().parents[2] / "claude" / ".claude" / "scripts" / "tools" / "lanes.py"
 REAL_GIT = shutil.which("git")
 
@@ -128,8 +131,9 @@ echo "n$LSOF_CWD"
 
 
 def path_without_herdr_api():
-    kept = [folder for folder in os.environ["PATH"].split(os.pathsep)
-            if not (pathlib.Path(folder) / "herdr-api").exists()]
+    kept = [
+        folder for folder in os.environ["PATH"].split(os.pathsep) if not (pathlib.Path(folder) / "herdr-api").exists()
+    ]
     return os.pathsep.join(kept)
 
 
@@ -178,17 +182,20 @@ class Lab:
         self.git(self.main, "remote", "set-head", "origin", "--auto")
 
     def make_env(self):
-        env = {key: value for key, value in os.environ.items()
-               if not key.startswith("GIT_") and key != "TUIOS_SOCKET"}
-        env.update({
-            "HOME": str(self.home),
-            "PATH": f"{self.bin_dir}{os.pathsep}{path_without_herdr_api()}",
-            "STATE_DIR": str(self.state_dir),
-            "GIT_CONFIG_GLOBAL": "/dev/null",
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
-            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
-        })
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_") and key != "TUIOS_SOCKET"}
+        env.update(
+            {
+                "HOME": str(self.home),
+                "PATH": f"{self.bin_dir}{os.pathsep}{path_without_herdr_api()}",
+                "STATE_DIR": str(self.state_dir),
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.invalid",
+            }
+        )
         return env
 
     def set_workspaces(self, workspaces):
@@ -201,8 +208,9 @@ class Lab:
         (self.state_dir / name).write_text(json.dumps(value))
 
     def git(self, cwd, *args, check=True):
-        done = subprocess.run([REAL_GIT, "-C", str(cwd), *args], env=self.env, capture_output=True, text=True,
-                              timeout=60)
+        done = subprocess.run(
+            [REAL_GIT, "-C", str(cwd), *args], env=self.env, capture_output=True, text=True, timeout=60
+        )
         if check and done.returncode != 0:
             raise AssertionError(f"git {args} failed in {cwd}: {done.stderr}")
         return done
@@ -276,8 +284,14 @@ class Lab:
 
     def lanes(self, *args):
         """Run the lanes cli against this lab's lane state folder."""
-        done = subprocess.run([sys.executable, self.env["HERDR_LANES_CLI"], *args], env=self.env,
-                              input="brief\n", capture_output=True, text=True, timeout=60)
+        done = subprocess.run(
+            [sys.executable, self.env["HERDR_LANES_CLI"], *args],
+            env=self.env,
+            input="brief\n",
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         if done.returncode != 0:
             raise AssertionError(f"lanes {args} failed: {done.stderr}")
         return done
@@ -286,12 +300,28 @@ class Lab:
         base_arguments = ["--base-commit", base_commit] if base_commit else []
         if base_branch:
             base_arguments += ["--base-branch", base_branch]
-        self.lanes("add", "--name", name, "--worktree", str(tree), "--main-checkout", str(self.main),
-                   "--branch", branch or f"feature/{name}", *base_arguments)
+        self.lanes(
+            "add",
+            "--name",
+            name,
+            "--worktree",
+            str(tree),
+            "--main-checkout",
+            str(self.main),
+            "--branch",
+            branch or f"feature/{name}",
+            *base_arguments,
+        )
 
     def prune(self, *args, cwd=None, env=None):
-        return subprocess.run([str(HERDR_WORKTREE_PRUNE), *args], cwd=str(cwd or self.main), env=env or self.env,
-                              capture_output=True, text=True, timeout=120)
+        return subprocess.run(
+            [str(HERDR_WORKTREE_PRUNE), *args],
+            cwd=str(cwd or self.main),
+            env=env or self.env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
 
 
 def line_of(finished, tree):
@@ -501,8 +531,15 @@ class CheckedOutBranchMergeTest(PruneTestCase):
         self.lab.git(self.lab.main, "branch", "feature/old-lane", stale_hash)
         self.lab.git(self.lab.main, "reset", "-q", "--hard", "main")
         module = load_script_module()
-        repo = module.Repo(str(self.lab.main), "main", "origin/main", self.lab.tip("main"), str(self.lab.main),
-                           "bench-base", stale_hash)
+        repo = module.Repo(
+            str(self.lab.main),
+            "main",
+            "origin/main",
+            self.lab.tip("main"),
+            str(self.lab.main),
+            "bench-base",
+            stale_hash,
+        )
 
         deletion = load_lib_module("worktree_branches").delete_branch(repo, "feature/old-lane")
 
@@ -523,8 +560,15 @@ class CheckedOutBranchMergeTest(PruneTestCase):
         self.lab.git(self.lab.main, "checkout", "-q", "-b", "bench-base")
         self.lab.commit(self.lab.main, "bench.txt")
         self.lab.git(self.lab.main, "branch", "feature/cut-from-bench", "bench-base")
-        repo = load_script_module().Repo(str(self.lab.main), "main", "origin/main", self.lab.tip("main"),
-                                         str(self.lab.main), "bench-base", self.lab.tip("bench-base"))
+        repo = load_script_module().Repo(
+            str(self.lab.main),
+            "main",
+            "origin/main",
+            self.lab.tip("main"),
+            str(self.lab.main),
+            "bench-base",
+            self.lab.tip("bench-base"),
+        )
 
         deletion = load_lib_module("worktree_branches").delete_branch(repo, "feature/cut-from-bench")
 
@@ -725,7 +769,8 @@ class LinkedIntegrationMergeTest(PruneTestCase):
             "if calls >= 2:\n"
             "    sys.exit(1)\n"
             f"print(json.dumps({{'lanes': [{{'name': 'lane-a', 'worktree': {str(lane)!r}, "
-            "'base_branch': 'integration'}]}))\n")
+            "'base_branch': 'integration'}]}))\n"
+        )
         self.lab.env["HERDR_LANES_CLI"] = str(stub)
 
         removed = self.lab.prune("--remove", str(lane), "--lane", "lane-a")
@@ -772,8 +817,7 @@ class LinkedIntegrationMergeTest(PruneTestCase):
         applied = self.lab.prune("--apply")
 
         expected = (
-            f"failed  {lane}: git worktree remove refused; "
-            "plan files already deleted: docs/plans/lane-a/00-ticket.md"
+            f"failed  {lane}: git worktree remove refused; plan files already deleted: docs/plans/lane-a/00-ticket.md"
         )
         self.assertIn(expected, applied.stdout)
         self.assertFalse(plan_file.exists())
@@ -1015,8 +1059,9 @@ class KeptTreeTest(PruneTestCase):
 
         applied = self.lab.prune("--apply")
 
-        self.assert_kept_and_untouched(tree, "feature/lane-a", applied,
-                                       "holds an ignored nested repository: vendor/inner/")
+        self.assert_kept_and_untouched(
+            tree, "feature/lane-a", applied, "holds an ignored nested repository: vendor/inner/"
+        )
         self.assertTrue((tree / "vendor" / "inner" / ".git").exists())
 
     def test_an_ignored_folder_with_no_repo_and_an_ignored_file_do_not_keep_the_tree(self):
@@ -1148,8 +1193,9 @@ class LaneTest(PruneTestCase):
         same_keep = module.check_lane_open(None, world, module.Worktree(path="/x/lane-a/sub"))
         inside_keep = module.check_lane_open(None, world, module.Worktree(path="/y/lane-c/sub"))
 
-        self.assertIn("lane lane-b also names this worktree; remove its entry (lanes.py remove lane-b) first",
-                      same_keep.text)
+        self.assertIn(
+            "lane lane-b also names this worktree; remove its entry (lanes.py remove lane-b) first", same_keep.text
+        )
         self.assertEqual(inside_keep.code, module.LANE_OPEN)
         self.assertIn("it lies inside open lane lane-c's worktree; close lane-c first", inside_keep.text)
         self.assertNotIn("also names", inside_keep.text)
@@ -1176,8 +1222,11 @@ class LaneTest(PruneTestCase):
                 applied = self.lab.prune("--apply")
 
                 self.assert_kept_and_untouched(
-                    tree, f"feature/lane-{label.split()[0]}", applied,
-                    "the lane list could not be read: lanes list has an unexpected answer")
+                    tree,
+                    f"feature/lane-{label.split()[0]}",
+                    applied,
+                    "the lane list could not be read: lanes list has an unexpected answer",
+                )
                 self.assertIn("removed 0, freed 0 bytes", applied.stdout)
 
     def test_a_lane_opened_after_the_listing_keeps_its_tree_at_apply_time(self):
@@ -1190,7 +1239,8 @@ class LaneTest(PruneTestCase):
             "calls = int(counter.read_text()) if counter.exists() else 0\n"
             "counter.write_text(str(calls + 1))\n"
             f"lanes = [] if calls == 0 else [{{'name': 'lane-a', 'worktree': {str(tree)!r}}}]\n"
-            "print(json.dumps({'lanes': lanes}))\n")
+            "print(json.dumps({'lanes': lanes}))\n"
+        )
         self.lab.env["HERDR_LANES_CLI"] = str(stub)
 
         applied = self.lab.prune("--apply")
@@ -1315,8 +1365,10 @@ class ProcessTest(PruneTestCase):
         empty_dir = self.root / "empty-bin"
         empty_dir.mkdir()
 
-        with mock.patch.object(processes, "PROC_ROOT", str(self.root / "no-proc")), \
-                mock.patch.dict(os.environ, {"PATH": str(empty_dir)}):
+        with (
+            mock.patch.object(processes, "PROC_ROOT", str(self.root / "no-proc")),
+            mock.patch.dict(os.environ, {"PATH": str(empty_dir)}),
+        ):
             found = processes.read_processes()
 
         self.assertIsNone(found)
@@ -1337,8 +1389,12 @@ class HerdrTest(PruneTestCase):
     def test_a_workspace_with_the_folder_name_and_no_checkout_path_keeps_it(self):
         tree = self.lab.merged_lane("lane-a")
         other = self.lab.merged_lane("lane-b")
-        self.lab.set_workspaces([{"label": "lane-a", "worktree": None},
-                                 {"label": "lane-b", "worktree": {"checkout_path": "/somewhere/else"}}])
+        self.lab.set_workspaces(
+            [
+                {"label": "lane-a", "worktree": None},
+                {"label": "lane-b", "worktree": {"checkout_path": "/somewhere/else"}},
+            ]
+        )
 
         listed = self.lab.prune()
 
@@ -1357,9 +1413,11 @@ class HerdrTest(PruneTestCase):
         clean = self.lab.merged_lane("lane-a")
         dirty = self.lab.merged_lane("lane-b")
         (dirty / "new.txt").write_text("new\n")
-        broken = {"absent": lambda: (self.lab.bin_dir / "herdr-api").unlink(),
-                  "failing": lambda: (self.lab.state_dir / "fail").write_text(""),
-                  "garbage": lambda: (self.lab.state_dir / "garbage").write_text("")}
+        broken = {
+            "absent": lambda: (self.lab.bin_dir / "herdr-api").unlink(),
+            "failing": lambda: (self.lab.state_dir / "fail").write_text(""),
+            "garbage": lambda: (self.lab.state_dir / "garbage").write_text(""),
+        }
         for how, break_herdr in broken.items():
             with self.subTest(how):
                 break_herdr()
@@ -1447,8 +1505,9 @@ class BranchesTest(PruneTestCase):
         listed = self.lab.prune("--branches")
 
         self.assertEqual(listed.returncode, 0, listed.stderr)
-        self.assertEqual([line for line in listed.stdout.splitlines() if line.startswith("delete")],
-                         ["delete  branch feature/done"])
+        self.assertEqual(
+            [line for line in listed.stdout.splitlines() if line.startswith("delete")], ["delete  branch feature/done"]
+        )
         self.assertIn("feature/done", self.lab.branches())
 
         applied = self.lab.prune("--branches", "--apply")
@@ -1501,10 +1560,22 @@ class InProgressBranchTest(PruneTestCase):
     def test_an_interactive_rebase_stopped_on_edit_keeps_its_branch(self):
         tree = self.lab.lane("lane-a", commits=2)
         self.lab.merge("feature/lane-a")
-        subprocess.run([REAL_GIT, "-C", str(tree), "rebase", "-q", "-i", "HEAD~1"], env=self.sequence_editor_env(),
-                       capture_output=True, text=True, timeout=60, check=True)
-        self.assertTrue(list(pathlib.Path(self.lab.git(tree, "rev-parse", "--absolute-git-dir").stdout.strip(),
-                                          "rebase-merge").iterdir()), "no rebase is in progress")
+        subprocess.run(
+            [REAL_GIT, "-C", str(tree), "rebase", "-q", "-i", "HEAD~1"],
+            env=self.sequence_editor_env(),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        self.assertTrue(
+            list(
+                pathlib.Path(
+                    self.lab.git(tree, "rev-parse", "--absolute-git-dir").stdout.strip(), "rebase-merge"
+                ).iterdir()
+            ),
+            "no rebase is in progress",
+        )
 
         self.assert_branch_survives_branches_apply("feature/lane-a")
 
@@ -1589,8 +1660,9 @@ class BranchDeletionTest(PruneTestCase):
 
         listed = self.lab.prune("--branches")
 
-        self.assertEqual(delete_lines(listed), [f"delete  branch feature/ahead  {AHEAD_TEXT}",
-                                                "delete  branch feature/level"])
+        self.assertEqual(
+            delete_lines(listed), [f"delete  branch feature/ahead  {AHEAD_TEXT}", "delete  branch feature/level"]
+        )
         applied = self.lab.prune("--branches", "--apply")
         self.assertEqual(applied.returncode, 0, applied.stderr)
         self.assertIn("deleted 2, kept 0, failed 0", applied.stdout)
@@ -1750,8 +1822,11 @@ class FailureTest(PruneTestCase):
         self.assertTrue(first.exists())
         self.assertIn("feature/lane-a", self.lab.branches())
         self.assertFalse(second.exists())
-        self.assertIn(f"failed  {first}: the re-check could not read git state: git worktree list failed: "
-                      "fatal: simulated list failure", applied.stdout)
+        self.assertIn(
+            f"failed  {first}: the re-check could not read git state: git worktree list failed: "
+            "fatal: simulated list failure",
+            applied.stdout,
+        )
         self.assertIn("removed 1, freed ", applied.stdout)
         self.assertIn("kept 1, failed 1", applied.stdout)
 
@@ -1766,8 +1841,11 @@ class FailureTest(PruneTestCase):
         self.assertEqual(applied.returncode, 1, applied.stderr)
         self.assertIn("feature/a", self.lab.branches())
         self.assertNotIn("feature/b", self.lab.branches())
-        self.assertIn("failed  branch feature/a: the re-check could not read git state: git worktree list failed: "
-                      "fatal: simulated list failure", applied.stdout)
+        self.assertIn(
+            "failed  branch feature/a: the re-check could not read git state: git worktree list failed: "
+            "fatal: simulated list failure",
+            applied.stdout,
+        )
         self.assertIn("deleted 1, kept 0, failed 1", applied.stdout)
 
     def test_a_local_default_branch_behind_origin_does_not_stop_the_branch_delete(self):
@@ -1801,10 +1879,13 @@ class CheckVerbTest(PruneTestCase):
         self.lab.git(self.lab.main, "commit", "-q", "-m", "squash")
         self.lab.git(self.lab.main, "push", "-q", "origin", "main")
         listed = self.lab.prune()
-        expected = {clean: ("remove", None, None), dirty: ("keep", "uncommitted changes", "uncommitted changes"),
-                    unmerged: ("keep", "not pushed", "commits not on any branch of origin"),
-                    pushed_unmerged: ("remove", None, None),
-                    squashed: ("keep", "not pushed", "commits not on any branch of origin")}
+        expected = {
+            clean: ("remove", None, None),
+            dirty: ("keep", "uncommitted changes", "uncommitted changes"),
+            unmerged: ("keep", "not pushed", "commits not on any branch of origin"),
+            pushed_unmerged: ("remove", None, None),
+            squashed: ("keep", "not pushed", "commits not on any branch of origin"),
+        }
 
         for tree, (verdict, code, reason_part) in expected.items():
             with self.subTest(tree.name):
@@ -1877,14 +1958,31 @@ class CheckVerbTest(PruneTestCase):
         self.assertIn("is not a worktree of this repository", finished.stderr)
 
     def test_check_and_remove_with_a_bad_command_line_print_usage_and_exit_2(self):
-        shapes = (("--check",), ("--check", "a", "b"), ("--remove",), ("--remove", "a", "b"),
-                  ("--check", "a", "--wait", "1"), ("--lane", "x"), ("--wait", "1"),
-                  ("--remove", "a", "--wait", "x"), ("--remove", "a", "--apply"),
-                  ("--remove", "a", "--branches"), ("--check", "a", "--apply"),
-                  ("--remove", "--apply"), ("--remove", "--wait"), ("--check", "--remove"),
-                  ("--remove", "--lane"), ("--check", "--branches"), ("--check", "--lane"), ("--check", "--wait"),
-                  ("--check", ""), ("--remove", "x", "--lane", "--wait"), ("--check", "a", "--lane", "--wait"),
-                  ("--remove", "a", "--wait", "9" * 7), ("--remove", "a", "--wait", "9" * 5000))
+        shapes = (
+            ("--check",),
+            ("--check", "a", "b"),
+            ("--remove",),
+            ("--remove", "a", "b"),
+            ("--check", "a", "--wait", "1"),
+            ("--lane", "x"),
+            ("--wait", "1"),
+            ("--remove", "a", "--wait", "x"),
+            ("--remove", "a", "--apply"),
+            ("--remove", "a", "--branches"),
+            ("--check", "a", "--apply"),
+            ("--remove", "--apply"),
+            ("--remove", "--wait"),
+            ("--check", "--remove"),
+            ("--remove", "--lane"),
+            ("--check", "--branches"),
+            ("--check", "--lane"),
+            ("--check", "--wait"),
+            ("--check", ""),
+            ("--remove", "x", "--lane", "--wait"),
+            ("--check", "a", "--lane", "--wait"),
+            ("--remove", "a", "--wait", "9" * 7),
+            ("--remove", "a", "--wait", "9" * 5000),
+        )
         for arguments in shapes:
             with self.subTest(arguments):
                 finished = self.lab.prune(*arguments)
@@ -1910,8 +2008,14 @@ class RemoveVerbTest(PruneTestCase):
     def remove_while_origin_is_slow(self, tree, during):
         """Run --remove on `tree`; `during` runs once git is asking origin; returns the finished process."""
         self.stub_slow_ls_remote()
-        running = subprocess.Popen([str(HERDR_WORKTREE_PRUNE), "--remove", str(tree)], cwd=str(self.lab.main),
-                                   env=self.lab.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        running = subprocess.Popen(
+            [str(HERDR_WORKTREE_PRUNE), "--remove", str(tree)],
+            cwd=str(self.lab.main),
+            env=self.lab.env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         self.addCleanup(running.kill)
         asked = self.lab.state_dir / "asked"
         deadline = time.monotonic() + 60
@@ -1961,8 +2065,11 @@ class RemoveVerbTest(PruneTestCase):
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertFalse(tree.exists())
-        self.assertRegex(finished.stdout, rf"(?m)^removed {re.escape(str(tree))}  \[feature/lane-a\]  "
-                                          r"\d+(\.\d)? (B|KiB|MiB|GiB|TiB)$")
+        self.assertRegex(
+            finished.stdout,
+            rf"(?m)^removed {re.escape(str(tree))}  \[feature/lane-a\]  "
+            r"\d+(\.\d)? (B|KiB|MiB|GiB|TiB)$",
+        )
         self.assertIn("branch feature/lane-a kept (not merged)", finished.stdout)
         self.assertIn("feature/lane-a", self.lab.branches())
 
@@ -1983,8 +2090,7 @@ class RemoveVerbTest(PruneTestCase):
 
         self.assertEqual(finished.returncode, 1)
         self.assertTrue(tree.exists())
-        self.assertEqual(finished.stderr.strip(),
-                         f"kept {tree} (not pushed): 1 commits not on any branch of origin")
+        self.assertEqual(finished.stderr.strip(), f"kept {tree} (not pushed): 1 commits not on any branch of origin")
 
     def test_apply_still_keeps_a_pushed_unmerged_tree(self):
         tree = self.pushed_lane("lane-a")
@@ -2012,8 +2118,17 @@ class RemoveVerbTest(PruneTestCase):
         self.lab.git(self.lab.main, "worktree", "add", "-q", "-b", "feature/inner", str(tree))
         self.lab.commit(tree, "inner.txt")
         self.lab.git(tree, "push", "-q", "origin", "feature/inner")
-        self.lab.lanes("add", "--name", "inner", "--worktree", str(outer), "--main-checkout", str(self.lab.main),
-                       "--branch", "feature/inner")
+        self.lab.lanes(
+            "add",
+            "--name",
+            "inner",
+            "--worktree",
+            str(outer),
+            "--main-checkout",
+            str(self.lab.main),
+            "--branch",
+            "feature/inner",
+        )
 
         finished = self.remove(tree, "--lane", "inner")
 
@@ -2026,14 +2141,25 @@ class RemoveVerbTest(PruneTestCase):
             with self.subTest(first):
                 tree = self.pushed_lane(f"t-{first}-{second}")
                 for name in (first, second):
-                    self.lab.lanes("add", "--name", name, "--worktree", str(tree),
-                                   "--main-checkout", str(self.lab.main), "--branch", "feature/x")
+                    self.lab.lanes(
+                        "add",
+                        "--name",
+                        name,
+                        "--worktree",
+                        str(tree),
+                        "--main-checkout",
+                        str(self.lab.main),
+                        "--branch",
+                        "feature/x",
+                    )
 
                 finished = self.remove(tree, "--lane", "lane-a")
 
                 self.assertEqual(finished.returncode, 1, finished.stderr)
-                self.assertIn("lane other also names this worktree; remove its entry (lanes.py remove other) first",
-                              finished.stderr)
+                self.assertIn(
+                    "lane other also names this worktree; remove its entry (lanes.py remove other) first",
+                    finished.stderr,
+                )
                 self.assertTrue(tree.exists())
                 for name in (first, second):
                     self.lab.lanes("remove", name)
@@ -2086,11 +2212,17 @@ class RemoveVerbTest(PruneTestCase):
         def folder_gone(tree):
             shutil.rmtree(tree)
 
-        rows = (("main", main_checkout, "main checkout"), ("folder-gone", folder_gone, "folder gone"),
-                ("locked", locked, "locked"), ("detached", detached, "detached"),
-                ("stashed", stashed, "stash entry"), ("untracked-repo", nested, "uncommitted changes"),
-                ("dirty", dirty, "uncommitted changes"), ("ignored-nested", ignored_nested, "nested repo"),
-                ("submodule", submodule, "submodule"))
+        rows = (
+            ("main", main_checkout, "main checkout"),
+            ("folder-gone", folder_gone, "folder gone"),
+            ("locked", locked, "locked"),
+            ("detached", detached, "detached"),
+            ("stashed", stashed, "stash entry"),
+            ("untracked-repo", nested, "uncommitted changes"),
+            ("dirty", dirty, "uncommitted changes"),
+            ("ignored-nested", ignored_nested, "nested repo"),
+            ("submodule", submodule, "submodule"),
+        )
         for name, prepare, code in rows:
             with self.subTest(name):
                 tree = self.pushed_lane(f"lane-{name}")
@@ -2252,8 +2384,10 @@ class RemoveVerbTest(PruneTestCase):
     def test_an_unreadable_process_list_ends_the_wait_and_keeps_the_tree_as_unchecked(self):
         tree = self.pushed_lane("lane-a")
         processes = load_lib_module("worktree_processes")
-        with mock.patch.object(processes, "read_processes", return_value=None) as read, \
-                mock.patch.object(processes.time, "sleep", side_effect=AssertionError("slept")):
+        with (
+            mock.patch.object(processes, "read_processes", return_value=None) as read,
+            mock.patch.object(processes.time, "sleep", side_effect=AssertionError("slept")),
+        ):
             processes.wait_for_processes_to_leave(str(tree), 60)
         read.assert_called_once()
 
@@ -2272,8 +2406,13 @@ class RemoveVerbTest(PruneTestCase):
         stub_dir = self.root / "git-bin"
         stub_dir.mkdir()
         write_stub(stub_dir / "git", STUB_GIT_MOVING_ONE_BRANCH)
-        env = {**self.lab.env, "PATH": f"{stub_dir}{os.pathsep}{self.lab.env['PATH']}", "REAL_GIT": REAL_GIT,
-               "MOVE_BRANCH": "feature/lane-a", "MOVE_TO": self.lab.root_commit()}
+        env = {
+            **self.lab.env,
+            "PATH": f"{stub_dir}{os.pathsep}{self.lab.env['PATH']}",
+            "REAL_GIT": REAL_GIT,
+            "MOVE_BRANCH": "feature/lane-a",
+            "MOVE_TO": self.lab.root_commit(),
+        }
 
         finished = self.remove(tree, env=env)
 
@@ -2302,8 +2441,11 @@ class RemoveVerbTest(PruneTestCase):
 
         self.assertEqual(first.returncode, 1, first.stderr)
         self.assertEqual(second.returncode, 1)
-        self.assertIn("is not a worktree of this repository; if a removal stopped part way, delete the leftover "
-                      "folder by hand, then rerun", second.stderr)
+        self.assertIn(
+            "is not a worktree of this repository; if a removal stopped part way, delete the leftover "
+            "folder by hand, then rerun",
+            second.stderr,
+        )
 
     def test_untracked_plan_files_follow_the_merged_rule(self):
         pushed = self.pushed_lane("lane-pushed")
@@ -2487,9 +2629,11 @@ class ParserTest(unittest.TestCase):
                 self.assertEqual(self.module.parse_stash_subject(subject), expected)
 
     def test_porcelain_entries_keep_paths_with_spaces_and_newlines_whole(self):
-        listing = ("worktree /x/a b\0HEAD 1\0branch refs/heads/f/a\0\0"
-                   "worktree /x/line\nbreak\0HEAD 2\0detached\0locked why not\0\0"
-                   "worktree /x/gone\0HEAD 3\0branch refs/heads/g\0prunable gitdir file\0\0")
+        listing = (
+            "worktree /x/a b\0HEAD 1\0branch refs/heads/f/a\0\0"
+            "worktree /x/line\nbreak\0HEAD 2\0detached\0locked why not\0\0"
+            "worktree /x/gone\0HEAD 3\0branch refs/heads/g\0prunable gitdir file\0\0"
+        )
 
         found = load_lib_module("worktree_git").parse_worktrees(listing)
 
@@ -2504,8 +2648,14 @@ class ParserTest(unittest.TestCase):
             load_lib_module("worktree_git").parse_worktrees("worktree /x\0HEAD 1\0surprise yes\0\0")
 
     def test_sizes_above_a_tebibyte_print_in_tib(self):
-        cases = {512: "512 B", 2048: "2.0 KiB", 3 * 1024 ** 3: "3.0 GiB", 1500 * 1024 ** 3: "1.5 TiB",
-                 3 * 1024 ** 4: "3.0 TiB", None: "size unknown"}
+        cases = {
+            512: "512 B",
+            2048: "2.0 KiB",
+            3 * 1024**3: "3.0 GiB",
+            1500 * 1024**3: "1.5 TiB",
+            3 * 1024**4: "3.0 TiB",
+            None: "size unknown",
+        }
         for size, expected in cases.items():
             with self.subTest(size):
                 self.assertEqual(self.module.human_size(size), expected)

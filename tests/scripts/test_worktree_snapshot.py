@@ -1,4 +1,5 @@
 """Tests for worktree_snapshot.py: naming what a command changed in a git work tree, and leaving it in place."""
+
 import os
 import pathlib
 import subprocess
@@ -156,10 +157,11 @@ class WorktreeSnapshotTest(unittest.TestCase):
         changes = worktree_snapshot.working_tree_changes(self.repo)
 
         self.assertEqual(["generated.ts", "main.py", "new.py"], sorted(changes))
-        self.assertEqual({"code": "??", "hash": git(self.repo, "hash-object", "new.py"), "added": 3, "deleted": 0,
-                          "new": True}, changes["new.py"])
-        self.assertEqual({"code": " D", "hash": None, "added": 0, "deleted": 1, "new": False},
-                         changes["generated.ts"])
+        self.assertEqual(
+            {"code": "??", "hash": git(self.repo, "hash-object", "new.py"), "added": 3, "deleted": 0, "new": True},
+            changes["new.py"],
+        )
+        self.assertEqual({"code": " D", "hash": None, "added": 0, "deleted": 1, "new": False}, changes["generated.ts"])
         self.assertFalse(changes["main.py"]["new"])
         self.assertEqual(git(self.repo, "hash-object", "main.py"), changes["main.py"]["hash"])
         self.assertEqual("R", changes["main.py"]["code"][0])
@@ -195,8 +197,13 @@ class WorktreeSnapshotTest(unittest.TestCase):
         (self.repo / "moved.py").write_text((self.repo / "big.py").read_text())
         git(self.repo, "add", "-N", "moved.py")
         (self.repo / "big.py").unlink()
-        status = subprocess.run(["git", "status", "--porcelain", "--find-renames"], cwd=self.repo,
-                                capture_output=True, text=True, check=True).stdout
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--find-renames"],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
         self.assertEqual(" R big.py -> moved.py\n", status)
 
         codes = worktree_snapshot.status_codes(self.repo)
@@ -204,14 +211,14 @@ class WorktreeSnapshotTest(unittest.TestCase):
         self.assertEqual(["moved.py"], list(codes))
 
     def test_a_tracked_file_with_a_quoted_name_keeps_its_line_counts(self):
-        (self.repo / "q\"uote\tname.py").write_text("one\n")
+        (self.repo / 'q"uote\tname.py').write_text("one\n")
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-q", "-m", "odd")
-        (self.repo / "q\"uote\tname.py").write_text("one\ntwo\nthree\n")
+        (self.repo / 'q"uote\tname.py').write_text("one\ntwo\nthree\n")
 
         changes = worktree_snapshot.working_tree_changes(self.repo)
 
-        self.assertEqual(2, changes["q\"uote\tname.py"]["added"])
+        self.assertEqual(2, changes['q"uote\tname.py']["added"])
 
     def test_working_tree_changes_of_a_clean_tree_are_empty(self):
         self.assertEqual({}, worktree_snapshot.working_tree_changes(self.repo))
@@ -226,8 +233,10 @@ class WorktreeSnapshotTest(unittest.TestCase):
 
         changes = worktree_snapshot.working_tree_changes(self.repo)
 
-        self.assertEqual({"untracked.py": True, "staged.py": True, "intent.py": True, "app.py": False},
-                         {path: change["new"] for path, change in changes.items()})
+        self.assertEqual(
+            {"untracked.py": True, "staged.py": True, "intent.py": True, "app.py": False},
+            {path: change["new"] for path, change in changes.items()},
+        )
 
     def test_hashes_taken_in_several_chunks_equal_the_blob_hashes(self):
         (self.repo / "app.py").write_text("app v2\n")

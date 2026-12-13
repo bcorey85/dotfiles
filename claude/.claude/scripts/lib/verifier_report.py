@@ -1,4 +1,5 @@
 """verifier_report.py: parse a plan-verifier markdown report into verdict rows, collapsing split labels."""
+
 import re
 
 from review_row_vocab import LEVEL_KEY, RULE_ID_KEY
@@ -104,8 +105,9 @@ def _parse_ac_section(lines, covered_ids):
         else:
             continue
         file_path, line_num = _extract_file_line(body)
-        rows.append({"item": f"{ac_id}: {body}", "verdict": verdict, "file": file_path, "line": line_num,
-                     "evidence": body})
+        rows.append(
+            {"item": f"{ac_id}: {body}", "verdict": verdict, "file": file_path, "line": line_num, "evidence": body}
+        )
         covered_ids.add(ac_id)
     return rows
 
@@ -130,8 +132,9 @@ def _collapse_rank(row):
 def _merge_split_rows(group, base_label):
     worst = max(group, key=_collapse_rank)
     file_path = worst.get("file") or next((r.get("file", "") for r in group if r.get("file")), "")
-    line_num = worst.get("line", 0) if worst.get("file") else next((r.get("line", 0) for r in group if r.get("file")),
-                                                                   0)
+    line_num = (
+        worst.get("line", 0) if worst.get("file") else next((r.get("line", 0) for r in group if r.get("file")), 0)
+    )
     evidences = [r["evidence"] for r in group if r.get("evidence")]
     merged = {
         "item": f"{base_label}: " + "; ".join(r["item"] for r in group),

@@ -1,4 +1,5 @@
 """Shared checkout, GitHub stub and lane helpers for merge-gate tests."""
+
 import json
 import os
 import pathlib
@@ -83,15 +84,22 @@ def build_seed(seed):
     shutil.copytree(SCRIPTS_SOURCE, seed / SCRIPTS_RELATIVE, ignore=shutil.ignore_patterns("__pycache__"))
     write(seed, ".githooks/change-file-check", CHANGE_FILE_HOOK.read_text())
     (seed / ".githooks" / "change-file-check").chmod(0o755)
-    write(seed, ".githooks/pre-commit",
-          f'python3 "$hooks_dir/../{SCRIPTS_RELATIVE}/tools/callers.py" --staged\n')
+    write(seed, ".githooks/pre-commit", f'python3 "$hooks_dir/../{SCRIPTS_RELATIVE}/tools/callers.py" --staged\n')
     write(seed, SETTINGS_RELATIVE, SETTINGS_SOURCE.read_text())
     write(seed, ANCHORED_FILE, "# Title\nbody\n")
-    anchors = subprocess.run([str(seed / SCRIPTS_RELATIVE / "tools" / "rule-anchors.sh"), "list",
-                              str(seed / ANCHORED_FILE)], capture_output=True, text=True, cwd=seed, check=True)
+    anchors = subprocess.run(
+        [str(seed / SCRIPTS_RELATIVE / "tools" / "rule-anchors.sh"), "list", str(seed / ANCHORED_FILE)],
+        capture_output=True,
+        text=True,
+        cwd=seed,
+        check=True,
+    )
     anchor_hash = anchors.stdout.split("\t")[0]
-    write(seed, "docs/rule-anchors.md",
-          SIDECAR_HEADER + f"| {anchor_hash} | scripts/anchored.md | # Title | judgment | test |\n")
+    write(
+        seed,
+        "docs/rule-anchors.md",
+        SIDECAR_HEADER + f"| {anchor_hash} | scripts/anchored.md | # Title | judgment | test |\n",
+    )
     write(seed, "docs/changes/notes/.gitkeep", "")
     write(seed, "tests/run.sh", 'touch "$SUITE_MARKER"\n')
     write(seed, ".github/workflows/script-tests.yml", "run: bash tests/run.sh\n")
@@ -104,8 +112,13 @@ def build_seed(seed):
 def write_lane_credit(lane, merge_base=None):
     """Record a review credit of the lane as it stands, in the store review_credit reads."""
     computed = review_credit.code_fingerprint(lane, "origin/master")
-    record = {"at": "2026-12-06T00:00:00Z", "base_ref": "origin/master", "by": "test",
-              "fingerprint": computed.fingerprint, "merge_base": merge_base or computed.merge_base}
+    record = {
+        "at": "2026-12-06T00:00:00Z",
+        "base_ref": "origin/master",
+        "by": "test",
+        "fingerprint": computed.fingerprint,
+        "merge_base": merge_base or computed.merge_base,
+    }
     store_path = review_credit.credit_store_path()
     store_path.parent.mkdir(parents=True, exist_ok=True)
     store = {computed.top: [record]}
@@ -162,11 +175,16 @@ class MergeGateFixture(unittest.TestCase):
         write(self.agent_evals, "bin/gh_queue.py", STUB_GH_QUEUE)
         self.gh = GhStub(self.tmp / "gh")
         self.gh.set_state(list=[listing(run_entry(1, GREEN))])
-        environment = {**GIT_ENV, **self.gh.environment(), "CLAUDE_CONFIG_DIR": str(config_dir),
-                       "CLAUDE_CODE_SESSION_ID": "self-id",
-                       "REVIEW_GATE_DIR": str(self.tmp / "review-gate"),
-                       "AGENT_EVALS_DIR": str(self.agent_evals), "SUITE_MARKER": str(self.marker),
-                       "MERGE_GATE_RUN_TIMEOUT": "0"}
+        environment = {
+            **GIT_ENV,
+            **self.gh.environment(),
+            "CLAUDE_CONFIG_DIR": str(config_dir),
+            "CLAUDE_CODE_SESSION_ID": "self-id",
+            "REVIEW_GATE_DIR": str(self.tmp / "review-gate"),
+            "AGENT_EVALS_DIR": str(self.agent_evals),
+            "SUITE_MARKER": str(self.marker),
+            "MERGE_GATE_RUN_TIMEOUT": "0",
+        }
         patcher = unittest.mock.patch.dict(os.environ, environment)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -213,9 +231,11 @@ class MergeGateFixture(unittest.TestCase):
     def mover(self, name, text):
         """A shell command that pushes one commit to origin master from a fresh clone."""
         clone = self.tmp / f"mover-{name.replace('/', '-')}"
-        return (f"rm -rf {clone} && git clone -q {self.remote} {clone} && cd {clone} && "
-                f"mkdir -p $(dirname {name}) && printf '%s' '{text}' > {name} && "
-                f"git add -A && git commit -qm mover && git push -q origin HEAD:master")
+        return (
+            f"rm -rf {clone} && git clone -q {self.remote} {clone} && cd {clone} && "
+            f"mkdir -p $(dirname {name}) && printf '%s' '{text}' > {name} && "
+            f"git add -A && git commit -qm mover && git push -q origin HEAD:master"
+        )
 
     def assert_failed_check(self, finished, name):
         self.assertIn(f"merge_gate: check {name}: FAIL", finished.stdout)

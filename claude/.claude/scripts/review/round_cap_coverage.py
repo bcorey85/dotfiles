@@ -6,6 +6,7 @@ whether or not the tree moved after the skip.
 A full check that deferred to CI is covered by green GitHub runs of every workflow on the tree. Imported by
 review_driver.py.
 """
+
 import pathlib
 import sys
 
@@ -46,11 +47,13 @@ def setting_skip_coverage_problem(repo):
     if not ci_problem:
         return None
     push_command = suites_on_github.push_branch_command(repo)
-    return (f"{NO_PASSED_CHECK}: the suites-on-GitHub setting skipped it, {local_problem}, and {ci_problem}. "
-            f"Commit the branch and push it with `{push_command}`, wait for "
-            f"the green {workflow} run on HEAD, then rerun the call that refused with the same arguments, "
-            "adding --resume to a review_driver.py call, to record the credit. A green local suite receipt on the "
-            "tree (tools/suite_receipt.py) also covers it")
+    return (
+        f"{NO_PASSED_CHECK}: the suites-on-GitHub setting skipped it, {local_problem}, and {ci_problem}. "
+        f"Commit the branch and push it with `{push_command}`, wait for "
+        f"the green {workflow} run on HEAD, then rerun the call that refused with the same arguments, "
+        "adding --resume to a review_driver.py call, to record the credit. A green local suite receipt on the "
+        "tree (tools/suite_receipt.py) also covers it"
+    )
 
 
 def round_cap_coverage_problem(repo):

@@ -10,6 +10,7 @@ Two lists for the smell-reviewer, no model call:
 Python bodies are read with `ast`. TypeScript and TSX bodies are read from the `tree-sitter parse --xml` output of
 the grammar nvim installed; a missing CLI or grammar is a note, not a stop.
 """
+
 import ast
 import sys
 import warnings
@@ -46,16 +47,32 @@ ATTRIBUTE_TOKEN = "ATTR"
 LITERAL_TOKEN = "LIT"
 LIST_END_TOKEN = "END"
 TS_PLACEHOLDERS = {
-    "identifier": ID_TOKEN, "shorthand_property_identifier": ID_TOKEN,
-    "shorthand_property_identifier_pattern": ID_TOKEN, "statement_identifier": ID_TOKEN,
-    "property_identifier": ATTRIBUTE_TOKEN, "private_property_identifier": ATTRIBUTE_TOKEN,
-    "type_identifier": ID_TOKEN, "jsx_text": LITERAL_TOKEN,
-    "string": LITERAL_TOKEN, "number": LITERAL_TOKEN, "template_string": LITERAL_TOKEN, "regex": LITERAL_TOKEN,
-    "true": LITERAL_TOKEN, "false": LITERAL_TOKEN, "null": LITERAL_TOKEN, "undefined": LITERAL_TOKEN,
+    "identifier": ID_TOKEN,
+    "shorthand_property_identifier": ID_TOKEN,
+    "shorthand_property_identifier_pattern": ID_TOKEN,
+    "statement_identifier": ID_TOKEN,
+    "property_identifier": ATTRIBUTE_TOKEN,
+    "private_property_identifier": ATTRIBUTE_TOKEN,
+    "type_identifier": ID_TOKEN,
+    "jsx_text": LITERAL_TOKEN,
+    "string": LITERAL_TOKEN,
+    "number": LITERAL_TOKEN,
+    "template_string": LITERAL_TOKEN,
+    "regex": LITERAL_TOKEN,
+    "true": LITERAL_TOKEN,
+    "false": LITERAL_TOKEN,
+    "null": LITERAL_TOKEN,
+    "undefined": LITERAL_TOKEN,
 }
 TS_DROPPED_TAGS = {"comment", "type_annotation", "type_arguments", "type_parameters"}
-TS_FUNCTION_TAGS = {"function_declaration", "generator_function_declaration", "method_definition", "arrow_function",
-                    "function_expression", "generator_function"}
+TS_FUNCTION_TAGS = {
+    "function_declaration",
+    "generator_function_declaration",
+    "method_definition",
+    "arrow_function",
+    "function_expression",
+    "generator_function",
+}
 PY_DROPPED_FIELDS = {"annotation", "returns", "type_comment"}
 
 
@@ -99,6 +116,7 @@ def skipped_result(reason):
 
 # ------------------------------------------------------------------ Python
 
+
 def _ast_children(value):
     if isinstance(value, ast.AST):
         return [value]
@@ -129,8 +147,12 @@ def python_body_tokens(function_node):
     tokens = []
     _walk_python(function_node.args, tokens)
     body = function_node.body
-    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
-            and isinstance(body[0].value.value, str):
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
         body = body[1:]
     for statement in body:
         _walk_python(statement, tokens)
@@ -147,15 +169,27 @@ def python_functions(path, source_bytes):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         signature = f"{node.name}({ast.unparse(node.args)})"
-        shapes.append(FunctionShape(path, node.name, signature, node.lineno, node.end_lineno,
-                                    python_body_tokens(node), frozenset(
-                                        name for statement in node.body for call in ast.walk(statement)
-                                        if isinstance(call, ast.Call) and (name := python_calls.called_name(call))
-                                    )))
+        shapes.append(
+            FunctionShape(
+                path,
+                node.name,
+                signature,
+                node.lineno,
+                node.end_lineno,
+                python_body_tokens(node),
+                frozenset(
+                    name
+                    for statement in node.body
+                    for call in ast.walk(statement)
+                    if isinstance(call, ast.Call) and (name := python_calls.called_name(call))
+                ),
+            )
+        )
     return shapes
 
 
 # -------------------------------------------------------------- TypeScript
+
 
 def _emit_ts(element, tokens):
     tag = element.tag
@@ -231,8 +265,11 @@ def ts_functions(path, source_element, lines):
         signature = ts_signature(name, element, lines)
         first_line = int(element.get("srow")) + 1
         last_line = int(element.get("erow")) + 1
-        shapes.append(FunctionShape(path, name, signature, first_line, last_line, ts_body_tokens(element),
-                                    frozenset(ts_calls(element))))
+        shapes.append(
+            FunctionShape(
+                path, name, signature, first_line, last_line, ts_body_tokens(element), frozenset(ts_calls(element))
+            )
+        )
     return shapes
 
 
@@ -261,6 +298,7 @@ def read_typescript(root_dir, paths, suffix, grammar, language):
 
 
 # --------------------------------------------------------------- the repo
+
 
 def read_python_files(root_dir, paths):
     """(shapes, notes); a file that is unreadable or does not parse is counted in a note."""
@@ -307,12 +345,18 @@ def read_path_functions(root_dir, paths):
     paths = [path for path in paths if (Path(root_dir) / path).is_file()]
     shapes, notes = read_python_files(root_dir, [path for path in paths if path.endswith(".py")])
     rust_shapes, rust_notes = read_text_shapes(
-        root_dir, [path for path in paths if path.endswith(".rs")], shape_rust_sql.rust_functions, "Rust",
+        root_dir,
+        [path for path in paths if path.endswith(".rs")],
+        shape_rust_sql.rust_functions,
+        "Rust",
     )
     shapes.extend(rust_shapes)
     notes.extend(rust_notes)
     sql_shapes, sql_notes = read_text_shapes(
-        root_dir, [path for path in paths if path.endswith(".sql")], shape_rust_sql.sql_ctes, "SQL",
+        root_dir,
+        [path for path in paths if path.endswith(".sql")],
+        shape_rust_sql.sql_ctes,
+        "SQL",
     )
     shapes.extend(sql_shapes)
     notes.extend(sql_notes)
@@ -328,6 +372,7 @@ def read_path_functions(root_dir, paths):
 
 # ------------------------------------------------------------- comparison
 
+
 def same_place(first, second):
     """Whether the two functions are one function or nested in each other."""
     if first.path != second.path:
@@ -337,8 +382,38 @@ def same_place(first, second):
 
 # Short accessors have little left after normalization. Compound calculations
 # retain operators even when every local name changes.
-OPERATORS = {"Add", "Sub", "Mult", "Div", "FloorDiv", "Mod", "Lt", "LtE", "Gt", "GtE", "Eq", "NotEq", "And", "Or",
-             "+", "-", "*", "/", "%", "<", "<=", ">", ">=", "==", "!=", "===", "!==", "&&", "||", "??"}
+OPERATORS = {
+    "Add",
+    "Sub",
+    "Mult",
+    "Div",
+    "FloorDiv",
+    "Mod",
+    "Lt",
+    "LtE",
+    "Gt",
+    "GtE",
+    "Eq",
+    "NotEq",
+    "And",
+    "Or",
+    "+",
+    "-",
+    "*",
+    "/",
+    "%",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "==",
+    "!=",
+    "===",
+    "!==",
+    "&&",
+    "||",
+    "??",
+}
 
 
 def calculation_operators(tokens):
@@ -432,8 +507,16 @@ def find_pairs(changed_functions, functions):
     for changed in changed_functions:
         if is_comparable(changed) or _calculation_operators(changed):
             pairs.extend(_pairs_of(changed, by_length, seen))
-    return sorted(pairs, key=lambda pair: (pair.distance, pair.changed.path, pair.changed.first_line,
-                                           pair.other.path, pair.other.first_line))
+    return sorted(
+        pairs,
+        key=lambda pair: (
+            pair.distance,
+            pair.changed.path,
+            pair.changed.first_line,
+            pair.other.path,
+            pair.other.first_line,
+        ),
+    )
 
 
 def neighbour_priority(added, neighbour):
@@ -471,8 +554,11 @@ def catalog_listings(added_functions, functions, branch_added_keys):
     catalog = []
     postings = {}
     for function in functions:
-        if (not is_comparable(function) or source_paths.is_test_path(function.path)
-                or function_key(function) in branch_added_keys):
+        if (
+            not is_comparable(function)
+            or source_paths.is_test_path(function.path)
+            or function_key(function) in branch_added_keys
+        ):
             continue
         counts = sequence_similarity.ngram_counts(function.tokens, NGRAM_SIZE)
         for gram, count in counts.items():
@@ -484,8 +570,9 @@ def catalog_listings(added_functions, functions, branch_added_keys):
         neighbours = nearest_helpers(added, catalog, postings)
         if neighbours:
             listings.append(CatalogListing(added, neighbours))
-    return sorted(listings, key=lambda row: (-neighbour_priority(row.added, row.neighbours[0]),
-                                             function_key(row.added)))
+    return sorted(
+        listings, key=lambda row: (-neighbour_priority(row.added, row.neighbours[0]), function_key(row.added))
+    )
 
 
 class ChangeRead(NamedTuple):
@@ -519,8 +606,11 @@ def unlisted_result(root_dir):
 def result_of(change, pairs):
     """The ShapeResult of a ChangeRead: `pairs`, and the catalog neighbours of each added function."""
     added_keys = {function_key(function) for function in change.added}
-    listable = [function for function in change.added
-                if is_comparable(function) and not source_paths.is_test_path(function.path)]
+    listable = [
+        function
+        for function in change.added
+        if is_comparable(function) and not source_paths.is_test_path(function.path)
+    ]
     listings = catalog_listings(listable, change.functions, added_keys)
     uncataloged = max(0, len(listings) - MAX_CATALOG_FUNCTIONS)
     return ShapeResult(pairs, listings[:MAX_CATALOG_FUNCTIONS], change.notes, uncataloged=uncataloged)
@@ -546,6 +636,7 @@ def branch_shapes(diff_files, untracked, root_dir):
 
 # ------------------------------------------------------------------ output
 
+
 def shape_text(function):
     words = list(function.tokens[:SHAPE_WIDTH])
     if len(function.tokens) > SHAPE_WIDTH:
@@ -558,8 +649,10 @@ def site_text(function):
 
 
 def uncataloged_text(count):
-    return (f"{count} added function(s) past the first {MAX_CATALOG_FUNCTIONS} not cataloged "
-            "(ranked by best match; all eligible functions searched)")
+    return (
+        f"{count} added function(s) past the first {MAX_CATALOG_FUNCTIONS} not cataloged "
+        "(ranked by best match; all eligible functions searched)"
+    )
 
 
 def shape_summary_line(result):
@@ -574,9 +667,11 @@ def shape_summary_line(result):
     renamed = sum(1 for pair in result.pairs if pair.distance == 0)
     near = len(result.pairs) - renamed
     listed = len(result.pairs[:MAX_SHAPE_PAIRS])
-    return (f"- {renamed} renamed-copy and {near} near-match pair(s) on changed functions ({listed} listed), "
-            f"{len(result.listings)} added function(s) with nearest other functions, "
-            f"in the dispatch prompt below{notes}")
+    return (
+        f"- {renamed} renamed-copy and {near} near-match pair(s) on changed functions ({listed} listed), "
+        f"{len(result.listings)} added function(s) with nearest other functions, "
+        f"in the dispatch prompt below{notes}"
+    )
 
 
 def pair_section(pairs, title, kind_text):

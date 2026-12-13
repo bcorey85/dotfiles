@@ -76,7 +76,7 @@ class UnittestCountTest(unittest.TestCase):
 class MatchesNoTestTest(unittest.TestCase):
     def test_a_runner_inside_a_command_substitution_is_not_judged(self):
         dollar = "test \"$(env CARGO_BUILD_JOBS=4 cargo test fault_codes -- --exact 2>&1 | rg -c 'ok')\" = 2"
-        backtick = "test \"`cargo test fault_codes -- --exact 2>&1 | rg -c ok`\" = 2"
+        backtick = 'test "`cargo test fault_codes -- --exact 2>&1 | rg -c ok`" = 2'
         for command in (dollar, backtick):
             with self.subTest(command=command):
                 self.assertFalse(test_run_output.matches_no_test(command, 0, ""))
@@ -147,23 +147,30 @@ class MatchesNoTestTest(unittest.TestCase):
 
     def test_each_runners_own_summary_line_is_read(self):
         outputs = {
-            "pytest": ("noise\n===== 3 failed, 4000 passed in 41.20s (0:00:41) =====\n",
-                       "3 failed, 4000 passed in 41.20s"),
+            "pytest": (
+                "noise\n===== 3 failed, 4000 passed in 41.20s (0:00:41) =====\n",
+                "3 failed, 4000 passed in 41.20s",
+            ),
             "pytest quiet": ("4 passed in 0.31s\n", "4 passed in 0.31s"),
             "unittest": ("....\nRan 12 tests in 0.004s\n\nOK\n", "Ran 12 tests in 0.004s: OK"),
-            "django failed": ("Ran 5 tests in 1.2s\n\nFAILED (failures=2)\n",
-                              "Ran 5 tests in 1.2s: FAILED (failures=2)"),
+            "django failed": (
+                "Ran 5 tests in 1.2s\n\nFAILED (failures=2)\n",
+                "Ran 5 tests in 1.2s: FAILED (failures=2)",
+            ),
             "vitest": (" Test Files  2 passed (2)\n      Tests  9 passed (9)\n", "Tests  9 passed (9)"),
             "jest": ("Tests:       1 failed, 6 passed, 7 total\n", "Tests:       1 failed, 6 passed, 7 total"),
             "mocha": ("  8 passing (12ms)\n", "8 passing (12ms)"),
-            "cargo": ("test result: ok. 31 passed; 0 failed; 0 ignored\n",
-                      "test result: ok. 31 passed; 0 failed; 0 ignored"),
+            "cargo": (
+                "test result: ok. 31 passed; 0 failed; 0 ignored\n",
+                "test result: ok. 31 passed; 0 failed; 0 ignored",
+            ),
             "bun": (" 6 pass\n 0 fail\n", "6 pass"),
             "playwright": ("Running 12 tests\n  12 passed (5.2s)\n", "12 passed (5.2s)"),
             "node test": ("# tests 4\n# pass 4\n# fail 0\n", "# pass 4"),
             "node test spec": (
                 "\N{INFORMATION SOURCE} tests 1\n\N{INFORMATION SOURCE} pass 1\n\N{INFORMATION SOURCE} fail 0\n",
-                "\N{INFORMATION SOURCE} pass 1"),
+                "\N{INFORMATION SOURCE} pass 1",
+            ),
             "go": ("ok  \texample.com/a\t0.1s\nok  \texample.com/b\t0.2s\n", "go: 2 packages ok"),
         }
         for runner, (output, expected) in outputs.items():
@@ -211,8 +218,14 @@ class MatchesNoTestTest(unittest.TestCase):
         self.assertEqual(["5 passing (20ms)"], found)
 
     def test_a_summary_that_counts_no_passed_test_is_no_runner_summary(self):
-        outputs = ("Ran 0 tests in 0.000s\n\nOK\n", "  0 passing (1ms)\n", "# pass 0\n", " 0 pass\n",
-                   "test result: ok. 0 passed; 0 failed; 0 ignored\n", "  0 passed (1.2s)\n")
+        outputs = (
+            "Ran 0 tests in 0.000s\n\nOK\n",
+            "  0 passing (1ms)\n",
+            "# pass 0\n",
+            " 0 pass\n",
+            "test result: ok. 0 passed; 0 failed; 0 ignored\n",
+            "  0 passed (1.2s)\n",
+        )
         for output in outputs:
             with self.subTest(output=output):
                 self.assertEqual([], test_run_output.runner_summaries(output))
@@ -237,8 +250,12 @@ class MatchesNoTestTest(unittest.TestCase):
         output = f"test_a.py    3 tests    0.1s OK\n\n{total}\n"
 
         self.assertEqual([total], test_run_output.runner_summaries(output))
-        self.assertEqual([], test_run_output.runner_summaries(
-            "0 tests in 0 files, wall-clock 0.0s, sum of per-file seconds 0.0s, 0 failed\n"))
+        self.assertEqual(
+            [],
+            test_run_output.runner_summaries(
+                "0 tests in 0 files, wall-clock 0.0s, sum of per-file seconds 0.0s, 0 failed\n"
+            ),
+        )
 
     def test_the_dotfiles_suite_total_is_kept_when_it_counts_failed_files(self):
         total = "3679 tests in 95 files, wall-clock 428.1s, sum of per-file seconds 1400.6s, 2 failed"

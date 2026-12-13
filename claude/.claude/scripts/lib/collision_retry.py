@@ -1,6 +1,7 @@
 """The wait and retry policy for a check that failed on a test-database collision (another run of the same tests shares
 the test database). Detecting a collision is lib/check_output.py `is_test_db_collision`; this module says whether a
 retry runs, how long it may take, and waits before it. Used by the coder gate and by review/full_check.py."""
+
 import time
 
 from check_output import is_test_db_collision

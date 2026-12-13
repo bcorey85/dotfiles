@@ -1,4 +1,5 @@
 """Tests for git_preflight.py: read-only pre-flight checks before user-facing git commands."""
+
 import os
 import pathlib
 import subprocess

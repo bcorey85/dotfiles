@@ -79,8 +79,17 @@ class PlanReviewShardsTest(unittest.TestCase):
                 self.assertEqual(len(paths), expected_paths, f"{total} lines")
 
     def test_a_block_between_phases_lands_in_both_shards_in_file_order(self):
-        lines = ["# Plan", *phase(1), *phase(2), "## Notes", "notes line", *phase(3), *phase(4),
-                 "## Phase Status", "back matter line"]
+        lines = [
+            "# Plan",
+            *phase(1),
+            *phase(2),
+            "## Notes",
+            "notes line",
+            *phase(3),
+            *phase(4),
+            "## Phase Status",
+            "back matter line",
+        ]
         self.write_plan(lines)
         _, (shard_a, shard_b) = self.cut()
         text_a = shard_a.read_text()
@@ -136,8 +145,13 @@ class PlanReviewShardsTest(unittest.TestCase):
         self.assertEqual(paths, [])
 
     def cut_phase_files_plan(self):
-        lines = ["# Plan", *phase_with_files(1, ["src/b.py", "src/a.py"]), *phase_with_files(2, ["CHANGELOG.md"]),
-                 *phase_with_files(3, ["docs/c.md"]), *phase_with_files(4, [], heading="## Phase 4")]
+        lines = [
+            "# Plan",
+            *phase_with_files(1, ["src/b.py", "src/a.py"]),
+            *phase_with_files(2, ["CHANGELOG.md"]),
+            *phase_with_files(3, ["docs/c.md"]),
+            *phase_with_files(4, [], heading="## Phase 4"),
+        ]
         self.write_plan(lines)
         _, (shard_a, shard_b) = self.cut()
         return shard_a.read_text(), shard_b.read_text()

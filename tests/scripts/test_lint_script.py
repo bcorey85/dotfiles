@@ -1,5 +1,6 @@
 """Checks for tests/lint.sh, the one lint entry point: a file named on its command line gets the same complexity gate
 that the full suite applies."""
+
 import os
 import pathlib
 import shutil
@@ -15,8 +16,11 @@ RUFF_TOML = REPO_ROOT / "ruff.toml"
 GATED_PATH = "claude/.claude/scripts/code/plan_check.py"
 UNGATED_PATH = "scripts/.local/lib/some_helper.py"
 # Eleven branches: complexity 12, past the limit of 10 in ruff.toml, and clean under every other rule.
-COMPLEX_FUNCTION = "def classify(value):\n" + "".join(
-    f"    if value == {number}:\n        return {number}\n" for number in range(11)) + "    return -1\n"
+COMPLEX_FUNCTION = (
+    "def classify(value):\n"
+    + "".join(f"    if value == {number}:\n        return {number}\n" for number in range(11))
+    + "    return -1\n"
+)
 
 
 def last_line(output):
@@ -35,9 +39,15 @@ class LintScriptTest(unittest.TestCase):
 
     def lint(self, *given_files, cwd=None, merged_output=False, env=None):
         stderr_target = subprocess.STDOUT if merged_output else subprocess.PIPE
-        return subprocess.run(["bash", str(self.tree / "tests" / "lint.sh"), *given_files],
-                              cwd=cwd or self.tree, stdout=subprocess.PIPE, stderr=stderr_target, text=True,
-                              timeout=60, env=env)
+        return subprocess.run(
+            ["bash", str(self.tree / "tests" / "lint.sh"), *given_files],
+            cwd=cwd or self.tree,
+            stdout=subprocess.PIPE,
+            stderr=stderr_target,
+            text=True,
+            timeout=60,
+            env=env,
+        )
 
     def write_complex_function(self, relative_path):
         script = self.tree / relative_path
@@ -80,8 +90,10 @@ class LintScriptTest(unittest.TestCase):
         stowed = self.tree.parent / ".claude"
         stowed.symlink_to(self.tree / "claude" / ".claude")
         shim = self.tree.parent / "realpath"
-        shim.write_text('#!/bin/sh\n[ "$#" = 1 ] || exit 1\ncase "$1" in -*) exit 1;; esac\n'
-                        'exec python3 -c "import os, sys; print(os.path.realpath(sys.argv[1]))" "$1"\n')
+        shim.write_text(
+            '#!/bin/sh\n[ "$#" = 1 ] || exit 1\ncase "$1" in -*) exit 1;; esac\n'
+            'exec python3 -c "import os, sys; print(os.path.realpath(sys.argv[1]))" "$1"\n'
+        )
         shim.chmod(0o755)
         env = {**os.environ, "PATH": f"{shim.parent}:{os.environ['PATH']}"}
 
@@ -184,8 +196,11 @@ class LintScriptTest(unittest.TestCase):
         finished = self.lint(UNGATED_PATH, merged_output=True)
 
         self.assertEqual(finished.returncode, 1, finished.stdout)
-        self.assertEqual(last_line(finished.stdout), "lint failed: ruff rules (failed, no error count)",
-                         finished.stdout)
+        self.assertEqual(
+            last_line(finished.stdout),
+            "lint failed: ruff rules (failed, no error count), ruff format (failed, no error count)",
+            finished.stdout,
+        )
 
     def test_a_complexity_gate_that_cannot_run_reports_no_error_count(self):
         self.prepare_full_lint_tree()
@@ -211,18 +226,21 @@ class LintScriptTest(unittest.TestCase):
 
         finished = self.lint(merged_output=True)
 
-        self.assertEqual(last_line(finished.stdout),
-                         "lint failed: ruff rules (2 errors), complexity gate (1 error)", finished.stdout)
+        self.assertEqual(
+            last_line(finished.stdout), "lint failed: ruff rules (2 errors), complexity gate (1 error)", finished.stdout
+        )
 
     def test_no_argument_runs_the_duplicate_code_check_and_fails_on_a_shared_function_name(self):
         self.prepare_full_lint_tree()
         shutil.copy(REPO_ROOT / "tests" / "duplicate_code.py", self.tree / "tests" / "duplicate_code.py")
-        shutil.copy(REPO_ROOT / "tests" / "scripts" / "toolkit_paths.py",
-                    self.tree / "tests" / "scripts" / "toolkit_paths.py")
+        shutil.copy(
+            REPO_ROOT / "tests" / "scripts" / "toolkit_paths.py", self.tree / "tests" / "scripts" / "toolkit_paths.py"
+        )
         clone_pairs_dest = self.tree / "claude" / ".claude" / "skills" / "refactor" / "scripts" / "clone_pairs.py"
         clone_pairs_dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO_ROOT / "claude" / ".claude" / "skills" / "refactor" / "scripts" / "clone_pairs.py",
-                    clone_pairs_dest)
+        shutil.copy(
+            REPO_ROOT / "claude" / ".claude" / "skills" / "refactor" / "scripts" / "clone_pairs.py", clone_pairs_dest
+        )
         tools_dir = self.tree / "claude" / ".claude" / "scripts" / "tools"
         tools_dir.mkdir(parents=True, exist_ok=True)
         (tools_dir / "first.py").write_text("def shared_helper():\n    return 1\n")

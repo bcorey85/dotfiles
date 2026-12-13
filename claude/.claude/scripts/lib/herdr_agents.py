@@ -2,6 +2,7 @@
 the transcript of an agent's session.
 
 Standard library, script_utils and session_registry only."""
+
 import json
 import os
 import subprocess
@@ -28,8 +29,9 @@ def _herdr_stdout(words):
     runs past the timeout or exits non-zero."""
     call = _call_label(words)
     try:
-        finished = subprocess.run(["herdr-api", *words], capture_output=True, text=True,
-                                  timeout=HERDR_CALL_TIMEOUT_SECONDS)
+        finished = subprocess.run(
+            ["herdr-api", *words], capture_output=True, text=True, timeout=HERDR_CALL_TIMEOUT_SECONDS
+        )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise PaneCallError(f"{call} failed: {error}") from error
     if finished.returncode != 0:
@@ -99,8 +101,7 @@ def herdr_agent_transcript(agent):
     if not found:
         return None
     if len(found) > 1:
-        print(f"herdr_agents: session {session_id} matches {len(found)} transcripts; reading none",
-              file=sys.stderr)
+        print(f"herdr_agents: session {session_id} matches {len(found)} transcripts; reading none", file=sys.stderr)
         return None
     return found[0]
 

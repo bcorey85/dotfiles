@@ -1,5 +1,6 @@
 """queue_ticket_text.py: the text of a lane ticket built from GitHub issues, and the read-back that checks it. Owner of
 that layout. An issue or a ticket that breaks the form raises plan_format.PlanFormatError."""
+
 import dataclasses
 import os
 import pathlib
@@ -79,7 +80,8 @@ def parse_issue_ref(ticket_path, line_number, arg, default_repo):
     where = f"{ticket_path}:{line_number}:"
     if not default_repo:
         raise plan_format.PlanFormatError(
-            f"{where} issue `{arg}` names no repo; pass --repo owner/name or set GH_QUEUE_REPO")
+            f"{where} issue `{arg}` names no repo; pass --repo owner/name or set GH_QUEUE_REPO"
+        )
     if not REPO_FORM.match(default_repo):
         raise plan_format.PlanFormatError(f"{where} repo `{default_repo}` is not `owner/name`")
     return IssueRef(default_repo, int(arg))
@@ -118,11 +120,12 @@ def item_context(item_path, item_text, criteria_required=True):
         if plan_format.AC_HEADING.match(line):
             raise plan_format.PlanFormatError(
                 f"{where} second criteria heading `{line.strip()}`; the ticket holds one "
-                "criteria section, so fix the item")
+                "criteria section, so fix the item"
+            )
         if plan_format.COMMENTS_HEADING.match(line):
             raise plan_format.PlanFormatError(
-                f"{where} comments heading `{line.strip()}`; the ticket holds its own comments section, "
-                "so fix the item")
+                f"{where} comments heading `{line.strip()}`; the ticket holds its own comments section, so fix the item"
+            )
         kept.append(line)
     return "\n".join(kept).strip("\n")
 
@@ -132,7 +135,8 @@ def refuse_reserved_title(item_path, title):
     if plan_format.AC_HEADING_LOOSE.match(title_heading) or plan_format.COMMENTS_HEADING.match(title_heading):
         raise plan_format.PlanFormatError(
             f"{item_path}: the title `{title}` would read as a criteria or comments heading in the ticket; "
-            "rename the item")
+            "rename the item"
+        )
 
 
 def issue_shape_problem(issue):
@@ -145,14 +149,16 @@ def issue_shape_problem(issue):
 
     labels = issue.get("labels")
     labels_are_named = isinstance(labels, list) and all(
-        isinstance(label, dict) and isinstance(label.get("name"), str) for label in labels)
+        isinstance(label, dict) and isinstance(label.get("name"), str) for label in labels
+    )
     if not labels_are_named:
         return "has `labels` that is not a list of named labels"
 
     comments = issue.get("comments")
     comments_are_text = isinstance(comments, list) and all(
-        isinstance(comment, dict) and isinstance(comment.get("body"), str)
-        and isinstance(comment.get("createdAt"), str) for comment in comments)
+        isinstance(comment, dict) and isinstance(comment.get("body"), str) and isinstance(comment.get("createdAt"), str)
+        for comment in comments
+    )
     if not comments_are_text:
         return "has `comments` that is not a list of comments with a body and a date"
     return None
@@ -218,8 +224,7 @@ def comments_section(items):
 def ticket_text(items):
     """The ticket: a title line, one Source line per item, each item's text under its title, then one criteria list
     in item order (left out when no item has criteria) and the comments section."""
-    sections = ["# " + "; ".join(item.title for item in items),
-                "\n".join(f"Source: {item.source}" for item in items)]
+    sections = ["# " + "; ".join(item.title for item in items), "\n".join(f"Source: {item.source}" for item in items)]
     for item in items:
         sections.append(f"## {item.title}\n{item.context}".rstrip("\n"))
 
@@ -249,10 +254,11 @@ def check_criteria(ticket_path, text, items):
     for position, (found, wanted) in enumerate(zip(read_back, expected, strict=False), 1):
         if found != wanted:
             raise plan_format.PlanFormatError(
-                f"{ticket_path}: AC {position} reads back as `{found}`, not the item's `{wanted}`")
+                f"{ticket_path}: AC {position} reads back as `{found}`, not the item's `{wanted}`"
+            )
     raise plan_format.PlanFormatError(
-        f"{ticket_path}: the ticket reads {len(read_back)} criteria, the items hold "
-        f"{len(expected)}")
+        f"{ticket_path}: the ticket reads {len(read_back)} criteria, the items hold {len(expected)}"
+    )
 
 
 def comment_read_back_text(comment):
@@ -269,7 +275,8 @@ def check_comments(ticket_path, text, items):
         return
     raise plan_format.PlanFormatError(
         f"{ticket_path}: the ticket reads {len(read_back)} comments, the issues hold {len(expected)}, or a "
-        "comment reads back with different text; a comment's own headings may have split or cut one")
+        "comment reads back with different text; a comment's own headings may have split or cut one"
+    )
 
 
 def check_sources(ticket_path, text, items):
@@ -284,7 +291,8 @@ def check_sources(ticket_path, text, items):
     problems = [f"extra source {source}" for source in sorted(found - expected)]
     problems += [f"missing source {source}" for source in sorted(expected - found)]
     raise plan_format.PlanFormatError(
-        f"{ticket_path}: the sources the ticket names differ from the items given: " + "; ".join(problems))
+        f"{ticket_path}: the sources the ticket names differ from the items given: " + "; ".join(problems)
+    )
 
 
 def checked_owner(ticket_path, text, items):
@@ -310,8 +318,10 @@ def read_issue_items(ticket_path, issue_refs, default_repo):
             raise plan_format.PlanFormatError(f"{ticket_path}: issue `{ref.label}` is given twice")
         seen.add(ref.label)
 
-    return [read_issue_item(ticket_path, FIRST_SOURCE_LINE + index, issue_ref, default_repo)
-            for index, issue_ref in enumerate(issue_refs)]
+    return [
+        read_issue_item(ticket_path, FIRST_SOURCE_LINE + index, issue_ref, default_repo)
+        for index, issue_ref in enumerate(issue_refs)
+    ]
 
 
 def build_ticket(ticket_path, refs, default_repo=None):
@@ -320,7 +330,8 @@ def build_ticket(ticket_path, refs, default_repo=None):
     for ref in refs:
         if not is_issue_ref(ref):
             raise plan_format.PlanFormatError(
-                f"{ticket_path}: `{ref}` is not a GitHub issue; give an issue number, an issue url or `owner/name#n`")
+                f"{ticket_path}: `{ref}` is not a GitHub issue; give an issue number, an issue url or `owner/name#n`"
+            )
 
     items = read_issue_items(ticket_path, refs, default_repo)
     text = ticket_text(items)

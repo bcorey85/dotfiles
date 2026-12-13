@@ -2,6 +2,7 @@
 
 State lives under `$MERGE_GATE_STATE_DIR` when set, else `<config_dir>/state/merge-gate` (normally
 `~/.claude/state/merge-gate`)."""
+
 import contextlib
 import datetime
 import json
@@ -29,6 +30,7 @@ REVERT_RATE_MIN_MERGES = 5
 
 class RevertRate(NamedTuple):
     """30-day revert rate of gate merges and whether it reached the self-pause threshold."""
+
     merges: int
     reverted: int
     rate: float
@@ -119,31 +121,37 @@ def append_history_row(row):
 
 def record_merge(commit, base, main, now=None):
     """Record a commit pushed by merge_gate.py and the main checkout of the repo it landed in."""
-    append_history_row({
-        "at": iso_time.utc_millisecond_text(utc_now(now)),
-        "base": base,
-        "commit": commit,
-        "event": EVENT_MERGE,
-        "main": str(main),
-    })
+    append_history_row(
+        {
+            "at": iso_time.utc_millisecond_text(utc_now(now)),
+            "base": base,
+            "commit": commit,
+            "event": EVENT_MERGE,
+            "main": str(main),
+        }
+    )
 
 
 def record_revert(reverted_commit, revert_commit, now=None):
     """Record a revert commit pushed by merge_gate_revert.py."""
-    append_history_row({
-        "at": iso_time.utc_millisecond_text(utc_now(now)),
-        "event": EVENT_REVERT,
-        "revert_commit": revert_commit,
-        "reverted_commit": reverted_commit,
-    })
+    append_history_row(
+        {
+            "at": iso_time.utc_millisecond_text(utc_now(now)),
+            "event": EVENT_REVERT,
+            "revert_commit": revert_commit,
+            "reverted_commit": reverted_commit,
+        }
+    )
 
 
 def record_gate_resume(now=None):
     """Record a manual resume of the merge gate."""
-    append_history_row({
-        "at": iso_time.utc_millisecond_text(utc_now(now)),
-        "event": EVENT_RESUME,
-    })
+    append_history_row(
+        {
+            "at": iso_time.utc_millisecond_text(utc_now(now)),
+            "event": EVENT_RESUME,
+        }
+    )
 
 
 def load_history():
@@ -192,8 +200,7 @@ def has_merge_row(commit):
 
 def has_revert_row(commit):
     """True when a revert history row already names `commit` as the reverted commit."""
-    return any(row.get("event") == EVENT_REVERT and row.get("reverted_commit") == commit
-               for row in load_history())
+    return any(row.get("event") == EVENT_REVERT and row.get("reverted_commit") == commit for row in load_history())
 
 
 def row_timestamp(row):
@@ -207,8 +214,13 @@ def row_timestamp(row):
         return None
 
 
-def revert_rate(now=None, window_days=REVERT_RATE_WINDOW_DAYS, threshold=REVERT_RATE_THRESHOLD,
-                min_merges=REVERT_RATE_MIN_MERGES, since_resume=False):
+def revert_rate(
+    now=None,
+    window_days=REVERT_RATE_WINDOW_DAYS,
+    threshold=REVERT_RATE_THRESHOLD,
+    min_merges=REVERT_RATE_MIN_MERGES,
+    since_resume=False,
+):
     """Compute reverted gate merges over gate merges in the trailing `window_days` days. When `since_resume` is True,
     only merges and reverts recorded after the latest `resume` marker are counted."""
     cutoff = utc_now(now) - datetime.timedelta(days=window_days)
@@ -220,7 +232,7 @@ def revert_rate(now=None, window_days=REVERT_RATE_WINDOW_DAYS, threshold=REVERT_
             resumed_at = row_timestamp(rows[last_resume_index])
             if resumed_at is not None and resumed_at > cutoff:
                 cutoff = resumed_at
-            rows = rows[last_resume_index + 1:]
+            rows = rows[last_resume_index + 1 :]
     merged_commits = set()
     for row in rows:
         if row.get("event") != EVENT_MERGE:
@@ -253,22 +265,28 @@ def format_rate_line(reading):
     """One-line human summary of a RevertRate."""
     percent = round(reading.rate * 100, 1)
     threshold_percent = round(reading.threshold * 100, 1)
-    return (f"merge-gate revert rate ({reading.window_days}d): {reading.reverted}/{reading.merges} "
-            f"({percent}%; threshold {threshold_percent}%, min {reading.min_merges} merges)")
+    return (
+        f"merge-gate revert rate ({reading.window_days}d): {reading.reverted}/{reading.merges} "
+        f"({percent}%; threshold {threshold_percent}%, min {reading.min_merges} merges)"
+    )
 
 
-def check_and_self_pause(now=None, window_days=REVERT_RATE_WINDOW_DAYS, threshold=REVERT_RATE_THRESHOLD,
-                         min_merges=REVERT_RATE_MIN_MERGES):
+def check_and_self_pause(
+    now=None, window_days=REVERT_RATE_WINDOW_DAYS, threshold=REVERT_RATE_THRESHOLD, min_merges=REVERT_RATE_MIN_MERGES
+):
     """Check the 30-day revert rate since the last resume; pause the gate when at or past the threshold. Return
     (RevertRate, reason|None)."""
-    reading = revert_rate(now=now, window_days=window_days, threshold=threshold, min_merges=min_merges,
-                          since_resume=True)
+    reading = revert_rate(
+        now=now, window_days=window_days, threshold=threshold, min_merges=min_merges, since_resume=True
+    )
     if not reading.over_threshold:
         return reading, None
     percent = round(reading.rate * 100, 1)
     threshold_percent = round(reading.threshold * 100, 1)
-    reason = (f"auto-paused: {reading.window_days}d revert rate {percent}% "
-              f"({reading.reverted}/{reading.merges}) reached threshold {threshold_percent}%")
+    reason = (
+        f"auto-paused: {reading.window_days}d revert rate {percent}% "
+        f"({reading.reverted}/{reading.merges}) reached threshold {threshold_percent}%"
+    )
     if pause_reason() is None:
         pause_gate(reason, now=now)
     return reading, reason

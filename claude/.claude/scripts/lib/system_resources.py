@@ -2,6 +2,7 @@
 
 Reads /proc/meminfo on Linux and `vm_stat` on macOS, runs `df -Pk` and `du -sk` for folders, and formats a byte
 count as KB, MB or GB text (`size_text`). Knows no toolkit rule."""
+
 import os
 import pathlib
 import re
@@ -10,8 +11,8 @@ import sys
 import script_utils
 
 KB_PER_GB = 1024 * 1024
-BYTES_PER_GB = 1024 ** 3
-BYTES_PER_MB = 1024 ** 2
+BYTES_PER_GB = 1024**3
+BYTES_PER_MB = 1024**2
 BYTES_PER_KB = 1024
 MEMINFO_FILE = "/proc/meminfo"
 MEMINFO_AVAILABLE_PATTERN = re.compile(r"^MemAvailable:\s+(\d+)\s+kB\s*$", re.MULTILINE)

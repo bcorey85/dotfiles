@@ -4,6 +4,7 @@ agy writes each conversation to `<brain>/<conversation-id>/.system_generated/log
 `~/.gemini/antigravity-cli/brain` (override with `$AGY_BRAIN_DIR`). Child subagents are linked from `invoke_subagent`
 tool calls and their `GENERIC` result rows (`Created the following subagent:` JSON holding `conversationId`). Standard
 library and `transcript_lines` only."""
+
 import json
 import os
 import pathlib
@@ -80,8 +81,11 @@ def _subagent_role(tool_call):
 
 def _invoked_subagent_roles(record):
     """Roles of `invoke_subagent` tool calls in a `PLANNER_RESPONSE` record, in order."""
-    return [_subagent_role(call) for call in record.get("tool_calls") or []
-            if isinstance(call, dict) and call.get("name") == "invoke_subagent"]
+    return [
+        _subagent_role(call)
+        for call in record.get("tool_calls") or []
+        if isinstance(call, dict) and call.get("name") == "invoke_subagent"
+    ]
 
 
 def _created_subagent_id(record):

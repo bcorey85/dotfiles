@@ -1,4 +1,5 @@
 """bookmark and research stop with a message that says the capture was kept when detach is not installed."""
+
 import os
 import pathlib
 import shutil
@@ -13,10 +14,13 @@ BIN_DIR = pathlib.Path(os.environ.get("CAPTURE_SCRIPTS_BIN_DIR", DEFAULT_BIN_DIR
 RUN_TIMEOUT_SECONDS = 20
 
 CASES = (
-    ("bookmark", ["https://example.com/page"], "bookmarks.org",
-     "bookmark: logged to bookmarks.org, no source stub:"),
-    ("research", ["why", "is", "the", "sky", "blue"], "questions.org",
-     "research: logged to questions.org, no answer stub:"),
+    ("bookmark", ["https://example.com/page"], "bookmarks.org", "bookmark: logged to bookmarks.org, no source stub:"),
+    (
+        "research",
+        ["why", "is", "the", "sky", "blue"],
+        "questions.org",
+        "research: logged to questions.org, no answer stub:",
+    ),
 )
 
 
@@ -48,8 +52,13 @@ class CaptureWithoutDetachTest(unittest.TestCase):
             with self.subTest(script=name):
                 shutil.copy(BIN_DIR / name, self.script_dir / name)
 
-                finished = subprocess.run([str(self.script_dir / name), *args], env=self.env,
-                                          capture_output=True, text=True, timeout=RUN_TIMEOUT_SECONDS)
+                finished = subprocess.run(
+                    [str(self.script_dir / name), *args],
+                    env=self.env,
+                    capture_output=True,
+                    text=True,
+                    timeout=RUN_TIMEOUT_SECONDS,
+                )
 
                 self.assertNotEqual(finished.returncode, 0)
                 self.assertIn(message, finished.stderr)

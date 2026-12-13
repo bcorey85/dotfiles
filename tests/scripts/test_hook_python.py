@@ -4,6 +4,7 @@ version manager's python3 shim and never run on a Python older than ruff.toml's 
 Each case runs the launcher with HOME in a temp dir and a PATH of planted stand-in interpreters that print their own
 name, so the case reads which interpreter the launcher chose.
 """
+
 import json
 import os
 import pathlib
@@ -48,8 +49,9 @@ class HookPythonTest(unittest.TestCase):
 
     def run_launcher(self, path_dirs, **extra_env):
         env = {"HOME": str(self.home), "PATH": ":".join(str(folder) for folder in path_dirs), **extra_env}
-        finished = subprocess.run(["/bin/sh", str(HOOK_PYTHON), "gate.py", "hook"], env=env, capture_output=True,
-                                  text=True, check=True)
+        finished = subprocess.run(
+            ["/bin/sh", str(HOOK_PYTHON), "gate.py", "hook"], env=env, capture_output=True, text=True, check=True
+        )
         return finished.stdout.strip()
 
     def test_pyenv_global_version_runs_without_the_shim(self):
@@ -165,8 +167,12 @@ class SettingsHookCommandsTest(unittest.TestCase):
     def test_every_python_hook_runs_through_the_launcher(self):
         settings = json.loads(SETTINGS.read_text())
 
-        hook_commands = [hook.get("command", "") for event_hooks in settings["hooks"].values()
-                         for matcher in event_hooks for hook in matcher["hooks"]]
+        hook_commands = [
+            hook.get("command", "")
+            for event_hooks in settings["hooks"].values()
+            for matcher in event_hooks
+            for hook in matcher["hooks"]
+        ]
         python_hooks = [command for command in hook_commands if PYTHON_SCRIPT.search(command)]
         bypassing_hooks = [command for command in python_hooks if not command.startswith(LAUNCHER_PREFIX)]
 

@@ -1,5 +1,6 @@
 """Every gate that names a working tree gets its identity from reviewed_tree.tree_fingerprint, so a change to an
 untracked file gives each of them a new value, and a tree that did not change gives the same one."""
+
 import os
 import pathlib
 import shutil
@@ -22,14 +23,16 @@ UNTRACKED_NAME = "scratch.txt"
 
 
 def git(top, *args):
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=top, check=True,
-                   capture_output=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=top, check=True, capture_output=True
+    )
 
 
 class TreeIdentityCallers(unittest.TestCase):
     def setUp(self):
-        isolated_git_config = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull,
-                                                           "GIT_CONFIG_SYSTEM": os.devnull})
+        isolated_git_config = mock.patch.dict(
+            os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        )
         isolated_git_config.start()
         self.addCleanup(isolated_git_config.stop)
         directory = tempfile.mkdtemp()

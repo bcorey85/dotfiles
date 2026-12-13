@@ -1,5 +1,6 @@
 """lib/api_error_stop.py: what an API-error record means and when a resume prompt can go to its session, and
 script_utils.last_api_error, which finds the record."""
+
 import datetime
 import json
 import os
@@ -17,9 +18,14 @@ import transcript_time
 
 
 def error_record(error, text="API Error", **fields):
-    return {"type": "assistant", "uuid": "e-1", "isApiErrorMessage": True, "error": error,
-            "message": {"id": "c1e05401-b4da", "role": "assistant", "content": [{"type": "text", "text": text}]},
-            **fields}
+    return {
+        "type": "assistant",
+        "uuid": "e-1",
+        "isApiErrorMessage": True,
+        "error": error,
+        "message": {"id": "c1e05401-b4da", "role": "assistant", "content": [{"type": "text", "text": text}]},
+        **fields,
+    }
 
 
 class ResumeEpochTest(unittest.TestCase):
@@ -30,8 +36,9 @@ class ResumeEpochTest(unittest.TestCase):
                 self.assertIsNone(api_error_stop.resume_epoch(record))
 
     def test_quota_limits_take_precedence_over_rate_limit_info(self):
-        record = error_record("rate_limit", quotaLimits={"resetsAt": 1000},
-                              apiErrorParams={"rate_limit_info": {"resetsAt": 5000}})
+        record = error_record(
+            "rate_limit", quotaLimits={"resetsAt": 1000}, apiErrorParams={"rate_limit_info": {"resetsAt": 5000}}
+        )
 
         self.assertEqual(api_error_stop.resume_epoch(record), 1000 + api_error_stop.RESET_MARGIN_SECONDS)
 
@@ -67,8 +74,9 @@ class ResumeEpochTest(unittest.TestCase):
         recent = stopped_at + api_error_stop.SERVER_ERROR_WAIT_SECONDS + 60
 
         self.assertIsNone(api_error_stop.resume_epoch(record, week_later))
-        self.assertEqual(api_error_stop.resume_epoch(record, recent),
-                         stopped_at + api_error_stop.SERVER_ERROR_WAIT_SECONDS)
+        self.assertEqual(
+            api_error_stop.resume_epoch(record, recent), stopped_at + api_error_stop.SERVER_ERROR_WAIT_SECONDS
+        )
 
     def test_the_age_cap_cuts_off_one_second_past_the_cap_for_both_error_kinds(self):
         usage_limit = error_record("rate_limit", quotaLimits={"resetsAt": 1000})
@@ -119,8 +127,11 @@ class LastApiErrorTest(unittest.TestCase):
 
     def test_records_of_other_types_after_the_error_are_skipped(self):
         error = json.dumps(error_record("rate_limit"))
-        trailing = [json.dumps({"type": "system", "subtype": "turn_duration"}),
-                    json.dumps({"type": "last-prompt"}), json.dumps({"type": "cost-state"})]
+        trailing = [
+            json.dumps({"type": "system", "subtype": "turn_duration"}),
+            json.dumps({"type": "last-prompt"}),
+            json.dumps({"type": "cost-state"}),
+        ]
 
         found = self.last_api_error([error, *trailing])
 

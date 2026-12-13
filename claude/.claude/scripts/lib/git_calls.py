@@ -18,6 +18,7 @@ GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_CONFIG assign
 A command that names a code runner
 (`bash -c`, eval, xargs, ssh) is read as text: every `git` word in it starts a call.
 """
+
 import os
 import re
 import subprocess
@@ -42,17 +43,38 @@ REPO_ENVIRONMENT_NAMES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
 # An assignment that moves where a `cd` lands (CDPATH, HOME) or sets git config the gate does not read (a
 # GIT_CONFIG_COUNT or GIT_CONFIG_PARAMETERS pair can set core.worktree; GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and
 # GIT_CONFIG name a file the command can write first): the call is unplaced, like REPO_ENVIRONMENT_NAMES.
-CONFIG_ENVIRONMENT_NAMES = ("GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
-                            "GIT_CONFIG")
+CONFIG_ENVIRONMENT_NAMES = (
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM",
+    "GIT_CONFIG",
+)
 PLACEMENT_ENVIRONMENT_NAMES = (*REPO_ENVIRONMENT_NAMES, "CDPATH", "HOME", *CONFIG_ENVIRONMENT_NAMES)
 ASSIGNMENT_WORD = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=")
 REDIRECTION_WORD = re.compile(r"^(?:\d*|[&])(?:>>?|<<?[-<]?|<>|>&|<&|\|>)(.*)$")
 # Compound kinds whose body runs conditionally, in a loop, or in a subshell (so a `cd` inside is not followed).
-CONDITIONAL_COMPOUNDS = frozenset({
-    "if", "case", "case_item", "for", "select", "while", "until", "subshell", "compound_statement",
-    "if_statement", "case_statement", "for_statement", "c_style_for_statement",
-    "while_statement", "until_statement", "select_statement", "brace_group",
-})
+CONDITIONAL_COMPOUNDS = frozenset(
+    {
+        "if",
+        "case",
+        "case_item",
+        "for",
+        "select",
+        "while",
+        "until",
+        "subshell",
+        "compound_statement",
+        "if_statement",
+        "case_statement",
+        "for_statement",
+        "c_style_for_statement",
+        "while_statement",
+        "until_statement",
+        "select_statement",
+        "brace_group",
+    }
+)
 # The path component that stands for a `-C` or `cd` target the gate cannot read.
 UNREAD_DIRECTORY = "<unread>"
 REV_PARSE_TIMEOUT_SECONDS = 10
@@ -67,6 +89,7 @@ class CommandContext(NamedTuple):
     CONFIG_ENVIRONMENT_NAMES. `from_code_text` is True for words cut out of code-runner or launcher text, whose
     directory and arguments the runner may rewrite: the call is unplaced. `unfollowed_move` is True when it moves
     its directory in a way the gate does not follow (see `has_unfollowed_directory_move`): the call is unplaced."""
+
     environment_moves_placement: bool = False
     unfollowed_move: bool = False
     environment_sets_config: bool = False
@@ -105,7 +128,7 @@ def readable_directory(directory):
     parts = directory.split(os.sep)
     if UNREAD_DIRECTORY not in parts:
         return directory
-    readable = os.sep.join(parts[:parts.index(UNREAD_DIRECTORY)])
+    readable = os.sep.join(parts[: parts.index(UNREAD_DIRECTORY)])
     if readable:
         return readable
     return os.sep if directory.startswith(os.sep) else "."
@@ -192,9 +215,15 @@ def call_is_placed(context, wrapper_moves, directory_is_unread, option_paths, co
     `--git-dir`/`--work-tree` values (`option_paths`) moves or hides the folder."""
     option_values_are_unread = any(has_unread_mark(option_path or "") for option_path in option_paths)
     moves_work_tree_by_config = "core.worktree" in config or bool(config_env_settings)
-    return not (context.environment_moves_placement or wrapper_moves or directory_is_unread
-                or option_values_are_unread or context.from_code_text or context.unfollowed_move
-                or moves_work_tree_by_config)
+    return not (
+        context.environment_moves_placement
+        or wrapper_moves
+        or directory_is_unread
+        or option_values_are_unread
+        or context.from_code_text
+        or context.unfollowed_move
+        or moves_work_tree_by_config
+    )
 
 
 def git_call(words, directory=".", context=NO_CONTEXT, resolved_words=None):
@@ -210,7 +239,7 @@ def git_call(words, directory=".", context=NO_CONTEXT, resolved_words=None):
     if not argument_words or os.path.basename(argument_words[0]).lower() != "git":
         return None
     # The wrappers drop leading words only, so the tail of the blanked words lines up with the resolved ones.
-    words = words[len(words) - len(argument_words):]
+    words = words[len(words) - len(argument_words) :]
 
     config = {}
     options, index = git_subcommand_options.git_options(argument_words)
@@ -232,12 +261,21 @@ def git_call(words, directory=".", context=NO_CONTEXT, resolved_words=None):
     directory = readable_directory(directory)
     git_dir = option_path(directory_options, "--git-dir", directory)
     work_tree = option_path(directory_options, "--work-tree", directory)
-    placed = call_is_placed(context, wrapper_moves, directory_is_unread, (git_dir, work_tree), config,
-                            config_env_settings)
+    placed = call_is_placed(
+        context, wrapper_moves, directory_is_unread, (git_dir, work_tree), config, config_env_settings
+    )
     # A redirection (`> main`, `2>&1`) is no argument of the subcommand; a quoted word is never one.
-    arguments = _without_redirection_words(argument_words[index + 1:], words[index + 1:])
-    return GitCall(argument_words[index].lower(), arguments, config, directory, git_dir, work_tree, placed,
-                   context.environment_sets_config)
+    arguments = _without_redirection_words(argument_words[index + 1 :], words[index + 1 :])
+    return GitCall(
+        argument_words[index].lower(),
+        arguments,
+        config,
+        directory,
+        git_dir,
+        work_tree,
+        placed,
+        context.environment_sets_config,
+    )
 
 
 def tracking_ref_name(remote, branch):
@@ -317,12 +355,15 @@ def _has_conditional_cd(parsed):
             same_line_after_bg = (
                 statement.operator == "&"
                 and index > 0
-                and "\n" not in parsed.text[parsed.statements[index - 1].span.end:statement.span.start]
+                and "\n" not in parsed.text[parsed.statements[index - 1].span.end : statement.span.start]
             )
-            if (in_pipeline or same_line_after_bg
-                    or bash_ast.step_runs_in_background(parsed, index)
-                    or bash_ast.step_may_be_skipped(parsed, index)
-                    or (statement.operator == "&&" and not previous_is_cd)):
+            if (
+                in_pipeline
+                or same_line_after_bg
+                or bash_ast.step_runs_in_background(parsed, index)
+                or bash_ast.step_may_be_skipped(parsed, index)
+                or (statement.operator == "&&" and not previous_is_cd)
+            ):
                 return True
         previous_is_cd = is_cd
     return False
@@ -383,7 +424,7 @@ def _environment_sets(parsed, names):
                     return True
         git_positions = [idx for idx, word in enumerate(words) if os.path.basename(word).lower() == "git"]
         if git_positions:
-            for word in words[:git_positions[0]]:
+            for word in words[: git_positions[0]]:
                 match = ASSIGNMENT_WORD.match(word)
                 if match and match.group(1) in name_set:
                     return True
@@ -392,13 +433,16 @@ def _environment_sets(parsed, names):
 
 def command_context(parsed, context):
     """`context` with what the parsed command adds: placement-moving env, config-setting env, and unfollowed moves."""
-    environment_moves_placement = (context.environment_moves_placement
-                                   or _environment_sets(parsed, PLACEMENT_ENVIRONMENT_NAMES))
-    environment_sets_config = (context.environment_sets_config
-                               or _environment_sets(parsed, CONFIG_ENVIRONMENT_NAMES))
+    environment_moves_placement = context.environment_moves_placement or _environment_sets(
+        parsed, PLACEMENT_ENVIRONMENT_NAMES
+    )
+    environment_sets_config = context.environment_sets_config or _environment_sets(parsed, CONFIG_ENVIRONMENT_NAMES)
     unfollowed_move = context.unfollowed_move or _has_unfollowed_directory_move(parsed)
-    return context._replace(environment_moves_placement=environment_moves_placement,
-                            unfollowed_move=unfollowed_move, environment_sets_config=environment_sets_config)
+    return context._replace(
+        environment_moves_placement=environment_moves_placement,
+        unfollowed_move=unfollowed_move,
+        environment_sets_config=environment_sets_config,
+    )
 
 
 def _rebase_exec_texts(words):
@@ -409,7 +453,7 @@ def _rebase_exec_texts(words):
     if index >= len(words) or words[index] != "rebase":
         return []
     texts = []
-    args = words[index + 1:]
+    args = words[index + 1 :]
     idx = 0
     while idx < len(args):
         arg = args[idx]

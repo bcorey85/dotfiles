@@ -21,6 +21,7 @@ six shapes, only when the payload shows a subagent (agent_type or agent_id is se
 Heredoc bodies, quoted strings and comments are ignored. Fail-open: any error exits 0 with no decision and names the
 gate on stderr.
 """
+
 import json
 import os
 import re
@@ -44,42 +45,79 @@ FOLLOW_FLAGS = re.compile(r"^-[A-Za-z0-9]*[fF][A-Za-z0-9]*$")
 LOG_COMMANDS = {"docker", "docker-compose", "podman", "podman-compose", "kubectl"}
 TIMEOUT_FLAGS_WITH_VALUE = {"-s", "-k", "--signal", "--kill-after"}
 
-LOOP_REASON = ("This loop has no time limit. If the check never passes, the call runs until the 10-minute limit. "
-               "Use a counted loop, for example `for i in $(seq 30); do <check> && break; sleep 3; done`. "
-               "Keep the total wait at most 120 seconds. If the check still fails, stop waiting and report it "
-               "in your hand-back.")
-FOR_REASON = ("This for loop can wait longer than 120 seconds, or its count is not a fixed number. Use a counted "
-              "loop, for example `for i in $(seq 30); do <check> && break; sleep 3; done`. Keep count times sleep "
-              "at most 120 seconds. If the check still fails, stop waiting and report it in your hand-back.")
-FOLLOW_REASON = ("Follow mode never ends, so the call runs until the 10-minute limit. Read a fixed slice instead, "
-                 "for example `docker logs --tail 200 <name>` or `--since 2m`. If you must follow, start the call "
-                 "with `timeout 120` or less.")
-SLEEP_REASON = ("A long sleep wastes the call. Sleep 30 seconds or less. To wait on a condition, use a counted loop, "
-                "for example `for i in $(seq 30); do <check> && break; sleep 3; done`. If the check still fails, "
-                "stop waiting and report it in your hand-back.")
-FOREGROUND_LIMIT_TEXT = (f"Each foreground call must finish within {BACKGROUND_AFTER_SECONDS} seconds, with the Bash "
-                         "timeout raised above the 2-minute default for a call that runs past 2 minutes; the "
-                         "harness moves a longer call to the background. Split a longer job into steps that each "
-                         "fit, for example by running tests by name.")
-DETACH_WORDS = ("nohup","setsid", "detach", "disown")
+LOOP_REASON = (
+    "This loop has no time limit. If the check never passes, the call runs until the 10-minute limit. "
+    "Use a counted loop, for example `for i in $(seq 30); do <check> && break; sleep 3; done`. "
+    "Keep the total wait at most 120 seconds. If the check still fails, stop waiting and report it "
+    "in your hand-back."
+)
+FOR_REASON = (
+    "This for loop can wait longer than 120 seconds, or its count is not a fixed number. Use a counted "
+    "loop, for example `for i in $(seq 30); do <check> && break; sleep 3; done`. Keep count times sleep "
+    "at most 120 seconds. If the check still fails, stop waiting and report it in your hand-back."
+)
+FOLLOW_REASON = (
+    "Follow mode never ends, so the call runs until the 10-minute limit. Read a fixed slice instead, "
+    "for example `docker logs --tail 200 <name>` or `--since 2m`. If you must follow, start the call "
+    "with `timeout 120` or less."
+)
+SLEEP_REASON = (
+    "A long sleep wastes the call. Sleep 30 seconds or less. To wait on a condition, use a counted loop, "
+    "for example `for i in $(seq 30); do <check> && break; sleep 3; done`. If the check still fails, "
+    "stop waiting and report it in your hand-back."
+)
+FOREGROUND_LIMIT_TEXT = (
+    f"Each foreground call must finish within {BACKGROUND_AFTER_SECONDS} seconds, with the Bash "
+    "timeout raised above the 2-minute default for a call that runs past 2 minutes; the "
+    "harness moves a longer call to the background. Split a longer job into steps that each "
+    "fit, for example by running tests by name."
+)
+DETACH_WORDS = ("nohup", "setsid", "detach", "disown")
 DETACH_WORDS_TEXT = ", ".join(DETACH_WORDS[:-1]) + " or " + DETACH_WORDS[-1]
-BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A background job's result does not come back "
-                     "to this loop, so it waits for nothing. Run the same command without run_in_background, a "
-                     f"trailing &, {DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
-CODE_FORK_BACKGROUND_REASON = ("A background job ends the code-fork's turn, which hands back before the phase ends. "
-                               "Run the command in the foreground: no run_in_background, trailing &, "
-                               f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
+BACKGROUND_REASON = (
+    "Review-loop runs every check in the foreground. A background job's result does not come back "
+    "to this loop, so it waits for nothing. Run the same command without run_in_background, a "
+    f"trailing &, {DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}"
+)
+CODE_FORK_BACKGROUND_REASON = (
+    "A background job ends the code-fork's turn, which hands back before the phase ends. "
+    "Run the command in the foreground: no run_in_background, trailing &, "
+    f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}"
+)
 BACKGROUND_REASONS = {REVIEW_LOOP_AGENT_TYPE: BACKGROUND_REASON, FORK_AGENT_TYPE: CODE_FORK_BACKGROUND_REASON}
-KILL_REASON = ("Other sessions run on this machine, so a kill by name, pattern, job spec or variable can end a "
-               "process you did not start. Kill only a pid you started and recorded, by its number: `kill 4242`.")
+KILL_REASON = (
+    "Other sessions run on this machine, so a kill by name, pattern, job spec or variable can end a "
+    "process you did not start. Kill only a pid you started and recorded, by its number: `kill 4242`."
+)
 PATTERN_KILLERS = {"pkill", "killall"}
 KILL_VALUE_OPTIONS = {"-s", "-n", "--signal"}
 KILL_LIST_OPTIONS = {"-l", "-L", "--list", "--table"}
 LITERAL_PID = re.compile(r"^[1-9]\d*$")
 LAST_BACKGROUND_PID = "$!"
-PGREP_VALUE_OPTIONS = {"-d", "--delimiter", "-F", "--pidfile", "-g", "--pgroup", "-G", "--group",
-                       "-O", "--older", "-P", "--parent", "-s", "--session", "-t", "--terminal",
-                       "-u", "--euid", "-U", "--uid", "--ns", "--nslist"}
+PGREP_VALUE_OPTIONS = {
+    "-d",
+    "--delimiter",
+    "-F",
+    "--pidfile",
+    "-g",
+    "--pgroup",
+    "-G",
+    "--group",
+    "-O",
+    "--older",
+    "-P",
+    "--parent",
+    "-s",
+    "--session",
+    "-t",
+    "--terminal",
+    "-u",
+    "--euid",
+    "-U",
+    "--uid",
+    "--ns",
+    "--nslist",
+}
 PGREP_SELF_MATCH_REASON = (
     "This wait loop's `pgrep -f` pattern matches its own shell command line, so it will wait forever. "
     "Start the run itself as the background job, wait on a pid with `kill -0`, or bracket the first character "
@@ -142,8 +180,10 @@ def for_count(compound):
 
 def _sleep_statements_in(parsed, compound_index):
     return [
-        statement.words for statement in parsed.statements
-        if statement.words and statement.words[0] == "sleep"
+        statement.words
+        for statement in parsed.statements
+        if statement.words
+        and statement.words[0] == "sleep"
         and any(idx == compound_index for _kind, _part, idx in statement.compound)
     ]
 
@@ -175,7 +215,7 @@ def strip_timeout(words):
         index += 2 if words[index] in TIMEOUT_FLAGS_WITH_VALUE else 1
     if index >= len(words):
         return None, []
-    return seconds_of(words[index]), words[index + 1:]
+    return seconds_of(words[index]), words[index + 1 :]
 
 
 def is_follow(words):
@@ -187,7 +227,7 @@ def is_follow(words):
     if name in ("tail", "journalctl"):
         return any(FOLLOW_FLAGS.match(word) or word.startswith("--follow") for word in words[1:])
     if name in LOG_COMMANDS and "logs" in words:
-        after = words[words.index("logs") + 1:]
+        after = words[words.index("logs") + 1 :]
         return any(FOLLOW_FLAGS.match(word) or word.startswith("--follow") for word in after)
     return False
 
@@ -233,7 +273,7 @@ def kill_targets(words):
     while index < len(words):
         word = words[index]
         if word == "--":
-            return targets + words[index + 1:]
+            return targets + words[index + 1 :]
         if word in KILL_LIST_OPTIONS:
             return None
         if word in KILL_VALUE_OPTIONS:

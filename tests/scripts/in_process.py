@@ -25,9 +25,11 @@ def run_hook(run, stdin, cwd, env, args):
     stderr = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     start_dir = os.getcwd()
     returncode = 0
-    with (unittest.mock.patch.dict(os.environ, env, clear=True),
-          unittest.mock.patch.multiple(sys, argv=list(args), stdin=stdin_stream, stdout=stdout, stderr=stderr),
-          unittest.mock.patch.object(tempfile, "tempdir", None)):
+    with (
+        unittest.mock.patch.dict(os.environ, env, clear=True),
+        unittest.mock.patch.multiple(sys, argv=list(args), stdin=stdin_stream, stdout=stdout, stderr=stderr),
+        unittest.mock.patch.object(tempfile, "tempdir", None),
+    ):
         os.chdir(cwd)
         try:
             run()

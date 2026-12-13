@@ -38,8 +38,9 @@ print(json.dumps({"rows": rows} if '"not_applicable"' in prompt else {"findings"
         root, repo, env = self.subtract_repo()
         task = os.path.join(repo, "docs", "plans", "T-1-thing")
         write_text(os.path.join(task, "00-ticket.md"), "# T-1: Thing\n\n## Acceptance\n\n- First thing.\n")
-        write_text(os.path.join(task, "acceptance-criteria.md"),
-                   "# Acceptance Criteria\n\n- **AC1** — Separate requirement.\n")
+        write_text(
+            os.path.join(task, "acceptance-criteria.md"), "# Acceptance Criteria\n\n- **AC1** — Separate requirement.\n"
+        )
         write_executable(
             os.path.join(root, "bin", "pi"),
             """#!/usr/bin/env python3

@@ -34,7 +34,8 @@ import script_utils
 # a `**File**:` entry or when the repo holds it (named_paths). The one reader that takes every backticked name is
 # expected_red.section_paths (own-path exclusion).
 PATH_IN_BACKTICKS = re.compile(
-    rf"`([{script_utils.PATH_CHARS}]+(?:/[{script_utils.PATH_CHARS}\[\]()]+)*\.\w+)(?::\d+(?:-\d+)?)?`")
+    rf"`([{script_utils.PATH_CHARS}]+(?:/[{script_utils.PATH_CHARS}\[\]()]+)*\.\w+)(?::\d+(?:-\d+)?)?`"
+)
 FILE_ENTRY = re.compile(r"^\s*(?:[-*]\s+)?\*\*Files?\*\*:?")
 TOP_LEVEL_BULLET = re.compile(r"^[-*]\s+")
 PHASE_ID = r"(?=[A-Za-z0-9.-]*\d)[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*"
@@ -74,14 +75,18 @@ class NoCriteriaHeadingError(PlanFormatError):
 
 def _duplicate_phase_failure(section_id, first_line, index):
     """The `duplicate-id` failure for a second section of one phase id."""
-    return {"line": index + 1, "kind": "duplicate-id", "detail": f"Phase {section_id} has two "
-            f"sections, on line {first_line + 1} and line {index + 1}. Give "
-            "each phase its own id."}
+    return {
+        "line": index + 1,
+        "kind": "duplicate-id",
+        "detail": f"Phase {section_id} has two "
+        f"sections, on line {first_line + 1} and line {index + 1}. Give "
+        "each phase its own id.",
+    }
 
 
 def _open_phase_section(lines, index, level, phase_heading):
     """A new phase section that starts at this heading and runs to the end of the plan until a later heading ends it."""
-    title = lines[index][phase_heading.end():].lstrip(" :.—–-")
+    title = lines[index][phase_heading.end() :].lstrip(" :.—–-")
     return {"start": index, "level": level, "title": title, "end": len(lines)}
 
 
@@ -152,7 +157,7 @@ def not_doing_items(lines):
             continue
         item = TOP_LEVEL_BULLET.match(line)
         if inside and item:
-            items.append(line[item.end():])
+            items.append(line[item.end() :])
     return items
 
 
@@ -243,8 +248,14 @@ def phase_status_entries(lines, closing_skill):
 
         match = PHASE_STATUS_LINE.match(line)
         if not match:
-            failures.append({"line": index + 1, "kind": "unparsed-line", "detail": f"{line.strip()!r}. Rewrite it as "
-                             "`- [ ] Phase <id>: <title>`, or move it out of the section."})
+            failures.append(
+                {
+                    "line": index + 1,
+                    "kind": "unparsed-line",
+                    "detail": f"{line.strip()!r}. Rewrite it as "
+                    "`- [ ] Phase <id>: <title>`, or move it out of the section.",
+                }
+            )
             continue
 
         number = match.group(2)
@@ -261,15 +272,22 @@ def phase_status_entries(lines, closing_skill):
 
 def _duplicate_status_failure(number, first_line, index):
     """The `duplicate-id` failure for a phase id listed twice in Phase Status."""
-    return {"line": index + 1, "kind": "duplicate-id", "detail": f"Phase {number} twice, on line "
-            f"{first_line + 1} and line {index + 1}. Give each phase its own id."}
+    return {
+        "line": index + 1,
+        "kind": "duplicate-id",
+        "detail": f"Phase {number} twice, on line {first_line + 1} and line {index + 1}. Give each phase its own id.",
+    }
 
 
 def _moved_without_target_failure(index, number):
     """The `moved-without-target` failure for a `[-]` line that names no ticket key."""
-    return {"line": index + 1, "kind": "moved-without-target", "detail": f"Phase {number} is marked "
-            "`[-]` (moved to another ticket) but the line does not say `moved to <KEY>`. Add the "
-            "ticket key, for example `moved to LED-16`."}
+    return {
+        "line": index + 1,
+        "kind": "moved-without-target",
+        "detail": f"Phase {number} is marked "
+        "`[-]` (moved to another ticket) but the line does not say `moved to <KEY>`. Add the "
+        "ticket key, for example `moved to LED-16`.",
+    }
 
 
 def _phase_status_entry(index, match, closing_skill):
@@ -279,10 +297,18 @@ def _phase_status_entry(index, match, closing_skill):
     is_moved = match.group(1) == MOVED_MARK
     target = MOVED_TARGET.search(title) if is_moved else None
     is_done = match.group(1) in ("x", "X")
-    return {"line": index, "done": is_done, "moved": is_moved, "open": not is_done and not is_moved,
-            "movedTo": target.group(1) if target else None, "number": match.group(2), "title": title,
-            "risk": risk.group(1).lower() if risk else "high", "closing": closing_skill(title),
-            "gate": bool(GATE_CLAUSE.search(title))}
+    return {
+        "line": index,
+        "done": is_done,
+        "moved": is_moved,
+        "open": not is_done and not is_moved,
+        "movedTo": target.group(1) if target else None,
+        "number": match.group(2),
+        "title": title,
+        "risk": risk.group(1).lower() if risk else "high",
+        "closing": closing_skill(title),
+        "gate": bool(GATE_CLAUSE.search(title)),
+    }
 
 
 def deviation_records_move(lines, number, ticket_key):
@@ -305,10 +331,14 @@ def moved_deviation_failure(lines, entry):
         return None
     if deviation_records_move(lines, entry["number"], entry["movedTo"]):
         return None
-    return {"line": entry["line"] + 1, "kind": "moved-without-deviation", "detail": f"Phase {entry['number']} is "
-            f"marked moved, but '## {DEVIATIONS_HEADING}' has no line that names it and {entry['movedTo']}. Record "
-            f"the sign-off for the move in {DEVIATIONS_HEADING} (who and when), and name Phase "
-            f"{entry['number']} and {entry['movedTo']} in the same line."}
+    return {
+        "line": entry["line"] + 1,
+        "kind": "moved-without-deviation",
+        "detail": f"Phase {entry['number']} is "
+        f"marked moved, but '## {DEVIATIONS_HEADING}' has no line that names it and {entry['movedTo']}. Record "
+        f"the sign-off for the move in {DEVIATIONS_HEADING} (who and when), and name Phase "
+        f"{entry['number']} and {entry['movedTo']} in the same line.",
+    }
 
 
 def parse_plan(lines, closing_skill=lambda title: None):
@@ -330,16 +360,28 @@ def parse_plan(lines, closing_skill=lambda title: None):
             failures.append(deviation_failure)
 
         if entry["number"] not in sections and not entry["moved"]:
-            failures.append({"line": entry["line"] + 1, "kind": "missing-section", "detail": f"Phase "
-                             f"{entry['number']} is in Phase Status but the plan has no '## Phase {entry['number']}' "
-                             "section."})
+            failures.append(
+                {
+                    "line": entry["line"] + 1,
+                    "kind": "missing-section",
+                    "detail": f"Phase "
+                    f"{entry['number']} is in Phase Status but the plan has no '## Phase {entry['number']}' "
+                    "section.",
+                }
+            )
 
     status_ids = {entry["number"] for entry in entries}
     for number, section in sections.items():
         if entries and number not in status_ids:
-            failures.append({"line": section["start"] + 1, "kind": "section-without-status", "detail": f"Phase "
-                             f"{number} has a section but no Phase Status entry. Add `- [ ] Phase {number}: "
-                             f"{section['title']}` to the Phase Status list."})
+            failures.append(
+                {
+                    "line": section["start"] + 1,
+                    "kind": "section-without-status",
+                    "detail": f"Phase "
+                    f"{number} has a section but no Phase Status entry. Add `- [ ] Phase {number}: "
+                    f"{section['title']}` to the Phase Status list.",
+                }
+            )
 
     failures.sort(key=lambda failure: failure["line"])
     return {"entries": entries, "sections": sections, "failures": failures}
@@ -382,9 +424,11 @@ def manual_heading_step(scan, line, level, name, number):
     scan["last"] = None
     manual = MANUAL_HEADING.match(line)
     if manual and level not in SECTION_LEVELS:
-        raise PlanFormatError(f"{name}:{number}: a Manual Verification heading must be level 3 or level "
-                              f"4 (`### Manual Verification` or `#### Manual Verification`): "
-                              f"{line.strip()[:80]}")
+        raise PlanFormatError(
+            f"{name}:{number}: a Manual Verification heading must be level 3 or level "
+            f"4 (`### Manual Verification` or `#### Manual Verification`): "
+            f"{line.strip()[:80]}"
+        )
     open_level = scan["section_level"] if scan["in_section"] else None
     new_level = manual_level_after(open_level, line, level)
     scan["in_section"] = new_level is not None
@@ -402,15 +446,18 @@ def manual_line_step(scan, line, is_fenced, name, position):
     line number and the phase id of the line."""
     number, phase = position
     if is_fenced:
-        raise PlanFormatError(f"{name}:{number}: a fenced block inside Manual Verification; write each step "
-                              f"as a list item: {line.strip()[:80]}")
+        raise PlanFormatError(
+            f"{name}:{number}: a fenced block inside Manual Verification; write each step "
+            f"as a list item: {line.strip()[:80]}"
+        )
     if not line.strip():
         return
 
     if line[0] in " \t":
         if scan["last"] is None:
-            raise PlanFormatError(f"{name}:{number}: indented line with no list item above it in Manual "
-                                  f"Verification: {line.strip()[:80]}")
+            raise PlanFormatError(
+                f"{name}:{number}: indented line with no list item above it in Manual Verification: {line.strip()[:80]}"
+            )
         scan["last"]["text"] += " " + line.strip()
         return
 
@@ -423,16 +470,22 @@ def manual_line_step(scan, line, is_fenced, name, position):
             f"{line.strip()[:80]}"
         )
     if entry and (entry.group(1) is not None or not NOT_APPLICABLE.match(line)):
-        scan["last"] = {"phase": phase, "text": entry.group(2).strip(),
-                        "checked": (entry.group(1) or "").lower() == "x", "line": number,
-                        "heading": scan["qualifier"]}
+        scan["last"] = {
+            "phase": phase,
+            "text": entry.group(2).strip(),
+            "checked": (entry.group(1) or "").lower() == "x",
+            "line": number,
+            "heading": scan["qualifier"],
+        }
         scan["items"].append(scan["last"])
         return
 
     scan["last"] = None
     if line.startswith(FOREIGN_START):
-        raise PlanFormatError(f"{name}:{number}: line shape not allowed in Manual Verification (table, quote or "
-                              f"HTML): {line.strip()[:80]}")
+        raise PlanFormatError(
+            f"{name}:{number}: line shape not allowed in Manual Verification (table, quote or "
+            f"HTML): {line.strip()[:80]}"
+        )
 
 
 def manual_verification(text, name="plan"):
@@ -449,8 +502,7 @@ def manual_verification(text, name="plan"):
     lines = text.splitlines()
     fenced = script_utils.fenced_line_indexes(lines)
     spans, _ = phase_spans(lines)
-    scan = {"items": [], "in_section": False, "section_level": 0, "deeper_heading": None, "qualifier": "",
-            "last": None}
+    scan = {"items": [], "in_section": False, "section_level": 0, "deeper_heading": None, "qualifier": "", "last": None}
 
     for index, line in enumerate(lines):
         number = index + 1
@@ -500,7 +552,8 @@ NO_AUTOMATED_CHECK = re.compile(r"^- \[[ x]\]\s*(?:[*_`]*\s*(?:n/a|none)\b|\*\*[
 # import on the real data" (the session or the branch check runs it and records its output). A bold label may come
 # first.
 DEFERRED_VERIFICATION = re.compile(
-    r"^- \[[ x]\]\s*(?:\*\*[^*]+\*\*:?\s*)?[*_`]*\s*(?P<tag>ci-verified|human-only|agent-run)\b", re.IGNORECASE)
+    r"^- \[[ x]\]\s*(?:\*\*[^*]+\*\*:?\s*)?[*_`]*\s*(?P<tag>ci-verified|human-only|agent-run)\b", re.IGNORECASE
+)
 AGENT_RUN_TAG = "agent-run"
 DEFERRED_TAG_NAMES = {"ci-verified": "CI-verified", "human-only": "human-only", AGENT_RUN_TAG: AGENT_RUN_TAG}
 
@@ -533,8 +586,12 @@ def _refuse_misworded_heading(line, location):
     """Raise PlanFormatError when a heading of any level names automated verification in words other than the
     Automated Verification heading."""
     lowered = line.lower()
-    misworded = ("automated" in lowered and "verif" in lowered and not MANUAL_HEADING.match(line)
-                 and not PHASE_HEADING.match(line))
+    misworded = (
+        "automated" in lowered
+        and "verif" in lowered
+        and not MANUAL_HEADING.match(line)
+        and not PHASE_HEADING.match(line)
+    )
     if not misworded:
         return
     raise PlanFormatError(
@@ -577,11 +634,13 @@ def verification_list_items(lines, name="plan", first_line=1, strict=False, phas
 # A `git diff` span that ends or starts at a branch name that moves: `main...HEAD`, `origin/master..HEAD`. Once the
 # branch merges, that span is empty, so a box that diffs it passes after merge with nothing read.
 MOVING_BASE_DIFF = re.compile(
-    r"git\s+(?:-\S+\s+)*diff\b[^`\n]*?(?<![\w./-])(?:origin/|upstream/)?(?:main|master|develop|trunk)\.\.\.?[\w./^~-]+")
+    r"git\s+(?:-\S+\s+)*diff\b[^`\n]*?(?<![\w./-])(?:origin/|upstream/)?(?:main|master|develop|trunk)\.\.\.?[\w./^~-]+"
+)
 MOVING_BASE_DIFF_FIX = (
     "it diffs a moving branch name, which is empty once the branch merges. Diff two recorded commit ids "
     "(`<base-sha>..<head-sha>`) or the merge's first parent (`<merge-sha>^1..<merge-sha>`), and make the box fail "
-    "on an empty diff: `test -n \"$(git diff --name-only <base-sha>..<head-sha>)\"`")
+    'on an empty diff: `test -n "$(git diff --name-only <base-sha>..<head-sha>)"`'
+)
 
 
 def moving_base_diff(line):
@@ -595,7 +654,7 @@ def automated_item_text(line):
 
 
 def deferred_verification_tag(line):
-    """"CI-verified", "human-only" or "agent-run" for an Automated Verification item tagged that way, else None."""
+    """ "CI-verified", "human-only" or "agent-run" for an Automated Verification item tagged that way, else None."""
     tag_match = DEFERRED_VERIFICATION.match(line)
     return DEFERRED_TAG_NAMES[tag_match.group("tag").lower()] if tag_match else None
 
@@ -623,5 +682,3 @@ def gate_env_text(gate_env_assignments):
     if not gate_env_assignments:
         return ""
     return f"gate-env: {' '.join(gate_env_assignments)}\n{GATE_ENV_HINT}"
-
-

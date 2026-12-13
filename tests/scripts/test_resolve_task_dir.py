@@ -1,4 +1,5 @@
 """resolve-task-dir.sh: lookups in the retired git-dir plan root, and the --home verb."""
+
 import os
 import pathlib
 import subprocess
@@ -7,10 +8,13 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("RESOLVE_TASK_DIR_SCRIPT")
-                      or toolkit_paths.TOOLS_DIR / "resolve-task-dir.sh")
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
-           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+SCRIPT = pathlib.Path(os.environ.get("RESOLVE_TASK_DIR_SCRIPT") or toolkit_paths.TOOLS_DIR / "resolve-task-dir.sh")
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+}
 
 
 class ResolveTaskDirTest(unittest.TestCase):
@@ -28,8 +32,9 @@ class ResolveTaskDirTest(unittest.TestCase):
         self.git(self.repo, "checkout", "-q", "-b", "LED-9-thing")
 
     def git(self, cwd, *args):
-        return subprocess.run(["git", *args], cwd=cwd, env=self.env, check=True, capture_output=True,
-                              text=True).stdout.strip()
+        return subprocess.run(
+            ["git", *args], cwd=cwd, env=self.env, check=True, capture_output=True, text=True
+        ).stdout.strip()
 
     def git_dir(self, cwd):
         return pathlib.Path(self.git(cwd, "rev-parse", "--path-format=absolute", "--git-dir"))
@@ -40,8 +45,9 @@ class ResolveTaskDirTest(unittest.TestCase):
         return folder
 
     def resolve(self, *args, cwd=None):
-        return subprocess.run(["bash", str(SCRIPT), *args], cwd=cwd or self.repo, env=self.env,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            ["bash", str(SCRIPT), *args], cwd=cwd or self.repo, env=self.env, capture_output=True, text=True
+        )
 
     def test_a_ticket_branch_finds_the_git_dir_folder_as_an_absolute_path(self):
         folder = self.make_plan_folder(self.repo, "LED-9-x")
@@ -124,8 +130,9 @@ class ResolveTaskDirTest(unittest.TestCase):
         (outside / "docs/plans").mkdir(parents=True)
         env = {**self.env, "GIT_CEILING_DIRECTORIES": str(self.root)}
 
-        done = subprocess.run(["bash", str(SCRIPT), "--home", "s"], cwd=outside, env=env, capture_output=True,
-                              text=True)
+        done = subprocess.run(
+            ["bash", str(SCRIPT), "--home", "s"], cwd=outside, env=env, capture_output=True, text=True
+        )
 
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), str(outside / "docs/plans/s"))
@@ -163,8 +170,9 @@ class ResolveTaskDirTest(unittest.TestCase):
         outside.mkdir()
         env = {**self.env, "GIT_CEILING_DIRECTORIES": str(self.root)}
 
-        done = subprocess.run(["bash", str(SCRIPT), "--home", "s"], cwd=outside, env=env, capture_output=True,
-                              text=True)
+        done = subprocess.run(
+            ["bash", str(SCRIPT), "--home", "s"], cwd=outside, env=env, capture_output=True, text=True
+        )
 
         self.assertEqual(done.returncode, 2)
         self.assertIn("docs/plans", done.stderr)

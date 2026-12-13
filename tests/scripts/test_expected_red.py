@@ -1,6 +1,7 @@
 """Checks for expected_red.py: a phase's Expected red lines and the files a plan gives only to later phases.
 
 Set EXPECTED_RED_MODULE to run against another copy, such as a staged one."""
+
 import os
 import pathlib
 import sys
@@ -59,8 +60,11 @@ class PlanFailuresTest(unittest.TestCase):
             ("no backticks", "Expected red: pytest -q until Phase 2", ["expected-red-form"]),
             ("a phase not in Phase Status", "Expected red: `pytest -q` until Phase 7", ["expected-red-unknown-phase"]),
             ("the phase that holds the line", "Expected red: `pytest -q` until Phase 1", ["expected-red-not-later"]),
-            ("a command that is no step of the check", "Expected red: `pytest -x` until Phase 2",
-             ["expected-red-not-the-check"]),
+            (
+                "a command that is no step of the check",
+                "Expected red: `pytest -x` until Phase 2",
+                ["expected-red-not-the-check"],
+            ),
         ]
         for message, replacement, kinds in cases:
             with self.subTest(message):
@@ -68,8 +72,9 @@ class PlanFailuresTest(unittest.TestCase):
 
     def test_a_target_before_the_holding_phase_fails(self):
         text = PLAN.replace("Expected red: `pytest -q` until Phase 2\n", "")
-        text = text.replace("## Phase 3: Refactor pass", "Expected red: `pytest -q` until Phase 1\n\n"
-                                                          "## Phase 3: Refactor pass")
+        text = text.replace(
+            "## Phase 3: Refactor pass", "Expected red: `pytest -q` until Phase 1\n\n## Phase 3: Refactor pass"
+        )
         self.assertEqual(["expected-red-not-later"], failure_kinds(text))
 
     def test_a_line_outside_every_phase_section_fails(self):
@@ -98,8 +103,10 @@ class CheckForPhaseTest(unittest.TestCase):
         self.assertEqual("not run (expected red until Phase 2)", expected_red.not_run_result(left_out))
 
     def test_two_lines_that_name_every_step_of_the_check_leave_no_command_and_both_entries(self):
-        text = PLAN.replace("Expected red: `pytest -q` until Phase 2\n",
-                            "Expected red: `pytest -q` until Phase 2\nExpected red: `ruff check .` until Phase 2\n")
+        text = PLAN.replace(
+            "Expected red: `pytest -q` until Phase 2\n",
+            "Expected red: `pytest -q` until Phase 2\nExpected red: `ruff check .` until Phase 2\n",
+        )
         command, left_out = expected_red.check_for_phase(QUALITY_CHECK, plan_lines(text), "1")
         self.assertIsNone(command)
         self.assertEqual(["pytest -q", "ruff check ."], [entry["command"] for entry in left_out])
@@ -108,9 +115,10 @@ class CheckForPhaseTest(unittest.TestCase):
     def test_a_step_that_is_a_subshell_with_an_and_inside_is_left_out_whole(self):
         subshell = "(cd frontend && npm exec -- vitest run)"
         check = f"npm --prefix frontend run lint && {subshell}"
-        text = PLAN.replace("Expected red: `pytest -q` until Phase 2\n",
-                            "Expected red: `npm --prefix frontend run lint` until Phase 2\n"
-                            f"Expected red: `{subshell}` until Phase 2\n")
+        text = PLAN.replace(
+            "Expected red: `pytest -q` until Phase 2\n",
+            f"Expected red: `npm --prefix frontend run lint` until Phase 2\nExpected red: `{subshell}` until Phase 2\n",
+        )
         command, left_out = expected_red.check_for_phase(check, plan_lines(text), "1")
         self.assertIsNone(command)
         self.assertEqual(["npm --prefix frontend run lint", subshell], [entry["command"] for entry in left_out])
@@ -133,8 +141,10 @@ class AndStepsTest(unittest.TestCase):
     def test_an_operator_inside_a_parenthesised_group_stays_in_its_step(self):
         cases = {
             "lint && (cd web && npm exec -- vitest run)": ["lint", "(cd web && npm exec -- vitest run)"],
-            "(cd web && npm test) && (cd api; pytest | tail || true)": ["(cd web && npm test)",
-                                                                       "(cd api; pytest | tail || true)"],
+            "(cd web && npm test) && (cd api; pytest | tail || true)": [
+                "(cd web && npm test)",
+                "(cd api; pytest | tail || true)",
+            ],
             "(a && b) | c": None,
             "(a && b) || c": None,
             "'(' && x": ["'('", "x"],
@@ -181,8 +191,10 @@ class LaterPhasePathsTest(unittest.TestCase):
         self.assertEqual(["app/audit.py"], expected_red.later_phase_paths(plan_lines(text), "1"))
 
     def test_each_path_of_a_files_list_is_closed_and_a_path_inside_its_text_is_not(self):
-        files_list = ("**Files**:\n\n- `app/audit.py`: add the log, calling `app/report.py`.\n"
-                      "  - `app/nested.py`: a sub-bullet\n- New: `app/store.py`\n\nAfter `app/after.py`.")
+        files_list = (
+            "**Files**:\n\n- `app/audit.py`: add the log, calling `app/report.py`.\n"
+            "  - `app/nested.py`: a sub-bullet\n- New: `app/store.py`\n\nAfter `app/after.py`."
+        )
         text = PLAN.replace("**File**: `app/audit.py`", files_list)
         self.assertEqual(["app/audit.py", "app/store.py"], expected_red.later_phase_paths(plan_lines(text), "1"))
 

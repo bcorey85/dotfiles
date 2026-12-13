@@ -1,5 +1,6 @@
 """Checks for suite_receipt.py: a merge check skips the suite rerun only when the branch fast-forwards the base and its
 exact tree has a green receipt; any other branch reruns."""
+
 import json
 import os
 import pathlib
@@ -61,8 +62,18 @@ class SuiteReceiptTest(LaneRepoCase):
         tree = start_tree or self.run_receipt("tree", str(self.lane)).stdout.strip()
         summary_file = self.scratch / "summary.json"
         summary_file.write_text(json.dumps(summary))
-        return self.run_receipt("record", str(self.lane), "--tree", tree, "--exit", str(exit_code),
-                                "--scope", "full", "--summary", str(summary_file))
+        return self.run_receipt(
+            "record",
+            str(self.lane),
+            "--tree",
+            tree,
+            "--exit",
+            str(exit_code),
+            "--scope",
+            "full",
+            "--summary",
+            str(summary_file),
+        )
 
     def check_lane(self):
         return self.run_receipt("check", str(self.repo), "lane")

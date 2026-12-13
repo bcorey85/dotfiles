@@ -4,6 +4,7 @@ Checks that a pane started by hand names itself `review` so nvim-jump finds it, 
 Also covers the memory cap, the restart after an OOM kill, clearing the pid and handoff files, and `--viewers`.
 Also checks that a feature branch gets the plain worktree diff, never a diff against origin's default branch.
 """
+
 import json
 import os
 import pathlib
@@ -211,11 +212,11 @@ class HunkReviewPaneCapTest(StubbedLauncherTest):
         stub_body = (
             f'echo "pid=$([ -e "$HUNK_REVIEW_PIDFILE" ] && echo yes || echo no)'
             f' handoff=$([ -e "$HUNK_REVIEW_HANDOFF" ] && echo yes || echo no)" >> {seen}\n'
-            f'[ ! -e {first_done} ] || exit 0\n'
-            f'touch {first_done}\n'
+            f"[ ! -e {first_done} ] || exit 0\n"
+            f"touch {first_done}\n"
             'echo 4242 > "$HUNK_REVIEW_PIDFILE"\n'
             'echo nvim > "$HUNK_REVIEW_HANDOFF"\n'
-            'exit 137'
+            "exit 137"
         )
         write_stub(self.stub_dir / "hunk", stub_body)
         result = self.run_launcher(HERDR_PANE_ID="p7", HUNK_REVIEW_RESTART_WINDOW_SECONDS="0")
@@ -260,8 +261,9 @@ class HunkReviewPaneCapTest(StubbedLauncherTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.hunk_runs(), 2)
         self.assertIn("1G memory cap", result.stderr)
-        self.assertIn("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?25h\x1b[<u\x1b[?1049l",
-                      result.stdout)
+        self.assertIn(
+            "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?25h\x1b[<u\x1b[?1049l", result.stdout
+        )
         self.assertEqual(self.stty_log.read_text().splitlines(), ["sane"])
 
     def test_oom_kill_inside_the_window_waits_for_enter(self):
@@ -399,7 +401,11 @@ class BranchAndWorkingTreeMarksTest(unittest.TestCase):
         def viewer(title, patch, action):
             finished = subprocess.run(
                 ["node", "--input-type=module", "-e", VIEWER_SCRIPT, "diff", title, patch, action],
-                cwd=repo, env=env, capture_output=True, text=True, timeout=60,
+                cwd=repo,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
             )
             self.assertEqual(finished.returncode, 0, finished.stderr)
             return finished.stdout

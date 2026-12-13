@@ -1,4 +1,5 @@
 """The untracked and git-ignored plan files a finished lane leaves in its worktree, for herdr-worktree-prune."""
+
 from __future__ import annotations
 
 import dataclasses

@@ -1,4 +1,5 @@
 """Tests for lib/read_run_store.py: run state, prints and quotes."""
+
 import hashlib
 import os
 import sys
@@ -19,8 +20,15 @@ ITEM = "x/y.jsonl"
 def quote_row(item=ITEM, page=1, body=BODY, **changes):
     """A hand-built quote row for BODY[10:50], with the fields in `changes` replaced."""
     quote = BODY[10:50]
-    row = {"kind": store.QUOTE_ROW, "item": item, "page": page, "page_hash": text_hash(body),
-           "offset": BODY.find(quote), "length": len(quote), "hash": text_hash(quote)}
+    row = {
+        "kind": store.QUOTE_ROW,
+        "item": item,
+        "page": page,
+        "page_hash": text_hash(body),
+        "offset": BODY.find(quote),
+        "length": len(quote),
+        "hash": text_hash(quote),
+    }
     row.update(changes)
     return row
 
@@ -55,11 +63,13 @@ class StoreTests(unittest.TestCase):
             store.load_run(store.new_run_id())
 
     def test_malformed_run_file_is_refused_naming_the_file(self):
-        bad_runs = {"range of two": {"items": [], "groups": {"t1": [["item", 1]]}},
-                    "groups a list": {"items": [], "groups": []},
-                    "items a dict": {"items": {}, "groups": {}},
-                    "group value a string": {"items": [], "groups": {"t1": "x"}},
-                    "items missing": {"groups": {}}}
+        bad_runs = {
+            "range of two": {"items": [], "groups": {"t1": [["item", 1]]}},
+            "groups a list": {"items": [], "groups": []},
+            "items a dict": {"items": {}, "groups": {}},
+            "group value a string": {"items": [], "groups": {"t1": "x"}},
+            "items missing": {"groups": {}},
+        }
         for case, run in bad_runs.items():
             with self.subTest(case=case):
                 store.write_run(self.run_id, run)
@@ -92,8 +102,13 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.unread_reason(rows, ITEM, 1, BODY), store.CHANGED)
 
     def test_quote_offset_length_and_hash_must_match(self):
-        cases = {"wrong offset": {"offset": 11}, "negative offset": {"offset": -5}, "wrong length": {"length": 12},
-                 "wrong hash": {"hash": "f" * 64}, "non-int offset": {"offset": "10"}}
+        cases = {
+            "wrong offset": {"offset": 11},
+            "negative offset": {"offset": -5},
+            "wrong length": {"length": 12},
+            "wrong hash": {"hash": "f" * 64},
+            "non-int offset": {"offset": "10"},
+        }
         for label, changes in cases.items():
             with self.subTest(label):
                 rows = store.index_rows([print_row(), quote_row(**changes)])
@@ -129,8 +144,9 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(store.is_printed(rows, ITEM, 1, BODY))
         again = store.index_rows([print_row(print_id="a"), quote_row(), lost_row("a"), print_row(print_id="b")])
         self.assertEqual(store.unread_reason(again, ITEM, 1, BODY), store.NO_QUOTE)
-        read = store.index_rows([print_row(print_id="a"), quote_row(), lost_row("a"), print_row(print_id="b"),
-                                 quote_row()])
+        read = store.index_rows(
+            [print_row(print_id="a"), quote_row(), lost_row("a"), print_row(print_id="b"), quote_row()]
+        )
         self.assertIsNone(store.unread_reason(read, ITEM, 1, BODY))
 
     def test_record_lost_and_new_print_id(self):

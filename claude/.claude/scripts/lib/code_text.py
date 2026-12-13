@@ -1,6 +1,7 @@
 """code_text.py: plain-text readers for source code held in a string, with no rule of any one script.
 
 Toolkit scripts import it after putting scripts/lib on sys.path."""
+
 import re
 
 SP = " \t\n\r\f\v"
@@ -58,7 +59,7 @@ def receiver_text(text):
     `with` or `return`."""
     cut = 0
     for index, char in top_level_positions(text):
-        if char == "=" and text[index - 1:index] not in tuple("=!<>:") and text[index + 1:index + 2] != "=":
+        if char == "=" and text[index - 1 : index] not in tuple("=!<>:") and text[index + 1 : index + 2] != "=":
             cut = index + 1
     return re.sub(r"^\s*(?:with|return)\b", "", text[cut:])
 
@@ -87,8 +88,9 @@ def statement_around(code, match):
     measured from the match, so a bracket opened earlier in the part does not hide its `;`."""
     line_start = code.rfind("\n", 0, match.start()) + 1
     statement_start = code.rfind(";", line_start, match.start()) + 1 or line_start
-    statement_end = next((index for index, char in top_level_positions(code, match.start())
-                          if char in ")]};\n"), len(code))
+    statement_end = next(
+        (index for index, char in top_level_positions(code, match.start()) if char in ")]};\n"), len(code)
+    )
     return code[statement_start:statement_end], statement_start
 
 
@@ -186,5 +188,5 @@ def dict_entry(element):
     it has none."""
     for index, char in top_level_positions(element):
         if char == ":":
-            return [element[:index], element[index + 1:]]
+            return [element[:index], element[index + 1 :]]
     return []

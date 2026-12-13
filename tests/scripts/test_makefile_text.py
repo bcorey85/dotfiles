@@ -1,4 +1,5 @@
 """Checks for makefile_text.py: reading a Makefile and a make command line as text."""
+
 import os
 import pathlib
 import sys
@@ -8,8 +9,9 @@ import unittest
 import toolkit_paths
 
 HERE = pathlib.Path(__file__).resolve().parent
-SCRIPTS_DIR = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "makefile_text.py").exists()
-                                                                  else toolkit_paths.LIB_DIR))
+SCRIPTS_DIR = pathlib.Path(
+    os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "makefile_text.py").exists() else toolkit_paths.LIB_DIR)
+)
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from makefile_text import Makefile, load_makefile, parse_make_arguments
@@ -25,12 +27,20 @@ class ParseMakeArgumentsTest(unittest.TestCase):
         self.assertFalse(arguments.has_variable_assignment)
 
     def test_a_load_option_takes_the_next_word_when_it_starts_with_a_digit_or_a_dot(self):
-        for words, targets in ((["-l", "test"], ["test"]), (["--max-load", "test"], ["test"]),
-                               (["--load-average", "test"], ["test"]), (["-l", "2.5", "test"], ["test"]),
-                               (["-l2.5", "test"], ["test"]), (["--max-load", "2.5", "test"], ["test"]),
-                               (["--load-average=2.5", "test"], ["test"]), (["-sl", "test"], ["test"]),
-                               (["-l", "2x"], []), (["-l", ".t", "test"], ["test"]), (["--jobs", "4"], []),
-                               (["--jobs", "test"], ["test"])):
+        for words, targets in (
+            (["-l", "test"], ["test"]),
+            (["--max-load", "test"], ["test"]),
+            (["--load-average", "test"], ["test"]),
+            (["-l", "2.5", "test"], ["test"]),
+            (["-l2.5", "test"], ["test"]),
+            (["--max-load", "2.5", "test"], ["test"]),
+            (["--load-average=2.5", "test"], ["test"]),
+            (["-sl", "test"], ["test"]),
+            (["-l", "2x"], []),
+            (["-l", ".t", "test"], ["test"]),
+            (["--jobs", "4"], []),
+            (["--jobs", "test"], ["test"]),
+        ):
             with self.subTest(words=words):
                 self.assertEqual(targets, parse_make_arguments(words).targets)
 
@@ -56,15 +66,39 @@ class ParseMakeArgumentsTest(unittest.TestCase):
         self.assertEqual(["-odd"], parse_make_arguments(["--", "-odd"]).targets)
 
     def test_options_that_run_no_recipe_are_read_alone_and_in_a_cluster(self):
-        for option in ("-n", "--dry-run", "--just-print", "--recon", "-q", "--question", "--help", "-h", "-t",
-                       "--touch", "-nk", "-sn", "-knj4"):
+        for option in (
+            "-n",
+            "--dry-run",
+            "--just-print",
+            "--recon",
+            "-q",
+            "--question",
+            "--help",
+            "-h",
+            "-t",
+            "--touch",
+            "-nk",
+            "-sn",
+            "-knj4",
+        ):
             with self.subTest(option=option):
                 self.assertTrue(parse_make_arguments([option, "test"]).runs_no_recipe)
 
     def test_other_options_and_option_values_run_a_recipe(self):
-        for words in (["-s", "test"], ["-j", "4", "test"], ["-C", "n", "test"], ["-f", "q", "test"], ["-Cn", "test"],
-                      ["--directory=n", "test"], ["-sk", "test"], ["--", "-n"], ["-p", "test"],
-                      ["--print-data-base", "test"], ["-Onone", "test"], ["-sOnone", "test"]):
+        for words in (
+            ["-s", "test"],
+            ["-j", "4", "test"],
+            ["-C", "n", "test"],
+            ["-f", "q", "test"],
+            ["-Cn", "test"],
+            ["--directory=n", "test"],
+            ["-sk", "test"],
+            ["--", "-n"],
+            ["-p", "test"],
+            ["--print-data-base", "test"],
+            ["-Onone", "test"],
+            ["-sOnone", "test"],
+        ):
             with self.subTest(words=words):
                 self.assertFalse(parse_make_arguments(words).runs_no_recipe)
 
@@ -81,8 +115,9 @@ class MakefileTest(unittest.TestCase):
         self.assertEqual("b", makefile.default_goal)
 
     def test_recipe_commands_lose_their_prefix_and_expand_variables(self):
-        makefile = Makefile("RUN = uv run\nOUT := $(RUN) out\n"
-                            "t: dep.txt\n\t@-+$(RUN) pytest $@ $< $${HOME}\n\t${OUT}\n")
+        makefile = Makefile(
+            "RUN = uv run\nOUT := $(RUN) out\nt: dep.txt\n\t@-+$(RUN) pytest $@ $< $${HOME}\n\t${OUT}\n"
+        )
 
         self.assertEqual(["uv run pytest t dep.txt ${HOME}", "uv run out"], makefile.recipe_commands("t"))
 
@@ -105,8 +140,9 @@ class MakefileTest(unittest.TestCase):
         self.assertEqual(["$(shell echo pytest)"], makefile.recipe_commands("t"))
 
     def test_the_recipe_lines_of_every_conditional_branch_belong_to_the_target(self):
-        makefile = Makefile("test:\nifeq ($(CI),1)\n\tpytest --junit\nelse ifdef LOCAL\n\tpytest -x\nelse\n\tpytest\n"
-                            "endif\n")
+        makefile = Makefile(
+            "test:\nifeq ($(CI),1)\n\tpytest --junit\nelse ifdef LOCAL\n\tpytest -x\nelse\n\tpytest\nendif\n"
+        )
 
         self.assertEqual(["pytest --junit", "pytest -x", "pytest"], makefile.recipe_commands("test"))
 

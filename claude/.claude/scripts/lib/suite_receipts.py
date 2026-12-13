@@ -1,6 +1,7 @@
 """suite_receipts.py: the reader half of the suite receipts file (`suite-receipts.jsonl` in a repo's common git dir):
 the work tree's hash, the latest receipt row for a tree, and whether a row is green. Standard library only.
 Owner of suite receipt reading. Import it; the writer is tools/suite_receipt.py."""
+
 import json
 import os
 import pathlib
@@ -23,8 +24,9 @@ class ReceiptRowError(ReceiptError):
 def receipt_git(repo, *args, env=None):
     """Standard output of `git <args>` in repo without its trailing newline; raise ReceiptError when git fails."""
     try:
-        finished = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, env=env,
-                                  stdin=subprocess.DEVNULL)
+        finished = subprocess.run(
+            ["git", *args], cwd=repo, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL
+        )
     except OSError as error:
         raise ReceiptError(f"cannot run git: {error}") from error
     if finished.returncode != 0:
@@ -78,8 +80,9 @@ def latest_suite_receipt(repo, tree):
             raise ReceiptRowError(f"{path}:{number} is not a JSON receipt row: {error}") from error
         missing = missing_row_keys(row)
         if missing:
-            raise ReceiptRowError(f"{path}:{number} is not a JSON receipt row: expected an object with "
-                                  f"{', '.join(missing)}")
+            raise ReceiptRowError(
+                f"{path}:{number} is not a JSON receipt row: expected an object with {', '.join(missing)}"
+            )
         if row.get("tree") == tree:
             found = row
     return found

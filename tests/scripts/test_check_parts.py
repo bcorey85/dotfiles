@@ -1,4 +1,5 @@
 """Tests for lib/check_parts.py: the joined multi-part check command and the readers of what it prints."""
+
 import subprocess
 import sys
 import unittest
@@ -24,8 +25,9 @@ class JoinPartsTest(unittest.TestCase):
 
                 self.assertEqual(3, completed.returncode)
                 names = " ".join(f"part{code}" for code in exit_codes if code != 0)
-                self.assertEqual(f"{check_parts.FAILED_PARTS_MARKER} {names}",
-                                 completed.stdout.strip().splitlines()[-1])
+                self.assertEqual(
+                    f"{check_parts.FAILED_PARTS_MARKER} {names}", completed.stdout.strip().splitlines()[-1]
+                )
 
     def test_each_part_prints_its_own_name_and_exit_code_after_its_output(self):
         completed = self.run_joined([3, 0])

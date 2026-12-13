@@ -427,13 +427,16 @@ def ruff_hook_args(hooks, hook_ids, skip_flags):
     return collected
 
 
-def run_python_formatters(repo, python_files, pre_commit, configured_only=False, check_command=""):
+def run_python_formatters(
+    repo, python_files, pre_commit, configured_only=False, check_command="", *, format_only=False
+):
     if not python_files or not repo_configures_ruff(repo, pre_commit):
         return
 
     targets = ruff_targets(repo, python_files, pre_commit)
     formats = targets.format and (not configured_only or repo_formats_with_ruff(repo, pre_commit, check_command))
-    if not formats and not targets.check:
+    checks = targets.check and not format_only
+    if not formats and not checks:
         return
     ruff = ruff_binary(repo, pre_commit.ruff_revisions(), fix=True)
     if not ruff:
@@ -441,7 +444,7 @@ def run_python_formatters(repo, python_files, pre_commit, configured_only=False,
     if formats:
         format_args = ruff_hook_args(pre_commit.ruff_hooks, (RUFF_FORMAT_HOOK_ID,), RUFF_FORMAT_SKIP_ARGS)
         run_quiet([ruff, "format", "--force-exclude", *format_args, *targets.format], repo)
-    if targets.check:
+    if checks:
         check_args = ruff_hook_args(pre_commit.ruff_hooks, RUFF_CHECK_HOOK_IDS, RUFF_CHECK_SKIP_ARGS)
         run_quiet([ruff, "check", "--fix", "--force-exclude", *check_args, *targets.check], repo)
 
@@ -657,8 +660,9 @@ def run_formatters(
     With `configured_only`, a web linter runs only when the repo configures it and it can run,
     a web formatter only when the repo configures it or holds it in node_modules/.bin, and
     `ruff format` runs only when the repo shows it formats with ruff (`check_command` is the repo's check command).
-    At turn end (`require_web_config`), require a web formatter config. Linter selection is unchanged; skip a file's
-    lint pass if its lint root cannot be read.
+    At turn end (`require_web_config`), require a web formatter config and run Python `ruff format` only (never
+    `ruff check --fix`) when the repo configures ruff format. Linter selection is unchanged; skip a file's lint pass
+    if its lint root cannot be read.
     Rust files get `rustfmt` with their crate's edition when rustfmt is on PATH and the repo shows it formats with
     rustfmt (`repo_formats_with_rustfmt`).
     A missing tool is skipped, with a warning for a missing Ruff pin. Returns the paths whose bytes changed."""
@@ -677,7 +681,14 @@ def run_formatters(
         enabled = turn_end_tool_configured
     for folder, web_files in web_groups(repo, files.web, tools, folder_has_tool=formatter_root).items():
         run_web_format(folder, web_files, enabled, top=repo, require_web_config=require_web_config)
-    run_python_formatters(repo, files.python, pre_commit, configured_only, check_command)
+    run_python_formatters(
+        repo,
+        files.python,
+        pre_commit,
+        configured_only or require_web_config,
+        check_command,
+        format_only=require_web_config,
+    )
     run_rust_formatters(repo, files.rust, check_command)
 
     return [path for path in candidates if file_hash(root, path) not in (before[path], UNREADABLE)]

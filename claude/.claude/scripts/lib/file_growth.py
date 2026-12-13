@@ -1,4 +1,5 @@
 """Files the merge gate flags for growth past the line limit or fix-commit threshold."""
+
 import pathlib
 from typing import NamedTuple
 
@@ -10,8 +11,9 @@ from source_paths import is_code_path
 
 GODFILE_LINE_LIMIT = 800
 TEST_HELPER_SINK_LIMIT = 500
-TEST_HELPER_SINK_BASENAMES = frozenset({"conftest.py", "testutils.ts", "testutils.tsx", "test_utils.py",
-                                        "test_helpers.py"})
+TEST_HELPER_SINK_BASENAMES = frozenset(
+    {"conftest.py", "testutils.ts", "testutils.tsx", "test_utils.py", "test_helpers.py"}
+)
 
 
 class CollapseFinding(NamedTuple):
@@ -52,8 +54,9 @@ def _flag_growth(repo_dir, path, *, growth, fixes, moved_out=0):
     text = git_output(repo_dir, "show", f"HEAD:{path}")
     if text is None:
         return None
-    finding = CollapseFinding(path=path, net_growth=growth + moved_out,
-                              line_count=len(text.splitlines()) + moved_out, fix_commits=fixes)
+    finding = CollapseFinding(
+        path=path, net_growth=growth + moved_out, line_count=len(text.splitlines()) + moved_out, fix_commits=fixes
+    )
     return finding if finding.oversized or finding.churned else None
 
 
@@ -69,8 +72,11 @@ def collapse_findings(repo_dir, base):
 
     new_paths = set(changed_lines_by_path(added))
     moved_out, moved_in = _moved_to_new(pairs, new_paths)
-    sources = {path: plus - minus for path, (plus, minus) in changed_lines_by_path(numstat).items()
-               if path not in new_paths and (plus > minus or path in moved_out) and is_code_path(path)}
+    sources = {
+        path: plus - minus
+        for path, (plus, minus) in changed_lines_by_path(numstat).items()
+        if path not in new_paths and (plus > minus or path in moved_out) and is_code_path(path)
+    }
     destinations = [path for path in moved_in if is_code_path(path)]
     if not sources and not destinations:
         return []
@@ -80,8 +86,9 @@ def collapse_findings(repo_dir, base):
 
     flagged = {}
     for path, growth in sources.items():
-        finding = _flag_growth(repo_dir, path, growth=growth, fixes=counts.get(path, 0),
-                               moved_out=moved_out.get(path, 0))
+        finding = _flag_growth(
+            repo_dir, path, growth=growth, fixes=counts.get(path, 0), moved_out=moved_out.get(path, 0)
+        )
         if finding:
             flagged[path] = finding
     for path in destinations:

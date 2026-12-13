@@ -1,5 +1,6 @@
 """Keeps changed_scope.PROMPT_READING_TESTS honest: a markdown-only change skips every test file outside it, so a test
 that reads a skill or agent file must be listed or its prompt defect ships unseen."""
+
 import importlib.util
 import pathlib
 import unittest

@@ -1,5 +1,6 @@
 """Tests for prod_escape.py: the candidate listing and the attribute verdicts, each driven through the CLI against a
 real temporary git repo."""
+
 import datetime
 import json
 import os
@@ -11,8 +12,10 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("PROD_ESCAPE_SCRIPT")
-                      or toolkit_paths.CLAUDE_DIR / "skills" / "escape" / "scripts" / "prod_escape.py")
+SCRIPT = pathlib.Path(
+    os.environ.get("PROD_ESCAPE_SCRIPT")
+    or toolkit_paths.CLAUDE_DIR / "skills" / "escape" / "scripts" / "prod_escape.py"
+)
 BRANCH = "feature"
 CHECK_SOURCE = """import pathlib, sys
 if pathlib.Path('skip.txt').exists():
@@ -69,15 +72,26 @@ class ProdEscapeTest(unittest.TestCase):
 
     def add_review_row(self, head, repo="repo", branch=BRANCH, age_days=0):
         moment = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=age_days)
-        row = {"date": moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
-               "repo": repo, "branch": branch, "head": head, "kind": "run"}
+        row = {
+            "date": moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "repo": repo,
+            "branch": branch,
+            "head": head,
+            "kind": "run",
+        }
         with self.findings.open("a") as handle:
             handle.write(json.dumps(row) + "\n")
 
     def run_script(self, *args):
         env = {**os.environ, "REVIEW_FINDINGS_FILE": str(self.findings), "PROD_ESCAPE_VERDICTS": str(self.verdicts)}
-        return subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo), *args], env=env,
-                              capture_output=True, text=True, check=False, cwd=self.repo.parent)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(self.repo), *args],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=self.repo.parent,
+        )
 
     def escape_json(self, merge):
         return json.loads((self.repo.parent / f"prod-escape-{merge[:12]}.json").read_text())
@@ -117,8 +131,9 @@ class ProdEscapeTest(unittest.TestCase):
 
         self.assertEqual("ours", verdict)
         payload = self.escape_json(merge)
-        self.assertEqual(("prod", merge, "feature.txt"),
-                         (payload["stage"], payload["line_commit"], payload["findings"][0]["file"]))
+        self.assertEqual(
+            ("prod", merge, "feature.txt"), (payload["stage"], payload["line_commit"], payload["findings"][0]["file"])
+        )
         self.assertIn("prod-escape-", output)
 
     def test_branch_comes_from_the_merge_subject_when_not_named(self):
@@ -204,8 +219,9 @@ class ProdEscapeTest(unittest.TestCase):
         ran = self.run_script("candidate", str(ticket), "--kind", "Bug", "--self", "ABC-9")
 
         self.assertEqual(0, ran.returncode, ran.stderr)
-        self.assertEqual(f"prior work: ABC-1 {merge} (ticket text; 1 commits name it, newest {merge[:9]})\n",
-                         ran.stdout)
+        self.assertEqual(
+            f"prior work: ABC-1 {merge} (ticket text; 1 commits name it, newest {merge[:9]})\n", ran.stdout
+        )
         self.assertFalse(self.verdicts.exists())
         self.assertFalse(self.findings.exists())
 

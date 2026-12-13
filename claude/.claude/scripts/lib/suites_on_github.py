@@ -1,6 +1,7 @@
 """suites_on_github.py: owns the user-level setting that moves the full suite to CI, and which commands
 still run locally with it on (`may_run_locally`). The setting is a root-owned file; this module only reads it. Fails
 closed: any doubt about the file reads as off, and a command that `may_run_locally` does not let through is left out."""
+
 import os
 import shlex
 import stat
@@ -21,10 +22,24 @@ ON_WORD = "on"
 GROUP_OR_WORLD_WRITE = stat.S_IWGRP | stat.S_IWOTH
 REMOTE_PREFIX = "origin/"
 REFUSED_BRANCH_ENDINGS = ("/", ".")
-LINT_PROGRAMS = (["ruff", "check"], ["eslint"], ["mypy"], ["pyright"], ["tsc"], ["shellcheck"], ["cargo", "clippy"],
-                 ["go", "vet"])
-TEST_RUNNERS = (["pytest"], ["python", "-m", "pytest"], ["python", "-m", "unittest"], ["vitest", "run"], ["vitest"],
-                ["jest"])
+LINT_PROGRAMS = (
+    ["ruff", "check"],
+    ["eslint"],
+    ["mypy"],
+    ["pyright"],
+    ["tsc"],
+    ["shellcheck"],
+    ["cargo", "clippy"],
+    ["go", "vet"],
+)
+TEST_RUNNERS = (
+    ["pytest"],
+    ["python", "-m", "pytest"],
+    ["python", "-m", "unittest"],
+    ["vitest", "run"],
+    ["vitest"],
+    ["jest"],
+)
 LAUNCHERS = (["npx"], ["pnpm", "exec"])
 # Any other flag there can take the file as its value.
 FLAGS_BEFORE_THE_FILE = ("-q", "-v", "-x")
@@ -48,8 +63,11 @@ class Setting(NamedTuple):
 
 
 # macOS links /etc to /private/etc, and the file refuses any symbolic link on its path.
-SETTING_PATH = "/private/etc/claude-toolkit/suites-on-github" if sys.platform == "darwin" \
+SETTING_PATH = (
+    "/private/etc/claude-toolkit/suites-on-github"
+    if sys.platform == "darwin"
     else "/etc/claude-toolkit/suites-on-github"
+)
 DEFAULT_SOURCE = Source(SETTING_PATH, 0, "/")
 OFF = Setting(False, ())
 
@@ -136,8 +154,8 @@ def read_setting(source=DEFAULT_SOURCE):
 
 def words_after_start(words, starts):
     """The words after the first start that they begin with, bare or through a launcher of LAUNCHERS, else None."""
-    program = next((words[len(launcher):] for launcher in LAUNCHERS if words[:len(launcher)] == launcher), words)
-    return next((program[len(start):] for start in starts if program[:len(start)] == start), None)
+    program = next((words[len(launcher) :] for launcher in LAUNCHERS if words[: len(launcher)] == launcher), words)
+    return next((program[len(start) :] for start in starts if program[: len(start)] == start), None)
 
 
 def is_named_test_step(words, folder):
@@ -171,8 +189,10 @@ def is_named_test_step(words, folder):
 
 def sets_environment(words):
     """True when a word is an assignment or names `env`. The value of `-p` (a cap of systemd-run) is neither."""
-    return any("env" in word or ("=" in word and not word.startswith("-") and before != "-p")
-               for before, word in zip(["", *words], words, strict=False))
+    return any(
+        "env" in word or ("=" in word and not word.startswith("-") and before != "-p")
+        for before, word in zip(["", *words], words, strict=False)
+    )
 
 
 def redirect_target_nodes(statement):
@@ -199,7 +219,7 @@ def may_run_locally(command, cwd):
         words = memory_cap_scope.program_words(simple_command)
         if words_after_start(words, LINT_PROGRAMS) is not None:
             continue
-        before_program = simple_command[:len(simple_command) - len(words)]
+        before_program = simple_command[: len(simple_command) - len(words)]
         if sets_environment(before_program) or step.directory is None:
             return False
         word_nodes = [*step.statement.word_nodes, *redirect_target_nodes(step.statement)]

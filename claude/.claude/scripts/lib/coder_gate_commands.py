@@ -1,4 +1,5 @@
 """Recovery of direct test commands that fail before executing any tests."""
+
 import os
 import pathlib
 import re
@@ -13,7 +14,7 @@ from source_paths import is_runnable_test_file
 from test_run_output import vitest_test_counts
 
 # Only literal shell words: an argv round trip must not change expansion, redirection or compound commands.
-LITERAL_COMMAND = re.compile(r'''(?:[\w./:=,@%+ \t-]|'[^']*'|"[^"$`\\]*")*''')
+LITERAL_COMMAND = re.compile(r"""(?:[\w./:=,@%+ \t-]|'[^']*'|"[^"$`\\]*")*""")
 CACHE_FLAG = "--experimental.fsModuleCache"
 FILES_PLACEHOLDER = re.compile(r"\{(files|tests|jest-tests)(?::([^{}]*))?\}")
 
@@ -26,8 +27,9 @@ def vitest_run_without_module_cache(command):
         return None
     _, bare = check_scope.package_folder_split(words)
     program = os.path.basename(bare[0])
-    if ((program == "yarn" and bare[1:2] not in (["exec"], ["dlx"]))
-            or (program == "npm" and bare[1:3] != ["exec", "--"])):
+    if (program == "yarn" and bare[1:2] not in (["exec"], ["dlx"])) or (
+        program == "npm" and bare[1:3] != ["exec", "--"]
+    ):
         return None
     runner = check_scope.launched_runner([program, *bare[1:]])
     if runner[1:2] != ["run"] or os.path.basename(runner[0]) != "vitest":
@@ -41,16 +43,17 @@ def vitest_run_without_module_cache(command):
 
 def retry_stale_vitest(command, repo_root, environment, timeout, code, output):
     """Retry a zero-test missing import, keeping the first result unless the retry passed tests."""
-    if (timeout is None or code != 1 or "Cannot find module" not in output
-            or vitest_test_counts(output) != "no tests"):
+    if timeout is None or code != 1 or "Cannot find module" not in output or vitest_test_counts(output) != "no tests":
         return code, output
     retry = vitest_run_without_module_cache(command)
     if retry is None:
         return code, output
     # Merge streams before execution so a diagnostic cannot move after the runner's final summary.
     retry_code, retry_output = memory_cap_scope.run_capped_command(retry + " 2>&1", repo_root, environment, timeout)
-    if (re.search(r"\b[1-9]\d* passed\b", vitest_test_counts(retry_output))
-            and check_output.check_verdict(command, retry_code, retry_output) == check_output.PASSED):
+    if (
+        re.search(r"\b[1-9]\d* passed\b", vitest_test_counts(retry_output))
+        and check_output.check_verdict(command, retry_code, retry_output) == check_output.PASSED
+    ):
         return retry_code, retry_output
     return code, output  # Older Vitest may reject the flag, or the underlying failure may be real.
 
@@ -90,17 +93,23 @@ def fill_files(command, repo_root, *, base="HEAD", paths=None):
         return command
 
     directory = command_directory(command, repo_root)
-    changed_file_list = (script_utils.changed_files(directory, base) if paths is None
-                         else scoped_file_names(command, repo_root, directory, paths))
+    changed_file_list = (
+        script_utils.changed_files(directory, base)
+        if paths is None
+        else scoped_file_names(command, repo_root, directory, paths)
+    )
 
     filled_command = command
     for match in FILES_PLACEHOLDER.finditer(command):
         keeps_only_tests = match.group(1) != "files"
         counts_jest_tests_folder = match.group(1) == "jest-tests"
         suffixes = tuple(suffix for suffix in (match.group(2) or "").split(",") if suffix)
-        kept_files = [name for name in changed_file_list
-                      if (not suffixes or name.endswith(suffixes))
-                      and (not keeps_only_tests or is_runnable_test_file(name, counts_jest_tests_folder))]
+        kept_files = [
+            name
+            for name in changed_file_list
+            if (not suffixes or name.endswith(suffixes))
+            and (not keeps_only_tests or is_runnable_test_file(name, counts_jest_tests_folder))
+        ]
         if not kept_files:
             return None
         quoted_files = " ".join(shlex.quote(name) for name in kept_files)

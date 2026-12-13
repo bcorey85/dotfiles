@@ -16,6 +16,7 @@ step.
 Second job, outside `--live`: before the lock is read it prints deny_rule_check.print_report(), the deny rules the
 tracked settings hold and the live settings file lacks. Fails open: a failed import of it leaves the seed guard running.
 """
+
 import os
 import sys
 import time

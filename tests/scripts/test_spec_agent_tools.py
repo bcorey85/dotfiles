@@ -1,4 +1,5 @@
 """Checks that spec agent frontmatter declares the expected tool capabilities."""
+
 import re
 import unittest
 

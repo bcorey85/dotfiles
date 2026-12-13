@@ -36,8 +36,23 @@ import source_paths
 from plan_sections import RESEARCH_FILE_NAME, SPEC_FILE_NAME
 
 # Tells a bare `models.py` from a dotted name such as `Class.method`.
-SOURCE_SUFFIXES = (".py", ".go", ".rs", ".rb", ".java", ".kt", ".php", ".sql", ".sh", ".md", ".yaml", ".yml", ".toml",
-                   *source_paths.PACKAGE_SUFFIXES, *source_paths.UI_SUFFIXES)
+SOURCE_SUFFIXES = (
+    ".py",
+    ".go",
+    ".rs",
+    ".rb",
+    ".java",
+    ".kt",
+    ".php",
+    ".sql",
+    ".sh",
+    ".md",
+    ".yaml",
+    ".yml",
+    ".toml",
+    *source_paths.PACKAGE_SUFFIXES,
+    *source_paths.UI_SUFFIXES,
+)
 # A code span followed by a line citation: `name` :12, `name` (`path:12`), `name` (`:12-14`), `name` (12).
 RESEARCH_CITATION = re.compile(r"`(?P<code>[^`\n]+)`\s*(?:\(\s*`?(?:[\w./-]*:)?|:)\d+")
 IDENTIFIER = re.compile(r"^[A-Za-z_][\w.:]*")
@@ -48,9 +63,12 @@ LINE_CITATION = re.compile(r"^:(?P<line>\d+)(?:-\d+)?$")
 CLASS_NAME = re.compile(r"^(?P<cls>[A-Z]\w*)(?:\.(?P<method>\w+))?(?:\(.*\))?$")
 ENDPOINT_SUFFIX = re.compile(r"(List|Detail|View|ViewSet|Mixin|API)+$")
 CREATE_WORDS = re.compile(r"\b(create|creates|post|upload|uploads|perform_create|add|adds)\b", re.I)
-UPDATE_WORDS = re.compile(r"\b(update|updates|patch|patches|put|edit|edits|delete|deletes|destroy|destroys|"
-                          r"perform_update|perform_destroy|partial_update)\b", re.I)
-CONTEXT_WORD =re.compile(r"\bcontext\b", re.I)
+UPDATE_WORDS = re.compile(
+    r"\b(update|updates|patch|patches|put|edit|edits|delete|deletes|destroy|destroys|"
+    r"perform_update|perform_destroy|partial_update)\b",
+    re.I,
+)
+CONTEXT_WORD = re.compile(r"\bcontext\b", re.I)
 REASON_WORDS = 3
 
 
@@ -89,7 +107,7 @@ class Spec:
             raise InputError(f"{spec_path}:{failure['line']}: {failure['detail']}")
         if not spans:
             raise InputError(f"{spec_path}: no `## Phase <n>` section")
-        self.phases = [(phase_id, self.lines[span["start"]:span["end"]]) for phase_id, span in spans]
+        self.phases = [(phase_id, self.lines[span["start"] : span["end"]]) for phase_id, span in spans]
         self.phase_lines = [line for _, lines in self.phases for line in lines]
         self.exclusions = plan_sections.not_doing_items(self.lines)
         self.index = index
@@ -138,8 +156,12 @@ class Spec:
         pattern = word_pattern(name)
         if any(pattern.search(span) for line in self.phase_lines for span in script_utils.backticked_spans(line)):
             return True
-        return any(d.path == path and d.line <= line <= d.end
-                   for cited in self.citations.values() for path, line, _ in cited for d in definitions)
+        return any(
+            d.path == path and d.line <= line <= d.end
+            for cited in self.citations.values()
+            for path, line, _ in cited
+            for d in definitions
+        )
 
     def excluded(self, name):
         pattern = word_pattern(name)
@@ -199,8 +221,9 @@ def check_research(spec, index, research_text):
         if any(spec.placed(other) for other in handed_to):
             continue
         via = f", reaches {', '.join(model_calls[:4])}" if model_calls else ""
-        problems.append(f"research: `{name}` ({RESEARCH_FILE_NAME}:{number}{via}) is in no phase, "
-                        "nor is anything it reaches")
+        problems.append(
+            f"research: `{name}` ({RESEARCH_FILE_NAME}:{number}{via}) is in no phase, nor is anything it reaches"
+        )
     return problems
 
 
@@ -257,8 +280,12 @@ def names_write_path(lines, cls, words):
 
 def changed_classes(index, touched_by_phase, handlers):
     """The classes whose handler among `handlers` any phase cites."""
-    return {index.owner_class(definition) for touched in touched_by_phase.values() for definition in touched
-            if definition.kind == "def" and definition.name in handlers}
+    return {
+        index.owner_class(definition)
+        for touched in touched_by_phase.values()
+        for definition in touched
+        if definition.kind == "def" and definition.name in handlers
+    }
 
 
 def path_is_covered(index, spec, cls, changed, words):
@@ -267,8 +294,10 @@ def path_is_covered(index, spec, cls, changed, words):
 
 
 def parity_message(phase_id, cls, methods, path_text):
-    return (f"parity: Phase {phase_id} changes `{cls.name}` {', '.join(sorted(methods))} ({cls.place}) "
-            f"but no phase changes its {path_text}")
+    return (
+        f"parity: Phase {phase_id} changes `{cls.name}` {', '.join(sorted(methods))} ({cls.place}) "
+        f"but no phase changes its {path_text}"
+    )
 
 
 def read_only_classes(index, touched):
@@ -317,8 +346,10 @@ def context_problems(index, phase_id, phase_lines, touched):
         if any(CONTEXT_WORD.search(line) for line in naming):
             continue
         name = qualified_name(index, definition)
-        message = (f"context: Phase {phase_id} changes `{name}` ({definition.path}:{lines[0]}), "
-                   "which builds a serializer with no context")
+        message = (
+            f"context: Phase {phase_id} changes `{name}` ({definition.path}:{lines[0]}), "
+            "which builds a serializer with no context"
+        )
         problems.append(Finding(definition.place, name, message))
     return problems
 
@@ -327,8 +358,10 @@ def check_parity(spec, index):
     problems = []
     seen = set()
     touched_by_phase = {phase_id: touched_definitions(index, cited) for phase_id, cited in spec.citations.items()}
-    changed = ChangedClasses(changed_classes(index, touched_by_phase, python_surfaces.CREATE_HANDLERS),
-                             changed_classes(index, touched_by_phase, python_surfaces.UPDATE_HANDLERS))
+    changed = ChangedClasses(
+        changed_classes(index, touched_by_phase, python_surfaces.CREATE_HANDLERS),
+        changed_classes(index, touched_by_phase, python_surfaces.UPDATE_HANDLERS),
+    )
     for phase_id, phase_lines in spec.phases:
         touched = touched_by_phase[phase_id]
         found = parity_problems(index, spec, phase_id, touched, changed)
@@ -397,8 +430,11 @@ def main(argv=None):
     for problem in problems:
         print(problem)
     if problems:
-        print(f"{len(problems)} to place in a phase, or to exclude under What We're NOT Doing as "
-              "- `<name>`: <reason>; then rerun", file=sys.stderr)
+        print(
+            f"{len(problems)} to place in a phase, or to exclude under What We're NOT Doing as "
+            "- `<name>`: <reason>; then rerun",
+            file=sys.stderr,
+        )
         return 1
     print(f"{args.verb}: clean", file=sys.stderr)
     return 0

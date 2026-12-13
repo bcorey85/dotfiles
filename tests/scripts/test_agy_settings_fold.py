@@ -3,6 +3,7 @@
 Checks that the live settings fold into the repo copy without any HOME string, and that a HOME path outside
 the permission lists stops the fold with both files untouched.
 """
+
 import json
 import os
 import pathlib
@@ -13,9 +14,12 @@ import unittest
 
 from stubs import write_stub
 
-AGY_SETTINGS_FOLD = pathlib.Path(os.environ.get(
-    "AGY_SETTINGS_FOLD",
-    pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin" / "agy-settings-fold"))
+AGY_SETTINGS_FOLD = pathlib.Path(
+    os.environ.get(
+        "AGY_SETTINGS_FOLD",
+        pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin" / "agy-settings-fold",
+    )
+)
 
 SETTINGS_PATH = pathlib.Path(".gemini") / "antigravity-cli" / "settings.json"
 

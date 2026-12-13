@@ -1,5 +1,6 @@
 """Reading and writing ISO 8601 timestamps. Python 3.10's datetime.fromisoformat does not read a trailing Z, and
 reads a fraction only of exactly 3 or 6 digits; this module accepts any number of fraction digits."""
+
 import datetime
 import re
 

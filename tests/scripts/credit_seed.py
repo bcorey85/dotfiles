@@ -2,6 +2,7 @@
 
 `seed(gate_dir, findings_file, top, credits, rows)` replaces the credit store of `top` and the review-findings file.
 """
+
 import json
 import pathlib
 
@@ -13,13 +14,33 @@ def credit(at, by, merge_base):
 
 
 def run_row(session, date, run_id, branch, repo=REPO_NAME, **extra):
-    return {"kind": "run", "session": session, "date": date, "run_id": run_id, "branch": branch, "repo": repo,
-            "gate": "code-reviewer", "n_findings": 0, **extra}
+    return {
+        "kind": "run",
+        "session": session,
+        "date": date,
+        "run_id": run_id,
+        "branch": branch,
+        "repo": repo,
+        "gate": "code-reviewer",
+        "n_findings": 0,
+        **extra,
+    }
 
 
 def finding_row(session, date, finding_id, branch, file, line, repo=REPO_NAME, **extra):
-    return {"kind": "finding", "session": session, "date": date, "finding_id": finding_id, "branch": branch,
-            "repo": repo, "file": file, "line": line, "disposition": "fix", "actioned": "none", **extra}
+    return {
+        "kind": "finding",
+        "session": session,
+        "date": date,
+        "finding_id": finding_id,
+        "branch": branch,
+        "repo": repo,
+        "file": file,
+        "line": line,
+        "disposition": "fix",
+        "actioned": "none",
+        **extra,
+    }
 
 
 def seed(gate_dir, findings_file, top, credits, rows):

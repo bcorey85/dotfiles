@@ -1,4 +1,5 @@
 """Typed Bash AST parser backed by tree-sitter-bash (in-process wheel primary, CLI fallback)."""
+
 import functools
 import itertools
 import re
@@ -36,13 +37,28 @@ from bash_ast_words import (  # noqa: F401  (decode_ansi_c is re-exported)
 
 STRING_KINDS = frozenset({"string", "raw_string", "ansi_c_string", "translated_string"})
 SIMPLE_KINDS = {
-    "command": "command", "declaration_command": "declaration", "test_command": "test",
-    "variable_assignment": "assignment", "unset_command": "unset",
+    "command": "command",
+    "declaration_command": "declaration",
+    "test_command": "test",
+    "variable_assignment": "assignment",
+    "unset_command": "unset",
 }
-COMPOUND_KINDS = frozenset({
-    "subshell", "compound_statement", "function_definition", "if_statement", "while_statement", "until_statement",
-    "for_statement", "c_style_for_statement", "case_item",
-}) | SUBSTITUTION_KINDS
+COMPOUND_KINDS = (
+    frozenset(
+        {
+            "subshell",
+            "compound_statement",
+            "function_definition",
+            "if_statement",
+            "while_statement",
+            "until_statement",
+            "for_statement",
+            "c_style_for_statement",
+            "case_item",
+        }
+    )
+    | SUBSTITUTION_KINDS
+)
 CLAUSE_KINDS = frozenset({"do_group", "elif_clause", "else_clause"})
 NON_STATEMENT_FIELDS = frozenset({"variable", "value", "name", "initializer", "update"})
 UNREADABLE = "<unreadable>"
@@ -156,7 +172,7 @@ def unwrap_node(node):
 
 
 def _is_backgrounded(node, source_bytes, limit_end):
-    tail = source_bytes[node.end:limit_end].decode("utf-8", errors="replace").lstrip()
+    tail = source_bytes[node.end : limit_end].decode("utf-8", errors="replace").lstrip()
     return tail.startswith("&") and not tail.startswith("&&")
 
 
@@ -180,7 +196,7 @@ def flatten_list(node, source_bytes):
     non_comments = [c for c in core.children if c.kind != "comment"]
     if core.kind == "list" and len(non_comments) == 2:
         left, right = non_comments
-        raw_op = source_bytes[left.end:right.start].decode("utf-8", errors="replace").strip()
+        raw_op = source_bytes[left.end : right.start].decode("utf-8", errors="replace").strip()
         op = raw_op.split()[0] if raw_op else ""
         left_items = flatten_list(left, source_bytes)
         right_items = _wrap_trailing_redirects(node, flatten_list(right, source_bytes))
@@ -342,7 +358,7 @@ def _parse_substitution(source, start, limit):
     end = source.find(closer, start + 1, limit)
     while end >= 0:
         # One space per byte before it keeps every offset of the node equal to its offset in `source`.
-        alone = " " * start + source[start:end + 1].decode("utf-8", errors="replace")
+        alone = " " * start + source[start : end + 1].decode("utf-8", errors="replace")
         root = parse_bash(alone)
         if root is not None and not has_error(root):
             node = next(outer_substitutions(root.children), None)
@@ -403,7 +419,7 @@ class _Reader:
         cursor = low
         for comment in self.comments:
             if low <= comment.start and comment.end <= high:
-                pieces.append(self.source[cursor:comment.start])
+                pieces.append(self.source[cursor : comment.start])
                 cursor = comment.end
         pieces.append(self.source[cursor:high])
         return b"".join(pieces).decode("utf-8", errors="replace")
@@ -601,7 +617,7 @@ class _Reader:
             if UNREADABLE_GAP_TEXT.search(text):
                 self.failures.add(UNREADABLE_GAP)
                 continue
-            low = start + len(segment[:found.start()].encode("utf-8"))
+            low = start + len(segment[: found.start()].encode("utf-8"))
             high = low + len(text.encode("utf-8"))
             words.append(_Word(low, high, text, text, BashNode("word", low, high, text, "", ())))
         return words
@@ -760,10 +776,20 @@ class _Reader:
         kind = SIMPLE_KINDS[simple.node.kind] if simple.node is not None else "command"
         name_start = self.char(words[0].start) if words else -1
         return Statement(
-            index, self.take_operator(place), place.background, place.negated, kind, place.compound,
-            tuple(word.text for word in words), tuple(word.raw for word in words),
-            tuple(word.node for word in words), tuple(assignment for assignment, _node in simple.assignments),
-            name_start, tuple(scan.redirects), tuple(scan.heredocs), tuple(quoted),
+            index,
+            self.take_operator(place),
+            place.background,
+            place.negated,
+            kind,
+            place.compound,
+            tuple(word.text for word in words),
+            tuple(word.raw for word in words),
+            tuple(word.node for word in words),
+            tuple(assignment for assignment, _node in simple.assignments),
+            name_start,
+            tuple(scan.redirects),
+            tuple(scan.heredocs),
+            tuple(quoted),
             self.statement_span(words, assignment_nodes, scan.redirects, simple.wrapper),
         )
 
@@ -812,8 +838,16 @@ def read_command(text):
     if failure:
         return _unreadable(text, failure, root, comments)
     compounds = tuple(Compound(*entry) for entry in reader.compounds)
-    return ParsedCommand(text, True, "", tuple(reader.statements), compounds, comments, root,
-                         types.MappingProxyType(reader.node_statements))
+    return ParsedCommand(
+        text,
+        True,
+        "",
+        tuple(reader.statements),
+        compounds,
+        comments,
+        root,
+        types.MappingProxyType(reader.node_statements),
+    )
 
 
 def statement_at(parsed, node):
@@ -844,7 +878,7 @@ def code_text(parsed):
     pieces = []
     cursor = 0
     for cut in sorted(cuts):
-        pieces.append(parsed.text[cursor:max(cursor, cut.start)])
+        pieces.append(parsed.text[cursor : max(cursor, cut.start)])
         cursor = max(cursor, cut.end)
     pieces.append(parsed.text[cursor:])
     return "".join(pieces)
@@ -855,7 +889,7 @@ def word_quoted_positions(node):
     node_bytes = node.text.encode("utf-8")
 
     def char_in_node(offset):
-        return len(node_bytes[:offset - node.start].decode("utf-8", errors="replace"))
+        return len(node_bytes[: offset - node.start].decode("utf-8", errors="replace"))
 
     spans = []
     _collect_quoted(node, spans, False, char_in_node)

@@ -2,6 +2,7 @@
 file holds and the live settings file lacks is reported by name.
 
 Real files and a real git repo in a temporary folder; the hook runs by subprocess."""
+
 import json
 import os
 import pathlib
@@ -230,22 +231,31 @@ class DeniedRulesTest(unittest.TestCase):
 
 
 class CalibrationGuardWiringTest(DenyRuleFixture):
-    LOCK = json.dumps({"file": "src/a.ts", "backup_path": "/tmp/a.ts.bak", "class": "off-by-one",
-                       "ts": "2026-10-01T10:00:00Z", "kind": "calibrate"})
+    LOCK = json.dumps(
+        {
+            "file": "src/a.ts",
+            "backup_path": "/tmp/a.ts.bak",
+            "class": "off-by-one",
+            "ts": "2026-10-01T10:00:00Z",
+            "kind": "calibrate",
+        }
+    )
 
     def setUp(self):
         super().setUp()
         scripts = self.tracked_folder / "scripts"
         for folder in ("gates", "lib"):
-            shutil.copytree(toolkit_paths.SCRIPTS_DIR / folder, scripts / folder,
-                            ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(
+                toolkit_paths.SCRIPTS_DIR / folder, scripts / folder, ignore=shutil.ignore_patterns("__pycache__")
+            )
         self.guard = scripts / "gates" / "calibration_guard.py"
         self.commit_rules(RULES)
         self.write_live(RULES[1:2])
 
     def run_guard(self, *args, config_dir=None, lock=None):
-        environment = {key: value for key, value in os.environ.items()
-                       if key not in ("CLAUDE_CONFIG_DIR", "XDG_STATE_HOME")}
+        environment = {
+            key: value for key, value in os.environ.items() if key not in ("CLAUDE_CONFIG_DIR", "XDG_STATE_HOME")
+        }
         environment.update(HOME=str(self.home), TMPDIR=str(self.root))
         if config_dir is not None:
             environment["CLAUDE_CONFIG_DIR"] = str(config_dir)
@@ -253,8 +263,7 @@ class CalibrationGuardWiringTest(DenyRuleFixture):
             lock_path = self.home / ".local" / "state" / "claude-calibration" / "lock.json"
             lock_path.parent.mkdir(parents=True)
             lock_path.write_text(lock)
-        return subprocess.run([sys.executable, str(self.guard), *args], capture_output=True, text=True,
-                              env=environment)
+        return subprocess.run([sys.executable, str(self.guard), *args], capture_output=True, text=True, env=environment)
 
     def test_the_missing_rule_prints_and_the_exit_code_is_zero(self):
         finished = self.run_guard()

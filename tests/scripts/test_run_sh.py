@@ -1,5 +1,6 @@
 """Checks for tests/run.sh, the toolkit test run: a machine with no ruff must fail it, never skip the lint, and a
 failed step is named on the last line."""
+
 import os
 import pathlib
 import shutil
@@ -25,8 +26,9 @@ class RunShTest(unittest.TestCase):
 
     def test_a_missing_ruff_stops_the_run_before_any_test_with_how_to_install_it(self):
         bash_path = shutil.which("bash")
-        finished = subprocess.run([bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)},
-                                  capture_output=True, text=True, timeout=30)
+        finished = subprocess.run(
+            [bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)}, capture_output=True, text=True, timeout=30
+        )
 
         self.assertEqual(finished.returncode, 1)
         self.assertIn("ruff not installed: install it", finished.stderr)
@@ -37,8 +39,9 @@ class RunShTest(unittest.TestCase):
         write_stub(self.bin_dir / "python3", 'echo "3177 tests in 86 files, 0 failed"')
 
         bash_path = shutil.which("bash")
-        finished = subprocess.run([bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)},
-                                  capture_output=True, text=True, timeout=30)
+        finished = subprocess.run(
+            [bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)}, capture_output=True, text=True, timeout=30
+        )
 
         self.assertEqual(finished.returncode, 1)
         last_line = finished.stdout.splitlines()[-1]
@@ -49,7 +52,9 @@ class RunShTest(unittest.TestCase):
         write_stub(self.bin_dir / "ruff", "exit 0")
         self.record_file = self.bin_dir / "recorded"
         self.compare_stdin_file = self.bin_dir / "compare_stdin"
-        write_stub(self.bin_dir / "python3", f"""case "$*" in
+        write_stub(
+            self.bin_dir / "python3",
+            f"""case "$*" in
   *"review_gate_unchanged.py snapshot"*) echo SNAP; exit {snapshot_exit} ;;
   *"review_gate_unchanged.py compare"*)
     echo "compare $3" >> {self.record_file}
@@ -58,11 +63,13 @@ class RunShTest(unittest.TestCase):
     exit {compare_exit} ;;
   *parallel_tests.py*) echo "tests $TMPDIR" >> {self.record_file}; exit 0 ;;
   *) exit 0 ;;
-esac""")
+esac""",
+        )
 
         bash_path = shutil.which("bash")
-        return subprocess.run([bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)},
-                              capture_output=True, text=True, timeout=30)
+        return subprocess.run(
+            [bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)}, capture_output=True, text=True, timeout=30
+        )
 
     def test_a_leaked_gate_key_fails_the_run_and_the_tests_use_the_folder_the_gate_compares(self):
         finished = self.run_with_gate_stubs(snapshot_exit=0, compare_exit=1)
@@ -92,15 +99,19 @@ esac""")
         """Runs run.sh with a python3 stub that answers the scope question with `scope` and records the test run."""
         write_stub(self.bin_dir / "ruff", "exit 0")
         self.record_file = self.bin_dir / "recorded"
-        write_stub(self.bin_dir / "python3", f"""case "$*" in
+        write_stub(
+            self.bin_dir / "python3",
+            f"""case "$*" in
   *"changed_scope.py scope"*) echo {scope}; exit 0 ;;
   *"changed_scope.py kept"*) printf 'test_kept_a.py\\ntest_kept_b.py\\n'; exit 0 ;;
   *parallel_tests.py*) echo "tests $*" >> {self.record_file}; exit 0 ;;
   *) exit 0 ;;
-esac""")
+esac""",
+        )
         bash_path = shutil.which("bash")
-        return subprocess.run([bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)},
-                              capture_output=True, text=True, timeout=30)
+        return subprocess.run(
+            [bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)}, capture_output=True, text=True, timeout=30
+        )
 
     def test_a_markdown_only_change_runs_lint_and_only_the_prompt_reading_tests_and_says_so(self):
         finished = self.run_with_scope_stub("markdown-only")
@@ -123,15 +134,23 @@ esac""")
         and the parts call."""
         write_stub(self.bin_dir / "ruff", f"exit {ruff_exit}")
         self.record_file = self.bin_dir / "recorded"
-        write_stub(self.bin_dir / "python3", f"""case "$*" in
+        write_stub(
+            self.bin_dir / "python3",
+            f"""case "$*" in
   *"suite_receipt.py tree"*) echo TREE1; exit 0 ;;
   *"suite_receipt.py record"*) echo "$*" >> {self.record_file}; exit 0 ;;
   *"suite_parts.py"*) echo "$*" >> {self.record_file}; exit {parts_exit} ;;
   *) exit 0 ;;
-esac""")
+esac""",
+        )
         bash_path = shutil.which("bash")
-        return subprocess.run([bash_path, str(SCRIPT), *run_arguments], env={"PATH": str(self.bin_dir)},
-                              capture_output=True, text=True, timeout=30)
+        return subprocess.run(
+            [bash_path, str(SCRIPT), *run_arguments],
+            env={"PATH": str(self.bin_dir)},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
 
     def test_the_run_records_its_receipt_on_the_tree_taken_at_the_start_with_the_run_exit(self):
         cases = ((0, "--exit 0"), (1, "--exit 1"))
@@ -161,13 +180,17 @@ esac""")
     def test_duplicate_code_runs_once_not_twice(self):
         write_stub(self.bin_dir / "ruff", "exit 0")
         record_file = self.bin_dir / "duplicate_calls"
-        write_stub(self.bin_dir / "python3", f"""case "$*" in
+        write_stub(
+            self.bin_dir / "python3",
+            f"""case "$*" in
   *duplicate_code.py*) echo "$*" >> {record_file}; exit 0 ;;
   *) exit 0 ;;
-esac""")
+esac""",
+        )
         bash_path = shutil.which("bash")
-        finished = subprocess.run([bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)},
-                                  capture_output=True, text=True, timeout=30)
+        finished = subprocess.run(
+            [bash_path, str(SCRIPT)], env={"PATH": str(self.bin_dir)}, capture_output=True, text=True, timeout=30
+        )
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
         calls = record_file.read_text().splitlines() if record_file.exists() else []

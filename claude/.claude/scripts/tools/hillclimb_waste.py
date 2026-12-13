@@ -12,6 +12,7 @@ pages print them) and the moment's own cost. The last line names the moments fil
 moment already saved is not saved again.
 Exit codes: 0 done (also with no moment), 1 the run or a transcript of it cannot be read, or the moments could not be
 saved (named on stderr; the rest still prints), 2 a bad command line."""
+
 import argparse
 import pathlib
 import sys
@@ -46,8 +47,10 @@ def moment_line(label, moment):
         request = f"request {sum(moment.request_usage.values())} input tokens (usage)"
     item = f"item ~{moment.item_chars // CHARS_PER_TOKEN} tokens (chars/4)"
     detail = " ".join(moment.detail.split())
-    return (f"{moment.kind} | {label} | {rows} {moment.first_time}..{moment.last_time} | {what} | {detail} | "
-            f"{item}, {request}")
+    return (
+        f"{moment.kind} | {label} | {rows} {moment.first_time}..{moment.last_time} | {what} | {detail} | "
+        f"{item}, {request}"
+    )
 
 
 def ordered(labelled):
@@ -63,6 +66,7 @@ def section_lines(title, labelled):
 class RunScan(NamedTuple):
     """The labelled `(label, moment)` pairs of a run, the counts of transcripts read and not opened, of lines and of
     shell steps not read, and the names of transcripts that cannot be read."""
+
     labelled: list
     read: int
     not_opened: int
@@ -134,8 +138,9 @@ def save_moments(run_id, scanned):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog=SCRIPT, description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog=SCRIPT, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("run")
     parser.add_argument("--collapse-file", action="append", default=[], dest="collapse_files")
     args = parser.parse_args(argv)

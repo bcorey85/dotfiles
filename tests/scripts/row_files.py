@@ -4,6 +4,7 @@
 never touches the real `~/.claude` rows. `local_rows(env)` reads the review rows back, each with `_type` added,
 and `file_rows(env, variable)` reads one file by the variable that names it.
 """
+
 import json
 import pathlib
 

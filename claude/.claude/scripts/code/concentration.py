@@ -22,6 +22,7 @@ the file's last collapse pass, for the files the gate counts.
   concentration.py churn [<path>...]   only the churn lines: for the given paths, or with none for the repo's files
                                        with 5 or more fix commits. Prints that no file qualifies when none does.
 """
+
 import pathlib
 import re
 import sys
@@ -49,8 +50,9 @@ def concentration_gate(repo_dir, base):
     "distributed" or None. `split` is the added-line counts
     {"docs": n, "tests": n, "code": n}; `new_split` counts only the files the branch adds."""
     numstat_text = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", f"{base}...HEAD")
-    new_files_numstat = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=A",
-                                   f"{base}...HEAD")
+    new_files_numstat = git_output(
+        repo_dir, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=A", f"{base}...HEAD"
+    )
     moved = moved_added_lines(repo_dir, "--no-renames", f"{base}...HEAD")
     if numstat_text is None or new_files_numstat is None or moved is None:
         return None
@@ -135,12 +137,16 @@ def split_line(split, new_split):
 
 
 def gate_line(gate):
-    counts = (f"largest module {gate['module']} {gate['largest']} added lines (trigger {MODULE_TRIGGER_LINES}), "
-              f"branch {gate['branch']} added lines (trigger {BRANCH_TRIGGER_LINES}), moved lines left out")
+    counts = (
+        f"largest module {gate['module']} {gate['largest']} added lines (trigger {MODULE_TRIGGER_LINES}), "
+        f"branch {gate['branch']} added lines (trigger {BRANCH_TRIGGER_LINES}), moved lines left out"
+    )
     if gate["trigger"] is None:
         return f"Concentration gate: {counts}. Not triggered: no simplify run needed."
-    return (f"Concentration gate: {counts}. TRIGGERED ({gate['trigger']}): run `/refactor simplify {gate['module']}` "
-            "on that one module.")
+    return (
+        f"Concentration gate: {counts}. TRIGGERED ({gate['trigger']}): run `/refactor simplify {gate['module']}` "
+        "on that one module."
+    )
 
 
 def churn_lines(repo_dir, paths):
@@ -162,8 +168,10 @@ def main(argv):
 
     gate = concentration_gate(pathlib.Path.cwd(), argv[0])
     if gate is None:
-        sys.exit(f"concentration: git could not diff {argv[0]}...HEAD, so the counts cannot be computed. Give a base "
-                 "commit that exists in this repo.")
+        sys.exit(
+            f"concentration: git could not diff {argv[0]}...HEAD, so the counts cannot be computed. Give a base "
+            "commit that exists in this repo."
+        )
 
     print(gate_line(gate))
     print(split_line(gate["split"], gate["new_split"]))

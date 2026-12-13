@@ -1,5 +1,6 @@
 """close_pass_boxes.py: a plan's close-pass phases and their open criteria boxes.
 Owner of which boxes a close pass counts. Import it; never read those boxes another way."""
+
 import re
 
 import plan_format

@@ -2,6 +2,7 @@
 command line. Conditionals, includes, `define` blocks, pattern rules and make functions such as `$(shell ...)` are
 not evaluated; a reference to a function is left as written. An include or export line, a `define` block and a
 conditional line do not end the rule above them."""
+
 import dataclasses
 import pathlib
 import re
@@ -27,8 +28,18 @@ LINE_CONTINUATION = re.compile(r"[ \t]*\\\n[ \t]*")
 VARIABLE_ASSIGNMENT_ARGUMENT = re.compile(r"^[A-Za-z_][\w.\-]*[:?+]*=")
 # Options of make that take a value as the next word (or attached to a short option).
 SHORT_VALUE_OPTIONS = "CfIoWE"
-LONG_VALUE_OPTIONS = {"--directory", "--file", "--makefile", "--include-dir", "--old-file", "--assume-old",
-                      "--what-if", "--new-file", "--assume-new", "--eval"}
+LONG_VALUE_OPTIONS = {
+    "--directory",
+    "--file",
+    "--makefile",
+    "--include-dir",
+    "--old-file",
+    "--assume-old",
+    "--what-if",
+    "--new-file",
+    "--assume-new",
+    "--eval",
+}
 # -j and --jobs take a job count as the next word only when it is a whole number. -l and its long forms take the next
 # word as a load value whenever it starts with a digit or `.`, whatever follows (`-l 2x` consumes `2x`).
 JOB_COUNT = re.compile(r"^\d+$")
@@ -48,6 +59,7 @@ class MakeArguments:
     """What a make command line asks for: the directory its makefile is read from (relative to where make runs;
     "" when no -C), the -f files, the named targets, whether a NAME=value argument is present and whether an option
     such as -n makes it run no recipe."""
+
     directory: str = ""
     files: list = dataclasses.field(default_factory=list)
     targets: list = dataclasses.field(default_factory=list)
@@ -109,7 +121,7 @@ def read_short_options(words, word, index):
     # Walk a cluster such as `-sj4` or `-Csub`. Returns (the option that took a value, its value, the next index, the
     # letters before the one that took a value).
     for position, letter in enumerate(word[1:], start=1):
-        attached = word[position + 1:]
+        attached = word[position + 1 :]
         letters = word[1:position]
         if letter in SHORT_VALUE_OPTIONS:
             if attached:
@@ -253,8 +265,12 @@ class Makefile:
         def replacement(match):
             name = match.group(1) or match.group(2)
             if name is None:
-                automatic = {"@": target, "<": prerequisites[0] if prerequisites else "",
-                             "^": " ".join(prerequisites), "$": "$"}
+                automatic = {
+                    "@": target,
+                    "<": prerequisites[0] if prerequisites else "",
+                    "^": " ".join(prerequisites),
+                    "$": "$",
+                }
                 return automatic[match.group(3)]
             if FUNCTION_REFERENCE.search(name):
                 return match.group(0)

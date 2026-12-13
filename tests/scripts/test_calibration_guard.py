@@ -1,6 +1,7 @@
 """Checks for calibration_guard.py, the SessionStart hook that reports an unrestored calibration or mutation seed.
 
 Set HOOK_SCRIPTS_DIR to run against another directory of scripts."""
+
 import json
 import os
 import pathlib
@@ -14,8 +15,15 @@ import toolkit_paths
 
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or toolkit_paths.GATES_DIR) / "calibration_guard.py"
 
-FULL_LOCK = json.dumps({"file": "src/a.ts", "backup_path": "/tmp/a.ts.bak", "class": "off-by-one",
-                        "ts": "2026-10-01T10:00:00Z", "kind": "calibrate"})
+FULL_LOCK = json.dumps(
+    {
+        "file": "src/a.ts",
+        "backup_path": "/tmp/a.ts.bak",
+        "class": "off-by-one",
+        "ts": "2026-10-01T10:00:00Z",
+        "kind": "calibrate",
+    }
+)
 
 
 def run_hook(lock_text=None, old_lock_text=None, state_home=None, args=()):
@@ -24,8 +32,9 @@ def run_hook(lock_text=None, old_lock_text=None, state_home=None, args=()):
     with tempfile.TemporaryDirectory() as scratch:
         home = pathlib.Path(scratch) / "home"
         (home / ".claude").mkdir(parents=True)
-        environment = {key: value for key, value in os.environ.items()
-                       if key not in ("XDG_STATE_HOME", "CLAUDE_CONFIG_DIR")}
+        environment = {
+            key: value for key, value in os.environ.items() if key not in ("XDG_STATE_HOME", "CLAUDE_CONFIG_DIR")
+        }
         environment.update(HOME=str(home), TMPDIR=scratch)
         state_root = home / ".local" / "state"
         if state_home is not None:
@@ -91,8 +100,11 @@ class CalibrationGuardTest(unittest.TestCase):
     def test_unreadable_or_incomplete_lock_prints_placeholders_and_calibrate(self):
         placeholders = ['  cp "?" "?"\n', "CALIBRATION SEED"]
         cases = [
-            ("missing fields", "{}", ["A deliberate '?' mutation was applied at ? and may still be in:\n  ?\n",
-                                      *placeholders]),
+            (
+                "missing fields",
+                "{}",
+                ["A deliberate '?' mutation was applied at ? and may still be in:\n  ?\n", *placeholders],
+            ),
             ("invalid json", "not json", placeholders),
             ("empty file", "", ["A deliberate '' mutation was applied at  and may still be in:\n  \n"]),
             ("array", "[1]", placeholders),
@@ -147,8 +159,13 @@ class CalibrationGuardTest(unittest.TestCase):
 def owned_lock(owner_pid=None, age_seconds=60, worktree="/work/tree-b"):
     """A mutation lock written `age_seconds` ago by a run in `worktree`; owner_pid None leaves the field out."""
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age_seconds))
-    lock = {"file": "src/a.ts", "backup_path": "/state/backups/a.ts.bak", "class": "mutant: flip",
-            "ts": stamp, "kind": "mutation-test"}
+    lock = {
+        "file": "src/a.ts",
+        "backup_path": "/state/backups/a.ts.bak",
+        "class": "mutant: flip",
+        "ts": stamp,
+        "kind": "mutation-test",
+    }
     if worktree is not None:
         lock["worktree"] = worktree
     if owner_pid is not None:
@@ -181,8 +198,7 @@ class LiveLockTest(unittest.TestCase):
         lock["file"] = "src/it's $(x).ts"
         lock["backup_path"] = "/state/backups/a $(y).ts"
         _, text = run_hook(json.dumps(lock))
-        self.assertIn(
-            "  cp '/state/backups/a $(y).ts' '/work/tree-b/src/it'\"'\"'s $(x).ts'\n", text)
+        self.assertIn("  cp '/state/backups/a $(y).ts' '/work/tree-b/src/it'\"'\"'s $(x).ts'\n", text)
 
     def test_lock_older_than_the_timeout_is_stale_even_with_a_live_owner(self):
         _, text = run_hook(owned_lock(owner_pid=os.getpid(), age_seconds=2 * 60 * 60))

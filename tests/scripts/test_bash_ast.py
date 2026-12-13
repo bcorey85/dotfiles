@@ -206,8 +206,10 @@ class AndStepsTest(ReadCommandCase):
     def test_an_operator_inside_a_parenthesised_group_stays_in_its_step(self):
         cases = {
             "lint && (cd web && npm exec -- vitest run)": ["lint", "(cd web && npm exec -- vitest run)"],
-            "(cd web && npm test) && (cd api; pytest | tail || true)": ["(cd web && npm test)",
-                                                                       "(cd api; pytest | tail || true)"],
+            "(cd web && npm test) && (cd api; pytest | tail || true)": [
+                "(cd web && npm test)",
+                "(cd api; pytest | tail || true)",
+            ],
             "(a && b) | c": None,
             "(a && b) || c": None,
             "'(' && x": ["'('", "x"],
@@ -238,7 +240,7 @@ class AndStepsTest(ReadCommandCase):
 class ClosersJoinedTest(ReadCommandCase):
     def test_a_group_closer_after_a_semicolon_stays_in_its_group(self):
         parsed = self.read("{ a; } && b")
-        self.assertEqual("{ a; }", parsed.text[parsed.compounds[0].span.start:parsed.compounds[0].span.end])
+        self.assertEqual("{ a; }", parsed.text[parsed.compounds[0].span.start : parsed.compounds[0].span.end])
         self.assertEqual([(), ()], [s.compound[1:] for s in parsed.statements])
         self.assertEqual(1, len(parsed.statements[0].compound))
         self.assertEqual("&&", parsed.statements[1].operator)
@@ -246,7 +248,7 @@ class ClosersJoinedTest(ReadCommandCase):
     def test_a_redirect_after_a_group_closer_belongs_to_the_group_and_is_no_statement(self):
         parsed = self.read("( a ) 2>&1 && b")
         self.assertEqual([("a",), ("b",)], [s.words for s in parsed.statements])
-        self.assertEqual("( a )", parsed.text[parsed.compounds[0].span.start:parsed.compounds[0].span.end])
+        self.assertEqual("( a )", parsed.text[parsed.compounds[0].span.start : parsed.compounds[0].span.end])
 
     def test_words_after_a_list_redirect_join_the_last_command_not_its_substitution(self):
         parsed = self.read("cd x && git push origin $(git branch --show-current) 2>/dev/null --tags")
@@ -307,9 +309,7 @@ class CompoundCommandsTest(ReadCommandCase):
 
     def test_then_else_and_elif_are_parts_of_one_if_group(self):
         parsed = self.read("if x; then a; elif y; then b; else c; fi")
-        self.assertEqual(
-            ["condition", "then", "elif", "elif", "else"], [s.compound[0][1] for s in parsed.statements]
-        )
+        self.assertEqual(["condition", "then", "elif", "elif", "else"], [s.compound[0][1] for s in parsed.statements])
         self.assertEqual(1, len(parsed.compounds))
 
     def test_an_end_word_inside_a_subshell_keeps_the_loop_inside_it(self):
@@ -354,7 +354,7 @@ class DecodeAnsiCTest(unittest.TestCase):
                 self.assertEqual(bash_ast.decode_ansi_c(word), word)
 
     def test_a_code_point_in_range_decodes(self):
-        self.assertEqual(bash_ast.decode_ansi_c("\\U0010FFFF\\x41"), "\U0010FFFFA")
+        self.assertEqual(bash_ast.decode_ansi_c("\\U0010FFFF\\x41"), "\U0010ffffA")
 
 
 class HeredocBodyLineNumbersTest(ReadCommandCase):
@@ -412,8 +412,11 @@ class RedirectTargetWordsTest(ReadCommandCase):
 
 class HeredocSubstitutionTest(ReadCommandCase):
     def substituted(self, command):
-        return [statement.words for statement in self.read(command).statements
-                if any(kind in bash_ast.SUBSTITUTION_KINDS for kind, _part, _number in statement.compound)]
+        return [
+            statement.words
+            for statement in self.read(command).statements
+            if any(kind in bash_ast.SUBSTITUTION_KINDS for kind, _part, _number in statement.compound)
+        ]
 
     def test_a_substitution_in_an_unquoted_body_is_read(self):
         cases = {
@@ -443,7 +446,7 @@ class ReadCommandSkeletonTest(ReadCommandCase):
     def test_the_span_of_a_statement_in_non_ascii_text_slices_back_to_its_text(self):
         command = 'echo "héllo ✓" && ls é'
         parsed = self.read(command)
-        texts = [command[s.span.start:s.span.end] for s in parsed.statements]
+        texts = [command[s.span.start : s.span.end] for s in parsed.statements]
         self.assertEqual(['echo "héllo ✓"', "ls é"], texts)
 
 
@@ -460,10 +463,14 @@ class WheelCliParityTest(unittest.TestCase):
                 patch.start()
             for command in PARITY_COMMANDS:
                 parsed = bash_ast.read_command(command)
-                result[command] = (parsed.readable, parsed.unreadable_reason, [
-                    (s.operator, s.background, s.kind, s.words, s.raw_words, s.span, s.compound, s.redirect_pairs)
-                    for s in parsed.statements
-                ])
+                result[command] = (
+                    parsed.readable,
+                    parsed.unreadable_reason,
+                    [
+                        (s.operator, s.background, s.kind, s.words, s.raw_words, s.span, s.compound, s.redirect_pairs)
+                        for s in parsed.statements
+                    ],
+                )
         finally:
             if patch:
                 patch.stop()

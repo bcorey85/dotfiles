@@ -2,6 +2,7 @@
 first edit of it in a session.
 
 Set SETTLED_LESSONS_HOOK_SCRIPT to run against another copy, such as a staged one."""
+
 import json
 import os
 import pathlib
@@ -12,8 +13,9 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("SETTLED_LESSONS_HOOK_SCRIPT")
-                      or toolkit_paths.GATES_DIR / "settled_lessons_hook.py")
+SCRIPT = pathlib.Path(
+    os.environ.get("SETTLED_LESSONS_HOOK_SCRIPT") or toolkit_paths.GATES_DIR / "settled_lessons_hook.py"
+)
 
 PAGE = """---
 type: Agent
@@ -58,8 +60,9 @@ class SettledLessonsHookTest(unittest.TestCase):
     def run_hook(self, file_path, session="s1"):
         payload = {"session_id": session, "tool_name": "Edit", "tool_input": {"file_path": str(file_path)}}
         environment = dict(os.environ, HOME=str(self.home), AGENT_EVALS_DIR=str(self.evals))
-        finished = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps(payload), capture_output=True,
-                                  text=True, env=environment)
+        finished = subprocess.run(
+            [sys.executable, str(SCRIPT)], input=json.dumps(payload), capture_output=True, text=True, env=environment
+        )
         self.assertEqual(finished.returncode, 0, finished.stderr)
         return finished.stdout
 
@@ -72,8 +75,9 @@ class SettledLessonsHookTest(unittest.TestCase):
     def assert_shows(self, file_path, component):
         context = self.context_of(self.run_hook(file_path))
         first_line = context.splitlines()[0]
-        self.assertEqual(first_line, f"Settled results for {component}; do not retest or reverse these without new "
-                                     "evidence:")
+        self.assertEqual(
+            first_line, f"Settled results for {component}; do not retest or reverse these without new evidence:"
+        )
         self.assertIn(f"keep the rule {component}", context)
         self.assertIn("avoid the other thing", context)
         self.assertNotIn("a finding line", context)
@@ -121,8 +125,9 @@ class SettledLessonsHookTest(unittest.TestCase):
 
     def test_a_malformed_payload_exits_0_and_names_the_gate_on_stderr(self):
         environment = dict(os.environ, HOME=str(self.home), AGENT_EVALS_DIR=str(self.evals))
-        finished = subprocess.run([sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True,
-                                  env=environment)
+        finished = subprocess.run(
+            [sys.executable, str(SCRIPT)], input="not json", capture_output=True, text=True, env=environment
+        )
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stdout, "")
         self.assertTrue(finished.stderr.startswith("settled-lessons-hook: "), finished.stderr)

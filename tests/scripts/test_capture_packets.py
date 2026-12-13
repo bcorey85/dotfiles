@@ -1,4 +1,5 @@
 """Checks for capture_packets.py: the scrub, the secret filter, the category choice and where it writes."""
+
 import contextlib
 import importlib.util
 import io
@@ -15,8 +16,9 @@ spec = importlib.util.spec_from_file_location("capture_packets_under_test", str(
 capture_packets = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture_packets)
 
-CODER_REPORT = ("Done.\n\nBEHAVIOR: orders answer 409\nWHY: src/a.py 3-9 — the guard sits first\n"
-                "REVIEW: recommended — src/a.py")
+CODER_REPORT = (
+    "Done.\n\nBEHAVIOR: orders answer 409\nWHY: src/a.py 3-9 — the guard sits first\nREVIEW: recommended — src/a.py"
+)
 
 
 class CapturePacketsTest(unittest.TestCase):
@@ -27,8 +29,10 @@ class CapturePacketsTest(unittest.TestCase):
         self.out = self.root / "out"
 
     def write_tree(self, report):
-        row = {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "name": "SubagentHandback", "input": {"message": report}}]}}
+        row = {
+            "type": "assistant",
+            "message": {"content": [{"type": "tool_use", "name": "SubagentHandback", "input": {"message": report}}]},
+        }
         (self.root / "tree").mkdir(exist_ok=True)
         (self.root / "tree" / "main.jsonl").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -50,14 +54,17 @@ class CapturePacketsTest(unittest.TestCase):
         self.assertEqual(capture_packets.coder_categories(CODER_REPORT), ["coder-why", "coder-behavior"])
 
     def test_coder_categories_tell_a_found_plan_impact_block_from_the_bare_fallback_line(self):
-        found = ("Done.\n\nPLAN-IMPACT:\n  assumed: a\n  found: b\n  changes: c\n  acceptance_criteria: none\n"
-                 "  cause: plan\n")
+        found = (
+            "Done.\n\nPLAN-IMPACT:\n  assumed: a\n  found: b\n  changes: c\n  acceptance_criteria: none\n"
+            "  cause: plan\n"
+        )
         self.assertEqual(capture_packets.coder_categories(found), ["coder-plan-impact"])
         self.assertEqual(capture_packets.coder_categories("Done.\n\nPLAN-IMPACT: yes\n"), [])
 
     def test_coder_categories_catch_open_questions_only_when_a_question_is_listed(self):
-        self.assertEqual(capture_packets.coder_categories('OPEN QUESTIONS: ["which table?"]\n'),
-                         ["coder-open-questions"])
+        self.assertEqual(
+            capture_packets.coder_categories('OPEN QUESTIONS: ["which table?"]\n'), ["coder-open-questions"]
+        )
         self.assertEqual(capture_packets.coder_categories("OPEN QUESTIONS: none\n"), [])
 
     def test_a_slashed_eng_spec_marker_falls_into_coder_eng_spec(self):

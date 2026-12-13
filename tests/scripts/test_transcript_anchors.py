@@ -1,4 +1,5 @@
 """Tests for lib/transcript_anchors.py: which rows of a transcript are anchors, and why."""
+
 import json
 import pathlib
 import sys
@@ -63,10 +64,14 @@ class AnchorRowTests(unittest.TestCase):
             "missing result": ([result("ls: cannot access 'x'")], {1: {anchors.FAILED}}),
             "hook that spoke": ([hook(content="stop that")], {1: {anchors.HOOK}}),
             "quiet hook": ([hook(stdout="{}")], {}),
-            "oversized result": ([call("Read", file_path="/x"), result("x" * transcript_waste.OVERSIZED_CHARS)],
-                                 {1: {anchors.MECHANICAL}, 2: {anchors.MECHANICAL}}),
-            "delegation call and result": ([call("Agent"), result("done")],
-                                           {1: {anchors.DELEGATION}, 2: {anchors.DELEGATION}}),
+            "oversized result": (
+                [call("Read", file_path="/x"), result("x" * transcript_waste.OVERSIZED_CHARS)],
+                {1: {anchors.MECHANICAL}, 2: {anchors.MECHANICAL}},
+            ),
+            "delegation call and result": (
+                [call("Agent"), result("done")],
+                {1: {anchors.DELEGATION}, 2: {anchors.DELEGATION}},
+            ),
             "write": ([call("Edit", file_path="/x")], {1: {anchors.WRITE}}),
             "commit": ([bash("git commit -m x")], {1: {anchors.WRITE}}),
             "three lookups": (reads(3), {}),

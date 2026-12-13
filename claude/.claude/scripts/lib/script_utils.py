@@ -235,16 +235,16 @@ def run_command(command, cwd=None, stdin=None, timeout=None, env=None):
     return result.code, result.output
 
 
-def run_or_raise(argv, error_type, cwd=None, check=False, stdin=None, ok_codes=(0,), timeout=None, as_bytes=False,
-                env=None):
+def run_or_raise(
+    argv, error_type, cwd=None, check=False, stdin=None, ok_codes=(0,), timeout=None, as_bytes=False, env=None
+):
     """Run argv and return the CompletedProcess, its output decoded as UTF-8 with no newline translation (with
     as_bytes, stdin is bytes and stdout stays raw bytes). env, when given, is the child's whole environment. Raise
     error_type when argv cannot start or runs past `timeout` seconds and, with check, when its exit code is not in
     ok_codes, naming the command and its stderr, or its stdout when stderr is empty."""
     stdin_bytes = stdin if as_bytes or stdin is None else stdin.encode()
     try:
-        finished = subprocess.run(argv, cwd=cwd, input=stdin_bytes, capture_output=True, timeout=timeout,
-                                  env=env)
+        finished = subprocess.run(argv, cwd=cwd, input=stdin_bytes, capture_output=True, timeout=timeout, env=env)
     except OSError as error:
         raise error_type(f"cannot run {argv[0]}: {error}") from error
     except subprocess.TimeoutExpired as error:
@@ -372,7 +372,7 @@ def visible_text(line, in_comment):
         if in_comment and "-->" not in rest:
             return text, True
         if in_comment:
-            rest = rest[rest.find("-->") + 3:]
+            rest = rest[rest.find("-->") + 3 :]
             in_comment = False
             continue
         match = INLINE_CODE_OR_COMMENT_OPEN.search(rest)
@@ -380,11 +380,11 @@ def visible_text(line, in_comment):
             text += rest
             break
         if match.group(0) == "<!--":
-            text += rest[:match.start()]
+            text += rest[: match.start()]
             in_comment = True
         else:
-            text += rest[:match.end()]
-        rest = rest[match.end():]
+            text += rest[: match.end()]
+        rest = rest[match.end() :]
     return text, in_comment
 
 
@@ -422,7 +422,7 @@ def pop_option(arguments, flag):
         return arguments, None
     position = arguments.index(flag)
     value = arguments[position + 1] if position + 1 < len(arguments) else ""
-    return arguments[:position] + arguments[position + 2:], value
+    return arguments[:position] + arguments[position + 2 :], value
 
 
 def leading_env_assignments(command_lines):
@@ -444,7 +444,7 @@ def without_leading_env_assignments(command):
     it starts with none."""
     stripped = command.strip()
     leading = ENV_PREFIX.match(stripped)
-    return stripped[leading.end():] if leading else stripped
+    return stripped[leading.end() :] if leading else stripped
 
 
 def first_command_word(command):

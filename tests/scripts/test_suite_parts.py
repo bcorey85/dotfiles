@@ -1,5 +1,6 @@
 """Checks for tests/suite_parts.py: the parts of a scratch suite run every test once, the check of their reports fails
 when a part is absent, and a part whose tests fail exits non-zero."""
+
 import json
 import os
 import pathlib

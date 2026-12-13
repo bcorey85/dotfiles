@@ -1,4 +1,5 @@
 """nested_repo.find_nested_repo: the first folder under an ignored folder that holds a `.git` entry."""
+
 import os
 import pathlib
 import sys

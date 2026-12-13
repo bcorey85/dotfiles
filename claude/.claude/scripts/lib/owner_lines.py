@@ -1,5 +1,6 @@
 """owner_lines.py: the one reader of the owner-line format of the scripts CLAUDE.md (`SCRIPTS_CLAUDE_MD`), and the
 test for an edit that only adds or updates owner lines. This module owns the fact."""
+
 import re
 
 import protected_lines

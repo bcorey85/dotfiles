@@ -6,6 +6,7 @@ A joined command runs each part whatever an earlier part exited with. After each
 <code>` on its own line, and when any part failed it ends with `FAILED PARTS: <names>` and exits with the last failed
 part's code (a 127, tool not found, never replaces an earlier failure's code). The shell code uses only variables that
 zsh also allows to be set (`status` is read-only there)."""
+
 import collections
 import os
 import pathlib
@@ -42,11 +43,13 @@ def part_shell_lines(name, commands):
         raise ValueError(f"check part name {name!r} must match {PART_NAME.pattern}")
 
     step_command = " && ".join(commands)
-    record = (f'part_code=$?; printf "\\n{PART_LINE_WORD} {name} exit %s\\n" "$part_code"; '
-              f'[ "$part_code" -eq 0 ] || {{ '
-              f'[ "$part_code" -eq {COMMAND_NOT_FOUND_EXIT_CODE} ] && [ "$parts_exit" -ne 0 ] '
-              f'|| parts_exit=$part_code; '
-              f'failed_parts="$failed_parts {name}"; }}')
+    record = (
+        f'part_code=$?; printf "\\n{PART_LINE_WORD} {name} exit %s\\n" "$part_code"; '
+        f'[ "$part_code" -eq 0 ] || {{ '
+        f'[ "$part_code" -eq {COMMAND_NOT_FOUND_EXIT_CODE} ] && [ "$parts_exit" -ne 0 ] '
+        f"|| parts_exit=$part_code; "
+        f'failed_parts="$failed_parts {name}"; }}'
+    )
     return f"{{ {step_command}\n}}; {record}"
 
 
@@ -70,7 +73,7 @@ def failed_part_names(log_lines):
     names = []
     for line in log_lines:
         if line.startswith(FAILED_PARTS_MARKER):
-            names.extend(line[len(FAILED_PARTS_MARKER):].split())
+            names.extend(line[len(FAILED_PARTS_MARKER) :].split())
     return names
 
 

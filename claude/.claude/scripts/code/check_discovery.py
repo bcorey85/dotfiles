@@ -19,6 +19,7 @@ root's. An npm package's binary in a subfolder runs as `(cd <folder> && npm exec
 path and a docs path that is not package source select no folder.
 Several parts run each on its own (lib/check_parts.py) and the run fails when any failed.
 None when the repo's files give no command."""
+
 import json
 import pathlib
 import shlex
@@ -179,8 +180,11 @@ def python_part_commands(repo_dir, guesses_tests, env=None):
     """The ruff check and, when `guesses_tests`, the tests of a Python repo: `manage.py test` for a Django repo with
     no pytest-django settings, else pytest."""
     runs_django = (repo_dir / "manage.py").is_file() and not pytest_config.has_django_settings(repo_dir)
-    runs_pytest = bool(pytest_config.pytest_options(repo_dir)) or (repo_dir / "conftest.py").is_file() \
+    runs_pytest = (
+        bool(pytest_config.pytest_options(repo_dir))
+        or (repo_dir / "conftest.py").is_file()
         or (repo_dir / "tests").is_dir()
+    )
     if not (runs_django or runs_pytest):
         return []
 
@@ -250,17 +254,23 @@ def discovered_parts(repo_dir, changed_paths=None):
     own_tests = own_test_command(repo_dir)
     guesses_tests = own_tests is None
     declared_notes = notes_paths.reported_notes_list(repo_dir, "check-discovery") if changed_paths else ()
-    code_paths = [path for path in changed_paths or ()
-                  if not notes_paths.is_notes_path(path, declared_notes) and not source_paths.is_python_path(path)]
+    code_paths = [
+        path
+        for path in changed_paths or ()
+        if not notes_paths.is_notes_path(path, declared_notes) and not source_paths.is_python_path(path)
+    ]
     package_folders = nested_package_folders(repo_dir, code_paths)
     package_commands = package_part_commands(repo_dir, guesses_tests)
     if not package_commands:
-        step_source_paths = [path for path in code_paths
-                             if not source_paths.is_doc_path(path) or source_paths.is_package_path(path)]
+        step_source_paths = [
+            path for path in code_paths if not source_paths.is_doc_path(path) or source_paths.is_package_path(path)
+        ]
         step_package_folders = nested_package_folders(repo_dir, step_source_paths)
         package_commands = nested_package_part_commands(repo_dir, step_package_folders, guesses_tests)
-    parts = [CheckPart(PACKAGE_PART, package_commands),
-             CheckPart(PYTHON_PART, python_part_commands(repo_dir, guesses_tests))]
+    parts = [
+        CheckPart(PACKAGE_PART, package_commands),
+        CheckPart(PYTHON_PART, python_part_commands(repo_dir, guesses_tests)),
+    ]
     parts = [part for part in parts if part.commands]
     parts = parts_to_run(parts, changed_paths, declared_notes, package_folders)
     if own_tests:
@@ -299,5 +309,4 @@ def discovered_check_command(repo, changed_paths=None, left_out_steps=()):
     `left_out_steps` are taken out of each guessed part."""
     repo_dir = pathlib.Path(repo)
     make_check = makefile_target_command(repo_dir, CHECK_TARGET)
-    return (make_check or package_check_command(repo_dir)
-            or part_commands_check(repo_dir, changed_paths, left_out_steps))
+    return make_check or package_check_command(repo_dir) or part_commands_check(repo_dir, changed_paths, left_out_steps)

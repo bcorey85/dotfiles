@@ -1,4 +1,5 @@
 """Checks for directory_emptying_deletes.py: which directories a command's plain `rm` calls would empty."""
+
 import os
 import pathlib
 import shutil
@@ -38,8 +39,17 @@ class EmptiedDirectoriesTest(unittest.TestCase):
         return directory_emptying_deletes.emptied_directories(command, str(directory or self.root))
 
     def test_a_delete_that_names_every_entry_empties_the_folder(self):
-        for command in ("rm d/a d/b", "rm d/*", "rm -f d/a d/b", "rm -- d/a d/b", "rm d/a; rm d/b",
-                        "rm d/a && rm d/b", "timeout 5 rm d/a d/b", "/bin/rm d/a d/b", f"rm {self.folder}/a d/b"):
+        for command in (
+            "rm d/a d/b",
+            "rm d/*",
+            "rm -f d/a d/b",
+            "rm -- d/a d/b",
+            "rm d/a; rm d/b",
+            "rm d/a && rm d/b",
+            "timeout 5 rm d/a d/b",
+            "/bin/rm d/a d/b",
+            f"rm {self.folder}/a d/b",
+        ):
             with self.subTest(command=command):
                 self.assertEqual(self.emptied(command), [str(self.folder)])
 
@@ -105,7 +115,7 @@ class EmptiedDirectoriesTest(unittest.TestCase):
                 self.assertEqual(self.emptied(command), [str(self.folder)])
 
     def test_quotes_are_removed_from_a_target(self):
-        for command in ("rm \"d/a\" 'd/b'", "timeout 5 rm \"d/a\" d/b"):
+        for command in ("rm \"d/a\" 'd/b'", 'timeout 5 rm "d/a" d/b'):
             with self.subTest(command=command):
                 self.assertEqual(self.emptied(command), [str(self.folder)])
 
@@ -157,8 +167,13 @@ class EmptiedDirectoriesTest(unittest.TestCase):
         self.assertEqual(self.emptied("rm d/a d/b 2>/dev/null"), [str(self.folder)])
 
     def test_each_simple_command_of_a_step_is_read_on_its_own(self):
-        for command in ("echo $(rm d/a d/b)", "x=$(rm d/a d/b)", "echo $(rm d/a) && rm d/b", "rm d/a d/b|&cat",
-                        "rm d/a |& rm d/b"):
+        for command in (
+            "echo $(rm d/a d/b)",
+            "x=$(rm d/a d/b)",
+            "echo $(rm d/a) && rm d/b",
+            "rm d/a d/b|&cat",
+            "rm d/a |& rm d/b",
+        ):
             with self.subTest(command=command):
                 self.assertEqual(self.emptied(command), [str(self.folder)])
         self.assertEqual(self.emptied("rm d/a |& wc d/b"), [])

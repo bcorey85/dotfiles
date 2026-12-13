@@ -1,4 +1,5 @@
 """path_list.py: the grammar of a repo-root-relative path-list file and how an entry matches a path."""
+
 import sys
 import unittest
 
@@ -16,8 +17,25 @@ class PathListTests(unittest.TestCase):
     def test_entry_error_accepts_literals_and_rejects_the_rest(self):
         for good in ("a/", "a/b.py", "a b/c"):
             self.assertIsNone(path_list.entry_error(good), good)
-        for bad in ("*", "a?", "a[1]", "{a}", "a]", "a}", "$x", "`x`", "~", "a\\b", "/a", "./a", "a/./b", "a/../b",
-                    "..", "a//b", "a\nb"):
+        for bad in (
+            "*",
+            "a?",
+            "a[1]",
+            "{a}",
+            "a]",
+            "a}",
+            "$x",
+            "`x`",
+            "~",
+            "a\\b",
+            "/a",
+            "./a",
+            "a/./b",
+            "a/../b",
+            "..",
+            "a//b",
+            "a\nb",
+        ):
             self.assertIn(path_list.ENTRY_FORM, path_list.entry_error(bad) or "", repr(bad))
 
     def test_list_errors_name_the_line(self):

@@ -2,6 +2,7 @@
 
 Checks what the watcher logs and shows when the forked workspace is still open and when it is gone.
 """
+
 import json
 import os
 import pathlib
@@ -40,8 +41,18 @@ class HerdrWorktreeWatchTest(unittest.TestCase):
         self.main_checkout = self.root / "repo"
         self.main_checkout.mkdir()
         git(self.main_checkout, "init", "-q", "-b", "master")
-        git(self.main_checkout, "-c", "user.name=t", "-c", "user.email=t@t",
-            "commit", "-q", "--allow-empty", "-m", "base")
+        git(
+            self.main_checkout,
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "base",
+        )
         self.worktree = self.root / "repo-fork"
         git(self.main_checkout, "worktree", "add", "-q", "-b", "fork", str(self.worktree))
         self.log = self.main_checkout / ".git" / "worktrees" / "repo-fork" / "herdr-worktree-watch.log"
@@ -50,15 +61,20 @@ class HerdrWorktreeWatchTest(unittest.TestCase):
         self.bin_dir.mkdir()
         self.state_home = self.root / "state"
         self.herdr_calls = self.root / "herdr-calls"
-        write_stub(self.bin_dir / "herdr", f"""printf "%s\\n" "$*" >> {self.herdr_calls}
-exit 0""")
+        write_stub(
+            self.bin_dir / "herdr",
+            f"""printf "%s\\n" "$*" >> {self.herdr_calls}
+exit 0""",
+        )
 
     def recovery_lines(self, reopen=None, focus=""):
         """The numbered steps and the note on <ws> that the log holds for a fork session id of s1."""
         reopen = reopen or f"herdr worktree open --cwd {self.main_checkout} --path {self.worktree} --focus"
-        return [f"1. {reopen}",
-                f"2. {focus}herdr-dev --headless {self.worktree} <ws> s1 '{RESUME_PROMPT}'",
-                WORKSPACE_ID_NOTE]
+        return [
+            f"1. {reopen}",
+            f"2. {focus}herdr-dev --headless {self.worktree} <ws> s1 '{RESUME_PROMPT}'",
+            WORKSPACE_ID_NOTE,
+        ]
 
     def assert_recovery_steps(self, log_text, reopen=None, focus=""):
         log_lines = log_text.splitlines()
@@ -70,14 +86,20 @@ exit 0""")
     def stub_herdr_api(self, workspace_open, pane):
         workspace_command = "exit 0" if workspace_open else WORKSPACE_NOT_FOUND_COMMAND
         pane_command = "exit 1" if pane is None else f"echo '{pane}'"
-        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""case "$1 $2" in
     "pane get") {pane_command} ;;
     "workspace get") {workspace_command} ;;
-esac""")
+esac""",
+        )
 
     def run_watch(self, tuios=False, watch_seconds="0", parent_session="", lanes_cli=LANES_CLI):
-        env = {key: value for key, value in os.environ.items()
-               if key not in ("TUIOS_SOCKET", "HERDR_WORKTREE_WATCH_SECONDS")}
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("TUIOS_SOCKET", "HERDR_WORKTREE_WATCH_SECONDS")
+        }
         env["HOME"] = str(self.root)
         env["HERDR_LANES_CLI"] = str(lanes_cli)
         env["XDG_STATE_HOME"] = str(self.state_home)
@@ -86,21 +108,44 @@ esac""")
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
         if tuios:
             env["TUIOS_SOCKET"] = str(self.root / "tuios.sock")
-        return subprocess.run([str(HERDR_WORKTREE_WATCH), "w1", str(self.worktree), str(self.main_checkout), "w1:p1",
-                               parent_session],
-                              env=env, capture_output=True, text=True)
+        return subprocess.run(
+            [str(HERDR_WORKTREE_WATCH), "w1", str(self.worktree), str(self.main_checkout), "w1:p1", parent_session],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
 
     def add_lane(self):
         """A lane entry for the fork, as herdr-worktree writes it for a lane: no session id yet."""
         env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
-        subprocess.run(["python3", str(LANES_CLI), "add", "--name", "repo-fork", "--worktree", str(self.worktree),
-                        "--main-checkout", str(self.main_checkout), "--branch", "fork", "--reports-to", "boss"],
-                       input="the brief", env=env, check=True, capture_output=True, text=True)
+        subprocess.run(
+            [
+                "python3",
+                str(LANES_CLI),
+                "add",
+                "--name",
+                "repo-fork",
+                "--worktree",
+                str(self.worktree),
+                "--main-checkout",
+                str(self.main_checkout),
+                "--branch",
+                "fork",
+                "--reports-to",
+                "boss",
+            ],
+            input="the brief",
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
 
     def lane_session_id(self):
         env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
-        finished = subprocess.run(["python3", str(LANES_CLI), "get", "repo-fork"], env=env,
-                                  check=True, capture_output=True, text=True)
+        finished = subprocess.run(
+            ["python3", str(LANES_CLI), "get", "repo-fork"], env=env, check=True, capture_output=True, text=True
+        )
         return json.loads(finished.stdout)["entry"]["session_id"]
 
     def herdr_calls_text(self):
@@ -133,11 +178,35 @@ esac""")
     def test_an_entry_for_another_worktree_with_the_same_name_is_left_alone_and_the_manual_steps_stay(self):
         other_worktree = self.root / "other-clone" / "repo-fork"
         env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
-        subprocess.run(["python3", str(LANES_CLI), "add", "--name", "repo-fork", "--worktree", str(other_worktree),
-                        "--main-checkout", str(self.root / "other-clone"), "--branch", "fork", "--reports-to", "boss"],
-                       input="the brief", env=env, check=True, capture_output=True, text=True)
-        subprocess.run(["python3", str(LANES_CLI), "set-session", "repo-fork", "other-id"],
-                       env=env, check=True, capture_output=True, text=True)
+        subprocess.run(
+            [
+                "python3",
+                str(LANES_CLI),
+                "add",
+                "--name",
+                "repo-fork",
+                "--worktree",
+                str(other_worktree),
+                "--main-checkout",
+                str(self.root / "other-clone"),
+                "--branch",
+                "fork",
+                "--reports-to",
+                "boss",
+            ],
+            input="the brief",
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(
+            ["python3", str(LANES_CLI), "set-session", "repo-fork", "other-id"],
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
         self.stub_herdr_api(workspace_open=False, pane=PANE_WITH_SESSION)
 
         finished = self.run_watch()
@@ -170,9 +239,7 @@ esac""")
 
     def test_a_lane_file_that_cannot_be_read_is_logged_not_taken_for_no_entry(self):
         lanes_stub = self.root / "unreadable-lanes.py"
-        lanes_stub.write_text("import sys\n"
-                              "sys.stderr.write('bad lane file\\n')\n"
-                              "sys.exit(2)\n")
+        lanes_stub.write_text("import sys\nsys.stderr.write('bad lane file\\n')\nsys.exit(2)\n")
         self.stub_herdr_api(workspace_open=False, pane=PANE_WITH_SESSION)
 
         finished = self.run_watch(lanes_cli=lanes_stub)
@@ -196,10 +263,13 @@ esac""")
 
     def test_a_warning_before_the_not_found_reply_still_logs_the_recovery_steps(self):
         self.add_lane()
-        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""case "$1 $2" in
     "pane get") echo '{PANE_WITH_SESSION}' ;;
     "workspace get") echo 'WARN stale socket ignored' >&2; {WORKSPACE_NOT_FOUND_COMMAND} ;;
-esac""")
+esac""",
+        )
 
         finished = self.run_watch()
 
@@ -208,13 +278,15 @@ esac""")
 
     def test_an_entry_whose_session_id_cannot_be_stored_logs_one_line_and_keeps_the_manual_steps(self):
         lanes_stub = self.root / "stub-lanes.py"
-        lanes_stub.write_text("import sys\n"
-                              "if sys.argv[1] == 'get':\n"
-                              "    print('{\"entry\": {\"name\": \"repo-fork\", \"worktree\": \""
-                              f"{self.worktree}\", \"session_id\": \"\"}}}}')\n"
-                              "else:\n"
-                              "    sys.stderr.write('boom\\n')\n"
-                              "    sys.exit(1)\n")
+        lanes_stub.write_text(
+            "import sys\n"
+            "if sys.argv[1] == 'get':\n"
+            '    print(\'{"entry": {"name": "repo-fork", "worktree": "'
+            f'{self.worktree}", "session_id": ""}}}}\')\n'
+            "else:\n"
+            "    sys.stderr.write('boom\\n')\n"
+            "    sys.exit(1)\n"
+        )
         self.stub_herdr_api(workspace_open=False, pane=PANE_WITH_SESSION)
 
         finished = self.run_watch(lanes_cli=lanes_stub)
@@ -281,7 +353,9 @@ esac""")
     def test_a_session_id_reported_after_the_agent_appears_is_polled_for(self):
         pane_calls = self.root / "pane-calls"
         write_stub(self.bin_dir / "sleep", "exit 0")
-        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""case "$1 $2" in
     "pane get")
         echo x >> {pane_calls}
         if [ "$(wc -l < {pane_calls})" -ge 2 ]; then
@@ -290,7 +364,8 @@ esac""")
             echo '{PANE_WITHOUT_SESSION}'
         fi ;;
     "workspace get") {WORKSPACE_NOT_FOUND_COMMAND} ;;
-esac""")
+esac""",
+        )
 
         finished = self.run_watch(watch_seconds="5")
 
@@ -300,7 +375,9 @@ esac""")
     def test_the_parent_session_id_reported_first_is_polled_past_and_the_fork_id_is_logged(self):
         pane_calls = self.root / "pane-calls"
         write_stub(self.bin_dir / "sleep", "exit 0")
-        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""case "$1 $2" in
     "pane get")
         echo x >> {pane_calls}
         if [ "$(wc -l < {pane_calls})" -ge 3 ]; then
@@ -309,7 +386,8 @@ esac""")
             echo '{PARENT_PANE}'
         fi ;;
     "workspace get") {WORKSPACE_NOT_FOUND_COMMAND} ;;
-esac""")
+esac""",
+        )
 
         finished = self.run_watch(watch_seconds="5", parent_session="parent1")
 
@@ -346,10 +424,13 @@ esac""")
         # Each poll takes a second; the sleeps are instant. A sleep-counting loop would poll 4 times.
         pane_calls = self.root / "pane-calls"
         write_stub(self.bin_dir / "sleep", "exit 0")
-        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""case "$1 $2" in
     "pane get") echo x >> {pane_calls}; /bin/sleep 1; echo '{PANE_WITHOUT_SESSION}' ;;
     "workspace get") exit 0 ;;
-esac""")
+esac""",
+        )
 
         finished = self.run_watch(watch_seconds="3")
 
@@ -364,14 +445,17 @@ esac""")
                 finished = self.run_watch(watch_seconds=bad_value)
 
                 self.assertEqual(finished.returncode, 1)
-                self.assertIn(f"HERDR_WORKTREE_WATCH_SECONDS must be a whole number of seconds, got: {bad_value}",
-                              finished.stderr)
+                self.assertIn(
+                    f"HERDR_WORKTREE_WATCH_SECONDS must be a whole number of seconds, got: {bad_value}", finished.stderr
+                )
 
     def test_a_session_id_found_after_one_poll_leaves_the_rest_of_the_wait_to_sleep(self):
         sleep_args = self.root / "sleep-args"
         pane_calls = self.root / "pane-calls"
         write_stub(self.bin_dir / "sleep", f'echo "$*" >> {sleep_args}')
-        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""case "$1 $2" in
     "pane get")
         echo x >> {pane_calls}
         if [ "$(wc -l < {pane_calls})" -ge 2 ]; then
@@ -380,7 +464,8 @@ esac""")
             echo '{PANE_WITHOUT_SESSION}'
         fi ;;
     "workspace get") exit 0 ;;
-esac""")
+esac""",
+        )
 
         finished = self.run_watch(watch_seconds="5")
 
@@ -400,8 +485,10 @@ esac""")
         finished = self.run_watch()
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertIn(f"1. herdr worktree open --cwd {str(spaced).replace(' ', chr(92) + ' ')} --path",
-                      self.log.read_text().splitlines()[1])
+        self.assertIn(
+            f"1. herdr worktree open --cwd {str(spaced).replace(' ', chr(92) + ' ')} --path",
+            self.log.read_text().splitlines()[1],
+        )
 
     def test_under_tuios_no_notification_is_shown_and_step_one_creates_the_workspace_through_herdr_api(self):
         self.stub_herdr_api(workspace_open=False, pane=PANE_WITH_SESSION)
@@ -416,10 +503,13 @@ esac""")
         self.assertNotIn("notification", self.herdr_calls_text())
 
     def test_a_workspace_check_that_fails_for_another_reason_is_not_reported_as_closed(self):
-        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""case "$1 $2" in
     "pane get") echo '{PANE_WITH_SESSION}' ;;
     "workspace get") echo '{{"error":{{"code":"server_unavailable"}}}}' >&2; exit 1 ;;
-esac""")
+esac""",
+        )
 
         finished = self.run_watch()
 
@@ -434,8 +524,12 @@ esac""")
         library = SCRIPT_LIB_DIR / "capture-apart.bash"
         env = {**os.environ, "PATH": f"{self.bin_dir}:{os.environ['PATH']}"}
 
-        finished = subprocess.run(["bash", "-c", 'source "$1"; capture_apart echo hi; echo "$?|$captured_err"', "bash",
-                                   str(library)], env=env, capture_output=True, text=True)
+        finished = subprocess.run(
+            ["bash", "-c", 'source "$1"; capture_apart echo hi; echo "$?|$captured_err"', "bash", str(library)],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
 
         self.assertEqual(finished.stdout.strip(), "1|capture_apart: mktemp failed")
 

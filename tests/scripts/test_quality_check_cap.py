@@ -1,4 +1,5 @@
 """Checks for quality_check_cap.py: caps a quality check at one re-run per edit."""
+
 import json
 import os
 import pathlib
@@ -16,8 +17,12 @@ import memory_cap_scope
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIVE_SCRIPTS_DIR = toolkit_paths.GATES_DIR
-SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "quality_check_cap.py").exists()
-                                                             else LIVE_SCRIPTS_DIR)) / "quality_check_cap.py"
+SCRIPT = (
+    pathlib.Path(
+        os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "quality_check_cap.py").exists() else LIVE_SCRIPTS_DIR)
+    )
+    / "quality_check_cap.py"
+)
 DENY_START = "[quality-check-cap] '"
 TICK = 0.03
 
@@ -33,8 +38,13 @@ class QualityCheckCapTest(unittest.TestCase):
         self.state_root = self.home / ".claude" / "state" / "quality-check"
 
     def fire(self, event, tool="Bash", command=None, session="s1", cwd=None, env_extra=None, **extra):
-        payload = {"hook_event_name": event, "tool_name": tool, "session_id": session,
-                   "cwd": str(cwd or self.work), "tool_input": {}}
+        payload = {
+            "hook_event_name": event,
+            "tool_name": tool,
+            "session_id": session,
+            "cwd": str(cwd or self.work),
+            "tool_input": {},
+        }
         if command is not None:
             payload["tool_input"]["command"] = command
         payload.update(extra)
@@ -46,8 +56,9 @@ class QualityCheckCapTest(unittest.TestCase):
     def fire_raw(self, stdin, env_extra=None):
         env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "TMPDIR": str(self.tmp)}
         env.update(env_extra or {})
-        return subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True,
-                              env=env, cwd=str(self.work))
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True, env=env, cwd=str(self.work)
+        )
 
     def pre(self, command, **options):
         return self.fire("PreToolUse", command=command, **options)
@@ -83,13 +94,20 @@ class QualityCheckCapTest(unittest.TestCase):
         self.assert_allowed(self.pre("pytest -q"))
         self.assert_allowed(self.post("pytest -q"))
         reason = self.assert_denied(self.pre("pytest -q"))
-        self.assertTrue(reason.startswith(DENY_START + "pytest -q' already ran this session and nothing has been "
-                                          "edited since."), reason)
+        self.assertTrue(
+            reason.startswith(DENY_START + "pytest -q' already ran this session and nothing has been edited since."),
+            reason,
+        )
         self.assertNotIn("#skip-quality-cap", reason)
 
     def test_a_check_check_scope_reads_through_a_wrapper_or_by_crate_is_capped(self):
-        for command in ("python3 -m pytest", "cargo nextest run", "cargo test -p core", "cargo test --tests",
-                        "npm test update"):
+        for command in (
+            "python3 -m pytest",
+            "cargo nextest run",
+            "cargo test -p core",
+            "cargo test --tests",
+            "npm test update",
+        ):
             with self.subTest(command=command):
                 self.post(command)
                 self.assert_denied(self.pre(command))
@@ -181,10 +199,31 @@ class QualityCheckCapTest(unittest.TestCase):
         self.assertEqual(self.state_files(), [])
 
     def test_check_names_are_recognised(self):
-        for command in ("npm run lint", "pnpm test", "yarn typecheck", "bun run build", "jest", "vitest run",
-                        "tsc --noEmit", "eslint .", "mypy src", "go test ./...", "go vet", "golangci-lint run",
-                        "cargo clippy", "make check", "bundle exec rspec", "rspec", "phpunit", "dotnet test",
-                        "mvn test", "gradle test", "shellcheck a.sh", "luacheck .", "stylua ."):
+        for command in (
+            "npm run lint",
+            "pnpm test",
+            "yarn typecheck",
+            "bun run build",
+            "jest",
+            "vitest run",
+            "tsc --noEmit",
+            "eslint .",
+            "mypy src",
+            "go test ./...",
+            "go vet",
+            "golangci-lint run",
+            "cargo clippy",
+            "make check",
+            "bundle exec rspec",
+            "rspec",
+            "phpunit",
+            "dotnet test",
+            "mvn test",
+            "gradle test",
+            "shellcheck a.sh",
+            "luacheck .",
+            "stylua .",
+        ):
             self.post(command)
             self.assert_denied(self.pre(command))
         for command in ("npm install", "echo pytest", "go build", "make all", "pytestx"):
@@ -195,9 +234,14 @@ class QualityCheckCapTest(unittest.TestCase):
 
     def test_wrappers_redirects_and_spacing_do_not_change_the_key(self):
         self.post("pytest   tests/a.py")
-        for command in ("time pytest tests/a.py", "npx pytest tests/a.py",
-                        "pytest tests/a.py > /tmp/check.log 2>&1",
-                        "pytest tests/a.py 2>&1", "pytest tests/a.py | tail -5", "pytest tests/a.py;"):
+        for command in (
+            "time pytest tests/a.py",
+            "npx pytest tests/a.py",
+            "pytest tests/a.py > /tmp/check.log 2>&1",
+            "pytest tests/a.py 2>&1",
+            "pytest tests/a.py | tail -5",
+            "pytest tests/a.py;",
+        ):
             self.assert_denied(self.pre(command))
         self.assert_allowed(self.pre("pytest tests/b.py"))
 
@@ -224,8 +268,10 @@ class QualityCheckCapTest(unittest.TestCase):
         self.assert_denied(self.pre(f"{capped_prefix} pytest tests/y.py"))
 
     def test_a_quoted_systemd_run_option_value_shares_the_plain_key(self):
-        for capped_prefix in ('systemd-run --user --scope -p "Description=unit tests"',
-                              "systemd-run --user --scope -p 'MemoryMax=8G' -p MemorySwapMax=0"):
+        for capped_prefix in (
+            'systemd-run --user --scope -p "Description=unit tests"',
+            "systemd-run --user --scope -p 'MemoryMax=8G' -p MemorySwapMax=0",
+        ):
             with self.subTest(capped_prefix=capped_prefix):
                 self.edit()
                 self.post(f"{capped_prefix} pytest tests/x.py")
@@ -268,7 +314,7 @@ class QualityCheckCapTest(unittest.TestCase):
 
     def test_a_heredoc_body_naming_a_check_is_not_a_run_of_it(self):
         self.post("pytest tests/test_x.py")
-        pr_create = ("gh pr create --title t --body \"$(cat <<'EOF'\n## Test plan\npytest tests/test_x.py\nEOF\n)\"")
+        pr_create = "gh pr create --title t --body \"$(cat <<'EOF'\n## Test plan\npytest tests/test_x.py\nEOF\n)\""
         self.assert_allowed(self.pre(pr_create))
         self.post(pr_create)
         self.assertEqual(len(self.state_files()), 1)
@@ -300,19 +346,24 @@ class QualityCheckCapTest(unittest.TestCase):
 
     def test_a_check_whose_redirect_could_not_be_opened_never_ran_and_is_not_recorded(self):
         ruff = "ruff check a.py"
-        self.fire("PostToolUseFailure", command=ruff + " > gone/ruff.log 2>&1",
-                  error="Exit code 1\nzsh: no such file or directory: gone/ruff.log")
+        self.fire(
+            "PostToolUseFailure",
+            command=ruff + " > gone/ruff.log 2>&1",
+            error="Exit code 1\nzsh: no such file or directory: gone/ruff.log",
+        )
         self.post(ruff + " &> " + str(self.tmp / "gone" / "ruff.log") + "; true")
         self.assertEqual(self.run_records(), [])
         self.assert_allowed(self.pre(ruff + " > /tmp/check.log 2>&1"))
         self.assert_allowed(self.pre(ruff))
 
     def test_a_check_that_stopped_on_a_missing_path_never_ran_and_is_not_recorded(self):
-        errors = {"ruff check $FILES": "Exit code 1\nE902 No such file or directory (os error 2)\n"
-                                       "--> a.py b.py:1:1\n\nFound 1 error.",
-                  "ruff check $PY_FILES": "Exit code 1\na.py b.py:1:1: E902 No such file or directory (os error 2)",
-                  "pytest $TESTS": "Exit code 4\nERROR: file or directory not found: t1.py t2.py",
-                  "mypy $SRC": "Exit code 2\nmypy: can't read file 'a.py b.py': No such file or directory"}
+        errors = {
+            "ruff check $FILES": "Exit code 1\nE902 No such file or directory (os error 2)\n"
+            "--> a.py b.py:1:1\n\nFound 1 error.",
+            "ruff check $PY_FILES": "Exit code 1\na.py b.py:1:1: E902 No such file or directory (os error 2)",
+            "pytest $TESTS": "Exit code 4\nERROR: file or directory not found: t1.py t2.py",
+            "mypy $SRC": "Exit code 2\nmypy: can't read file 'a.py b.py': No such file or directory",
+        }
         for command, error in errors.items():
             with self.subTest(command=command):
                 self.fire("PostToolUseFailure", command=command, error=error)
@@ -321,8 +372,11 @@ class QualityCheckCapTest(unittest.TestCase):
     def test_a_check_whose_redirect_opened_or_cannot_be_resolved_is_recorded(self):
         (self.work / "logs").mkdir()
         (self.work / "logs" / "ruff.log").write_text("")
-        for command in ("ruff check a.py > logs/ruff.log 2>&1", "ruff check b.py > $LOG_DIR/ruff.log",
-                        "ruff check c.py 2>/dev/null"):
+        for command in (
+            "ruff check a.py > logs/ruff.log 2>&1",
+            "ruff check b.py > $LOG_DIR/ruff.log",
+            "ruff check c.py 2>/dev/null",
+        ):
             with self.subTest(command=command):
                 self.fire("PostToolUseFailure", command=command, error="Exit code 1")
                 self.assert_denied(self.pre(command))
@@ -400,29 +454,45 @@ class QualityCheckCapTest(unittest.TestCase):
                 self.assert_denied(self.pre("make test", **agent))
 
     def test_a_timeout_records_nothing(self):
-        self.fire("PostToolUseFailure", command="pytest", error="Exit code 143\n\nCommand timed out after 2m 0s",
-                  is_interrupt=False, tool_use_id="toolu_01", duration_ms=120000)
+        self.fire(
+            "PostToolUseFailure",
+            command="pytest",
+            error="Exit code 143\n\nCommand timed out after 2m 0s",
+            is_interrupt=False,
+            tool_use_id="toolu_01",
+            duration_ms=120000,
+        )
         self.assertEqual(self.state_files(), [])
         self.assert_allowed(self.pre("pytest"))
 
     def test_a_failure_whose_output_quotes_the_timeout_text_is_still_recorded(self):
-        self.fire("PostToolUseFailure", command="pytest", is_interrupt=False, tool_use_id="toolu_01", duration_ms=900,
-                  error="Exit code 1\nFAILED test_runner.py::test_timeout - AssertionError: "
-                        "'Command timed out after 5s'")
+        self.fire(
+            "PostToolUseFailure",
+            command="pytest",
+            is_interrupt=False,
+            tool_use_id="toolu_01",
+            duration_ms=900,
+            error="Exit code 1\nFAILED test_runner.py::test_timeout - AssertionError: 'Command timed out after 5s'",
+        )
         self.assert_denied(self.pre("pytest"))
 
     def test_a_command_not_found_records_nothing(self):
         for code in (126, 127):
             with self.subTest(code=code):
-                self.fire("PostToolUseFailure", command="ruff check src", is_interrupt=False,
-                          error=f"Exit code {code}\nzsh: command not found: ruff")
+                self.fire(
+                    "PostToolUseFailure",
+                    command="ruff check src",
+                    is_interrupt=False,
+                    error=f"Exit code {code}\nzsh: command not found: ruff",
+                )
                 records = [name for name in self.state_files() if not name.endswith(".start")]
                 self.assertEqual(records, [])
                 self.assert_allowed(self.pre("ruff check src"))
 
     def test_a_missing_tool_line_without_an_exit_code_line_records_nothing(self):
-        self.fire("PostToolUseFailure", command="ruff check src", is_interrupt=False,
-                  error="zsh: command not found: ruff")
+        self.fire(
+            "PostToolUseFailure", command="ruff check src", is_interrupt=False, error="zsh: command not found: ruff"
+        )
         records = [name for name in self.state_files() if not name.endswith(".start")]
         self.assertEqual(records, [])
         self.assert_allowed(self.pre("ruff check src"))
@@ -442,8 +512,10 @@ class QualityCheckCapTest(unittest.TestCase):
                 self.assert_allowed(self.pre(command))
 
     def test_a_failed_run_with_only_an_import_traceback_and_no_runner_summary_records_nothing(self):
-        error = ("Exit code 2\nTraceback (most recent call last):\n  File \"tests/test_x.py\", line 1, in <module>\n"
-                 "    import requests_missing_dep\nModuleNotFoundError: No module named 'requests_missing_dep'")
+        error = (
+            'Exit code 2\nTraceback (most recent call last):\n  File "tests/test_x.py", line 1, in <module>\n'
+            "    import requests_missing_dep\nModuleNotFoundError: No module named 'requests_missing_dep'"
+        )
         self.fire("PostToolUseFailure", command="pytest tests/test_x.py", error=error)
         self.assertEqual(self.run_records(), [])
         self.assert_allowed(self.pre("pytest tests/test_x.py"))
@@ -452,8 +524,10 @@ class QualityCheckCapTest(unittest.TestCase):
         repo = self.make_repo()
         (repo / "localpkg").mkdir()
         (repo / "sub").mkdir()
-        error = ("Exit code 2\nTraceback (most recent call last):\n  File \"tests/test_x.py\", line 1, in <module>\n"
-                 "    import localpkg.core\nModuleNotFoundError: No module named 'localpkg.core'")
+        error = (
+            'Exit code 2\nTraceback (most recent call last):\n  File "tests/test_x.py", line 1, in <module>\n'
+            "    import localpkg.core\nModuleNotFoundError: No module named 'localpkg.core'"
+        )
         self.fire("PostToolUseFailure", command="pytest tests/test_x.py", cwd=repo / "sub", error=error)
         self.assertEqual(len(self.run_records()), 1)
         self.assert_denied(self.pre("pytest tests/test_x.py", cwd=repo / "sub"))
@@ -470,8 +544,10 @@ class QualityCheckCapTest(unittest.TestCase):
         self.assert_denied(self.pre("pytest tests"))
 
     def test_a_failed_run_with_a_runner_summary_is_recorded_beside_an_import_traceback_line(self):
-        error = ("Exit code 1\nModuleNotFoundError: No module named 'requests_missing_dep'\n"
-                 "FAILED tests/test_x.py::test_a - AssertionError\n== 1 failed in 0.10s ==")
+        error = (
+            "Exit code 1\nModuleNotFoundError: No module named 'requests_missing_dep'\n"
+            "FAILED tests/test_x.py::test_a - AssertionError\n== 1 failed in 0.10s =="
+        )
         self.fire("PostToolUseFailure", command="pytest tests/test_x.py", error=error)
         self.assert_denied(self.pre("pytest tests/test_x.py"))
 
@@ -488,16 +564,26 @@ class QualityCheckCapTest(unittest.TestCase):
         self.assert_denied(self.pre(command))
 
     def test_an_interrupted_run_records_nothing(self):
-        payload = {"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "session_id": "s1",
-                   "cwd": str(self.work), "tool_input": {"command": "pytest"}, "is_interrupt": True,
-                   "error": "Exit code 1\n[Request interrupted by user for tool use]"}
+        payload = {
+            "hook_event_name": "PostToolUseFailure",
+            "tool_name": "Bash",
+            "session_id": "s1",
+            "cwd": str(self.work),
+            "tool_input": {"command": "pytest"},
+            "is_interrupt": True,
+            "error": "Exit code 1\n[Request interrupted by user for tool use]",
+        }
         self.fire_raw(json.dumps(payload))
         self.assertEqual(self.state_files(), [])
         self.assert_allowed(self.pre("pytest"))
 
     def test_the_same_failure_without_the_interrupt_flag_is_recorded(self):
-        self.fire("PostToolUseFailure", command="pytest", is_interrupt=False,
-                  error="Exit code 1\n[Request interrupted by user for tool use]")
+        self.fire(
+            "PostToolUseFailure",
+            command="pytest",
+            is_interrupt=False,
+            error="Exit code 1\n[Request interrupted by user for tool use]",
+        )
         self.assert_denied(self.pre("pytest"))
 
     def test_a_run_ended_by_a_signal_is_not_recorded_and_the_rerun_is_allowed(self):
@@ -525,8 +611,10 @@ class QualityCheckCapTest(unittest.TestCase):
 
     # only a check that ran is counted
 
-    GATE = ("cargo fmt && (cargo fmt --check && cargo clippy --all-targets -- -D warnings && "
-            "cargo test --all-targets --no-fail-fast && python3 -m unittest x) > log")
+    GATE = (
+        "cargo fmt && (cargo fmt --check && cargo clippy --all-targets -- -D warnings && "
+        "cargo test --all-targets --no-fail-fast && python3 -m unittest x) > log"
+    )
 
     def test_check_behind_a_failed_and_chain_is_not_counted(self):
         self.fire("PostToolUseFailure", command=self.GATE, error="Exit code 1")
@@ -539,9 +627,13 @@ class QualityCheckCapTest(unittest.TestCase):
         self.assert_allowed(self.pre("eslint ."))
 
     def test_failed_check_after_cd_or_source_or_assignment_is_counted(self):
-        for command in (f"cd {self.work} && pytest -q", "source .venv/bin/activate && pytest -q",
-                        ". .venv/bin/activate && pytest -q", "FOO=1 && pytest -q",
-                        f"cd {self.work} && source .venv/bin/activate && pytest -q"):
+        for command in (
+            f"cd {self.work} && pytest -q",
+            "source .venv/bin/activate && pytest -q",
+            ". .venv/bin/activate && pytest -q",
+            "FOO=1 && pytest -q",
+            f"cd {self.work} && source .venv/bin/activate && pytest -q",
+        ):
             self.fire("PostToolUseFailure", command=command, error="Exit code 1")
             self.assert_denied(self.pre(command))
             self.assert_allowed(self.edit())
@@ -558,9 +650,13 @@ class QualityCheckCapTest(unittest.TestCase):
 
     def test_formatter_not_joined_to_the_check_by_and_does_not_exempt_it(self):
         self.post("npm test")
-        for command in ("prettier --write x; npm test", "prettier --write x\nnpm test",
-                        "prettier --write x || npm test", "prettier --write x && echo done; npm test",
-                        "cargo fmt && cargo clippy; npm test"):
+        for command in (
+            "prettier --write x; npm test",
+            "prettier --write x\nnpm test",
+            "prettier --write x || npm test",
+            "prettier --write x && echo done; npm test",
+            "cargo fmt && cargo clippy; npm test",
+        ):
             self.assert_denied(self.pre(command))
 
     def test_a_pipe_inside_an_and_chain_keeps_the_checks_behind_the_formatter(self):
@@ -638,8 +734,11 @@ class QualityCheckCapTest(unittest.TestCase):
     # changes made by git itself
 
     def git(self, repo, *args):
-        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True,
-                       capture_output=True)
+        subprocess.run(
+            ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True,
+            capture_output=True,
+        )
 
     def make_committed_repo(self):
         repo = self.make_repo()
@@ -688,15 +787,29 @@ class QualityCheckCapTest(unittest.TestCase):
     # scoped cargo test
 
     def test_a_cargo_test_scoped_to_a_named_target_is_never_a_repeat(self):
-        for command in ("cargo test --lib", "cargo test --doc", "cargo test --test api", "cargo test --test=api",
-                        "cargo test --bin tool", "cargo test parses_header", "cargo test -p core --lib",
-                        "cargo test --lib -- --nocapture", "cargo fmt --check && cargo test --lib"):
+        for command in (
+            "cargo test --lib",
+            "cargo test --doc",
+            "cargo test --test api",
+            "cargo test --test=api",
+            "cargo test --bin tool",
+            "cargo test parses_header",
+            "cargo test -p core --lib",
+            "cargo test --lib -- --nocapture",
+            "cargo fmt --check && cargo test --lib",
+        ):
             self.post(command)
             self.assert_allowed(self.pre(command))
 
     def test_an_unscoped_cargo_test_is_still_a_repeat(self):
-        for command in ("cargo test", "cargo test --workspace", "cargo test --workspace --lib", "cargo test -p core",
-                        "cargo test --all-targets", "cargo test -- --nocapture"):
+        for command in (
+            "cargo test",
+            "cargo test --workspace",
+            "cargo test --workspace --lib",
+            "cargo test -p core",
+            "cargo test --all-targets",
+            "cargo test -- --nocapture",
+        ):
             self.post(command)
             self.assert_denied(self.pre(command))
 
@@ -707,8 +820,14 @@ class QualityCheckCapTest(unittest.TestCase):
     # help probes
 
     def test_a_help_probe_is_never_denied_and_never_recorded(self):
-        for command in ("cargo test --help", "pytest -h", "vitest --help", "pytest --version", "mypy -V",
-                        "pytest -k foo -h"):
+        for command in (
+            "cargo test --help",
+            "pytest -h",
+            "vitest --help",
+            "pytest --version",
+            "mypy -V",
+            "pytest -k foo -h",
+        ):
             self.post(command)
             self.assertEqual(self.state_files(), [], command)
             self.assert_allowed(self.pre(command))
@@ -758,8 +877,12 @@ class QualityCheckCapTest(unittest.TestCase):
         ruff = "ruff check a.py b.py c.py"
         self.post(ruff + " 2>&1 | tail -2")
         self.assert_denied(self.pre(ruff))
-        for redirected in (ruff + " > /tmp/check.log 2>&1", ruff + " &> /tmp/check.log", ruff + " >> out.log",
-                           ruff + " 2>&1 | tee /tmp/check.log | tail -5"):
+        for redirected in (
+            ruff + " > /tmp/check.log 2>&1",
+            ruff + " &> /tmp/check.log",
+            ruff + " >> out.log",
+            ruff + " 2>&1 | tee /tmp/check.log | tail -5",
+        ):
             with self.subTest(command=redirected):
                 self.assert_allowed(self.pre(redirected))
         (self.work / "check.log").write_text("")
@@ -774,10 +897,12 @@ class QualityCheckCapTest(unittest.TestCase):
                 self.assert_allowed(self.pre(f"{command} > /tmp/check.log 2>&1"))
 
     def test_rg_cuts_the_output_too(self):
-        cuts = (("pytest tests/r0.py", "| rg '^(Ran|OK|FAILED)'"),
-                ("pytest tests/r1.py", "2>&1 | rg -A 3 FAILED"),
-                ("pytest tests/r2.py", "| rg"),
-                ("python3 -m unittest discover -s tests", "2>&1 | rg '^(Ran|OK|FAILED)'"))
+        cuts = (
+            ("pytest tests/r0.py", "| rg '^(Ran|OK|FAILED)'"),
+            ("pytest tests/r1.py", "2>&1 | rg -A 3 FAILED"),
+            ("pytest tests/r2.py", "| rg"),
+            ("python3 -m unittest discover -s tests", "2>&1 | rg '^(Ran|OK|FAILED)'"),
+        )
         for command, cut in cuts:
             with self.subTest(command=command, cut=cut):
                 self.post(f"{command} {cut}")
@@ -788,8 +913,13 @@ class QualityCheckCapTest(unittest.TestCase):
 
     def test_a_cut_run_still_denies_a_rerun_that_does_not_keep_the_output(self):
         self.post("pytest -q | tail -3")
-        for command in ("pytest -q", "pytest -q | tail -50", "pytest -q 2> err.log", "pytest -q > /dev/null",
-                        "pytest -q >&2"):
+        for command in (
+            "pytest -q",
+            "pytest -q | tail -50",
+            "pytest -q 2> err.log",
+            "pytest -q > /dev/null",
+            "pytest -q >&2",
+        ):
             with self.subTest(command=command):
                 self.assert_denied(self.pre(command))
 
@@ -817,8 +947,9 @@ class QualityCheckCapTest(unittest.TestCase):
     def test_the_plain_deny_suggests_only_forms_the_cap_allows(self):
         self.post("pytest -q")
         reason = self.assert_denied(self.pre("pytest -q"))
-        self.assertIn("fix every failure in one batch, then run it once more with its output redirected to "
-                      "/tmp/check.log", reason)
+        self.assertIn(
+            "fix every failure in one batch, then run it once more with its output redirected to /tmp/check.log", reason
+        )
         self.assertIn("one loop over two or more values, `for i in 1 2 3; do <check>; done`", reason)
         self.assert_allowed(self.pre("for i in 1 2 3; do pytest -q; done"))
         self.edit()
@@ -847,8 +978,12 @@ class QualityCheckCapTest(unittest.TestCase):
 
     def test_command_with_a_writing_formatter_is_never_a_repeat(self):
         self.post("cargo clippy && cargo test")
-        for command in ("cargo fmt && cargo clippy", "prettier --write . && eslint . && cargo test",
-                        "ruff format . && cargo test", "cargo fmt && cargo clippy && cargo test"):
+        for command in (
+            "cargo fmt && cargo clippy",
+            "prettier --write . && eslint . && cargo test",
+            "ruff format . && cargo test",
+            "cargo fmt && cargo clippy && cargo test",
+        ):
             self.assert_allowed(self.pre(command))
 
     def test_read_only_formatter_run_is_still_a_repeat(self):
@@ -859,15 +994,25 @@ class QualityCheckCapTest(unittest.TestCase):
 
     def test_a_git_call_that_rewrites_the_tree_counts_as_an_edit(self):
         self.post("ruff check .")
-        for command in ("git merge --ff-only topic && ruff check .", "git pull && ruff check .",
-                        "git checkout topic && ruff check .", "git reset HEAD~1 && ruff check .",
-                        "git -C . merge --ff-only topic && ruff check .", "git switch topic && ruff check .",
-                        "git rebase main && ruff check .", "git -c rebase.autostash=true pull && ruff check .",
-                        "git --git-dir /x merge topic && ruff check .", "git restore . && ruff check .",
-                        "git cherry-pick abc && ruff check .", "git revert abc && ruff check .",
-                        "git am p.patch && ruff check .", "git apply p.diff && ruff check .",
-                        "git clean -fd && ruff check .", "git rm f && ruff check .",
-                        "git mv a b && ruff check ."):
+        for command in (
+            "git merge --ff-only topic && ruff check .",
+            "git pull && ruff check .",
+            "git checkout topic && ruff check .",
+            "git reset HEAD~1 && ruff check .",
+            "git -C . merge --ff-only topic && ruff check .",
+            "git switch topic && ruff check .",
+            "git rebase main && ruff check .",
+            "git -c rebase.autostash=true pull && ruff check .",
+            "git --git-dir /x merge topic && ruff check .",
+            "git restore . && ruff check .",
+            "git cherry-pick abc && ruff check .",
+            "git revert abc && ruff check .",
+            "git am p.patch && ruff check .",
+            "git apply p.diff && ruff check .",
+            "git clean -fd && ruff check .",
+            "git rm f && ruff check .",
+            "git mv a b && ruff check .",
+        ):
             with self.subTest(command=command):
                 self.assert_allowed(self.pre(command))
         self.post("git merge --ff-only topic")
@@ -950,8 +1095,11 @@ class QualityCheckCapTest(unittest.TestCase):
     def test_internal_error_fails_closed_only_on_pre_bash(self):
         payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "s1", "tool_input": "oops"}
         reason = self.assert_denied(self.fire_raw(json.dumps(payload)))
-        self.assertEqual(reason, "[quality-check-cap] internal error (exit 5) — failing closed. Stop retrying: a "
-                                 "subagent hands the failure to its caller, and the main session tells the user.")
+        self.assertEqual(
+            reason,
+            "[quality-check-cap] internal error (exit 5) — failing closed. Stop retrying: a "
+            "subagent hands the failure to its caller, and the main session tells the user.",
+        )
         payload["hook_event_name"] = "PostToolUse"
         finished = self.fire_raw(json.dumps(payload))
         self.assertEqual((finished.returncode, finished.stdout), (5, ""))

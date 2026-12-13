@@ -11,6 +11,7 @@ in no child of this code-fork, so it is not judged. Keeps no state file.
 Fails open: an unreadable transcript, meta file or plan, and a plan that does not parse, pass with a line on stderr
 that names this check. Two callers, each beside fork_review.missing_review_reason: gates/turn_end_gate.py
 (SubagentStop) and code/coder_gate.py `hook` (PreToolUse SubagentHandback). This module checks no event name."""
+
 import os
 import pathlib
 import re
@@ -27,14 +28,18 @@ from agent_names import FORK_AGENT_TYPE
 OPEN_PHASE_BOX = re.compile(rf"\[ \] Phase ({plan_format.PHASE_ID})(?![A-Za-z0-9])")
 TICKED_PHASE_BOX = re.compile(rf"\[[xX]\] Phase ({plan_format.PHASE_ID})(?![A-Za-z0-9])")
 
-NOT_RUN_REASON = ("This /code run ticked the close pass of {plan} (Phase {number}) and never ran /close-branch. Run "
-                  "/close-branch to its end with the Skill tool, or dispatch a coder to set `- [ ] Phase {number}` "
-                  "back in {plan}.")
-OPEN_BOXES_REASON = ("This /code run ticked the close pass of {plan} (Phase {number}) with criteria boxes still "
-                     "open:\n{boxes}\nA coder ticks a box only when its command or record passed on this tree, and "
-                     "writes that evidence under the box. Those box edits are allowed in the coder call that answers "
-                     "this message. With no such evidence for a box, the coder sets `- [ ] Phase {number}` back "
-                     "instead. Never tick a box in order to pass.")
+NOT_RUN_REASON = (
+    "This /code run ticked the close pass of {plan} (Phase {number}) and never ran /close-branch. Run "
+    "/close-branch to its end with the Skill tool, or dispatch a coder to set `- [ ] Phase {number}` "
+    "back in {plan}."
+)
+OPEN_BOXES_REASON = (
+    "This /code run ticked the close pass of {plan} (Phase {number}) with criteria boxes still "
+    "open:\n{boxes}\nA coder ticks a box only when its command or record passed on this tree, and "
+    "writes that evidence under the box. Those box edits are allowed in the coder call that answers "
+    "this message. With no such evidence for a box, the coder sets `- [ ] Phase {number}` back "
+    "instead. Never tick a box in order to pass."
+)
 
 
 class Tick(NamedTuple):
@@ -72,8 +77,9 @@ def note_unreadable_metas(fork_transcript):
     transcript_pattern = script_utils.subagent_transcript_name("*")
     meta_pattern = script_utils.subagent_meta_name("*")
     fork_meta = pathlib.Path(fork_transcript).with_suffix(script_utils.SUBAGENT_META_SUFFIX)
-    meta_files = {transcript.with_suffix(script_utils.SUBAGENT_META_SUFFIX)
-                  for transcript in folder.glob(transcript_pattern)}
+    meta_files = {
+        transcript.with_suffix(script_utils.SUBAGENT_META_SUFFIX) for transcript in folder.glob(transcript_pattern)
+    }
     meta_files.update(folder.glob(meta_pattern))
     meta_files.discard(fork_meta)
     for meta_file in sorted(meta_files):

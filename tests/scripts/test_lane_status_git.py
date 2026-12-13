@@ -1,4 +1,5 @@
 """Runs lane_status.py --git against stub herdr-api, df and du commands, a temp lane folder and a temp scratch root."""
+
 import json
 import pathlib
 import shutil
@@ -31,10 +32,14 @@ class LaneStatusGitTest(LaneStatusFixture):
         finished = self.run_status("--git")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(finished.stdout.splitlines(), [
-            "ahead: branch-ahead, 2 ahead / 1 behind, 1 dirty, reports_to -",
-            "gone: branch-gone, worktree gone, reports_to boss",
-            "merged: branch-merged, merged, 0 dirty, reports_to boss"])
+        self.assertEqual(
+            finished.stdout.splitlines(),
+            [
+                "ahead: branch-ahead, 2 ahead / 1 behind, 1 dirty, reports_to -",
+                "gone: branch-gone, worktree gone, reports_to boss",
+                "merged: branch-merged, merged, 0 dirty, reports_to boss",
+            ],
+        )
 
     def test_git_prints_no_commits_for_a_lane_whose_branch_tip_is_older_than_its_start(self):
         self.git_fixture()
@@ -55,17 +60,22 @@ class LaneStatusGitTest(LaneStatusFixture):
         self.git_fixture()
         worktree = self.git_lane("done", "boss")
         self.stub_agents([self.agent("idle", worktree)])
-        table = self.fake_table([
-            {"pid": 1, "rss_kb": 1024, "command": "claude", "cwd": str(worktree)},
-            {"pid": 2, "rss_kb": 2048, "command": "claude", "cwd": str(worktree / "sub")},
-            {"pid": 3, "rss_kb": 4096, "command": "claude", "cwd": str(self.root / "elsewhere")},
-            {"pid": 4, "rss_kb": 8192, "command": "node", "cwd": str(worktree)}])
+        table = self.fake_table(
+            [
+                {"pid": 1, "rss_kb": 1024, "command": "claude", "cwd": str(worktree)},
+                {"pid": 2, "rss_kb": 2048, "command": "claude", "cwd": str(worktree / "sub")},
+                {"pid": 3, "rss_kb": 4096, "command": "claude", "cwd": str(self.root / "elsewhere")},
+                {"pid": 4, "rss_kb": 8192, "command": "node", "cwd": str(worktree)},
+            ]
+        )
 
         finished = self.run_status("--git", **table)
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(["done: branch-done, merged, 0 dirty, finished idle (Claude RSS 3.0 MB), reports_to boss"],
-                         finished.stdout.splitlines())
+        self.assertEqual(
+            ["done: branch-done, merged, 0 dirty, finished idle (Claude RSS 3.0 MB), reports_to boss"],
+            finished.stdout.splitlines(),
+        )
 
     def test_git_does_not_mark_a_working_agent_or_an_unmerged_lane_finished_idle(self):
         self.git_fixture()
@@ -78,8 +88,13 @@ class LaneStatusGitTest(LaneStatusFixture):
         finished = self.run_status("--git", **table)
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(["ahead: branch-ahead, 1 ahead / 0 behind, 0 dirty, reports_to -",
-                          "working: branch-working, merged, 0 dirty, reports_to -"], finished.stdout.splitlines())
+        self.assertEqual(
+            [
+                "ahead: branch-ahead, 1 ahead / 0 behind, 0 dirty, reports_to -",
+                "working: branch-working, merged, 0 dirty, reports_to -",
+            ],
+            finished.stdout.splitlines(),
+        )
 
     def test_git_does_not_mark_a_merged_lane_with_no_agent_or_a_working_and_an_idle_agent(self):
         self.git_fixture()
@@ -90,8 +105,13 @@ class LaneStatusGitTest(LaneStatusFixture):
         finished = self.run_status("--git", **self.fake_table([]))
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(["empty: branch-empty, merged, 0 dirty, reports_to -",
-                          "mixed: branch-mixed, merged, 0 dirty, reports_to -"], finished.stdout.splitlines())
+        self.assertEqual(
+            [
+                "empty: branch-empty, merged, 0 dirty, reports_to -",
+                "mixed: branch-mixed, merged, 0 dirty, reports_to -",
+            ],
+            finished.stdout.splitlines(),
+        )
 
     def test_git_prints_lines_without_a_mark_and_the_reason_when_herdr_api_fails(self):
         self.git_fixture()
@@ -114,8 +134,10 @@ class LaneStatusGitTest(LaneStatusFixture):
         finished = self.run_status("--git", **table)
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(["done: branch-done, merged, 0 dirty, finished idle (Claude RSS unknown), reports_to -"],
-                         finished.stdout.splitlines())
+        self.assertEqual(
+            ["done: branch-done, merged, 0 dirty, finished idle (Claude RSS unknown), reports_to -"],
+            finished.stdout.splitlines(),
+        )
 
     def test_git_prints_an_unreadable_table_reason_once_for_several_finished_lanes(self):
         self.git_fixture()
@@ -141,8 +163,10 @@ class LaneStatusGitTest(LaneStatusFixture):
         finished = self.run_status("--git", **{process_table.TABLE_FILE_VARIABLE: str(broken)})
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(["done: branch-done, merged, 0 dirty, finished idle (Claude RSS unreadable), reports_to -"],
-                         finished.stdout.splitlines())
+        self.assertEqual(
+            ["done: branch-done, merged, 0 dirty, finished idle (Claude RSS unreadable), reports_to -"],
+            finished.stdout.splitlines(),
+        )
         self.assertIn(str(broken), finished.stderr)
 
     def test_git_prints_the_reason_when_no_default_branch_exists(self):
@@ -156,7 +180,8 @@ class LaneStatusGitTest(LaneStatusFixture):
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(
             finished.stdout,
-            "odd: branch-odd, git failed (no origin/HEAD, origin/master or origin/main), reports_to -\n")
+            "odd: branch-odd, git failed (no origin/HEAD, origin/master or origin/main), reports_to -\n",
+        )
         self.assertTrue(worktree.is_dir())
 
     def test_git_prints_git_own_reason_when_the_main_checkout_is_gone(self):
@@ -294,15 +319,17 @@ class LaneStatusGitTest(LaneStatusFixture):
 
     def test_the_owner_of_a_lane_whose_worktree_is_gone_is_printed_too(self):
         self.git_fixture()
-        lane_entries.add_entry("gn", str(self.root / "vanished"), str(self.main), "branch-gn", "brief", "boss",
-                               orchestrator="sid-a")
+        lane_entries.add_entry(
+            "gn", str(self.root / "vanished"), str(self.main), "branch-gn", "brief", "boss", orchestrator="sid-a"
+        )
 
         self.assertEqual("gn: branch-gn, worktree gone, orchestrating session gone (sid-a)", self.git_line_of("gn"))
 
     def test_a_live_named_owner_is_printed_on_the_worktree_gone_line(self):
         self.git_fixture()
-        lane_entries.add_entry("gone", str(self.root / "vanished"), str(self.main), "branch-gone", "brief", "boss",
-                               orchestrator="sid-a")
+        lane_entries.add_entry(
+            "gone", str(self.root / "vanished"), str(self.main), "branch-gone", "brief", "boss", orchestrator="sid-a"
+        )
         self.register_session("alpha", "sid-a")
 
         self.assertEqual("gone: branch-gone, worktree gone, owner alpha (live)", self.git_line_of("gone"))

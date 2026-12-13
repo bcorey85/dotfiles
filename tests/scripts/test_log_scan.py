@@ -4,6 +4,7 @@ Every case runs with HOME set to a temp dir and SCAN_RUNS_FILE in it, so nothing
 
 Script location: LOG_SCAN_SCRIPT, defaulting to ~/.claude/scripts/telemetry/log-scan.
 """
+
 import os
 import pathlib
 import subprocess
@@ -28,13 +29,21 @@ class LogScanTest(unittest.TestCase):
         self.row_env = row_files.install(self.temp_root)
 
     def environment(self, **extra):
-        caller_env = {key: value for key, value in os.environ.items()
-                     if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")}
+        caller_env = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")
+        }
         return {**caller_env, **self.row_env, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1", **extra}
 
     def run_scan(self, *args, env=None):
-        return subprocess.run(["bash", str(SCRIPT), *args], cwd=self.temp_root, env=env or self.environment(),
-                              capture_output=True, text=True)
+        return subprocess.run(
+            ["bash", str(SCRIPT), *args],
+            cwd=self.temp_root,
+            env=env or self.environment(),
+            capture_output=True,
+            text=True,
+        )
 
     def scan_rows(self):
         return row_files.file_rows(self.row_env, "SCAN_RUNS_FILE")

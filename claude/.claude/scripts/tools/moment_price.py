@@ -18,6 +18,7 @@ A block, request or minute shared by several ranges counts once. Both sources pa
 and price_calls is the only function that sums them. A file that does not parse, a range outside the file, a session
 with no transcripts, and a window with no rows all stop with a message and a non-zero exit; none prints a zero
 price. Exit codes: 0 done, 1 a stop, 2 a bad command line."""
+
 import argparse
 import collections
 import datetime
@@ -60,6 +61,7 @@ class UsageError(Exception):
 
 class Call(NamedTuple):
     """One export block or transcript call. A user block has is_call False and no tokens; its time still counts."""
+
     index: int
     seconds: float
     model: str
@@ -71,12 +73,14 @@ class Call(NamedTuple):
 
 class LiveRow(NamedTuple):
     """One transcript call: its Call, stamped at the request's end, and the second the request started."""
+
     call: Call
     start_seconds: float
 
 
 class TranscriptCall(NamedTuple):
     """One assistant call from a transcript, with its message id, source file, transcript row numbers and tool ids."""
+
     message_id: str
     file: pathlib.Path
     row: LiveRow
@@ -86,6 +90,7 @@ class TranscriptCall(NamedTuple):
 
 class LiveRead(NamedTuple):
     """The LiveRows of a session, the seconds of each compaction, and the indexed TranscriptCall records."""
+
     rows: list
     compactions: list
     transcript_calls: tuple = ()
@@ -100,6 +105,7 @@ class Price(NamedTuple):
 
 class Window(NamedTuple):
     """One `--since`/`--until` pair: the two datetimes and the text as given."""
+
     since: datetime.datetime
     until: datetime.datetime
     label: str
@@ -107,6 +113,7 @@ class Window(NamedTuple):
 
 class Selection(NamedTuple):
     """The calls of every range, each once, the label of the ranges as given and the merged span in seconds."""
+
     calls: list
     label: str
     span_seconds: float
@@ -149,8 +156,10 @@ def parse_export(path):
             continue
         call = parse_header(line, number, path)
         if calls and call.index <= calls[-1].index:
-            raise StopError(f"{path}:{number}: block {call.index} follows block {calls[-1].index}; "
-                            f"expected block numbers in increasing order")
+            raise StopError(
+                f"{path}:{number}: block {call.index} follows block {calls[-1].index}; "
+                f"expected block numbers in increasing order"
+            )
         calls.append(call)
     return calls
 
@@ -305,8 +314,9 @@ def _max_seconds(previous_seconds, seconds):
     return seconds if previous_seconds is None else max(previous_seconds, seconds)
 
 
-def _handle_agy_row(kind, row, seconds, previous_seconds, file, number, last_agy_message_id,
-                    starts, calls, call_file, call_rows):
+def _handle_agy_row(
+    kind, row, seconds, previous_seconds, file, number, last_agy_message_id, starts, calls, call_file, call_rows
+):
     """Process one agy conversation row and return the updated `last_agy_message_id`."""
     if kind == "PLANNER_RESPONSE":
         made = _agy_assistant_call(row, seconds, number, file)
@@ -340,16 +350,29 @@ def _read_transcript_file(file, starts, calls, call_file, call_rows, call_tools,
         if kind in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC"):
             seconds = row_seconds(row, where)
             last_agy_message_id = _handle_agy_row(
-                kind, row, seconds, previous_seconds, file, number, last_agy_message_id,
-                starts, calls, call_file, call_rows)
+                kind,
+                row,
+                seconds,
+                previous_seconds,
+                file,
+                number,
+                last_agy_message_id,
+                starts,
+                calls,
+                call_file,
+                call_rows,
+            )
             previous_seconds = _max_seconds(previous_seconds, seconds)
             continue
         if kind not in script_utils.CONVERSATION_RECORD_TYPES:
             continue
         seconds = row_seconds(row, where)
         made = assistant_call(row, seconds, where) if kind == "assistant" else None
-        message_id = (_record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows)
-                      if made is not None else None)
+        message_id = (
+            _record_call(made, seconds, previous_seconds, file, number, starts, calls, call_file, call_rows)
+            if made is not None
+            else None
+        )
         _record_tool_links(kind, row, number, message_id, tool_owner, call_rows, call_tools)
         previous_seconds = _max_seconds(previous_seconds, seconds)
 
@@ -371,8 +394,15 @@ def read_transcripts(files):
     for number, (message_id, call) in enumerate(calls.items(), start=1):
         live_row = LiveRow(call._replace(index=number), starts[message_id])
         rows.append(live_row)
-        indexed.append(TranscriptCall(message_id, call_file[message_id], live_row,
-                                      frozenset(call_rows[message_id]), frozenset(call_tools[message_id])))
+        indexed.append(
+            TranscriptCall(
+                message_id,
+                call_file[message_id],
+                live_row,
+                frozenset(call_rows[message_id]),
+                frozenset(call_tools[message_id]),
+            )
+        )
     return LiveRead(rows, compactions, tuple(indexed))
 
 
@@ -390,8 +420,11 @@ def empty_window_message(session, window):
 
 def compaction_note(read, windows):
     """` (N compactions not priced)` for the compactions inside any window; empty when there are none."""
-    inside = {seconds for seconds in read.compactions
-              if any(window.since.timestamp() <= seconds <= window.until.timestamp() for window in windows)}
+    inside = {
+        seconds
+        for seconds in read.compactions
+        if any(window.since.timestamp() <= seconds <= window.until.timestamp() for window in windows)
+    }
     if not inside:
         return ""
     return f" ({len(inside)} compactions not priced)"
@@ -466,8 +499,10 @@ def calls_selection(session, row_specs, call_specs, file_filter):
             raise StopError(f"no transcript calls match rows {', '.join(labels)} in session {session}")
         matched_files = sorted({tc.file.name for tc in matched})
         if not file_filter and len(matched_files) > 1:
-            raise StopError(f"rows {', '.join(labels)} match {len(matched_files)} transcripts "
-                            f"({', '.join(matched_files)}); pass --file <name>")
+            raise StopError(
+                f"rows {', '.join(labels)} match {len(matched_files)} transcripts "
+                f"({', '.join(matched_files)}); pass --file <name>"
+            )
         label = "rows " + ", ".join(labels)
     else:
         wanted_ids = [part.strip() for spec in call_specs for part in spec.split(",") if part.strip()]
@@ -563,8 +598,10 @@ def format_models(per_model):
     """Model token breakdown string, largest first, or `0 tokens` when empty."""
     if not per_model:
         return "0 tokens"
-    parts = [f"{model} {totals['fresh']:,} fresh / {totals['cache_read']:,} cache read / {totals['output']:,} output"
-             for model, totals in sorted(per_model.items(), key=model_order)]
+    parts = [
+        f"{model} {totals['fresh']:,} fresh / {totals['cache_read']:,} cache read / {totals['output']:,} output"
+        for model, totals in sorted(per_model.items(), key=model_order)
+    ]
     return " · ".join(parts)
 
 
@@ -577,8 +614,16 @@ def format_line(price):
 
 
 def format_json(price):
-    return json.dumps({"label": price.label, "calls": price.calls, "minutes": price.minutes,
-                       "tokens": total_tokens(price), "models": price.per_model}, indent=2)
+    return json.dumps(
+        {
+            "label": price.label,
+            "calls": price.calls,
+            "minutes": price.minutes,
+            "tokens": total_tokens(price),
+            "models": price.per_model,
+        },
+        indent=2,
+    )
 
 
 def _print_ids_by_session(log_rows, fallback_sessions):
@@ -658,10 +703,11 @@ def run_cost_summary(run_id, main_session_arg, since_arg):
     main_calls = []
     if main_sessions:
         start_epoch = run_start_epoch(run, log_rows, since_arg)
-        top_files = list(dict.fromkeys(
-            t.path for session in main_sessions
-            for t in run_transcripts.every_transcript_of(session) if t.top_level
-        ))
+        top_files = list(
+            dict.fromkeys(
+                t.path for session in main_sessions for t in run_transcripts.every_transcript_of(session) if t.top_level
+            )
+        )
         if top_files:
             main_calls = [row.call for row in read_transcripts(top_files).rows if row.call.seconds >= start_epoch]
     main_price = price_calls(main_calls, "main", 0)
@@ -671,17 +717,24 @@ def run_cost_summary(run_id, main_session_arg, since_arg):
 def format_run_cost(run_id, readers_price, main_price, as_json):
     total = total_tokens(readers_price) + total_tokens(main_price)
     if as_json:
-        return json.dumps({
-            "run_id": run_id,
-            "tokens": total,
-            "readers": {"calls": readers_price.calls, "tokens": total_tokens(readers_price),
-                        "models": readers_price.per_model},
-            "main": {"calls": main_price.calls, "tokens": total_tokens(main_price),
-                     "models": main_price.per_model},
-        }, indent=2)
-    return (f"run {run_id} cost · {total:,} tokens"
-            f" · readers ({readers_price.calls} calls): {format_models(readers_price.per_model)}"
-            f" · main ({main_price.calls} calls): {format_models(main_price.per_model)}")
+        return json.dumps(
+            {
+                "run_id": run_id,
+                "tokens": total,
+                "readers": {
+                    "calls": readers_price.calls,
+                    "tokens": total_tokens(readers_price),
+                    "models": readers_price.per_model,
+                },
+                "main": {"calls": main_price.calls, "tokens": total_tokens(main_price), "models": main_price.per_model},
+            },
+            indent=2,
+        )
+    return (
+        f"run {run_id} cost · {total:,} tokens"
+        f" · readers ({readers_price.calls} calls): {format_models(readers_price.per_model)}"
+        f" · main ({main_price.calls} calls): {format_models(main_price.per_model)}"
+    )
 
 
 def check_session_usage(args):
@@ -701,8 +754,9 @@ def check_session_usage(args):
             raise UsageError(session_usage)
         since_count, until_count = len(args.since), len(args.until)
         if since_count != until_count and max(since_count, until_count) >= 2:
-            raise UsageError(f"{session_usage}, one --until for each --since: "
-                             f"got {since_count} --since and {until_count} --until")
+            raise UsageError(
+                f"{session_usage}, one --until for each --since: got {since_count} --since and {until_count} --until"
+            )
         if not args.since or not args.until:
             raise UsageError(session_usage)
 
@@ -739,8 +793,17 @@ def run_cost_verb(args):
 
 
 def run_check_verb(args):
-    if (len(args.target) != 1 or args.session or any(args.since) or any(args.until)
-            or args.rows or args.call or args.file or args.main_session or args.json):
+    if (
+        len(args.target) != 1
+        or args.session
+        or any(args.since)
+        or any(args.until)
+        or args.rows
+        or args.call
+        or args.file
+        or args.main_session
+        or args.json
+    ):
         raise UsageError("check <export.md>")
     calls = parse_export(args.target[0])
     print(f"ok: {len(calls)} blocks")

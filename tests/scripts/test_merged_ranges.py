@@ -1,4 +1,5 @@
 """Tests for lib/merged_ranges.py: ranges that share a point join; the rest stay apart."""
+
 import datetime
 import sys
 import unittest

@@ -5,6 +5,7 @@ transcript is streamed line by line; a result's text is kept as a hash and a len
 ones the pages print (`transcript_pages`). Needs
 `bash_opened_paths`, `code_context`, `hook_input`, `loop_transcript`, `reader_compaction`, `run_transcripts`,
 `script_utils`, `launched_command`, `stored_result`, `transcript_lines` and `transcript_pages`."""
+
 import collections
 import dataclasses
 import itertools
@@ -43,8 +44,10 @@ POLL_MIN_CALLS = 3
 POLL_GAP_SECONDS = 120
 REREAD_REQUESTS = 20
 IGNORED_INPUT_KEYS = ("description", "timeout")
-CLASSIFIER_DENIALS = ("Permission for this action was denied by the Claude Code auto mode classifier.",
-                      "Permission for this action has been denied.")
+CLASSIFIER_DENIALS = (
+    "Permission for this action was denied by the Claude Code auto mode classifier.",
+    "Permission for this action has been denied.",
+)
 NOT_STARTED_LINE = "so the command was not started."
 TOOL_CALL_INTERRUPTED = "[Tool call interrupted:"
 NO_VERDICT_START = "The server-side auto mode classifier gave no verdict for "
@@ -54,6 +57,7 @@ NO_VERDICT_LINE = "so auto mode cannot determine the safety of "
 class Moment(NamedTuple):
     """One mechanical waste moment. `rows` are 1-based line numbers, in order; `request_usage` maps `USAGE_KEYS` to
     int, or is None when no request usage was read."""
+
     kind: str
     harness: bool
     rows: tuple
@@ -70,6 +74,7 @@ class Scan(NamedTuple):
     """The moments of one transcript, whether the file was opened (False: last written before the window), the
     count of lines that did not parse (a torn last line is not counted), and the count of Bash steps that were not
     read in full: steps the shell reader could not read, and reader steps whose raw words could not be read."""
+
     moments: list
     opened: bool
     unread_lines: int
@@ -79,6 +84,7 @@ class Scan(NamedTuple):
 class ErrorKind(NamedTuple):
     """`opened_nothing` is True for an error whose call opened no file: it did not run, or it returned no content.
     `harness` is True for a kind the harness caused."""
+
     kind: str
     label: str
     opened_nothing: bool = False
@@ -91,13 +97,17 @@ class ErrorKind(NamedTuple):
 def classify_error(text):
     """The ErrorKind of an error result text. The "starts with" rows come first; the two "holds" rows read the first
     line of a text no "starts with" row matched."""
-    starts = (("PreToolUse:", FAILED, "hook denial", True), (CLASSIFIER_DENIALS, FAILED, "classifier denial", True),
-              ("Permission to use ", FAILED, "rule denial", True), ("<tool_use_error>", FAILED, "tool error", True),
-              ("File content (", FAILED, "file too large", True),
-              ("The command was not started", NOT_STARTED, NOT_STARTED, True),
-              (loop_transcript.INTERRUPT_PREFIX, INTERRUPTED, INTERRUPTED, False),
-              (TOOL_CALL_INTERRUPTED, INTERRUPTED, INTERRUPTED, False),
-              (NO_VERDICT_START, NO_VERDICT, NO_VERDICT, True))
+    starts = (
+        ("PreToolUse:", FAILED, "hook denial", True),
+        (CLASSIFIER_DENIALS, FAILED, "classifier denial", True),
+        ("Permission to use ", FAILED, "rule denial", True),
+        ("<tool_use_error>", FAILED, "tool error", True),
+        ("File content (", FAILED, "file too large", True),
+        ("The command was not started", NOT_STARTED, NOT_STARTED, True),
+        (loop_transcript.INTERRUPT_PREFIX, INTERRUPTED, INTERRUPTED, False),
+        (TOOL_CALL_INTERRUPTED, INTERRUPTED, INTERRUPTED, False),
+        (NO_VERDICT_START, NO_VERDICT, NO_VERDICT, True),
+    )
     exit_code = hook_input.exit_code_in_error_text(text)
     if exit_code is not None:
         return ErrorKind(FAILED, f"exit {exit_code}")
@@ -238,9 +248,11 @@ def repeat_runs(calls, polled):
 
 def _equal_runs(calls, polled):
     """The runs of two or more neighbouring calls with one key and one result; a call that cannot repeat is alone."""
+
     def run_key(call):
-        repeatable = (call.result_hash is not None and call.error is None and not call.is_sleep
-                      and call.index not in polled)
+        repeatable = (
+            call.result_hash is not None and call.error is None and not call.is_sleep and call.index not in polled
+        )
         return (call.key, call.result_hash) if repeatable else call.index
 
     runs = [list(run) for _key, run in itertools.groupby(calls, run_key)]
@@ -351,8 +363,20 @@ class _Reader:
             tool_input = agy_transcripts.decode_tool_args(tool_call.get("args"))
             is_write = name in ("edit_file", "write_file")
             input_chars = len(script_utils.canonical_json(tool_input))
-            call = _Call(len(self.calls), name, call_key(name, tool_input), call_target(tool_input), is_write,
-                         False, [], row, epoch, input_chars, key, self.writes)
+            call = _Call(
+                len(self.calls),
+                name,
+                call_key(name, tool_input),
+                call_target(tool_input),
+                is_write,
+                False,
+                [],
+                row,
+                epoch,
+                input_chars,
+                key,
+                self.writes,
+            )
             self.writes += is_write
             call.requests_after = self.request_index - self.compaction_base
             call.compactions_at = self.compactions
@@ -429,8 +453,20 @@ class _Reader:
                 sleep_calls = launched_command.command_call_arguments(command, "sleep")
                 has_sleep = bool(sleep_calls)
             input_chars = len(script_utils.canonical_json(tool_input))
-            call = _Call(len(self.calls), name, call_key(name, tool_input), call_target(tool_input), is_write,
-                         has_sleep, paths, row, epoch, input_chars, request_key, self.writes)
+            call = _Call(
+                len(self.calls),
+                name,
+                call_key(name, tool_input),
+                call_target(tool_input),
+                is_write,
+                has_sleep,
+                paths,
+                row,
+                epoch,
+                input_chars,
+                request_key,
+                self.writes,
+            )
             call.acted_on = acted_on_texts(name, tool_input)
             self.writes += is_write
             call.requests_after = self.request_index - self.compaction_base
@@ -529,14 +565,16 @@ class _Reader:
         found = []
         for live_path in collapse_files:
             key = collapse_key(live_path)
-            named = (call for call in self.calls
-                     if call.row.live and call.tool in COLLAPSE_TOOLS and any(key in text for text in call.acted_on))
+            named = (
+                call
+                for call in self.calls
+                if call.row.live and call.tool in COLLAPSE_TOOLS and any(key in text for text in call.acted_on)
+            )
             call = next(named, None)
             if call is None:
                 continue
             detail = f"first call that names it: {script_utils.one_line(call.target, COLLAPSE_CALL_CHARS)}"
-            found.append(self._moment(COLLAPSE, False, call.parts(), call.tool, live_path, detail,
-                                      [call.request_key]))
+            found.append(self._moment(COLLAPSE, False, call.parts(), call.tool, live_path, detail, [call.request_key]))
         return [moment for moment in found if moment is not None]
 
     def _call_rules(self):
@@ -579,8 +617,18 @@ class _Reader:
         if not live:
             return None
         rows = sorted({row.number: row.time for row, _chars in live}.items())
-        return Moment(kind, harness, tuple(number for number, _time in rows), rows[0][1], rows[-1][1], tool, target,
-                      detail, sum(chars for _row, chars in live), self._request_usage(request_keys))
+        return Moment(
+            kind,
+            harness,
+            tuple(number for number, _time in rows),
+            rows[0][1],
+            rows[-1][1],
+            tool,
+            target,
+            detail,
+            sum(chars for _row, chars in live),
+            self._request_usage(request_keys),
+        )
 
     def _request_usage(self, request_keys):
         held = [self.usage[key] for key in dict.fromkeys(request_keys) if key in self.usage]
@@ -642,10 +690,14 @@ class _Reader:
         merged = set()
         interrupted = [moment for moment in found if moment is not None and moment.kind == INTERRUPTED]
         for moment in interrupted:
-            merged.update(row.number for row, _chars in self.interrupts
-                          if any(abs(row.number - n) <= 1 for n in moment.rows))
-        return [self._moment(INTERRUPTED, True, [(row, chars)], "", "", "interrupted with no call result")
-                for row, chars in self.interrupts if row.number not in merged]
+            merged.update(
+                row.number for row, _chars in self.interrupts if any(abs(row.number - n) <= 1 for n in moment.rows)
+            )
+        return [
+            self._moment(INTERRUPTED, True, [(row, chars)], "", "", "interrupted with no call result")
+            for row, chars in self.interrupts
+            if row.number not in merged
+        ]
 
 
 def _moment_order(moment):

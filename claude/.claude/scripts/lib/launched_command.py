@@ -20,6 +20,7 @@ first non-option word is land_lane.py, such as an argument file or lock file (`f
 is blocked.
 
 Imports the standard library, bash_ast and command_words only; no `shell_*` module."""
+
 import itertools
 import os
 import pathlib
@@ -34,25 +35,24 @@ import command_words
 EXEC_WORDS = ("-exec", "-execdir")
 ARGUMENT_SOURCE_WORDS = (":::", ":::+", "::::", "::::+")
 SHELL_TEXT_FLOCK_OPTIONS = ("-c", "--command")
+
+
 # docker, podman and docker compose options that take the next word as their value.
 # `--opt=value` is one word, read as a flag.
-DOCKER_VALUE_OPTIONS = {
-    "-e", "--env", "-w", "--workdir", "-u", "--user", "--entrypoint", "-v", "--volume", "--name", "-p", "--publish",
-    "--network", "--env-file", "-f", "--file", "--project-name", "--project-directory", "--profile", "-l", "--label",
-    "--mount", "--add-host", "--cap-add", "--cap-drop", "--hostname", "--platform", "--context", "--volumes-from",
-    "-m", "--memory", "--cpus", "--gpus", "--shm-size", "--ulimit", "--tmpfs", "--device", "--restart", "--pull",
-    "--security-opt", "--log-opt", "--index", "--ansi", "--progress",
-    "--log-driver", "--cidfile", "--ipc", "--pid", "--cgroupns", "--systemd", "--stop-signal", "--detach-keys",
-    "--net", "--pod", "--userns", "--uts", "--cgroup-parent", "--dns", "--dns-search", "--dns-option", "--group-add",
-    "--health-cmd", "--health-interval", "--health-retries", "--health-timeout", "--stop-timeout", "--ip", "--ip6",
-    "--mac-address", "--label-file", "--pids-limit", "--memory-swap", "--cpu-shares", "--cpuset-cpus",
-    "--blkio-weight", "--runtime", "--sysctl", "--storage-opt", "--volume-driver", "--domainname", "--expose",
-    "--link", "--network-alias", "--isolation", "--kernel-memory", "--oom-score-adj", "--attach", "-a",
-    "-H", "--host", "-c", "--config", "--log-level", "--tlscacert", "--tlscert", "--tlskey", "--connection", "--url",
-    "--identity", "--root", "--runroot", "--storage-driver",
-    "-h", "--memory-reservation", "--cpu-period", "--cpu-quota", "--cpuset-mems", "--device-cgroup-rule",
-    "--device-read-bps", "--device-write-bps", "--annotation", "--tz", "--secret",
-}
+DOCKER_VALUE_OPTIONS = command_words.word_set(
+    "-e --env -w --workdir -u --user --entrypoint -v --volume --name -p --publish --network --env-file "
+    "-f --file --project-name --project-directory --profile -l --label --mount --add-host --cap-add --cap-drop "
+    "--hostname --platform --context --volumes-from -m --memory --cpus --gpus --shm-size --ulimit --tmpfs "
+    "--device --restart --pull --security-opt --log-opt --index --ansi --progress --log-driver --cidfile "
+    "--ipc --pid --cgroupns --systemd --stop-signal --detach-keys --net --pod --userns --uts --cgroup-parent "
+    "--dns --dns-search --dns-option --group-add --health-cmd --health-interval --health-retries --health-timeout "
+    "--stop-timeout --ip --ip6 --mac-address --label-file --pids-limit --memory-swap --cpu-shares --cpuset-cpus "
+    "--blkio-weight --runtime --sysctl --storage-opt --volume-driver --domainname --expose --link --network-alias "
+    "--isolation --kernel-memory --oom-score-adj --attach -a -H --host -c --config --log-level --tlscacert "
+    "--tlscert --tlskey --connection --url --identity --root --runroot --storage-driver -h --memory-reservation "
+    "--cpu-period --cpu-quota --cpuset-mems --device-cgroup-rule --device-read-bps --device-write-bps "
+    "--annotation --tz --secret"
+)
 GROUP_WORDS = {"{", "!", "if", "then", "elif", "else", "while", "until", "do"}
 SHELL_INTERPRETERS = {"sh", "bash", "zsh", "dash", "ksh"}
 # Programs that run the command named after their own words (`find -exec` is read apart: runs_through_launcher).
@@ -80,8 +80,24 @@ SHELL_VALUE_OPTIONS = {"--rcfile", "--init-file", "--init"}
 # Words that run the command after them; each maps to the options that take the next word as their value.
 WRAPPER_VALUE_OPTIONS = {
     "env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"},
-    "sudo": {"-u", "--user", "-g", "--group", "-h", "--host", "-p", "--prompt", "-C", "-r", "-t", "-U", "-D", "-R",
-             "--chdir", "--chroot"},
+    "sudo": {
+        "-u",
+        "--user",
+        "-g",
+        "--group",
+        "-h",
+        "--host",
+        "-p",
+        "--prompt",
+        "-C",
+        "-r",
+        "-t",
+        "-U",
+        "-D",
+        "-R",
+        "--chdir",
+        "--chroot",
+    },
     "doas": {"-u", "-C"},
     "timeout": {"-s", "--signal", "-k", "--kill-after"},
     "nice": {"-n", "--adjustment"},
@@ -106,8 +122,19 @@ WRAPPER_VALUE_OPTIONS = {
 WRAPPERS_WITH_A_LEADING_VALUE = {"timeout", "taskset"}
 # `uv run`, `poetry run` and `pipenv run` run the command after their options.
 RUNNER_WRAPPERS = {
-    "uv": {"--with", "--with-requirements", "--python", "-p", "--directory", "--project", "--env-file", "--group",
-           "--extra", "--package", "--index"},
+    "uv": {
+        "--with",
+        "--with-requirements",
+        "--python",
+        "-p",
+        "--directory",
+        "--project",
+        "--env-file",
+        "--group",
+        "--extra",
+        "--package",
+        "--index",
+    },
     "poetry": {"-C", "--directory", "-P", "--project"},
     "pipenv": {"--python", "--pypi-mirror"},
 }
@@ -117,21 +144,46 @@ RUNNER_WRAPPERS = {
 # (`-mcProfile`; the next word is not consumed), and the long flags that take the next word as code. nodejs is the
 # node family.
 INTERPRETER_FAMILIES = {
-    "python": {"name": r"python[\d.]*", "no_stdin_code_flags": {"-m", "-V", "-VV", "--version", "-h", "--help"},
-               "value_options": {"-W", "-X", "-Q"}, "inline_code_letters": "c", "attached_value_letters": "m",
-               "inline_code_flags": set()},
-    "perl": {"name": r"perl", "no_stdin_code_flags": {"-v", "-V", "--version", "-h", "--help"},
-             "value_options": {"-I", "-M", "-C"}, "inline_code_letters": "eE", "attached_value_letters": "xF",
-             "inline_code_flags": set()},
-    "ruby": {"name": r"ruby", "no_stdin_code_flags": {"-v", "--version", "-h", "--help"},
-             "value_options": {"-I", "-r", "-C", "-E"}, "inline_code_letters": "e", "attached_value_letters": "xFK",
-             "inline_code_flags": set()},
-    "node": {"name": r"node(?:js)?", "no_stdin_code_flags": {"-v", "--version", "-h", "--help"},
-             "value_options": {"-r", "--require", "--import", "-C", "--conditions"}, "inline_code_letters": "ep",
-             "attached_value_letters": "", "inline_code_flags": {"--print", "--eval"}},
-    "php": {"name": r"php", "no_stdin_code_flags": {"-v", "--version", "-h", "--help"},
-            "value_options": {"-d", "-c", "-r"}, "inline_code_letters": "r", "attached_value_letters": "f",
-            "inline_code_flags": set()},
+    "python": {
+        "name": r"python[\d.]*",
+        "no_stdin_code_flags": {"-m", "-V", "-VV", "--version", "-h", "--help"},
+        "value_options": {"-W", "-X", "-Q"},
+        "inline_code_letters": "c",
+        "attached_value_letters": "m",
+        "inline_code_flags": set(),
+    },
+    "perl": {
+        "name": r"perl",
+        "no_stdin_code_flags": {"-v", "-V", "--version", "-h", "--help"},
+        "value_options": {"-I", "-M", "-C"},
+        "inline_code_letters": "eE",
+        "attached_value_letters": "xF",
+        "inline_code_flags": set(),
+    },
+    "ruby": {
+        "name": r"ruby",
+        "no_stdin_code_flags": {"-v", "--version", "-h", "--help"},
+        "value_options": {"-I", "-r", "-C", "-E"},
+        "inline_code_letters": "e",
+        "attached_value_letters": "xFK",
+        "inline_code_flags": set(),
+    },
+    "node": {
+        "name": r"node(?:js)?",
+        "no_stdin_code_flags": {"-v", "--version", "-h", "--help"},
+        "value_options": {"-r", "--require", "--import", "-C", "--conditions"},
+        "inline_code_letters": "ep",
+        "attached_value_letters": "",
+        "inline_code_flags": {"--print", "--eval"},
+    },
+    "php": {
+        "name": r"php",
+        "no_stdin_code_flags": {"-v", "--version", "-h", "--help"},
+        "value_options": {"-d", "-c", "-r"},
+        "inline_code_letters": "r",
+        "attached_value_letters": "f",
+        "inline_code_flags": set(),
+    },
 }
 INTERPRETER = re.compile("|".join(family["name"] for family in INTERPRETER_FAMILIES.values()), re.I)
 MANAGE_SCRIPT = "manage.py"
@@ -141,8 +193,25 @@ STDIN_PROGRAM_FILES = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 # as in `python3 <file>`.
 STDIN_CODE_REDIRECTIONS = {"<<", "<<<"}
 # More programs that run their argument or stdin as code, or are git itself, so a path to one is no script run.
-OTHER_CODE_RUNNING_PROGRAMS = ("git", "find", "fish", "busybox", "csh", "tcsh", "mksh", "nu", "pwsh", "awk", "gawk",
-                               "sed", "expect", "runuser", "sg", "tmux", "nix-shell")
+OTHER_CODE_RUNNING_PROGRAMS = (
+    "git",
+    "find",
+    "fish",
+    "busybox",
+    "csh",
+    "tcsh",
+    "mksh",
+    "nu",
+    "pwsh",
+    "awk",
+    "gawk",
+    "sed",
+    "expect",
+    "runuser",
+    "sg",
+    "tmux",
+    "nix-shell",
+)
 # A path to one of these runs its argument or stdin as commands (or is git), so it is no script run.
 NOT_SCRIPT_PROGRAMS = (
     SHELL_INTERPRETERS
@@ -170,12 +239,14 @@ class LauncherOptions(NamedTuple):
 class LaunchedCommand(NamedTuple):
     """`words` are the launched words as typed. `text` is what a shell reads, or None when the launcher execs
     `words`."""
+
     words: list
     text: str | None
 
 
 class LauncherRead(NamedTuple):
     """`start` is the index after the options; `flags` are the options read, each short-cluster flag on its own."""
+
     start: int
     flags: frozenset
 
@@ -187,28 +258,45 @@ def option_set(text):
 
 LAUNCHER_OPTIONS = {
     "xargs": LauncherOptions(
-        value_options=option_set("-a -d -E -I -L -n -P -s -J -R -S --arg-file --delimiter --max-args --max-procs "
-                                 "--max-chars --process-slot-var"),
+        value_options=option_set(
+            "-a -d -E -I -L -n -P -s -J -R -S --arg-file --delimiter --max-args --max-procs "
+            "--max-chars --process-slot-var"
+        ),
         attached_value_letters=frozenset("eil"),
-        takes_leading_word=False, runs_joined_text=False, exec_options=frozenset(), ends_at_argument_source=False),
+        takes_leading_word=False,
+        runs_joined_text=False,
+        exec_options=frozenset(),
+        ends_at_argument_source=False,
+    ),
     "watch": LauncherOptions(
         value_options=option_set("-n -q -s --interval --equexit --shotsdir"),
         attached_value_letters=frozenset("d"),
-        takes_leading_word=False, runs_joined_text=True, exec_options=frozenset(("-x", "--exec")),
-        ends_at_argument_source=False),
+        takes_leading_word=False,
+        runs_joined_text=True,
+        exec_options=frozenset(("-x", "--exec")),
+        ends_at_argument_source=False,
+    ),
     "flock": LauncherOptions(
         value_options=option_set("-w -E --timeout --wait --conflict-exit-code --start --length"),
         attached_value_letters=frozenset(),
-        takes_leading_word=True, runs_joined_text=False, exec_options=frozenset(), ends_at_argument_source=False),
+        takes_leading_word=True,
+        runs_joined_text=False,
+        exec_options=frozenset(),
+        ends_at_argument_source=False,
+    ),
     "parallel": LauncherOptions(
         value_options=option_set(
             "-j -P -N -n -L -I -a -S -d -C -E -s -U --jobs --max-procs --max-replace-args --max-args --arg-file "
             "--sshlogin --sshloginfile --delimiter --colsep --max-chars --delay --timeout --joblog --results "
             "--workdir --wd --tmpdir --load --memfree --retries --halt --tagstring --block --nice --env --header "
-            "--recstart --recend"),
+            "--recstart --recend"
+        ),
         attached_value_letters=frozenset("eil"),
-        takes_leading_word=False, runs_joined_text=True, exec_options=frozenset(("-q", "--quote")),
-        ends_at_argument_source=True),
+        takes_leading_word=False,
+        runs_joined_text=True,
+        exec_options=frozenset(("-q", "--quote")),
+        ends_at_argument_source=True,
+    ),
 }
 
 
@@ -263,7 +351,7 @@ def find_commands(program):
     commands = []
     for index, word in enumerate(program):
         if word in EXEC_WORDS:
-            commands.append(LaunchedCommand(program[index + 1:], None))
+            commands.append(LaunchedCommand(program[index + 1 :], None))
     return commands
 
 
@@ -310,7 +398,7 @@ def launched_commands(program):
         return find_commands(program)
     options = LAUNCHER_OPTIONS[name]
     launcher_read = read_launcher_options(program, options)
-    words = program[launcher_read.start:]
+    words = program[launcher_read.start :]
     if options.takes_leading_word:
         return [flock_command(words, program)]
     if options.ends_at_argument_source:
@@ -327,7 +415,7 @@ def launched_command(launcher_arguments, program_names):
     for position, word in enumerate(launcher_arguments):
         program = os.path.basename(word)
         if program in program_names:
-            return program, launcher_arguments[position + 1:]
+            return program, launcher_arguments[position + 1 :]
     return None
 
 
@@ -363,7 +451,7 @@ def attached_inline_code(word, family):
     position = code_letter_position(word, family)
     if position is None:
         return ""
-    return word[position + 1:]
+    return word[position + 1 :]
 
 
 def interpreter_family(word):
@@ -418,6 +506,7 @@ def container_subcommand(words, programs, group_words, verbs):
 class ContainerRun(NamedTuple):
     """Where a container run call sits in its words: `run_index` is the index of the `run` word, `image_index` the
     index of the image word, len(words) when the call names none."""
+
     run_index: int
     image_index: int
 
@@ -472,7 +561,7 @@ def docker_environment_values(words):
 def _attached_environment_value(word):
     # The value in `--env=NAME` or `-eNAME`, or None when the word is neither.
     if word.startswith("--env="):
-        return word[len("--env="):]
+        return word[len("--env=") :]
     if word.startswith("-e") and not word.startswith("--"):
         return word[2:]
     return None
@@ -538,7 +627,7 @@ def _peel_option_wrapper(words, name):
     # The words after a WRAPPER_VALUE_OPTIONS wrapper, its options and its leading value; None for `command -v`.
     if name == "command" and words[1:2] in (["-v"], ["-V"]):
         return None
-    rest = words[command_words.skip_options(words, 1, WRAPPER_VALUE_OPTIONS[name], clusters_take_values=True):]
+    rest = words[command_words.skip_options(words, 1, WRAPPER_VALUE_OPTIONS[name], clusters_take_values=True) :]
     if name in WRAPPERS_WITH_A_LEADING_VALUE:
         return rest[1:]
     return rest
@@ -644,7 +733,7 @@ def wrapper_moves_directory(words):
         if wrapper not in ("env", "sudo"):
             continue
         move_letter = "C" if wrapper == "env" else "D"
-        wrapper_words = before[1:len(before) - len(after)]
+        wrapper_words = before[1 : len(before) - len(after)]
         if any(word_moves_directory(word, move_letter, wrapper) for word in wrapper_words):
             return True
     return False
@@ -671,13 +760,13 @@ def reads_code_from_stdin(words, redirections, piped):
         word = words[index]
         if word in STDIN_PROGRAM_FILES:
             return True
-        if os.path.basename(word) == MANAGE_SCRIPT and words[index + 1:index + 2] == ["shell"]:
+        if os.path.basename(word) == MANAGE_SCRIPT and words[index + 1 : index + 2] == ["shell"]:
             break
         if family == "python" and word.startswith("-m") and len(word) > 2:
             return False
         if word in no_stdin_code_flags or not word.startswith("-"):
             return False
-        if word in value_options and words[index + 1:index + 2] and words[index + 1] in STDIN_PROGRAM_FILES:
+        if word in value_options and words[index + 1 : index + 2] and words[index + 1] in STDIN_PROGRAM_FILES:
             return True
         index += 2 if word in value_options else 1
 
@@ -792,7 +881,7 @@ def in_skill_scripts(resolved, skills_dir):
     if not resolved.startswith(skills_dir):
         return False
 
-    below_skills = resolved[len(skills_dir):].split(os.sep)
+    below_skills = resolved[len(skills_dir) :].split(os.sep)
     return len(below_skills) > 2 and below_skills[1] == "scripts"
 
 
@@ -832,7 +921,7 @@ def command_call_arguments(command, name):
     """One list per simple command of `command` whose command word (wrappers peeled) is `name` by its basename: the
     words after it. `grep tee f` and `echo tee f` give nothing for `tee`. Text that cannot be read gives []."""
     parsed = bash_ast.read_command(command)
-    return [list(statement.words[index + 1:]) for statement, index in command_call_statements(parsed, name)]
+    return [list(statement.words[index + 1 :]) for statement, index in command_call_statements(parsed, name)]
 
 
 def script_call_arguments(command, script_name):
@@ -844,7 +933,7 @@ def script_call_arguments(command, script_name):
     for statement in parsed.statements:
         for index, word in enumerate(statement.words):
             if command_words.word_names_command(word, script_name):
-                calls.append(list(statement.words[index + 1:]))
+                calls.append(list(statement.words[index + 1 :]))
                 break
     return calls
 
@@ -863,6 +952,7 @@ def command_word_index(statement, name):
 class PlacedStatement(NamedTuple):
     """A statement that is no `cd`, `pushd` or `popd`, its words after the wrappers, and the folder the shell is in
     as it runs (None when unknown)."""
+
     statement: bash_ast.Statement
     words: list
     directory: str | None

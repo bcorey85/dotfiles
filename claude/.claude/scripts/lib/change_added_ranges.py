@@ -17,8 +17,9 @@ UNTRACKED_TEXT = ""
 DIFF_ARGS = ("diff", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/")
 
 
-def change_added_ranges(repo, base="", detect_renames=False, literal_pathspecs=False, text_only=False,
-                        relative=False, no_renames=False):
+def change_added_ranges(
+    repo, base="", detect_renames=False, literal_pathspecs=False, text_only=False, relative=False, no_renames=False
+):
     """{path: [(first, last)]} of the lines the work tree adds against `base` (HEAD when empty), from one `git diff`
     and one listing of the untracked files, each of which is added whole (WHOLE_FILE). With `text_only`, an untracked
     symlink, non-regular entry or file that is not UTF-8 text is left out. With `relative`, diff paths are relative

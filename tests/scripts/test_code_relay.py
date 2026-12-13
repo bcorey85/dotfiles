@@ -1,4 +1,5 @@
 """Tests for code_relay.py: the main session's word-for-word relay of the /code fork's last stop."""
+
 import contextlib
 import io
 import os
@@ -20,8 +21,7 @@ import reviewed_tree  # noqa: E402
 
 SCRIPT = pathlib.Path(os.environ.get("CODE_RELAY_SCRIPT") or toolkit_paths.CODE_DIR / "code_relay.py")
 SESSION = "relay-session"
-RE_REVIEW_FEEDBACK = ("Re-run the review round on the current tree: files changed after the review "
-                      "converged.")
+RE_REVIEW_FEEDBACK = "Re-run the review round on the current tree: files changed after the review converged."
 UNREVIEWED_NOTE = "The tree changed after the converged review; this stop is unreviewed."
 STOP = "Phase 2 complete. Stopped for your review.\n\nTo go on: /code resume <your feedback>"
 
@@ -50,8 +50,9 @@ class RelayTest(unittest.TestCase):
         env.pop("CLAUDE_CODE_SESSION_ID", None)
         if session:
             env["CLAUDE_CODE_SESSION_ID"] = session
-        return subprocess.run([sys.executable, str(SCRIPT)], cwd=self.repo, capture_output=True, text=True,
-                              check=False, env=env)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)], cwd=self.repo, capture_output=True, text=True, check=False, env=env
+        )
 
     def recorded_stop(self, session=SESSION):
         with unittest.mock.patch.dict(os.environ, {"HOME": str(self.home)}):
@@ -78,9 +79,11 @@ class RelayTest(unittest.TestCase):
         driver.write_text("""print('{"fixed": [1]}')\n""")
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.repo)
-        with unittest.mock.patch.object(code_relay.code_wait, "REVIEW_DRIVER", driver), \
-                unittest.mock.patch.object(code_relay.code_wait, "POLL_SECONDS", 0.05), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            unittest.mock.patch.object(code_relay.code_wait, "REVIEW_DRIVER", driver),
+            unittest.mock.patch.object(code_relay.code_wait, "POLL_SECONDS", 0.05),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             code_relay.code_wait.main(["code_wait.py", "review", str(other), "--", "--harness", "claude"])
 
         result = self.relay()
@@ -127,10 +130,14 @@ class RelayTest(unittest.TestCase):
         cases = {
             "no resume word": ("Stopped.\n\nTo go on: say go", "Stopped.\n\nTo go on: say go"),
             "finished stop": ("Run finished.", "Run finished."),
-            "path not right after resume": ("To go on: /code resume --flag /abs/plan.md",
-                                            "To go on: /code resume /top --flag /abs/plan.md"),
-            "path right after resume": ("To go on: /code resume /abs/plan.md x",
-                                        "To go on: /code resume /abs/plan.md x"),
+            "path not right after resume": (
+                "To go on: /code resume --flag /abs/plan.md",
+                "To go on: /code resume /top --flag /abs/plan.md",
+            ),
+            "path right after resume": (
+                "To go on: /code resume /abs/plan.md x",
+                "To go on: /code resume /abs/plan.md x",
+            ),
         }
         for name, (text, expected) in cases.items():
             with self.subTest(name):
@@ -317,8 +324,14 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         self.write_stop(STOP)
 
     def git(self, *args, **extra_env):
-        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-               "GIT_COMMITTER_EMAIL": "t@t", **extra_env}
+        env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+            **extra_env,
+        }
         subprocess.run(["git", "-C", str(self.repo), *args], check=True, env=env, capture_output=True)
 
     def commit(self, message, when):
@@ -338,8 +351,9 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         env.pop("CLAUDE_CODE_SESSION_ID", None)
         if session:
             env["CLAUDE_CODE_SESSION_ID"] = session
-        return subprocess.run([sys.executable, str(SCRIPT)], cwd=cwd or self.repo, capture_output=True, text=True,
-                              check=False, env=env)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)], cwd=cwd or self.repo, capture_output=True, text=True, check=False, env=env
+        )
 
     def assert_relayed(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -371,8 +385,9 @@ class ReviewedTreeRelayTest(unittest.TestCase):
         result = self.relay()
 
         self.assert_relayed(result)
-        self.assertIn(UNREVIEWED_NOTE,
-                      result.stdout.split("-----BEGIN USER TEXT-----\n")[1].split(stop_with_top(self.top))[0])
+        self.assertIn(
+            UNREVIEWED_NOTE, result.stdout.split("-----BEGIN USER TEXT-----\n")[1].split(stop_with_top(self.top))[0]
+        )
 
     def test_a_bounced_stop_moved_aside_by_phase_start_relays_once_with_the_unreviewed_note(self):
         (self.repo / "app.py").write_text("x = 2\n")
@@ -409,8 +424,7 @@ class ReviewedTreeRelayTest(unittest.TestCase):
     def test_a_moved_aside_stop_exits_1_when_bounced_holds_another_stamp_or_it_was_relayed(self):
         self.bounce_and_move_stop_aside()
         stamp = (self.run_folder / "bounced").read_text()
-        cases = {"stale bounced stamp": ("bounced", "stop.md 1\n"),
-                 "stop already relayed": ("relayed", stamp)}
+        cases = {"stale bounced stamp": ("bounced", "stop.md 1\n"), "stop already relayed": ("relayed", stamp)}
         for name, (file_name, text) in cases.items():
             with self.subTest(name):
                 (self.run_folder / "bounced").write_text(stamp)

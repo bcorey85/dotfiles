@@ -1,4 +1,5 @@
 """Checks for git_commit_calls.py: which git calls commit and which directory each lands in."""
+
 import os
 import pathlib
 import sys
@@ -8,8 +9,9 @@ import toolkit_paths
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIVE_SCRIPTS_DIR = toolkit_paths.LIB_DIR
-SCRIPTS_DIR = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "git_commit_calls.py").exists()
-                                                                  else LIVE_SCRIPTS_DIR))
+SCRIPTS_DIR = pathlib.Path(
+    os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "git_commit_calls.py").exists() else LIVE_SCRIPTS_DIR)
+)
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import bash_ast  # noqa: E402
@@ -39,7 +41,7 @@ class GitCommitDirsTest(unittest.TestCase):
             ("cd /b && git commit -m x", ["/b"]),
             ("( cd /b && git commit -m x )", ["/b"]),
             ("cd b && git -C c commit -m x", ["/a/b/c"]),
-            ("git -C /c commit -m \"$(echo hi)\"", ["/c"]),
+            ('git -C /c commit -m "$(echo hi)"', ["/c"]),
             ("cd /b; git commit -m x; cd /c; git commit -m y", ["/b", "/c"]),
             ("cd ~/r && git commit", [os.path.expanduser("~/r")]),
         )
@@ -126,14 +128,23 @@ class GitCommitDirsTest(unittest.TestCase):
                 self.assertEqual(expected, plain_commit_dirs(command, "/a"))
 
     def test_a_commit_call_given_to_git_commit_dirs_decides_which_calls_count(self):
-        placed = git_commit_dirs("cd /b && git -C c ci -m x && git status && git -C d status", "/a",
-                                 lambda words, directory: "ci" in words and directory == "/b/c")
+        placed = git_commit_dirs(
+            "cd /b && git -C c ci -m x && git status && git -C d status",
+            "/a",
+            lambda words, directory: "ci" in words and directory == "/b/c",
+        )
         self.assertEqual(["/b/c"], placed.commit_dirs)
         self.assertEqual(["git", "-C", "c", "ci", "-m", "x"], placed.first_call_words)
 
     def test_a_git_call_after_parallel_xargs_or_find_exec_is_placed(self):
-        commands = ("parallel git merge ::: x", "xargs git merge", "find . -exec git merge {} ;",
-                    "find . -execdir git merge {} ;", "watch git merge", "flock /tmp/l git merge topic")
+        commands = (
+            "parallel git merge ::: x",
+            "xargs git merge",
+            "find . -exec git merge {} ;",
+            "find . -execdir git merge {} ;",
+            "watch git merge",
+            "flock /tmp/l git merge topic",
+        )
         for command in commands:
             with self.subTest(command=command):
                 placed = git_commit_dirs(command, "/a", lambda words, _directory: "merge" in words)
@@ -150,20 +161,31 @@ class GitCommitDirsTest(unittest.TestCase):
         self.assertEqual([], plain_commit_dirs("find . -name git merge", "/a"))
 
     def test_a_git_word_that_is_only_an_argument_starts_no_call(self):
-        for command in ("echo git merge topic", "echo run git commit now", "git log --grep git merge",
-                        "git diff HEAD -- git commit"):
+        for command in (
+            "echo git merge topic",
+            "echo run git commit now",
+            "git log --grep git merge",
+            "git diff HEAD -- git commit",
+        ):
             with self.subTest(command=command):
                 self.assertEqual([], plain_commit_dirs(command, "/a"))
 
     def test_a_commit_call_that_answers_unplaced_commit_is_listed_unplaced_and_names_no_dir(self):
-        placed = git_commit_dirs("git -C /b ship && git -C /c ci", "/a",
-                                 lambda words, _directory: UNPLACED_COMMIT if "ship" in words else True)
+        placed = git_commit_dirs(
+            "git -C /b ship && git -C /c ci",
+            "/a",
+            lambda words, _directory: UNPLACED_COMMIT if "ship" in words else True,
+        )
         self.assertEqual(["/c"], placed.commit_dirs)
         self.assertEqual([["git", "-C", "/b", "ship"]], placed.unplaced)
 
     def test_a_commit_that_cannot_be_placed_is_listed_in_the_unplaced_argument_and_a_placed_one_is_not(self):
-        commands = ('cd "$WT" && git commit -m x', "popd && git commit -m x",
-                    "env -C /b git commit -m x", "git --git-dir=/b/.git commit -m x")
+        commands = (
+            'cd "$WT" && git commit -m x',
+            "popd && git commit -m x",
+            "env -C /b git commit -m x",
+            "git --git-dir=/b/.git commit -m x",
+        )
         for command in commands:
             with self.subTest(command):
                 placed = git_commit_dirs(command, "/a", plain_commit_call)
@@ -201,10 +223,18 @@ class GitCommitDirsTest(unittest.TestCase):
                 self.assertEqual([], plain_commit_dirs(command, "/a"))
 
     def test_a_commit_run_through_env_or_sudo_with_a_chdir_is_left_out(self):
-        for command in ("env -C /b git commit", "env -C/b git commit", "env --chdir=/b git commit",
-                        "sudo -D /b git commit", "sudo -D/b git commit", "sudo --chdir=/b git commit",
-                        "env -vC /b git commit", "sudo -vD /b git commit", "env -iC /b git commit",
-                        "env -C /b git commit && git commit"):
+        for command in (
+            "env -C /b git commit",
+            "env -C/b git commit",
+            "env --chdir=/b git commit",
+            "sudo -D /b git commit",
+            "sudo -D/b git commit",
+            "sudo --chdir=/b git commit",
+            "env -vC /b git commit",
+            "sudo -vD /b git commit",
+            "env -iC /b git commit",
+            "env -C /b git commit && git commit",
+        ):
             with self.subTest(command):
                 expected = ["/a"] if command.endswith("&& git commit") else []
                 self.assertEqual(expected, plain_commit_dirs(command, "/a"))
@@ -238,8 +268,12 @@ class RunsCommitCallTest(unittest.TestCase):
         self.assertFalse(runs_commit_call(["git", "pull", "--no-rebase"]))
 
     def test_a_commit_call_behind_a_launcher_counts_and_one_behind_echo_does_not(self):
-        for command in (["parallel", "git", "merge", "x"], ["flock", "/tmp/l", "git", "merge", "x"],
-                        ["watch", "git", "merge"], ["find", ".", "-execdir", "git", "merge", "{}", ";"]):
+        for command in (
+            ["parallel", "git", "merge", "x"],
+            ["flock", "/tmp/l", "git", "merge", "x"],
+            ["watch", "git", "merge"],
+            ["find", ".", "-execdir", "git", "merge", "{}", ";"],
+        ):
             with self.subTest(command=command):
                 self.assertTrue(runs_commit_call(command))
         self.assertFalse(runs_commit_call(["echo", "git", "merge", "x"]))

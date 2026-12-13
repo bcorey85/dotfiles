@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Old name of turn_end_gate.py, kept until settings.json names the new file; fail-open as that gate is."""
+
 import os
 import runpy
 

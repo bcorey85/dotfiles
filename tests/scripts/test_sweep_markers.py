@@ -1,5 +1,6 @@
 """Checks for the /refactor sweep_markers.py module. SWEEP_MARKERS_PATH overrides the module path; it defaults to the
 one in the tree these tests sit in."""
+
 import importlib.util
 import os
 import pathlib
@@ -9,8 +10,10 @@ import unittest
 
 import toolkit_paths
 
-MODULE = pathlib.Path(os.environ.get("SWEEP_MARKERS_PATH")
-                      or toolkit_paths.CLAUDE_DIR / "skills" / "refactor" / "scripts" / "sweep_markers.py")
+MODULE = pathlib.Path(
+    os.environ.get("SWEEP_MARKERS_PATH")
+    or toolkit_paths.CLAUDE_DIR / "skills" / "refactor" / "scripts" / "sweep_markers.py"
+)
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 module_spec = importlib.util.spec_from_file_location("sweep_markers", MODULE)
 sweep_markers = importlib.util.module_from_spec(module_spec)
@@ -24,9 +27,14 @@ def pairs(lines):
 class HasCliEntryPointTest(unittest.TestCase):
     def test_each_trigger_alone_counts_and_lookalikes_do_not(self):
         cases = [
-            ("import argparse", True), ("from argparse import X", True), ("def main():", True),
-            ("async def main():", True), ("if __name__ == '__main__':", True),
-            ("def main_helper():", False), ("    def main(self):", False), ("    import argparse", False),
+            ("import argparse", True),
+            ("from argparse import X", True),
+            ("def main():", True),
+            ("async def main():", True),
+            ("if __name__ == '__main__':", True),
+            ("def main_helper():", False),
+            ("    def main(self):", False),
+            ("    import argparse", False),
             ("  if __name__ == '__main__':", False),
         ]
         for line, expected in cases:
@@ -120,8 +128,12 @@ class SweepAddedLinesTest(unittest.TestCase):
 
 class HasSweepCandidateTest(unittest.TestCase):
     def test_only_a_line_that_could_be_a_hit_is_a_candidate(self):
-        cases = [(["x = 1", "y = 2"], False), (["x = 1  # TODO"], True), (["# import os"], True),
-                 (['"""  # import os'], True)]
+        cases = [
+            (["x = 1", "y = 2"], False),
+            (["x = 1  # TODO"], True),
+            (["# import os"], True),
+            (['"""  # import os'], True),
+        ]
         for lines, expected in cases:
             with self.subTest(lines=lines):
                 self.assertEqual(sweep_markers.has_sweep_candidate(pairs(lines)), expected)
@@ -135,6 +147,7 @@ class SweepMatchesTest(unittest.TestCase):
     def test_a_file_with_no_candidate_is_never_read(self):
         def read_post_image(_path):
             raise AssertionError("the post-image of a candidate-free file was read")
+
         self.assertEqual(sweep_markers.sweep_matches([diff_file("a.py", pairs(["x = 1"]))], read_post_image), [])
 
     def test_no_post_image_judges_each_line_alone(self):
@@ -146,8 +159,7 @@ class SweepMatchesTest(unittest.TestCase):
         only_tail = [diff_file("a.py", [(3, lines[2])])]
         with_todo = [diff_file("a.py", [(3, lines[2]), (4, lines[3])])]
         kinds_alone = [hit[2] for hit in sweep_markers.sweep_matches(only_tail, lambda _path: lines)]
-        kinds_with_todo = [hit[2] for hit in sweep_markers.sweep_matches(with_todo, lambda _path: lines)
-                           if hit[1] == 3]
+        kinds_with_todo = [hit[2] for hit in sweep_markers.sweep_matches(with_todo, lambda _path: lines) if hit[1] == 3]
         self.assertEqual(kinds_alone, ["commented-out code"])
         self.assertEqual(kinds_with_todo, ["commented-out code"])
 

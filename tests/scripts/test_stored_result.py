@@ -1,4 +1,5 @@
 """Tests for lib/stored_result.py: whether a tool result text is a stored result."""
+
 import sys
 import unittest
 

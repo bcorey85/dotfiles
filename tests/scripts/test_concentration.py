@@ -1,4 +1,5 @@
 """Tests for concentration.py: the added-line counts of the concentration gate of the refactor closing phase."""
+
 import os
 import pathlib
 import subprocess
@@ -46,8 +47,9 @@ class ConcentrationGateTest(unittest.TestCase):
         self.git(*GIT_IDENTITY, "commit", "-q", "-m", "work")
 
     def run_gate(self, *args):
-        return subprocess.run([sys.executable, str(CONCENTRATION), *args], cwd=self.repo, capture_output=True,
-                              text=True, check=False)
+        return subprocess.run(
+            [sys.executable, str(CONCENTRATION), *args], cwd=self.repo, capture_output=True, text=True, check=False
+        )
 
     def test_a_small_branch_does_not_trigger(self):
         self.commit_files({"src/a/one.py": 10})
@@ -81,8 +83,13 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertIn("Not triggered", done.stdout)
 
     def test_drizzle_migration_metadata_does_not_count_and_the_real_largest_module_is_named(self):
-        self.commit_files({"backend/drizzle/meta/0001_snapshot.json": 900, "backend/drizzle/meta/_journal.json": 40,
-                           "backend/src/orders.ts": 120})
+        self.commit_files(
+            {
+                "backend/drizzle/meta/0001_snapshot.json": 900,
+                "backend/drizzle/meta/_journal.json": 40,
+                "backend/src/orders.ts": 120,
+            }
+        )
 
         done = self.run_gate(self.base)
 
@@ -104,11 +111,22 @@ class ConcentrationGateTest(unittest.TestCase):
 
     def test_split_counts_docs_tests_and_code_and_leaves_out_lockfiles_and_binary_files(self):
         (self.repo / "blob.bin").write_bytes(b"\x00\x01\x02" * 100)
-        self.commit_files({"src/a/one.py": 50, "tests/test_a.py": 30, "README.md": 20, "docs/x.txt": 10,
-                           "docs/test_x.py": 10, "docs/tests/a.py": 5, "package-lock.json": 500})
+        self.commit_files(
+            {
+                "src/a/one.py": 50,
+                "tests/test_a.py": 30,
+                "README.md": 20,
+                "docs/x.txt": 10,
+                "docs/test_x.py": 10,
+                "docs/tests/a.py": 5,
+                "package-lock.json": 500,
+            }
+        )
 
-        self.assertEqual(self.split_line(), "Diff split: docs 30 (24%), tests 45 (36%), code 50 (40%) of 125 added "
-                         "lines. No part over 40%.")
+        self.assertEqual(
+            self.split_line(),
+            "Diff split: docs 30 (24%), tests 45 (36%), code 50 (40%) of 125 added lines. No part over 40%.",
+        )
 
     def test_oversized_parts_are_named_docs_first(self):
         self.commit_files({"docs/a.md": 150, "tests/test_a.py": 150, "src/a/one.py": 50})
@@ -119,7 +137,8 @@ class ConcentrationGateTest(unittest.TestCase):
             "OVERSIZED: new docs files 43% (limit 40%): check each new docs file against a phase, AC or "
             "finding, and cut the rest. "
             "OVERSIZED: new tests files 43% (limit 40%): check each new tests file against a phase, AC or "
-            "finding, and cut the rest.")
+            "finding, and cut the rest.",
+        )
 
     def test_lines_added_to_an_existing_test_file_never_make_tests_oversized(self):
         self.write("tests/test_a.py", lines(1))
@@ -128,8 +147,10 @@ class ConcentrationGateTest(unittest.TestCase):
         self.base = self.git("rev-parse", "HEAD").stdout.strip()
         self.commit_files({"tests/test_a.py": 201, "src/a/one.py": 100})
 
-        self.assertEqual(self.split_line(), "Diff split: docs 0 (0%), tests 200 (67%), code 100 (33%) of 300 added "
-                         "lines. No part over 40%.")
+        self.assertEqual(
+            self.split_line(),
+            "Diff split: docs 0 (0%), tests 200 (67%), code 100 (33%) of 300 added lines. No part over 40%.",
+        )
 
     def test_only_the_new_file_lines_count_toward_oversized(self):
         self.write("tests/test_old.py", lines(1))
@@ -171,8 +192,9 @@ class ConcentrationGateTest(unittest.TestCase):
     def test_a_branch_with_no_added_lines_shows_zero_shares(self):
         self.commit_files({"package-lock.json": 5})
 
-        self.assertEqual(self.split_line(), "Diff split: docs 0 (0%), tests 0 (0%), code 0 (0%) of 0 added lines. "
-                         "No part over 40%.")
+        self.assertEqual(
+            self.split_line(), "Diff split: docs 0 (0%), tests 0 (0%), code 0 (0%) of 0 added lines. No part over 40%."
+        )
 
     def test_a_base_that_does_not_exist_stops_with_a_reason(self):
         done = self.run_gate("0" * 40)
@@ -187,7 +209,7 @@ class ConcentrationGateTest(unittest.TestCase):
         self.assertIn("usage: concentration.py <base-sha>", done.stderr)
 
     def test_rust_standalone_integration_binary_importing_common_is_flagged(self):
-        self.write("Cargo.toml", "[package]\nname = \"demo\"\n")
+        self.write("Cargo.toml", '[package]\nname = "demo"\n')
         self.git("add", "-A")
         self.git(*GIT_IDENTITY, "commit", "-q", "-m", "cargo")
         self.base = self.git("rev-parse", "HEAD").stdout.strip()
@@ -257,8 +279,12 @@ class ConcentrationGateTest(unittest.TestCase):
             self.write(name, text)
             self.git("add", "-A")
             stamp = f"{next(moment)} +0000"
-            subprocess.run(["git", *GIT_IDENTITY, "commit", "-q", "-m", message], cwd=self.repo, check=True,
-                           env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+            subprocess.run(
+                ["git", *GIT_IDENTITY, "commit", "-q", "-m", message],
+                cwd=self.repo,
+                check=True,
+                env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp},
+            )
 
         trunk = self.git("branch", "--show-current").stdout.strip()
         for number in range(6):
@@ -272,8 +298,12 @@ class ConcentrationGateTest(unittest.TestCase):
         commit("trunk work", "src/e/five.py", lines(1))
         self.git("switch", "-q", "feature/x")
         stamp = f"{next(moment)} +0000"
-        subprocess.run(["git", *GIT_IDENTITY, "merge", "-q", "--no-edit", trunk], cwd=self.repo, check=True,
-                       env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+        subprocess.run(
+            ["git", *GIT_IDENTITY, "merge", "-q", "--no-edit", trunk],
+            cwd=self.repo,
+            check=True,
+            env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp},
+        )
         self.git("switch", "-q", trunk)
         self.git("merge", "-q", "--ff-only", "feature/x")
         self.git("switch", "-q", "-c", "collapse/a")
@@ -282,8 +312,12 @@ class ConcentrationGateTest(unittest.TestCase):
         commit("other work", "src/b/two.py", lines(1))
         self.git("switch", "-q", "collapse/a")
         stamp = f"{next(moment)} +0000"
-        subprocess.run(["git", *GIT_IDENTITY, "merge", "-q", "--no-edit", trunk], cwd=self.repo, check=True,
-                       env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+        subprocess.run(
+            ["git", *GIT_IDENTITY, "merge", "-q", "--no-edit", trunk],
+            cwd=self.repo,
+            check=True,
+            env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp},
+        )
         commit("fix: after the collapse", "src/a/one.py", lines(3))
 
         done = self.run_gate("churn", "src")

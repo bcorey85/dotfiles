@@ -699,7 +699,8 @@ def command_verify(args):
     restored = []
     if not head_moved:
         restored = untracked_listing.restore_deleted_untracked(
-            repo, state.get("untracked_snapshot", {}), pending_fix_files)
+            repo, state.get("untracked_snapshot", {}), pending_fix_files
+        )
     log_path = f"{os.path.abspath(args.state)}.check.log"
     run_id_before = full_check_receipt.latest_run_id(repo)
     out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown, log_path)
@@ -769,16 +770,27 @@ def main(argv=None):
     p_start.add_argument("--state", required=True)
     p_start.add_argument("--check", default=None, help="optional repo test/lint check command")
     p_start.add_argument("--notes", default=None, help="optional caller run notes passed to reviewers and fixers")
-    p_start.add_argument("--protected-files", nargs="*", default=(),
-                         help="harness-supplied basenames or paths whose fix findings downgrade to ask")
+    p_start.add_argument(
+        "--protected-files",
+        nargs="*",
+        default=(),
+        help="harness-supplied basenames or paths whose fix findings downgrade to ask",
+    )
     p_start.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS)
     p_start.add_argument("--plan", default=None, help="repo-relative plan path: reviewers get its brief and rulings")
     p_start.add_argument("--phase", default=None, help="the plan phase under review")
-    p_start.add_argument("--lane", default=None, choices=review_row_vocab.LANES,
-                         help="the lane this loop's rows are written for; with --scope, opts the loop in to rows")
+    p_start.add_argument(
+        "--lane",
+        default=None,
+        choices=review_row_vocab.LANES,
+        help="the lane this loop's rows are written for; with --scope, opts the loop in to rows",
+    )
     p_start.add_argument("--scope", default=None, choices=review_row_vocab.SCOPES, help="the scope of the rows")
-    p_start.add_argument("--seeded-findings-follow", action="store_true",
-                         help="a `record --seeded` follows: write no metrics row at an empty-diff start")
+    p_start.add_argument(
+        "--seeded-findings-follow",
+        action="store_true",
+        help="a `record --seeded` follows: write no metrics row at an empty-diff start",
+    )
     p_start.set_defaults(func=command_start)
 
     p_notes = sub.add_parser("set-notes", help="replace the run notes the reviewers and fixers read")
@@ -802,7 +814,7 @@ def main(argv=None):
 
     p_verify = sub.add_parser("verify", help="verify fix pass, run check command, advance round")
     p_verify.add_argument("--state", required=True)
-    p_verify.add_argument("--skipped", default=None, help="JSON file: {\"skipped\": {finding id: coder's reason}}")
+    p_verify.add_argument("--skipped", default=None, help='JSON file: {"skipped": {finding id: coder\'s reason}}')
     p_verify.set_defaults(func=command_verify)
 
     p_final = sub.add_parser("check-final", help="run the final check a rule marked due, then clear the mark")

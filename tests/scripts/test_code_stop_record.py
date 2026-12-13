@@ -1,4 +1,5 @@
 """Tests for lib/code_stop_record.py, the per-session record of the last relayed /code stop."""
+
 import contextlib
 import io
 import json

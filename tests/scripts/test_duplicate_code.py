@@ -1,4 +1,5 @@
 """Checks for tests/duplicate_code.py, the run.sh check that fails when the toolkit scripts hold duplicate code."""
+
 import importlib.util
 import os
 import pathlib
@@ -9,21 +10,22 @@ import tempfile
 import unittest
 from unittest import mock
 
-SCRIPT = pathlib.Path(os.environ.get("DUPLICATE_CODE_SCRIPT")
-                      or pathlib.Path(__file__).resolve().parents[1] / "duplicate_code.py")
+SCRIPT = pathlib.Path(
+    os.environ.get("DUPLICATE_CODE_SCRIPT") or pathlib.Path(__file__).resolve().parents[1] / "duplicate_code.py"
+)
 
-GIT_OUTPUT_HELPER = '''import subprocess
+GIT_OUTPUT_HELPER = """import subprocess
 
 
 def git_output(cwd, *args):
     finished = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True)
     return finished.stdout.strip()
-'''
+"""
 
 HOOK_HANDLER = "def run(raw):\n    return raw\n\n\ndef main():\n    run('')\n"
 
 # Long enough to pass jscpd's default 50-token floor; planted under two different function names.
-COPIED_BLOCK = '''
+COPIED_BLOCK = """
 def {name}(path, limit):
     lines = path.read_text().splitlines()
     kept = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
@@ -33,10 +35,10 @@ def {name}(path, limit):
     for line in kept:
         counts[line] = counts.get(line, 0) + 1
     return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
-'''
+"""
 
 # An import block over the token floor, as every gate opens with, followed by code of its own.
-IMPORT_PREAMBLE = '''import contextlib
+IMPORT_PREAMBLE = """import contextlib
 import json
 import os
 import pathlib
@@ -48,7 +50,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__
 import hook_input
 import script_utils
 from hook_input import emit_stderr, jq_get, jq_str
-'''
+"""
 
 
 class DuplicateCodeTest(unittest.TestCase):
@@ -81,8 +83,11 @@ class DuplicateCodeTest(unittest.TestCase):
         self.write_script("gates/some_gate.py", GIT_OUTPUT_HELPER)
         finished = self.run_check()
         self.assertEqual(finished.returncode, 1)
-        self.assertIn("def git_output is defined in claude/.claude/scripts/gates/some_gate.py, "
-                      "claude/.claude/scripts/lib/script_utils.py", finished.stderr)
+        self.assertIn(
+            "def git_output is defined in claude/.claude/scripts/gates/some_gate.py, "
+            "claude/.claude/scripts/lib/script_utils.py",
+            finished.stderr,
+        )
 
     def test_handler_that_main_calls_may_repeat(self):
         self.write_script("review/other_gate.py", HOOK_HANDLER)

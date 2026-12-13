@@ -14,6 +14,7 @@ Read-only, except that `simplify-prep` (with a base) and `simplify-growth` write
 snapshot of the work tree to the object store, and nothing else.
 Exit codes: 0 ok or a clean stop, 1 a RefactorFlowError (stderr `refactor-flow: <message>`), 2 an argparse error.
 """
+
 import argparse
 import re
 import sys
@@ -55,43 +56,58 @@ from review_scope_names import SCOPE_BRANCH_EXIT, SCOPE_STANDALONE
 
 PLAN_STRUCTURE_TAG = "[plan-structure]"
 
-SMELL_BOUND = ("Your review bound for this run is the whole branch diff (`git diff {base}...{head}`), "
-               "not a phase diff.")
-SMELL_BOUND_WORK_TREE = ("Your review bound for this run is the whole branch against the work tree "
-                         "(`git diff {merge_base}`, committed and uncommitted changes) plus the untracked files "
-                         "listed above, not a phase diff.")
+SMELL_BOUND = "Your review bound for this run is the whole branch diff (`git diff {base}...{head}`), not a phase diff."
+SMELL_BOUND_WORK_TREE = (
+    "Your review bound for this run is the whole branch against the work tree "
+    "(`git diff {merge_base}`, committed and uncommitted changes) plus the untracked files "
+    "listed above, not a phase diff."
+)
 UNTRACKED_LABEL = "untracked"
-SMELL_PRIORITY = ("Prioritize cross-phase smells — things no single-phase view could see (multi-task "
-                  "duplication, drifted naming, orphaned dead code, idiom divergence from unchanged siblings). "
-                  "Every finding must carry `file:line` (and the sibling/prior-art `file:line` for duplication).")
-PLAN_STRUCTURE_RULE = (f"A finding that would remove, rename, move or reshape anything the plan names (its files, "
-                       f"exports, layers) or that a Plan Deviations line records goes under `### Ask` with the "
-                       f"`{PLAN_STRUCTURE_TAG}` tag, never under `### Fix`. Read the plan for the exports and "
-                       f"layers it names.")
-AUDIT_BOUND = ("Audit mode: your bound is the existing code of `{target}` — pre-existing smells ARE the target "
-               "this run, per your audit-bound clause.")
-AUDIT_ASK = ("Find duplication across files, pattern/idiom drift between sibling modules, and wrong-altitude code. "
-             "Each finding carries both `file:line` sites and the consolidation it proposes. Cross-module "
-             "consolidations or anything moving a public contract are `[design-decision]`.")
-AUDIT_CANDIDATES = ("Judge each candidate against the anti-churn line — must-stay-in-sync (flag, name the "
-                    "extraction) vs looks-a-bit-similar (suppress).")
+SMELL_PRIORITY = (
+    "Prioritize cross-phase smells — things no single-phase view could see (multi-task "
+    "duplication, drifted naming, orphaned dead code, idiom divergence from unchanged siblings). "
+    "Every finding must carry `file:line` (and the sibling/prior-art `file:line` for duplication)."
+)
+PLAN_STRUCTURE_RULE = (
+    f"A finding that would remove, rename, move or reshape anything the plan names (its files, "
+    f"exports, layers) or that a Plan Deviations line records goes under `### Ask` with the "
+    f"`{PLAN_STRUCTURE_TAG}` tag, never under `### Fix`. Read the plan for the exports and "
+    f"layers it names."
+)
+AUDIT_BOUND = (
+    "Audit mode: your bound is the existing code of `{target}` — pre-existing smells ARE the target "
+    "this run, per your audit-bound clause."
+)
+AUDIT_ASK = (
+    "Find duplication across files, pattern/idiom drift between sibling modules, and wrong-altitude code. "
+    "Each finding carries both `file:line` sites and the consolidation it proposes. Cross-module "
+    "consolidations or anything moving a public contract are `[design-decision]`."
+)
+AUDIT_CANDIDATES = (
+    "Judge each candidate against the anti-churn line — must-stay-in-sync (flag, name the "
+    "extraction) vs looks-a-bit-similar (suppress)."
+)
 AUDIT_NO_PAIRS_TEXT = "jscpd ran and found no clone pairs"
 BRANCH_PAIR_SCOPE = " on changed lines"
 BRANCH_NO_PAIRS_TEXT = "jscpd found no clone pair on changed lines"
-BRANCH_CANDIDATES = ("Each pair has a site on a line this branch changed. A new helper that repeats a helper "
-                     "elsewhere in the repo is a duplication finding: name the existing one to reuse. "
-                     "Apply the anti-churn line before you flag a pair.")
+BRANCH_CANDIDATES = (
+    "Each pair has a site on a line this branch changed. A new helper that repeats a helper "
+    "elsewhere in the repo is a duplication finding: name the existing one to reuse. "
+    "Apply the anti-churn line before you flag a pair."
+)
 
 
 def helper_trial(shapes):
     """One reporting protocol for the coder and the branch reviewer."""
     warning = shapes.skipped or "; ".join(shapes.notes)
     coverage = f"Incomplete helper search: {warning}. " if warning else ""
-    return (coverage + "Helper search trial: use the shape results alongside your own search, not as a checklist. "
-            "A match doesn't prove equivalence; silence doesn't rule out duplicates. Check behavior at both sites. "
-            "Before findings or handoff, give one HELPER TRIAL: line. Include useful (verified lead), false positive "
-            "(misleading match) and miss (unlisted duplicate found independently) as observed, with both sites "
-            "and why. Use none for no evidence. Include incomplete and the reason for a partial or failed scan.")
+    return (
+        coverage + "Helper search trial: use the shape results alongside your own search, not as a checklist. "
+        "A match doesn't prove equivalence; silence doesn't rule out duplicates. Check behavior at both sites. "
+        "Before findings or handoff, give one HELPER TRIAL: line. Include useful (verified lead), false positive "
+        "(misleading match) and miss (unlisted duplicate found independently) as observed, with both sites "
+        "and why. Use none for no evidence. Include incomplete and the reason for a partial or failed scan."
+    )
 
 
 def parse_branch_diff(diff_text):
@@ -105,6 +121,7 @@ def parse_branch_diff(diff_text):
 def post_image_reader(root, head):
     """A function path -> the file's lines after the branch's change: the work tree file, or the file at `head`.
     None for a work-tree symlink, whose diff lines are not file text."""
+
     def read_post_image(file_path):
         if head:
             return git("show", "--no-textconv", f"{head}:{file_path}").stdout.split("\n")
@@ -115,6 +132,7 @@ def post_image_reader(root, head):
             return full_path.read_bytes().decode("utf-8", errors="replace").split("\n")
         except OSError as error:
             raise RefactorFlowError(f"cannot read {full_path} for the sweep: {error}") from error
+
     return read_post_image
 
 
@@ -157,8 +175,11 @@ def file_line(path, label):
 
 def span_plans(files):
     """The plan files the branch commits; a git-ignored plan is not listed."""
-    return [path for path, label in files
-            if "deleted" not in label and PurePosixPath(path).match(plan_format.PLAN_FILES_GLOB)]
+    return [
+        path
+        for path, label in files
+        if "deleted" not in label and PurePosixPath(path).match(plan_format.PLAN_FILES_GLOB)
+    ]
 
 
 def read_plan_text(plan_path, head, root):
@@ -216,12 +237,15 @@ def _print_smell_prompt(files, bound, plan_head, root):
         print_plan_structure(plan_paths, plan_head, root)
     elif script_utils.is_git_ignored(Path(root) / "docs/plans/probe"):
         print("## Plan-required structure")
-        print("Plan structure was not read: `docs/plans` is git-ignored so branch-prep cannot tell which plan "
-              "belongs to this branch.")
+        print(
+            "Plan structure was not read: `docs/plans` is git-ignored so branch-prep cannot tell which plan "
+            "belongs to this branch."
+        )
 
 
 class BranchSpan(NamedTuple):
     """What branch-prep reads: committed changes, plus the work tree and untracked files when no --head is named."""
+
     diff_ref: str  # `base...head` for --head, else the merge-base commit (git diff <commit> reads the work tree)
     files: list  # (path, label)
     diff_text: str  # the -U0 diff of committed (and, with no --head, uncommitted) changes
@@ -286,8 +310,10 @@ def branch_prep(opts):
         return 0
     if not span.files:
         no_untracked = "" if opts.head else " and no file is untracked"
-        print(f"Branch audit: `git diff --name-only {span.diff_ref}` is empty{no_untracked} "
-              f"(base `{base}` from {base_source}).")
+        print(
+            f"Branch audit: `git diff --name-only {span.diff_ref}` is empty{no_untracked} "
+            f"(base `{base}` from {base_source})."
+        )
         print("STOP: tell the user the branch diff is empty. Dispatch nothing.")
         return 0
 
@@ -340,11 +366,13 @@ def _print_branch_report(span, base, base_source, opts_head, root, jscpd_timeout
 
 
 def _branch_next():
-    return next_line("dispatch ONE smell-reviewer with the prompt above; make the work list = findings + sweep "
-                     "matches (`[design-decision]` and every `### Ask` finding go to the user); then dispatch the "
-                     "coder, run the step-5 test audit when the refactor could change test guarantees, log the "
-                     "run row above and the finding and escape rows (refactor-rows.md), and hand off to /review. "
-                     "Nothing found: log the run row with n_findings=0 and stop.")
+    return next_line(
+        "dispatch ONE smell-reviewer with the prompt above; make the work list = findings + sweep "
+        "matches (`[design-decision]` and every `### Ask` finding go to the user); then dispatch the "
+        "coder, run the step-5 test audit when the refactor could change test guarantees, log the "
+        "run row above and the finding and escape rows (refactor-rows.md), and hand off to /review. "
+        "Nothing found: log the run row with n_findings=0 and stop."
+    )
 
 
 def helpers(opts):
@@ -359,8 +387,9 @@ def helpers(opts):
     paths = {str(Path(path)) for path in opts.paths}
     diff_text, untracked = work_tree_change(root, base, sorted(paths))
     diff_files = [file for file in parse_branch_diff(diff_text) if file.path in paths]
-    untracked = [entry for entry in untracked
-                 if entry.path in paths and entry.kind == change_added_ranges.UNTRACKED_TEXT]
+    untracked = [
+        entry for entry in untracked if entry.path in paths and entry.kind == change_added_ranges.UNTRACKED_TEXT
+    ]
     if not diff_files and not untracked:
         raise RefactorFlowError(f"helpers: no text changes for {sorted(paths)}; check the repo-relative files")
     shapes = shape_clones.branch_shapes(diff_files, untracked, root)
@@ -395,10 +424,14 @@ def audit_prep(opts):
     print(AUDIT_ASK)
     print(run_row_line(SCOPE_STANDALONE, "smell-reviewer", target_line_count([target])))
     print()
-    print(next_line("dispatch ONE smell-reviewer with the prompt above; report the work list with each "
-                    "finding's route (targeted /refactor, or /eng-spec for design-decision); then log the run "
-                    "row above and one finding row per finding (refactor-rows.md; no escape rows, no coders, "
-                    "no /review)."))
+    print(
+        next_line(
+            "dispatch ONE smell-reviewer with the prompt above; report the work list with each "
+            "finding's route (targeted /refactor, or /eng-spec for design-decision); then log the run "
+            "row above and one finding row per finding (refactor-rows.md; no escape rows, no coders, "
+            "no /review)."
+        )
+    )
     return 0
 
 
@@ -427,8 +460,13 @@ def parse_arguments():
 
 def main():
     opts = parse_arguments()
-    handlers = {"branch-prep": branch_prep, "helpers": helpers, "audit-prep": audit_prep,
-                "simplify-prep": simplify_flow.simplify_prep, "simplify-growth": simplify_flow.simplify_growth}
+    handlers = {
+        "branch-prep": branch_prep,
+        "helpers": helpers,
+        "audit-prep": audit_prep,
+        "simplify-prep": simplify_flow.simplify_prep,
+        "simplify-growth": simplify_flow.simplify_growth,
+    }
     try:
         return handlers[opts.verb](opts)
     except RefactorFlowError as err:

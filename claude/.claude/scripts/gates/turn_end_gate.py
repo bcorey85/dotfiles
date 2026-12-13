@@ -264,9 +264,9 @@ def guarded(name, check, *args):
         return None
 
 
-def permission_question_reason(message, state):
+def permission_question_reason(message, state, cwd):
     """The permission-question reason for a message that ends on an offer the user did not ask for, or None."""
-    if not permission_question.closing_question(message):
+    if not permission_question.closing_question(message, cwd):
         return None
     # The prompt is read only for a message that ends on an offer; no readable prompt judges the message alone.
     prompt = state.latest_prompt
@@ -285,10 +285,15 @@ def main():
     reasons = [guarded("staged_claim_reason", staged_claim_reason, hook, message, state)]
     is_main_session = hook.get("hook_event_name") == "Stop"
     if is_main_session:
-        reasons.append(guarded("permission_question", permission_question_reason, message, state))
-        announced = guarded("announced_step", announced_step.announced_step, message, state)
-        if announced:
-            reasons.append(f'{announced_step.REASON} Flagged line: "{announced}"')
+        # Independent rules; keep IDs stable in transcript block reasons. A turn can trigger both.
+        rules = (
+            (1, "permission_question", permission_question_reason, (message, state, hook.get("cwd") or os.getcwd())),
+            (2, "announced_step", announced_step.announced_step, (message, state)),
+        )
+        for rule_id, name, check, args in rules:
+            reason = guarded(name, check, *args)
+            if reason:
+                reasons.append(f"[turn-end rule {rule_id}] {reason}")
         retry = guarded("overload_retry", overload_retry.retry_reason, state)
         reasons.append(retry)
     if hook.get("hook_event_name") == "SubagentStop":

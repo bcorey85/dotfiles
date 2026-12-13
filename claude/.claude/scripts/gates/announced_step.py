@@ -23,6 +23,7 @@ A sentence is no announcement when it also:
 - says work runs or is waited on: `running`, `background`, `waiting`, `wait for`, `wait on`, `in progress`,
   `notif` (a notification), `queued`, `still runs`;
 - asks a question (ends on `?`; trailing markdown or closing punctuation such as `**`, `)` or a quote is ignored);
+- classifies something (`I'll count X as Y`) without promising another action;
 - negates each of its first-person announcements in an allowed form, and holds no progress form: at most one start
   word (`start`, `begin`, `do`, `launch`, `open`, `run`, `touch`, `take`, `send`, `make`) then `no`, `nothing` or
   `none` ("I'm starting no lane", "I'll start nothing"), or `not` then a start word or `act` ("I will not act on
@@ -77,6 +78,7 @@ _NEGATION_IDIOM = (r"(?:but|except|besides|beyond|apart|aside|other|more|fewer|l
                    r"than|yet|later|till|first|for\s+now|for\s+the\s+moment|at\s+the\s+moment|"
                    r"for\s+the\s+time\s+being|right\s+now|soon|shortly|eventually|afterwards)")
 NEGATION_IDIOM_ANYWHERE = re.compile(r"\b" + _NEGATION_IDIOM + r"\b", re.IGNORECASE)
+CLASSIFICATION = re.compile(r"\s+(?:count|treat|regard|classify)\s+.+?\s+as\s+\S", re.IGNORECASE)
 ANNOUNCEMENT_NEGATION = re.compile(
     r"\A\s*(?:(?:" + _START_WORD + r"\s+)?(?:no|nothing|none)(?![-\w])"
     r"|not\s+(?:" + _START_WORD + r"|act)\b)", re.IGNORECASE)
@@ -104,9 +106,8 @@ def ends_in_question(sentence):
     return sentence.rstrip(TRAILING_MARKUP).endswith("?")
 
 
-def negated(sentence):
-    """Whether every announcement in a sentence is first-person and negated (`ANNOUNCEMENT_NEGATION`): it says no
-    step starts."""
+def non_action(sentence):
+    """Every announcement must be a classification or a refusal to act, with no further clause."""
     if PROGRESS_ANNOUNCEMENT.search(sentence):
         return False
     announcements = list(FIRST_PERSON_ANNOUNCEMENT.finditer(sentence))
@@ -114,11 +115,12 @@ def negated(sentence):
         return False
     for announcement in announcements:
         after_announcement = sentence[announcement.end():]
-        if not ANNOUNCEMENT_NEGATION.match(after_announcement):
+        if CLASSIFICATION.match(after_announcement):
+            # A trailing adverb ("as the base instead") does not introduce a second clause.
+            after_announcement = re.sub(r"\s+instead[.!]*$", "", after_announcement, flags=re.I)
+        elif not ANNOUNCEMENT_NEGATION.match(after_announcement) or NEGATION_IDIOM_ANYWHERE.search(after_announcement):
             return False
         if CLAUSE_JOIN.search(after_announcement):
-            return False
-        if NEGATION_IDIOM_ANYWHERE.search(after_announcement):
             return False
     return True
 
@@ -144,7 +146,7 @@ def is_exempt_sentence(sentence, sentence_gated):
     """Whether a sentence with an announcement is exempt: question, gated, negated, or user request."""
     if ends_in_question(sentence):
         return True
-    if sentence_gated or negated(sentence):
+    if sentence_gated or non_action(sentence):
         return True
     request = REQUEST_THEN_STEP.search(sentence)
     return bool(request and not FIRST_PERSON.search(sentence[:request.start()]))
@@ -195,8 +197,8 @@ def unstarted_announcement(message):
 
 
 def announced_step(message, state):
-    """The flagged sentence of a final message that announces an unstarted step while no work is pending, or None."""
+    """The reason to block an unstarted step while no work is pending, or None."""
     sentence = unstarted_announcement(message)
     if sentence is None or state.work_pending:
         return None
-    return sentence
+    return f'{REASON} Flagged line: "{sentence}"'

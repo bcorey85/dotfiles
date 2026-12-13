@@ -41,6 +41,15 @@ class PermissionQuestionOutwardTest(unittest.TestCase):
         self.assertEqual(decision["decision"], "block")
         self.assertIn("Take the step you offer now", decision["reason"])
 
+    def test_glossary_addition_waits_for_approval_only_where_reserved(self):
+        question = "Want me to add X to the glossary?"
+        self.assert_sent_back(question)
+        (self.repo / "CLAUDE.md").write_text(
+            "Never coin a domain term, or add one to code, docs or the glossary, without\n"
+            "the user's approval.\n")
+        self.assert_passes(question)
+        self.assert_sent_back("Want me to look up X in the glossary?")
+
     def test_offers_to_stop_a_process_or_change_an_api_setting_pass(self):
         for message in ("Found a duplicate from the earlier run. Want me to stop the duplicate local process?",
                         "A server is still holding the port. Want me to kill the leftover server?",

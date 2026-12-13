@@ -2,13 +2,14 @@
 type: "Change"
 change_type: "changed"
 title: "Peer review reports acceptance criteria, maintenance costs and critical omissions"
-description: "Peer review now puts each requirement beside its QA path and omits speculative work, including private suggestions."
+description: "Peer review explains how QA can check each requirement or what prevents it, and omits speculative work even from private asks."
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T17:49:50-06:00"}
 seq: 49
 kind: "user-rule"
 components: ["skill/peer-review"]
 evidence: ["user rule", "rule meter"]
 watches: []
+impact: {"metric": "quality", "before": 16, "after": 0, "unit": "reports flagging a harmless comment out of 16 replays", "better": "lower", "finding": "2026-12-12-peer-review-omits-the-cosmetic-request-while"}
 asked: "2026-12-12: Report requirement coverage, serious maintenance problems and critical omissions without recommending disproportionate defenses."
 unmeasured: "The report replay does not measure discovery in a live review, actual comments posted or time saved."
 ---

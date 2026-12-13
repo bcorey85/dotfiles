@@ -1,6 +1,6 @@
 ---
 name: peer-review
-description: Peer-review a colleague's PR or your own for acceptance criteria, maintainability and critical omissions. Report only, with an optional walkthrough. Never edits code or enters the fix loop.
+description: Peer-review a colleague's PR or your own for acceptance criteria, maintainability and critical omissions. Report only, with an optional walkthrough. Never edits code or enters the review loop.
 allowed-tools:
   [
     Agent,

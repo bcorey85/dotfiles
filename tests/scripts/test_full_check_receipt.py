@@ -65,6 +65,11 @@ class ReceiptValidityTest(ReceiptTestCase):
 
         self.assertIn("never finished", full_check_receipt.receipt_problem(self.repo))
 
+    def test_a_satisfied_run_whose_command_text_cannot_be_read_is_not_valid(self):
+        receipt_repo.plant_receipt(self.repo, steps=("pytest tests/a.py; ls *(.)",))
+
+        self.assertEqual(full_check_receipt.receipt_problem(self.repo), full_check_receipt.UNREADABLE_COMMAND_PROBLEM)
+
     def test_a_killed_later_run_voids_an_older_receipt(self):
         receipt_repo.plant_receipt(self.repo)
         self.assertIsNone(full_check_receipt.receipt_problem(self.repo))

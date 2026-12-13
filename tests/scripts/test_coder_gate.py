@@ -236,6 +236,17 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertIn("  npm test; ls *(.)\n", refused.stderr)
         self.assertNotIn("tests/a.py", refused.stderr)
 
+    def test_the_bash_hook_denies_command_text_it_cannot_read(self):
+        event = {"agent_type": "coder", "cwd": str(self.repo),
+                 "tool_input": {"command": "python3 -m pytest tests/a.py; ls *(.)"}}
+
+        hook = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
+                              env=self.env, capture_output=True, text=True)
+
+        self.assertEqual(0, hook.returncode, hook.stderr)
+        output = json.loads(hook.stdout)["hookSpecificOutput"]
+        self.assertEqual("deny", output["permissionDecision"])
+
     def test_set_refuses_a_make_command_from_a_repository_with_no_work_tree(self):
         bare_repo = self.repo.parent / "bare.git"
         subprocess.run(["git", "init", "-q", "--bare", str(bare_repo)], check=True, env=self.env)

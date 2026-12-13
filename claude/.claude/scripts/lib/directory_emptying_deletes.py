@@ -77,7 +77,7 @@ def expanded_target_paths(raw_target, target, directory):
     # The shell expands `~` only when the raw word starts with an unquoted one; a quoted `~` is a literal name.
     if raw_target.startswith("~"):
         target = os.path.expanduser(target)
-    if not shell_expansion.unquoted_expanding_word(raw_target):
+    if not shell_expansion.legacy_unquoted_expanding_word(raw_target):
         return [script_utils.resolved_parent_path(os.path.join(directory, target))]
     # The folder is no part of the pattern: its own `[`, `*` or `?` must stay literal.
     if os.path.isabs(target):

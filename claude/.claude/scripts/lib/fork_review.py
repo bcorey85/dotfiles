@@ -18,10 +18,10 @@ import loop_transcript
 import plan_format
 import reviewed_tree
 import script_utils
-import shell_steps
 import source_paths
 import stored_result
 from agent_names import FORK_AGENT_TYPE, TEST_REVIEWER_AGENT_TYPE
+from bash_ast import read_command
 from code_run_names import (
     AFTER_CODER_VERB,
     FULL_CHECK_SCRIPT,
@@ -42,7 +42,8 @@ from code_run_names import (
     WAIT_SCRIPT,
     review_start_flags,
 )
-from shell_command_words import expand_assigned, script_call_arguments, variable_assignments, word_names_command
+from command_words import expand_assigned, variable_assignments, word_names_command
+from launched_command import placed_statements, script_call_arguments
 from stop_file_names import STOP_FILE
 
 # The first record of a code-fork is the skill text, which opens with the skill's base directory.
@@ -181,7 +182,8 @@ def placed_script_calls(command, cwd, script_name):
     expanded. The folder is None where the shell's folder is unknown."""
     assigned = variable_assignments(command)
     calls = []
-    placed = shell_steps.placed_commands(command, cwd or "/", skip_unread=True, on_unread=lambda _step: None)
+    parsed = read_command(command)
+    placed = placed_statements(parsed, cwd or "/", on_unread=lambda _reason: None)
     for placed_command in placed:
         folder = placed_command.directory
         known = {**assigned, "HOME": os.environ.get("HOME", "")}

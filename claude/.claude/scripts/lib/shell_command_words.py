@@ -1,15 +1,14 @@
 """Read the command word of a raw word list: `command_word_index`, `raw_word_names_command`, `word_names_command`,
 `unquoted_word`, `placed_raw_words`, `joined_raw_words`, `gap_before_part`, `rejoined_word`,
-`before_subshell_closer`, `script_call_arguments`, `command_call_arguments`, `variable_assignments` and
+`before_subshell_closer`, `legacy_script_call_arguments`, `command_call_arguments`, `legacy_variable_assignments` and
 `expand_assigned`.
 
 Owner of the raw, still-quoted words of a placed simple command (`placed_raw_words`): import it, never add a second
 copy."""
-import re
 import shlex
 import sys
 
-from command_words import word_names_command
+from command_words import expand_assigned, word_names_command  # noqa: F401  (expand_assigned: one-way re-export)
 from shell_command import (
     closed_segment_words,
     command_after_wrappers,
@@ -22,9 +21,6 @@ from shell_command import (
 )
 from shell_quoting import quoted_positions
 from shell_statements import ASSIGNMENT, shell_code
-
-# A `$NAME` or `${NAME}` reference in a word.
-VARIABLE_REFERENCE = re.compile(r"\$(?:\{(?P<braced>\w+)\}|(?P<bare>\w+))")
 
 
 def unquoted_word(raw_word):
@@ -67,13 +63,13 @@ def command_word_index(raw_words, name):
 def command_call_arguments(command, command_name):
     """One list per simple command of `command` whose command word (wrappers peeled) is `command_name` by its
     basename: the words after it. `grep tee f` and `echo tee f` give nothing for `tee`. Read as
-    `script_call_arguments` reads."""
+    `legacy_script_call_arguments` reads."""
     code = shell_code(command)
     words_by_command = resolved_command_words(code) or step_words(code)
     return [words[1:] for words in words_by_command if words and word_names_command(words[0], command_name)]
 
 
-def script_call_arguments(command, script_name):
+def legacy_script_call_arguments(command, script_name):
     """One list per simple command of `command` that runs the script `script_name` (a word whose basename is it): the
     words after that word. An empty list when the script is called with no arguments. The command is read as
     `shell_code` gives it, so a quote inside a heredoc body hides no later call; text shlex cannot read (`grep 'a\\|b'`)
@@ -89,7 +85,7 @@ def script_call_arguments(command, script_name):
     return calls
 
 
-def variable_assignments(command):
+def legacy_variable_assignments(command):
     """{name: value} for each simple command of `command` that is a bare `NAME=value` assignment, a later one
     replacing an earlier one. A `$(...)` or backtick span in a value reads as `x`. Each step is read on its own, and a
     step that cannot be read is skipped, so an unreadable writing step does not hide an earlier assignment."""
@@ -203,13 +199,3 @@ def before_subshell_closer(text):
     return text.rstrip()
 
 
-def expand_assigned(word, assigned):
-    """The word with each `$NAME` or `${NAME}` that `assigned` holds replaced by its value, the values' own references
-    expanded once; a reference `assigned` lacks stays as it is."""
-    def value_of(reference, values):
-        name = reference["braced"] or reference["bare"]
-        return values.get(name, reference.group(0))
-
-    expanded_values = {name: VARIABLE_REFERENCE.sub(lambda found: value_of(found, assigned), value)
-                       for name, value in assigned.items()}
-    return VARIABLE_REFERENCE.sub(lambda found: value_of(found, expanded_values), word)

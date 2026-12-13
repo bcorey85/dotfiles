@@ -8,18 +8,19 @@ current one holds the parent's rows first, so any of its rows may hold the branc
 file is old). When the current session is itself a fork, a call whose row its parent's transcript also holds is the
 parent's and is skipped, unless that row is only in an old copy of the parent, which is not read. A lane's own lanes
 are not followed. Standard library, `lane_entries`, `run_transcripts`, `script_utils`, `session_registry`,
-`shell_command_words`, `shell_expansion`, `transcript_lines`, `api_error_stop` and `iso_time`."""
+`bash_ast`, `command_words`, `launched_command`, `transcript_lines`, `api_error_stop` and `iso_time`."""
 from typing import NamedTuple
 
 import api_error_stop
+import bash_ast
+import command_words
 import iso_time
 import lane_entries
 import run_transcripts
 import script_utils
 import session_registry
-import shell_expansion
 import transcript_lines
-from shell_command_words import command_call_arguments
+from launched_command import command_call_statements
 
 LAUNCHER = "herdr-worktree"
 VALUE_OPTIONS = ("--prompt", "--prompt-file", "--base")
@@ -187,34 +188,51 @@ def _row_calls(row, number):
         command = tool_input.get("command")
         if not isinstance(command, str):
             continue
-        for arguments in command_call_arguments(command, LAUNCHER):
-            branch = call_branch(arguments, number)
+        parsed = bash_ast.read_command(command)
+        for statement, index in command_call_statements(parsed, LAUNCHER):
+            branch = call_branch(statement.words[index + 1:], number, statement.word_nodes[index + 1:])
             if branch is not None:
                 row_epoch = api_error_stop.record_epoch(row)
                 calls.append(LaneCall(branch, row_epoch or 0.0))
     return calls
 
 
-def call_branch(arguments, row_number):
-    """The branch a herdr-worktree call names: the one bare word, or None when the call has none or asks for help.
-    `--prompt`, `--prompt-file` and `--base` take a value; the other options take none. Raises LaneBranchError for a
-    branch the shell expands: a `$` or backtick substitution, a leading `~`, an unquoted glob character or qualifier
-    `(`, a leading `=command`, or a brace list."""
-    if any(argument in HELP_OPTIONS for argument in arguments):
-        return None
-    words = []
+def _branch_position(arguments):
+    """The position of the one bare word among a call's arguments, None when there is none."""
     skip_next = False
-    for argument in arguments:
+    for position, argument in enumerate(arguments):
         if skip_next:
             skip_next = False
         elif argument in VALUE_OPTIONS:
             skip_next = True
         elif not argument.startswith("-"):
-            words.append(argument)
-    if not words:
+            return position
+    return None
+
+
+def _branch_node(branch_word, row_number):
+    """The word node of a branch word read on its own, as `echo <word>` reads it."""
+    parsed = bash_ast.read_command("echo " + branch_word)
+    if not parsed.readable or len(parsed.statements) != 1 or len(parsed.statements[0].word_nodes) != 2:
+        raise LaneBranchError(f"transcript row {row_number} calls {LAUNCHER} with a branch the script cannot read; "
+                              "give the session ids")
+    return parsed.statements[0].word_nodes[1]
+
+
+def call_branch(arguments, row_number, nodes=None):
+    """The branch a herdr-worktree call names: the one bare word, or None when the call has none or asks for help.
+    `--prompt`, `--prompt-file` and `--base` take a value; the other options take none. `nodes` are the word nodes of
+    `arguments` as the call's statement holds them; without them the branch word is read alone. Raises
+    LaneBranchError for a branch the shell expands: a `$` or backtick substitution, a leading `~`, an unquoted glob
+    character or qualifier `(`, a leading `=command`, or a brace list."""
+    if any(argument in HELP_OPTIONS for argument in arguments):
         return None
-    branch_word = words[0]
-    if shell_expansion.has_substitution_or_tilde(branch_word) or shell_expansion.unquoted_expanding_word(branch_word):
+    position = _branch_position(arguments)
+    if position is None:
+        return None
+    branch_word = arguments[position]
+    branch_node = nodes[position] if nodes is not None else _branch_node(branch_word, row_number)
+    if command_words.has_substitution_or_tilde(branch_node) or command_words.unquoted_expanding_word(branch_node):
         raise LaneBranchError(f"transcript row {row_number} calls {LAUNCHER} with a branch the script cannot read "
                               "(it holds a substitution, a tilde, a glob, an =command or a brace list); "
                               "give the session ids")

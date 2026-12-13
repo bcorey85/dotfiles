@@ -29,6 +29,7 @@ from command_words import (
     redirection_writes_file,
     shell_word,
     unquoted_expanding_word,
+    variable_assignments,
     without_assignments,
     without_flag_values,
     without_quote_characters,
@@ -330,6 +331,23 @@ class WithoutQuoteCharactersTest(unittest.TestCase):
         for text, expected in cases.items():
             with self.subTest(text):
                 self.assertEqual(without_quote_characters(text), expected)
+
+
+class VariableAssignmentsTest(unittest.TestCase):
+    def test_a_bare_assignment_gives_its_value_and_a_later_one_replaces_it(self):
+        self.assertEqual(variable_assignments("f=/a/b && g='c d'; f=/e"), {"f": "/e", "g": "c d"})
+
+    def test_a_substitution_in_a_value_reads_as_x(self):
+        command = "F=$(git rev-parse --git-path code-phase)/stop.md && cat > $F"
+        self.assertEqual(variable_assignments(command), {"F": "x/stop.md"})
+
+    def test_an_assignment_in_front_of_a_command_is_no_bare_assignment(self):
+        self.assertEqual(variable_assignments("f=/a make"), {})
+
+    def test_an_assignment_is_read_when_a_later_step_cannot_be_parsed(self):
+        for command in ('F=/r/stop.md; printf \'%s\\n\' "x" > "$F"', 'F=/r/stop.md && echo "a" > "$F"'):
+            with self.subTest(command=command):
+                self.assertEqual(variable_assignments(command), {"F": "/r/stop.md"})
 
 
 if __name__ == "__main__":

@@ -50,6 +50,38 @@ def word_names_command(word, name):
     return os.path.basename(word) == name
 
 
+# A `$NAME` or `${NAME}` reference in a word.
+VARIABLE_REFERENCE = re.compile(r"\$(?:\{(?P<braced>\w+)\}|(?P<bare>\w+))")
+
+
+def expand_assigned(word, assigned):
+    """The word with each `$NAME` or `${NAME}` that `assigned` holds replaced by its value, the values' own references
+    expanded once; a reference `assigned` lacks stays as it is."""
+    def value_of(reference, values):
+        name = reference["braced"] or reference["bare"]
+        return values.get(name, reference.group(0))
+
+    expanded_values = {name: VARIABLE_REFERENCE.sub(lambda found: value_of(found, assigned), value)
+                       for name, value in assigned.items()}
+    return VARIABLE_REFERENCE.sub(lambda found: value_of(found, expanded_values), word)
+
+
+def variable_assignments(command):
+    """{name: value} for each outer statement of `command` that is a bare `NAME=value` assignment, a later one
+    replacing an earlier one. A `$(...)` or backtick span in a value reads as `x`. Text that cannot be read gives {}."""
+    parsed = bash_ast.read_command(command)
+    assigned = {}
+    for statement in parsed.statements:
+        if statement.kind != "assignment" or statement.compound:
+            continue
+        for assignment in statement.assignments:
+            value = ""
+            if assignment.value_node is not None:
+                value = bash_ast.unquote_word(assignment.value_node, substitution_as="x")
+            assigned[assignment.name] = value
+    return assigned
+
+
 def redirection_writes_file(operator, target):
     """True when a redirection can create or change a file: an output operator (`>`, `>>`, `&>`, `>&`, `<>`) whose
     target is not /dev/null and not a file-descriptor copy (`>&1`, `>&2`, `>&-`). An input redirection never does."""
@@ -490,13 +522,13 @@ def _unquoted_brace_lists(word, quoted):
     for start, character in enumerate(word):
         if character != "{" or start in quoted or word[start - 1:start] == "$":
             continue
-        close, spans = _brace_list(word, start, quoted)
+        close, spans = brace_list_spans(word, start, quoted)
         yield start, close, spans
 
 
-def _brace_list(word, start, quoted):
-    # (index of the `}` that closes the `{` at start, the (start, end) of each comma-separated part between them). No
-    # closer gives one part, the whole word.
+def brace_list_spans(word, start, quoted):
+    """(index of the `}` that closes the `{` at start, the (start, end) of each comma-separated part between them),
+    skipping the positions in `quoted`. No closer gives one part, the whole word."""
     depth = 0
     part_start = start + 1
     spans = []

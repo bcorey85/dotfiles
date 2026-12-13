@@ -808,6 +808,38 @@ def given_script_file_after_value_options(words):
     return False
 
 
+def command_call_statements(parsed, name):
+    """(statement, index) for each statement of the ParsedCommand whose command word, once its wrapper words are
+    dropped, names `name` by its basename. `index` is where that word sits in `statement.words`."""
+    for statement in parsed.statements:
+        words = list(statement.words)
+        called = command_after_wrappers(words)
+        if not called or not command_words.word_names_command(called[0], name):
+            continue
+        yield statement, len(words) - len(called)
+
+
+def command_call_arguments(command, name):
+    """One list per simple command of `command` whose command word (wrappers peeled) is `name` by its basename: the
+    words after it. `grep tee f` and `echo tee f` give nothing for `tee`. Text that cannot be read gives []."""
+    parsed = bash_ast.read_command(command)
+    return [list(statement.words[index + 1:]) for statement, index in command_call_statements(parsed, name)]
+
+
+def script_call_arguments(command, script_name):
+    """One list per simple command of `command` that runs the script `script_name` (a word whose basename is it, in
+    any position): the words after that word. An empty list when the script is called with no arguments. Text that
+    cannot be read gives []."""
+    parsed = bash_ast.read_command(command)
+    calls = []
+    for statement in parsed.statements:
+        for index, word in enumerate(statement.words):
+            if command_words.word_names_command(word, script_name):
+                calls.append(list(statement.words[index + 1:]))
+                break
+    return calls
+
+
 class PlacedStatement(NamedTuple):
     """A statement that is no `cd`, `pushd` or `popd`, its words after the wrappers, and the folder the shell is in
     as it runs (None when unknown)."""

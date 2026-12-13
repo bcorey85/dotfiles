@@ -58,7 +58,8 @@ def _reader_operands(name, raw_operands, directory):
     operands = []
     for position in positions:
         raw, word = raw_operands[position], words[position]
-        expands = (shell_expansion.unquoted_expanding_word(raw) or shell_expansion.has_substitution_or_tilde(raw))
+        expands = (shell_expansion.legacy_unquoted_expanding_word(raw)
+                   or shell_expansion.legacy_has_substitution_or_tilde(raw))
         if word == "-" or expands:
             continue
         if not os.path.isabs(word):

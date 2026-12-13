@@ -2,6 +2,7 @@
 `=command`, unescaped `$` and backtick substitutions outside single quotes, and a leading `~`."""
 import re
 
+from command_words import brace_list_spans
 from shell_command import (
     WORD_END_CHARACTERS,
     substitution_bounds,
@@ -25,19 +26,19 @@ _PARAMETER_BODY = re.compile(r"\$\{[^}]*\}")
 _EQUALS_EXPANSION = re.compile(r"=\w")
 _DOLLAR = re.compile(r"\$")
 
-def unquoted_expanding_word(word):
+def legacy_unquoted_expanding_word(word):
     """Whether the raw word holds an unquoted glob character, glob-qualifier `(`, leading `=command` or brace list
     with a comma or a sequence, which zsh expands (`{x}` and `a{}` are literal names). The inside of a `$(...)`, a
     backtick span or a `${...}` is not read: its characters are not the word's own."""
     without_bodies = _PARAMETER_BODY.sub("${x}", without_substitution_bodies(word))
     if unquoted_matches(_EXPANDING_CHARACTER, without_bodies):
         return True
-    if _expands_equals(without_bodies):
+    if _legacy_expands_equals(without_bodies):
         return True
-    return _has_brace_list(without_bodies)
+    return _legacy_has_brace_list(without_bodies)
 
 
-def has_substitution_or_tilde(word):
+def legacy_has_substitution_or_tilde(word):
     """True when the raw word has a `$` or backtick outside single quotes and not backslash-escaped, or starts with a
     `~`. A `$` inside double quotes still expands."""
     if word.startswith("~"):
@@ -46,7 +47,7 @@ def has_substitution_or_tilde(word):
     return any(letter in "$`" and index not in literal for index, letter in enumerate(word))
 
 
-def _expands_equals(word):
+def _legacy_expands_equals(word):
     # zsh EQUALS: an unquoted `=` opening the word, then a name, is that command's path (`=python3`). A word with an
     # unquoted `$` is left to the variable check.
     if not _EQUALS_EXPANSION.match(word):
@@ -54,21 +55,22 @@ def _expands_equals(word):
     return not unquoted_matches(_DOLLAR, word)
 
 
-def _has_brace_list(word):
-    # Whether an unquoted `{` in the word opens a list that expand_braces reads or rejects: a comma list or a sequence.
-    for _start, close, alternatives in _unquoted_brace_lists(word):
-        if len(alternatives) >= 2 or _is_sequence(word, close, alternatives):
+def _legacy_has_brace_list(word):
+    # Whether an unquoted `{` in the word opens a list that legacy_expand_braces reads or rejects: a comma list or a
+    # sequence.
+    for _start, close, alternatives in _legacy_unquoted_brace_lists(word):
+        if len(alternatives) >= 2 or _legacy_is_sequence(word, close, alternatives):
             return True
     return False
 
 
-def _unquoted_brace_lists(word):
+def _legacy_unquoted_brace_lists(word):
     # (index of the `{`, index of its closer, the parts) for each `{` outside quotes that does not open a `${`.
     quoted = quoted_positions(word)
     for start, character in enumerate(word):
         if character != "{" or start in quoted or word[start - 1:start] == "$":
             continue
-        close, alternatives = _brace_list(word, start, quoted)
+        close, alternatives = _legacy_brace_list(word, start, quoted)
         yield start, close, alternatives
 
 
@@ -112,71 +114,55 @@ _BRACE_SEQUENCE = re.compile(r"^(-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(\.\.-?\d+)
 
 
 class BraceListError(ValueError):
-    """A brace list that expand_braces does not read: it has more than BRACE_ALTERNATIVE_LIMIT words, or it is a
+    """A brace list that legacy_expand_braces does not read: it has more than BRACE_ALTERNATIVE_LIMIT words, or it is a
     sequence list (`{1..3}`)."""
 
 
 class _TooManyWordsError(BraceListError):
-    """The words of a list passed BRACE_ALTERNATIVE_LIMIT; expand_braces words the message with the written word."""
+    """The words of a list passed BRACE_ALTERNATIVE_LIMIT; legacy_expand_braces words the message with the written
+    word."""
 
 
-def expand_braces(word):
+def legacy_expand_braces(word):
     """The words an unquoted comma list in the raw word expands to (`a{b,c}d` gives `abd` and `acd`), nested lists
     too; the word itself when it holds no list with a comma. Raises BraceListError for a list of more than
     BRACE_ALTERNATIVE_LIMIT words or for a sequence list, which it does not expand. The too-many message names the
     word as given, not a partly expanded one."""
     try:
-        return _expand(word)
+        return _legacy_expand(word)
     except _TooManyWordsError:
         raise BraceListError(f"{word} expands to more than {BRACE_ALTERNATIVE_LIMIT} words") from None
 
 
-def _expand(word):
-    for start, close, alternatives in _unquoted_brace_lists(word):
+def _legacy_expand(word):
+    for start, close, alternatives in _legacy_unquoted_brace_lists(word):
         if len(alternatives) < 2:
-            _reject_sequence(word, start, close, alternatives)
+            _legacy_reject_sequence(word, start, close, alternatives)
             continue
-        return _expand_alternatives(word, start, close, alternatives)
+        return _legacy_expand_alternatives(word, start, close, alternatives)
     return [word]
 
 
-def _expand_alternatives(word, start, close, alternatives):
+def _legacy_expand_alternatives(word, start, close, alternatives):
     expanded = []
     for alternative in alternatives:
-        expanded += _expand(word[:start] + alternative + word[close + 1:])
+        expanded += _legacy_expand(word[:start] + alternative + word[close + 1:])
         if len(expanded) > BRACE_ALTERNATIVE_LIMIT:
             raise _TooManyWordsError
     return expanded
 
 
-def _is_sequence(word, close, alternatives):
+def _legacy_is_sequence(word, close, alternatives):
     # A one-part list with a closer that reads as a sequence (`{1..3}`).
     return close < len(word) and bool(_BRACE_SEQUENCE.match(alternatives[0]))
 
 
-def _reject_sequence(word, start, close, alternatives):
-    if _is_sequence(word, close, alternatives):
+def _legacy_reject_sequence(word, start, close, alternatives):
+    if _legacy_is_sequence(word, close, alternatives):
         raise BraceListError(f"{word[start:close + 1]} is a sequence list, which is not expanded")
 
 
-def _brace_list(word, start, quoted):
-    # (index of the `}` that closes the `{` at start, the comma-separated parts between them). No closer gives a
-    # one-part list.
-    depth = 0
-    part_start = start + 1
-    parts = []
-    for index in range(start, len(word)):
-        if index in quoted:
-            continue
-        character = word[index]
-        if character == "{":
-            depth += 1
-        elif character == "}":
-            depth -= 1
-        elif character == "," and depth == 1:
-            parts.append(word[part_start:index])
-            part_start = index + 1
-        if depth == 0:
-            parts.append(word[part_start:index])
-            return index, parts
-    return len(word), [word]
+def _legacy_brace_list(word, start, quoted):
+    # (index of the `}` that closes the `{` at start, the comma-separated parts between them).
+    close, spans = brace_list_spans(word, start, quoted)
+    return close, [word[part_start:part_end] for part_start, part_end in spans]

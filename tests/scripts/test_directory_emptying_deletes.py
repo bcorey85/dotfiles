@@ -11,6 +11,7 @@ import unittest.mock
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import bash_ast
 import directory_emptying_deletes
 import hook_input
 
@@ -114,7 +115,7 @@ class EmptiedDirectoriesTest(unittest.TestCase):
 
     def test_a_command_with_an_unclosed_quote_reports_nothing(self):
         with unittest.mock.patch("sys.stderr"):
-            self.assertEqual(self.emptied('rm d/a d/b "'), [])
+            self.assertEqual(self.emptied('rm d/a d/b "'), bash_ast.UNREADABLE)
 
     def test_two_folders_emptied_by_one_command_are_both_reported_sorted(self):
         other = self.make_folder("c", ("x",))

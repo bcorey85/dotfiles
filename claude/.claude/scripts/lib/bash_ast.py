@@ -45,6 +45,7 @@ COMPOUND_KINDS = frozenset({
 }) | SUBSTITUTION_KINDS
 CLAUSE_KINDS = frozenset({"do_group", "elif_clause", "else_clause"})
 NON_STATEMENT_FIELDS = frozenset({"variable", "value", "name", "initializer", "update"})
+UNREADABLE = "<unreadable>"
 UNREADABLE_NO_PARSER = "no-parser"
 UNREADABLE_SYNTAX = "syntax-error"
 UNREADABLE_ZSH = "zsh-syntax"

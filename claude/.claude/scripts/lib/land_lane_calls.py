@@ -90,7 +90,7 @@ def launched_command_starts(program):
 def nested_code_runs_script(words, script_name):
     """True when the shell text nested in the words (a shell `-c`, an eval, an ssh command text) runs the script."""
     nested_code = launched_command.nested_code_text(words)
-    return nested_code is not None and runs_script(nested_code, script_name)
+    return nested_code is not None and runs_script(nested_code, script_name) is True
 
 
 def scanned_start_runs_script(program, script_name):
@@ -109,7 +109,7 @@ def launched_entry_runs_script(launched, script_name):
     own. Text a shell reads is read as shell text, then the shell text nested in its words."""
     if launched.text is None:
         return step_runs_script(launched.words, script_name)
-    if runs_script(launched.text, script_name):
+    if runs_script(launched.text, script_name) is True:
         return True
     return nested_code_runs_script(launched.words, script_name)
 
@@ -144,8 +144,11 @@ def _command_step_words(command):
 
 
 def runs_script(command, script_name):
-    """True when a step of the command runs the script. Unreadable text returns False."""
-    return any(step_runs_script(words, script_name) for words in _command_step_words(command))
+    """True when a step of the command runs the script. Unreadable text returns `bash_ast.UNREADABLE`."""
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return bash_ast.UNREADABLE
+    return any(step_runs_script(list(statement.all_words), script_name) for statement in parsed.statements)
 
 
 class GateStep(typing.NamedTuple):

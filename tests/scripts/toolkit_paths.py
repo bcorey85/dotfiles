@@ -46,8 +46,8 @@ HOOK_INPUT_LIB_MODULES = (
 )
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = (
-    "criteria_verdict.py", "coder_gate_commands.py", "shell_command.py", "shell_options.py",
-    "shell_quoting.py", "command_words.py", "launched_command.py",
+    "criteria_verdict.py", "coder_gate_commands.py",
+    "command_words.py", "launched_command.py",
                           "git_subcommand_options.py",
                           "makefile_text.py",
                           "test_run_output.py", "check_output.py", "check_scope.py", "numstat.py", "source_paths.py",
@@ -60,7 +60,7 @@ CODER_GATE_LIB_MODULES = (
                           "ask_outcome_words.py", "import_guard.py", "code_run_names.py",
                           "fork_review.py", "stored_result.py", "loop_transcript.py", "transcript_time.py",
                           "iso_time.py",
-                          "stop_file_names.py", "shell_statements.py", "memory_cap_scope.py",
+                          "stop_file_names.py", "memory_cap_scope.py",
                           "message_text.py", "agent_names.py", "fork_close_pass.py", "close_pass_boxes.py",
                           "session_registry.py", "process_group.py", "file_lock.py", "bash_ast.py",
                           "bash_ast_steps.py", "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_parse.py",

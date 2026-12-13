@@ -177,8 +177,11 @@ def _is_own_untracked_plan_file(folder, paths, directory):
 
 
 def emptied_directories(command, directory):
-    """The sorted folders that the command's plain `rm` calls would empty, `directory` being where it starts."""
+    """The sorted folders that the command's plain `rm` calls would empty, `directory` being where it starts;
+    `bash_ast.UNREADABLE` when the command cannot be read."""
     paths = rm_target_paths(command, directory)
+    if not bash_ast.read_command(command).readable:
+        return bash_ast.UNREADABLE
     parents = {os.path.dirname(path) for path in paths}
     return sorted(folder for folder in parents
                   if not is_safe_to_empty(folder) and is_emptied_by(folder, paths)

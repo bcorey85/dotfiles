@@ -45,8 +45,6 @@ max-complexity = 10
 "tests/scripts/merge_gate_test_support.py" = ["E402"]
 "tests/scripts/test_merge_gate.py" = ["E402"]
 "tests/scripts/test_merge_gate_revert.py" = ["E402"]
-"tests/scripts/test_shell_command.py" = ["E402"]
-"tests/scripts/test_shell_quoting.py" = ["E402"]
 "tests/scripts/test_git_alias_commits.py" = ["E402"]
 # script_utils re-exports script_core and script_state_io names for its callers; its import list is that surface, and
 # F401's fix would delete it.

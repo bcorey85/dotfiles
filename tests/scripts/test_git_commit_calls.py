@@ -12,6 +12,7 @@ SCRIPTS_DIR = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE 
                                                                   else LIVE_SCRIPTS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import bash_ast  # noqa: E402
 from git_commit_calls import (  # noqa: E402
     UNPLACED_COMMIT,
     git_call_commits,
@@ -28,7 +29,7 @@ def plain_commit_call(words, _directory):
 def plain_commit_dirs(command, start_dir):
     """git_commit_dirs where a call commits when git_call_commits says it does by itself."""
     placed = git_commit_dirs(command, start_dir, plain_commit_call)
-    return None if placed is None else placed.commit_dirs
+    return None if placed is None or placed is bash_ast.UNREADABLE else placed.commit_dirs
 
 
 class GitCommitDirsTest(unittest.TestCase):

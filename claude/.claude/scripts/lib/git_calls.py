@@ -420,12 +420,17 @@ def _rebase_exec_texts(words):
     return texts
 
 
+def _nested_git_calls(text, directory, context):
+    found = git_calls(text, directory, context, quoted_only=False)
+    return [] if found is bash_ast.UNREADABLE else found
+
+
 def _runner_git_calls(words, directory, context):
     """Extract git calls hidden inside a code-runner, container, rebase --exec, or launcher command."""
     text_context = context._replace(from_code_text=True)
     nested = launched_command.nested_code_text(words)
     if nested is not None:
-        return git_calls(nested, directory, text_context, quoted_only=False)
+        return _nested_git_calls(nested, directory, text_context)
     docker_inner = launched_command.unwrap_docker(words)
     if docker_inner:
         return _runner_git_calls(docker_inner, directory, text_context) or (
@@ -435,7 +440,7 @@ def _runner_git_calls(words, directory, context):
     if rebase_execs:
         calls = []
         for cmd_text in rebase_execs:
-            calls += git_calls(cmd_text, directory, text_context, quoted_only=False)
+            calls += _nested_git_calls(cmd_text, directory, text_context)
         return calls
     cmd_name = os.path.basename(words[0])
     if not launched_command.names_code_runner(cmd_name) and not launched_command.runs_through_launcher(words):
@@ -447,7 +452,7 @@ def _runner_git_calls(words, directory, context):
             if call:
                 calls.append(call)
         elif "git" in word.lower():
-            calls += git_calls(word, directory, text_context, quoted_only=False)
+            calls += _nested_git_calls(word, directory, text_context)
     return calls
 
 
@@ -482,6 +487,6 @@ def git_calls(command, directory=".", context=NO_CONTEXT, quoted_only=False):
     text returns `[]`."""
     parsed = bash_ast.read_command(command)
     if not parsed.readable:
-        return []
+        return bash_ast.UNREADABLE
     context = command_context(parsed, context)
     return _ast_git_calls(parsed, directory, context, quoted_only=quoted_only)

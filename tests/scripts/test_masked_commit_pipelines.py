@@ -10,6 +10,7 @@ import toolkit_paths
 LIB_DIR = os.environ.get("MASKED_COMMIT_LIB_DIR") or toolkit_paths.LIB_DIR
 sys.path.insert(0, str(LIB_DIR))
 
+import bash_ast
 import masked_commit_pipelines
 
 COMMIT = "git commit -m x"
@@ -315,7 +316,8 @@ class MaskedCommitPipelinesTest(unittest.TestCase):
     def assert_all(self, cases, expected):
         for command in cases:
             with self.subTest(command=command):
-                self.assertIs(masked_commit_pipelines.has_masked_commit(command), expected)
+                want = bash_ast.UNREADABLE if not bash_ast.read_command(command).readable else expected
+                self.assertIs(masked_commit_pipelines.has_masked_commit(command), want)
 
     def test_a_commit_that_hangs_on_a_pipeline_into_tail_or_head_is_refused(self):
         groups = (PLAIN_REFUSED, GROUPS_REFUSED, COMMIT_SPELLINGS_REFUSED, BODY_REFUSED, COMPOUND_REFUSED,

@@ -174,11 +174,10 @@ def _check_nested_code(node, reading, depth):
         nested = nested_code_text(words)
         if nested is not None:
             start = nested_pipefail_start(words, pipefail)
-            if has_masked_commit(nested, start, depth - 1):
+            if has_masked_commit(nested, start, depth - 1) is True:
                 return True
-        return heredoc is not None and bool(words) and os.path.basename(words[0]) in SHELL_NAMES and has_masked_commit(
-            heredoc, pipefail, depth - 1
-        )
+        return (heredoc is not None and bool(words) and os.path.basename(words[0]) in SHELL_NAMES
+                and has_masked_commit(heredoc, pipefail, depth - 1) is True)
     return any(_check_nested_code(child, reading, depth) for child in core.children)
 
 
@@ -254,14 +253,11 @@ def _check_sequence(steps, reading, depth):
 
 def has_masked_commit(command, pipefail=False, depth=NESTED_CODE_DEPTH):
     """True when a step whose pipeline ends in tail or head, with pipefail off, has a later `git commit` step that runs
-    only after its success, in the command or in shell text it hands on (down to `depth` levels). Text that cannot be
-    read is walked as far as its partial tree goes, with pipefail read as `pipefail` throughout; with no tree, the
-    answer is False."""
+    only after its success, in the command or in shell text it hands on (down to `depth` levels). Unreadable text
+    returns `bash_ast.UNREADABLE`."""
     parsed = bash_ast.read_command(command)
-    if parsed.root is None:
-        return False
-    states = None
-    if parsed.readable:
-        states = command_words.pipefail_states(parsed, pipefail)
+    if not parsed.readable:
+        return bash_ast.UNREADABLE
+    states = command_words.pipefail_states(parsed, pipefail)
     reading = _Reading(parsed, bash_ast.encode_source(command), pipefail, states)
     return _check_sequence(bash_ast.sequence_steps(parsed.root, reading.source_bytes), reading, depth)

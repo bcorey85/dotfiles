@@ -36,7 +36,6 @@ from launched_command import (
     shell_code_argument,
     unwrap_docker,
 )
-from shell_statements import blank_script_run_quotes, strip_stored_heredocs
 
 XARGS = LAUNCHER_OPTIONS["xargs"]
 WATCH = LAUNCHER_OPTIONS["watch"]
@@ -404,11 +403,6 @@ class ScriptRunTest(unittest.TestCase):
         self.assertTrue(runs_script_file([launcher, "-W", "ignore", "x.py"]))
         self.assertFalse(runs_script_file([launcher, "-c", "import os"]))
         self.assertFalse(runs_script_file([launcher, "-"]))
-        self.assertEqual('~/.claude/scripts/tools/hook-python x.py ""',
-                         blank_script_run_quotes(f'{launcher} x.py "a git commit"'))
-        self.assertEqual(f'{launcher} -c "import os"', blank_script_run_quotes(f'{launcher} -c "import os"'))
-        self.assertEqual(f"{launcher} - <<'EOF'\nos.system('git commit')\nEOF",
-                         strip_stored_heredocs(f"{launcher} - <<'EOF'\nos.system('git commit')\nEOF"))
 
     def test_a_skill_script_stays_trusted_when_each_skill_is_linked_on_its_own(self):
         own_skills = toolkit_paths.CLAUDE_DIR / "skills"
@@ -448,19 +442,6 @@ class ScriptRunTest(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertFalse(runs_script_file(words))
 
-    def test_a_review_launch_keeps_the_quoted_text_of_its_test_command(self):
-        for command in ("python3 ~/.claude/scripts/review/review_fix.py launch --test 'git commit -am x'",
-                        "python3 ~/.claude/scripts/review/review_fix.py launch '--test=git commit -am x'"):
-            with self.subTest(command=command):
-                self.assertEqual(command, blank_script_run_quotes(command))
-
-    def test_a_launcher_wrapped_commit_keeps_its_quoted_text(self):
-        for command in ('~/.claude/scripts/bin/mise exec -- bash -c "git commit -am x"',
-                        '~/.claude/scripts/cross-env A=1 sh -c "git commit -am x"',
-                        'node some/tool.js sh -c "git commit"'):
-            with self.subTest(command=command):
-                self.assertEqual(command, blank_script_run_quotes(command))
-
     def test_a_shell_eval_git_a_bare_program_and_inline_code_are_no_script_run(self):
         for words in (["bash", "x.sh"], ["/bin/bash", "x.sh"], ["/usr/bin/git", "commit"], ["eval", "x"],
                       ["gh", "pr", "create"], ["python3", "-c", "x"], ["python3", "-i", "x.py"], [],
@@ -476,84 +457,6 @@ class ScriptRunTest(unittest.TestCase):
                       ["/opt/local/bin/gawk", "x"]):
             with self.subTest(words=words):
                 self.assertFalse(runs_script_file(words))
-
-    def test_only_the_steps_that_are_script_runs_lose_their_quoted_text(self):
-        command = 'python3 x.py "a b" && gh pr create --body "c" ; ~/.claude/scripts/t \'d\''
-
-        self.assertEqual('python3 x.py "" && gh pr create --body "c" ; ~/.claude/scripts/t ""',
-                         blank_script_run_quotes(command))
-
-    def test_a_script_step_is_blanked_and_the_commit_step_after_it_stays_as_written(self):
-        command = 'python3 x.py "a" && git commit -m "x"'
-
-        self.assertEqual('python3 x.py "" && git commit -m "x"', blank_script_run_quotes(command))
-
-    def test_a_script_step_that_a_pipe_follows_stays_as_written(self):
-        for command in ('python3 x.py "git commit -am x" | fish', 'python3 x.py "git commit -am x" | nu',
-                        'python3 x.py "git commit -am x" |& fish', 'a | python3 x.py "git commit -am x" | nu'):
-            with self.subTest(command=command):
-                self.assertEqual(command, blank_script_run_quotes(command))
-
-    def test_a_script_step_with_a_process_substitution_stays_as_written(self):
-        for command in ('python3 x.py "git commit -am x" > >(fish)', 'cat <(python3 x.py "git commit -am x")'):
-            with self.subTest(command=command):
-                self.assertEqual(command, blank_script_run_quotes(command))
-
-    def test_a_compound_group_piped_onward_stays_as_written(self):
-        for command in ('{ ~/.claude/scripts/tools/x.py "git commit -m y"; } | python3',
-                        '(python3 x.py "git commit -am x"; true) | python3',
-                        'if true; then python3 x.py "git commit -am x"; fi | python3',
-                        'for i in 1; do ~/.claude/scripts/tools/x.py "git commit -m y"; done | python3'):
-            with self.subTest(command=command):
-                self.assertEqual(command, blank_script_run_quotes(command))
-
-    def test_a_heredoc_in_a_brace_group_piped_onward_is_not_cut(self):
-        command = "{ ~/.claude/scripts/x <<'EOF'\ngit commit -m y\nEOF\n} | python3"
-
-        self.assertEqual(command, strip_stored_heredocs(command))
-
-    def test_a_script_step_piped_only_into_text_tools_is_blanked(self):
-        self.assertEqual('python3 x.py "" 2>&1 | tail -5',
-                         blank_script_run_quotes('python3 x.py "git commit" 2>&1 | tail -5'))
-        self.assertEqual('python3 x.py "" | sort | head -2',
-                         blank_script_run_quotes('python3 x.py "git commit" | sort | head -2'))
-
-    def test_a_script_step_piped_through_a_text_tool_into_a_shell_stays_as_written(self):
-        commands = (
-            'python3 x.py "git commit -am x" | tail | sh',
-            'python3 x.py "git commit -am x" | tee | bash',
-            'python3 x.py "git commit -am x" | python3',
-            'python3 x.py "git commit -am x" | source /dev/stdin',
-            'python3 x.py "git commit -am x" | . /dev/stdin',
-            "python3 x.py --body 'git -C d commit -m y' | $SHELL",
-            "python3 x.py --body 'git -C d commit -m y' | ${SHELL}",
-            "python3 x.py --body 'git -C d commit -m y' | `which sh`",
-            "python3 x.py --body 'git -C d commit -m y' | $(which sh)",
-        )
-        for command in commands:
-            with self.subTest(command=command):
-                self.assertEqual(command, blank_script_run_quotes(command))
-
-    def test_a_script_step_piped_into_a_step_that_cannot_be_parsed_stays_as_written(self):
-        command = 'python3 x.py "git commit" | tail "unterminated'
-
-        self.assertEqual(command, blank_script_run_quotes(command))
-
-    def test_a_shell_after_an_and_operator_does_not_keep_the_piped_script_step_as_written(self):
-        for command in ('python3 x.py "git commit" | tail && sh', 'python3 x.py "git commit" | tail ; sh'):
-            with self.subTest(command=command):
-                self.assertEqual(command.replace('"git commit"', '""'), blank_script_run_quotes(command))
-
-    def test_the_last_step_of_a_pipe_is_still_blanked(self):
-        self.assertEqual('echo a | python3 x.py ""', blank_script_run_quotes('echo a | python3 x.py "b"'))
-
-    def test_a_step_with_a_substitution_holds_more_than_one_command_so_it_stays_as_written(self):
-        command = 'python3 x.py "a" $(git commit -m "x")'
-
-        self.assertEqual(command, blank_script_run_quotes(command))
-
-    def test_a_step_that_cannot_be_parsed_stays_as_written(self):
-        self.assertEqual("python3 x.py 'unclosed", blank_script_run_quotes("python3 x.py 'unclosed"))
 
 
 def placed(command, **options):

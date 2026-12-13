@@ -191,7 +191,7 @@ def _merge_nested_heredocs(statement, base_dir, commit_call, commit_dirs, unplac
         return first_call_words
     for heredoc in statement.heredocs:
         nested = git_commit_dirs(heredoc.body, base_dir, commit_call)
-        if nested is None:
+        if nested is None or nested is bash_ast.UNREADABLE:
             continue
         first_call_words = first_call_words or nested.first_call_words
         for directory in nested.commit_dirs:
@@ -218,7 +218,7 @@ def git_commit_dirs(command, start_dir, commit_call):
     first_call_words = None
     parsed = bash_ast.read_command(command)
     if not parsed.readable:
-        return None
+        return bash_ast.UNREADABLE
     for placed_call in launched_command.placed_statements(parsed, start_dir):
         statement = placed_call.statement
         simple_command = list(statement.all_words)

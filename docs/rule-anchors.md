@@ -30,7 +30,7 @@ varied the block.
 
 | hash | file | section | evidence | reason |
 | --- | --- | --- | --- | --- |
-| 422cbac3 | skills/_shared/review-loop.md | ## Step 7 (branch-exit with criteria): plan-verifier | procedure run | Pass the original criteria target, take verdict and counts from JSON, and take details from the report and criteria sources. [change](changes/notes/2026-12-12-read-verifier-details-from-the-report-and-branch.md) |
+| 3f0fb082 | skills/_shared/review-loop.md | ## Step 7 (branch-exit with criteria): plan-verifier | procedure run | Pass the original criteria target, take verdict and counts from JSON, and take details from the report and criteria sources. [change](changes/notes/2026-12-12-read-verifier-details-from-the-report-and-branch.md) Record the verifier’s JSON reply verbatim. Ask the verifier once to correct its format; report remaining errors as blockers. [change](changes/notes/2026-12-12-record-verifier-json-against-the-named-ticket.md) |
 | 56293f2c | skills/close-branch/SKILL.md | ## Step 6: recap | procedure run | Pass the resolved folder even for ticket-only closes and report a nonblocking recap failure without assuming the append succeeded. [change](changes/notes/2026-12-12-read-verifier-details-from-the-report-and-branch.md) Show finder and coder trial feedback in the close recap, not the findings count. [change](changes/notes/2026-12-12-require-a-helper-search-and-report-what-it-got.md) |
 | a1069138 | skills/close-branch/SKILL.md | (preamble) | unproven | Invocation metadata. Existing block enrolled with this file. |
 | 13facabc | skills/close-branch/SKILL.md | # Close branch | unproven | Sets the close scope. Existing block enrolled with this file. |

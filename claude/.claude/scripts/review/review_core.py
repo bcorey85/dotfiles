@@ -222,18 +222,17 @@ def round_scope(state, targets):
     return set(state.get("scope_files", [])) | targets
 
 
+def fix_pass_fields(state):
+    """The files a fix pass may change and the run's notes, plan and phase, as a fix action carries them."""
+    files = sorted(round_scope(state, accepted_targets(state)))
+    return {"files": files, "notes": state.get("notes"), "plan": state.get("plan"), "phase": state.get("phase_name")}
+
+
 def next_action(state):
     """Fixes, then the next review round, then the asks: an ask waits for the end of the loop, as in live /review."""
     pending_fixes = [f for f in state["findings"] if f["status"] == FIX]
     if pending_fixes and state["phase"] != "done":
-        scope = round_scope(state, accepted_targets(state))
-        return {
-            "action": "fix",
-            "round": state["round"],
-            "fixes": pending_fixes,
-            "files": sorted(scope),
-            "notes": state.get("notes"), "plan": state.get("plan"), "phase": state.get("phase_name"),
-        }
+        return {"action": "fix", "round": state["round"], "fixes": pending_fixes, **fix_pass_fields(state)}
     if state["phase"] == "review" and state["round"] <= state["max_rounds"]:
         state_lens, inputs_lens = review_loop_plan.lenses_for_paths(state["diff"]["files"])
         lensed = [role for role in state["reviewers"] if "@" in role]
@@ -363,7 +362,7 @@ def command_start(args):
 def validate_one_finding(idx, raw):
     if not isinstance(raw, dict):
         raise ValueError(f"findings[{idx}] is not an object")
-    for key in ("file", "line", "severity", "title", "detail", "level", "rule_id", "class"):
+    for key in FINDINGS_SCHEMA["properties"]["findings"]["items"]["required"]:
         if key not in raw:
             raise ValueError(f"findings[{idx}] missing required key {key!r}")
     if not isinstance(raw["file"], str) or not raw["file"].strip():
@@ -574,10 +573,7 @@ def record_check_failure(state, check_result):
     """A fix pass for the failing check, or past MAX_CHECK_FIX_PASSES in a row, done with the check named."""
     state["failed_check_passes"] = state.get("failed_check_passes", 0) + 1
     if state["failed_check_passes"] <= MAX_CHECK_FIX_PASSES:
-        scope = round_scope(state, accepted_targets(state))
-        files = sorted(scope)
-        return {"action": "fix_checks", "round": state["round"], "check": check_result, "files": files,
-                "notes": state.get("notes"), "plan": state.get("plan"), "phase": state.get("phase_name")}
+        return {"action": "fix_checks", "round": state["round"], "check": check_result, **fix_pass_fields(state)}
     if reviewed_tree.work_tree_fingerprint(state["repo"], base=state["base_commit"]) != state["last_fingerprint"]:
         settle_fixes(state, state["pending_skips"])
     stop(state, CHECK_STILL_FAILING, None)

@@ -8,16 +8,16 @@ seq: 59
 origin: "user"
 kind: "user-rule"
 components: ["skill/close-branch"]
-evidence: ["user ruling"]
+evidence: ["user ruling", "rule meter"]
 watches: []
 asked: "2026-12-12: after a close-branch bench round, duplicated code found at close is fixed in the same pass, not deferred"
-unmeasured: "Rule-meter on and off arms run on this commit by the orchestrating session; no reading yet."
+unmeasured: "The meter graded the dispatch only, not the coder's edits, on one five-item task."
 queue: "548"
 ---
 
 ## Change
 
-The Step 3 blocking bullet adds confirmed duplicate implementations of the same behavior: the item cites both sites and the coder reuses one implementation, even when the copies agree today. The non-blocking bullet now defers every remaining should-fix item. Both edits are pure insertions.
+In `claude/.claude/skills/close-branch/SKILL.md`, the Step 3 blocking bullet adds confirmed duplicate implementations of the same behavior: the item cites both sites and the coder reuses one implementation, even when the copies agree today. The non-blocking bullet now defers every remaining should-fix item. Both edits are pure insertions.
 
 ## Evidence
 
@@ -26,6 +26,8 @@ The user ruled that a duplicated block found at close belongs in the immediate f
 ## Result
 
 Ticket AC asks still go to the user. Similar-looking code with different behavior, stale docs, out-of-bar test requests and repo limits keep their current routing. No new gate, reviewer or dispatch.
+
+Rule meter on Opus 5.5, 8 runs per arm: with the rule on, the confirmed duplicate went to the coder in 8 of 8 runs; with it off (the parent), 0 of 8 (+100 points). All 16 runs sent both defects to the coder and deferred the stale docs and the wording test.
 
 ## Watch
 

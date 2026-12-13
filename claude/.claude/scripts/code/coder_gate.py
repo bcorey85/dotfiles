@@ -13,8 +13,7 @@
                                   the gate, prints the failing tests and output tails, and exits 1 with a last line
                                   that tells the caller to send that output to the coder and run `finish` again.
                                   After MAX_DENIES failing runs of the same gate it prints the failures, deletes the
-                                  gate and exits 0 with a line that says the failure is no pass: the caller carries
-                                  each failing command and its result until a later check covers it.
+                                  gate, exits 0, and says the failure is no pass until a later check covers it.
   coder_gate.py hook              PreToolUse hook on SubagentHandback. With CLAUDE_CODE_SESSION_ID set, `set` also
                                   writes a pointer to its gate file; when the event's session_id has a pointer, the
                                   hook reads that gate and runs it in the repo root it was set in (the file is gone:
@@ -383,8 +382,7 @@ def finish_gate():
     if finish["result"] == "cap":
         print(failure_text(report.failures))
         print(f"coder gate: still failing after {MAX_DENIES} sends to the coder. This is no pass: carry each failing "
-              "command above, with its result, as a failing check into the review loop and the phase's stop, until a "
-              "later check covers it.")
+              "command above and its result as a failing check until a later check covers it.")
     delete_gate(gate_file)
 
 

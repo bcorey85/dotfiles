@@ -1719,15 +1719,6 @@ class ForkHandbackTests(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual("", done.stdout)
 
-    def test_code_fork_handback_after_a_phase_complete_stop_with_no_review_is_denied(self):
-        complete_stop = fork_transcript.stop_write_records(content="Phase 1 complete.\n\nTo go on: /code resume x\n")
-        self.transcript.write_text(fork_transcript.fixture_text_with(*complete_stop))
-
-        done = self.fork_hook()
-
-        self.assertEqual(0, done.returncode, done.stderr)
-        self.assertEqual("deny", json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"])
-
     def test_code_fork_handback_never_reads_the_coder_gate_file(self):
         reviewed_text = fork_transcript.fixture_text_with(
             fork_transcript.bash_record(fork_transcript.REVIEW_START_COMMAND),

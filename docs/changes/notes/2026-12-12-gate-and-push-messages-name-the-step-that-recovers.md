@@ -16,7 +16,7 @@ test: ""
 
 - `agent-model-guard.sh`: the opus, inherit and no-pin block reasons say to dispatch again with no model or with `sonnet`/`haiku`; none says to edit the agent file.
 - `gates/quality_check_cap.py`: the block tail and the internal-error block say a subagent hands the failure to its caller and the main session tells the user.
-- `code/coder_gate.py finish` at the cap says the failure is no pass and is carried as a failing check.
+- `code/coder_gate.py finish` at the cap says the failure is no pass and is carried as a failing check until a later check covers it.
 - `review/round_cap_coverage.py` names the call that refused, with `--resume` only for a `review_driver.py` call.
 - `tools/push_branch.py`, `gates/git_discipline_gate.py` and `lib/review_credit.py` name `/close-branch` (`review_credit.BRANCH_CREDIT_STEP`) for branch credit; the push stays a reminder.
 - `review/deferred_push_check.py` says its count is the unchanged share of the newest up to 20 findings.

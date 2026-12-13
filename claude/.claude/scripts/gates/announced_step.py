@@ -23,6 +23,7 @@ A sentence is no announcement when it also:
 - says work runs or is waited on: `running`, `background`, `waiting`, `wait for`, `wait on`, `in progress`,
   `notif` (a notification), `queued`, `still runs`;
 - asks a question (ends on `?`; trailing markdown or closing punctuation such as `**`, `)` or a quote is ignored);
+- classifies something (`I'll count X as Y`) without promising another action;
 - negates each of its first-person announcements in an allowed form, and holds no progress form: at most one start
   word (`start`, `begin`, `do`, `launch`, `open`, `run`, `touch`, `take`, `send`, `make`) then `no`, `nothing` or
   `none` ("I'm starting no lane", "I'll start nothing"), or `not` then a start word or `act` ("I will not act on
@@ -37,6 +38,7 @@ that passes keeps the chain open. After an ungated sentence it is judged like an
 A span in backticks or double quotes on one line whose whole text is one announcement is dropped first: a sentence
 cited as an example is no announcement.
 """
+
 import bisect
 import os
 import re
@@ -45,19 +47,27 @@ import sys
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
 from message_text import without_draft_blocks, without_quoted_spans
 
-_ANNOUNCED_ACTION = (r"(?:now\s+)?(?:going\s+to|about\s+to|on\s+it|starting|doing|writing|running|working|fixing|"
-                     r"looking|checking|building|moving|reading|editing|adding|testing|picking)")
+_ANNOUNCED_ACTION = (
+    r"(?:now\s+)?(?:going\s+to|about\s+to|on\s+it|starting|doing|writing|running|working|fixing|"
+    r"looking|checking|building|moving|reading|editing|adding|testing|picking)"
+)
 FIRST_PERSON_ANNOUNCEMENT = re.compile(
     r"\b(?:I(?:'|\N{RIGHT SINGLE QUOTATION MARK})ll|I\s+will|I(?:'|\N{RIGHT SINGLE QUOTATION MARK})m\s+"
-    + _ANNOUNCED_ACTION + r"|I\s+am\s+" + _ANNOUNCED_ACTION + r")\b",
-    re.IGNORECASE)
+    + _ANNOUNCED_ACTION
+    + r"|I\s+am\s+"
+    + _ANNOUNCED_ACTION
+    + r")\b",
+    re.IGNORECASE,
+)
 # A progress line with no first-person subject.
 PROGRESS_ANNOUNCEMENT = re.compile(
-    r"\b(?:starting\s+(?:it|that|this|on\s+it|work)\s+now|on\s+it\s+now|working\s+on\s+it)\b", re.IGNORECASE)
+    r"\b(?:starting\s+(?:it|that|this|on\s+it|work)\s+now|on\s+it\s+now|working\s+on\s+it)\b", re.IGNORECASE
+)
 ANNOUNCEMENT = re.compile(FIRST_PERSON_ANNOUNCEMENT.pattern + "|" + PROGRESS_ANNOUNCEMENT.pattern, re.IGNORECASE)
 # A word or mark that joins a second clause. A negated announcement passes only when none follows it.
-CLAUSE_JOIN = re.compile(r"\b(?:and|but|then|or|so|while|before|instead)\b|[,;:\N{EM DASH}\N{EN DASH}]|--",
-                         re.IGNORECASE)
+CLAUSE_JOIN = re.compile(
+    r"\b(?:and|but|then|or|so|while|before|instead)\b|[,;:\N{EM DASH}\N{EN DASH}]|--", re.IGNORECASE
+)
 # A closing paragraph that asks the user for a go-ahead on a proposed plan.
 GO_AHEAD_ASK = re.compile(
     r"\b(?:say|reply|give|confirm|waiting\s+(?:on|for)\s+your|let\s+me\s+know\s+if\s+you)\b[^.!?\n]*"
@@ -65,21 +75,30 @@ GO_AHEAD_ASK = re.compile(
     r"|\b(?:go(?:-?ahead)?|approv(?:e|al)|proceed)\b[^.!?\n]*\?"
     r"|\b(?:want\s+me\s+to|shall\s+I|should\s+I|ok(?:ay)?\s+to|ready\s+(?:for\s+me\s+)?to)\b[^.!?\n]*"
     r"\b(?:go(?:-?ahead)?|proceed|start)\b[^.!?\n]*\?",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 CONDITION = re.compile(r"\b(?:if|once|when|after|until|unless|as\s+soon\s+as)\b", re.IGNORECASE)
 OTHER_ACTOR = re.compile(r"\b(?:you|your|yours)\b", re.IGNORECASE)
-WORK_RUNS = re.compile(r"\b(?:running|background|waiting|wait\s+(?:for|on)|in\s+progress|notif\w*|queued|"
-                       r"still\s+runs?)\b", re.IGNORECASE)
+WORK_RUNS = re.compile(
+    r"\b(?:running|background|waiting|wait\s+(?:for|on)|in\s+progress|notif\w*|queued|"
+    r"still\s+runs?)\b",
+    re.IGNORECASE,
+)
 # The two allowed negation forms; an idiom word anywhere after the announcement blocks ("I'll do nothing but rerun it").
 _START_WORD = r"(?:start|begin|do|launch|open|run|touch|take|send|make)"
-_NEGATION_IDIOM = (r"(?:but|except|besides|beyond|apart|aside|other|more|fewer|less|doubt|longer|long|short|save|"
-                   r"than|yet|later|till|first|for\s+now|for\s+the\s+moment|at\s+the\s+moment|"
-                   r"for\s+the\s+time\s+being|right\s+now|soon|shortly|eventually|afterwards)")
+_NEGATION_IDIOM = (
+    r"(?:but|except|besides|beyond|apart|aside|other|more|fewer|less|doubt|longer|long|short|save|"
+    r"than|yet|later|till|first|for\s+now|for\s+the\s+moment|at\s+the\s+moment|"
+    r"for\s+the\s+time\s+being|right\s+now|soon|shortly|eventually|afterwards)"
+)
 NEGATION_IDIOM_ANYWHERE = re.compile(r"\b" + _NEGATION_IDIOM + r"\b", re.IGNORECASE)
+CLASSIFICATION = re.compile(r"\s+(?:count|treat|regard|classify)\s+.+?\s+as\s+\S", re.IGNORECASE)
 ANNOUNCEMENT_NEGATION = re.compile(
     r"\A\s*(?:(?:" + _START_WORD + r"\s+)?(?:no|nothing|none)(?![-\w])"
-    r"|not\s+(?:" + _START_WORD + r"|act)\b)", re.IGNORECASE)
+    r"|not\s+(?:" + _START_WORD + r"|act)\b)",
+    re.IGNORECASE,
+)
 # A list marker: `1.`, `2)`, `-`, `*`, `+`.
 _LIST_MARKER = r"(?:\d+[.)]|[-*+])"
 # A sentence that opens on Then or Next: it follows the sentence before it. `Next steps:` is a header, not a chain.
@@ -88,15 +107,16 @@ CHAINED_STEP = re.compile(r"\A\s*(?:" + _LIST_MARKER + r"\s*)*(?:then|next)\b(?!
 # alone on its line as a sentence of its own.
 LIST_MARKER_ONLY = re.compile(r"\A\s*" + _LIST_MARKER + r"\s*\Z")
 # `<request> and I'll ...` with no `I` or `we` before `and`: the step waits on the request.
-REQUEST_THEN_STEP = re.compile(r"\band\s+I(?:'|\N{RIGHT SINGLE QUOTATION MARK})ll\b|\band\s+I\s+will\b",
-                               re.IGNORECASE)
+REQUEST_THEN_STEP = re.compile(r"\band\s+I(?:'|\N{RIGHT SINGLE QUOTATION MARK})ll\b|\band\s+I\s+will\b", re.IGNORECASE)
 FIRST_PERSON = re.compile(r"\b(?:I|we)\b", re.IGNORECASE)
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
 # Markdown and closing punctuation that may follow a question mark: `?**`, `?)`, `?"`, `?``, `?_`.
 TRAILING_MARKUP = " \t*_`~)]}\"'\N{RIGHT SINGLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}"
 
-REASON = ("Your message says you will do, or are doing, a step, but the turn is ending with nothing started. "
-          "Start that step now with a tool call, or say plainly that it has not started and who acts next.")
+REASON = (
+    "Your message says you will do, or are doing, a step, but the turn is ending with nothing started. "
+    "Start that step now with a tool call, or say plainly that it has not started and who acts next."
+)
 
 
 def ends_in_question(sentence):
@@ -104,21 +124,21 @@ def ends_in_question(sentence):
     return sentence.rstrip(TRAILING_MARKUP).endswith("?")
 
 
-def negated(sentence):
-    """Whether every announcement in a sentence is first-person and negated (`ANNOUNCEMENT_NEGATION`): it says no
-    step starts."""
+def non_action(sentence):
+    """Every announcement must be a classification or a refusal to act, with no further clause."""
     if PROGRESS_ANNOUNCEMENT.search(sentence):
         return False
     announcements = list(FIRST_PERSON_ANNOUNCEMENT.finditer(sentence))
     if not announcements:
         return False
     for announcement in announcements:
-        after_announcement = sentence[announcement.end():]
-        if not ANNOUNCEMENT_NEGATION.match(after_announcement):
+        after_announcement = sentence[announcement.end() :]
+        if CLASSIFICATION.match(after_announcement):
+            # A trailing adverb ("as the base instead") does not introduce a second clause.
+            after_announcement = re.sub(r"\s+instead[.!]*$", "", after_announcement, flags=re.I)
+        elif not ANNOUNCEMENT_NEGATION.match(after_announcement) or NEGATION_IDIOM_ANYWHERE.search(after_announcement):
             return False
         if CLAUSE_JOIN.search(after_announcement):
-            return False
-        if NEGATION_IDIOM_ANYWHERE.search(after_announcement):
             return False
     return True
 
@@ -144,10 +164,10 @@ def is_exempt_sentence(sentence, sentence_gated):
     """Whether a sentence with an announcement is exempt: question, gated, negated, or user request."""
     if ends_in_question(sentence):
         return True
-    if sentence_gated or negated(sentence):
+    if sentence_gated or non_action(sentence):
         return True
     request = REQUEST_THEN_STEP.search(sentence)
-    return bool(request and not FIRST_PERSON.search(sentence[:request.start()]))
+    return bool(request and not FIRST_PERSON.search(sentence[: request.start()]))
 
 
 def sentences_by_paragraph(text):
@@ -156,7 +176,7 @@ def sentences_by_paragraph(text):
     sentences = []
     start = 0
     for boundary in SENTENCE_END.finditer(text):
-        sentences.append((bisect.bisect_right(paragraph_ends, start), text[start:boundary.start()]))
+        sentences.append((bisect.bisect_right(paragraph_ends, start), text[start : boundary.start()]))
         start = boundary.end()
     sentences.append((bisect.bisect_right(paragraph_ends, start), text[start:]))
     return sentences
@@ -195,8 +215,8 @@ def unstarted_announcement(message):
 
 
 def announced_step(message, state):
-    """The flagged sentence of a final message that announces an unstarted step while no work is pending, or None."""
+    """The reason to block an unstarted step while no work is pending, or None."""
     sentence = unstarted_announcement(message)
     if sentence is None or state.work_pending:
         return None
-    return sentence
+    return f'{REASON} Flagged line: "{sentence}"'

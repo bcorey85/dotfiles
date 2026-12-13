@@ -681,7 +681,7 @@ class HookAndSourceTest(LandLaneFixture):
         self.lane_commit("lane.txt", "lane\n")
         calls = []
 
-        def check_pass(lane, remote_base, vouched):
+        def check_pass(lane, remote_base, vouched, _repo):
             calls.append((lane, remote_base, vouched))
 
         landed = self.land_in_process(check_pass)
@@ -696,7 +696,7 @@ class HookAndSourceTest(LandLaneFixture):
         self.lane_commit("lane.txt", "lane\n")
         calls = []
 
-        def check_pass(lane, remote_base, vouched):
+        def check_pass(lane, remote_base, vouched, _repo):
             calls.append(vouched.head)
             if len(calls) == 1:
                 self.push_from_elsewhere("elsewhere.txt", "e\n")
@@ -710,7 +710,7 @@ class HookAndSourceTest(LandLaneFixture):
         self.lane_commit("lane.txt", "lane\n")
         before = self.origin_master()
 
-        def check_pass(lane, remote_base, vouched):
+        def check_pass(lane, remote_base, vouched, _repo):
             raise land_lane.LandError("a check failed")
 
         with self.assertRaises(land_lane.LandError):

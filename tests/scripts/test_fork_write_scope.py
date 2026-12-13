@@ -234,9 +234,22 @@ class ResumeReviewTest(unittest.TestCase):
         self.assertEqual(decision(result), "deny", result.stderr)
         self.assertIn("fork-write-scope", result.stdout)
         self.assertIn(str(self.run_folder / "resume.json"), result.stdout)
-        self.assertIn("review_driver.py ... --base <phase base>", result.stdout)
+        self.assertIn("_shared/review-loop.md, --base <phase base>", result.stdout)
         for skip_path in ("delete", "Delete", "remove", "phase_start.py --resume"):
             self.assertNotIn(skip_path, result.stdout, f"the deny names a way past the review: {skip_path}")
+
+    def test_a_corrupt_record_passes_once_the_review_loop_wrote_its_state_after_it(self):
+        resume_file = self.run_folder / "resume.json"
+        resume_file.write_text("not json")
+        state_file = self.run_folder / "review-loop.md"
+        state_file.write_text("round: 1\n")
+        os.utime(resume_file, (1_000_000, 1_000_000))
+
+        self.assertEqual(decision(self.write_stop()), "allow")
+
+        os.utime(state_file, (999_000, 999_000))
+
+        self.assertEqual(decision(self.write_stop()), "deny")
 
     def test_a_corrupt_record_passes_once_a_review_loop_has_started(self):
         (self.run_folder / "resume.json").write_text("not json")

@@ -106,7 +106,11 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 ```
 ## Branch recap — <repo> @ <branch>
 
-<one paragraph: what this branch does, from the spec>
+<Lead with the result in ordinary use or the practical limit that matters most. Trace the main behavior path and link the code or doc to read first.>
+
+<From the existing surprise read and review evidence, surface any material mismatch with a reasonable expectation, even if intentional. Give the trigger, who is affected, the consequence, any workaround and file:line evidence. Distinguish verified outcomes from open questions and intended trade-offs from defects. Omit if none.>
+
+<Report material changes to test expectations and why, separately from review or verification gaps. Omit if none.>
 
 ### Change map                    (from git diff --stat)
 ### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; the loop's rounds, check, credit and criteria result; deferred close-pass rows)

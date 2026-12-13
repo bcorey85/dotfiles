@@ -142,7 +142,6 @@
     ],
     "deny": [
       "command(chmod 777)",
-      "command(gh pr create)",
       "command(gh pr merge)",
       "command(git commit --no-verify)",
       "command(git commit -n)",

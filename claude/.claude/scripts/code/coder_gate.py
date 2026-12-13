@@ -13,7 +13,7 @@
                                   the gate, prints the failing tests and output tails, and exits 1 with a last line
                                   that tells the caller to send that output to the coder and run `finish` again.
                                   After MAX_DENIES failing runs of the same gate it prints the failures, deletes the
-                                  gate and exits 0, so the review handoff lists the failure under `flagged`.
+                                  gate, exits 0, and says the failure is no pass until a later check covers it.
   coder_gate.py hook              PreToolUse hook on SubagentHandback. With CLAUDE_CODE_SESSION_ID set, `set` also
                                   writes a pointer to its gate file; when the event's session_id has a pointer, the
                                   hook reads that gate and runs it in the repo root it was set in (the file is gone:
@@ -23,10 +23,10 @@
                                   every later coder hand-back of that session with that gate until `clear` or
                                   MAX_GATE_AGE_SECONDS.
                                   A code-fork (agent type code-fork) is not a coder: the hook blocks its hand-back
-                                  while its transcript shows a coder dispatch with no review and no stop.md write
-                                  after it (fork_review.py), or a close pass its coders ticked with no /close-branch
-                                  call in the run or with a counted criteria box open (fork_close_pass.py), and reads
-                                  no gate file.
+                                  while its transcript shows a coder dispatch with neither a finished review nor an
+                                  incomplete stop after it (fork_review.py), or a close pass its coders ticked with no
+                                  /close-branch call in the run or with a counted criteria box open
+                                  (fork_close_pass.py), and reads no gate file.
   coder_gate.py bash-hook         PreToolUse hook on Bash: blocks detected Bash writes into the work tree by a
                                   coder or code-fork. Only a coder is subject to the whole-package check.
 
@@ -213,42 +213,29 @@ def write_session_pointer(session_id, gate_file):
 
 
 def read_session_pointer(session_id):
-    # The pointer dict of the session, or None when there is no session id or no pointer.
+    # Return the path even after clear: a missing target must not fall back to a different checkout's gate.
     # Fail-open: a pointer that cannot be read is reported on stderr and the cwd's gate is used, as with no pointer.
     pointer = script_utils.read_session_state(
         session_pointer_dir(), session_id, "coder-gate: unreadable session pointer")
     if pointer is None:
         return None
-
     if not isinstance(pointer.get("gateFile"), str):
         print(f"coder-gate: session pointer {session_pointer_path(session_id)} has no gateFile", file=sys.stderr)
         return None
-    return pointer
+    return pathlib.Path(pointer["gateFile"])
 
 
-def remove_session_pointer(session_id, gate_file):
-    # Removes the session's pointer when it names this gate file.
-    pointer = read_session_pointer(session_id)
-    if pointer is None:
-        return
-
-    if pathlib.Path(pointer["gateFile"]) != pathlib.Path(gate_file).resolve():
-        return
-    session_pointer_path(session_id).unlink(missing_ok=True)
-
-
-def hook_gate_file(event):
-    # The gate file the hand-back hook reads: the one the session's last `set` named. When that file is gone the
-    # gate was cleared, so the hook allows (None) and never reads the cwd's gate. Only with no usable pointer does
-    # it use the gate of the event's cwd.
-    pointer = read_session_pointer(event.get("session_id"))
-    if pointer is None:
-        return gate_path(event.get("cwd") or ".")
-
-    gate_file = pathlib.Path(pointer["gateFile"])
-    if not gate_file.exists():
+def read_gate(gate_file):
+    # Only a missing gate is a pass, including when clear raced the reader. Corrupt state must still block.
+    if gate_file is None:
         return None
-    return gate_file
+    try:
+        gate = json.loads(gate_file.read_text())
+    except FileNotFoundError:
+        return None
+    if not isinstance(gate, dict):
+        raise ValueError(f"{gate_file}: expected a gate object")
+    return gate
 
 
 def whole_recipe_lines(scan):
@@ -316,61 +303,43 @@ def command_lists_text(coder):
     return ", ".join(f"{label}: {joined_commands(coder, outcome)}" for outcome, label in CLEAR_COMMAND_OUTCOMES)
 
 
-def print_gate_summary():
-    # Prints each coder's last result and returns True, or prints "none set" and returns False.
+def report_gate(verb):
+    # Finish acts as clear unless no coder handed back through the hook.
     gate_file = gate_path(".")
-    if gate_file is None or not gate_file.exists():
+    gate = read_gate(gate_file)
+    if gate is None:
         print("coder gate: none set")
-        return False
+        return
+    if verb == "finish" and not gate["coders"]:
+        return finish_gate(gate_file, gate)
 
-    gate = json.loads(gate_file.read_text())
     for coder in gate["coders"].values():
         print(f"coder gate: {coder['result']} after {coder['runs']} run(s), {command_lists_text(coder)}")
     if not gate["coders"]:
         print("coder gate: never ran, no coder handed back through it")
-    return True
-
-
-def clear_gate():
-    if not print_gate_summary():
-        return
-
-    delete_gate(gate_path("."))
+    if verb != "summary":
+        delete_gate(gate_file)
 
 
 def delete_gate(gate_file):
     gate_file.unlink()
     gate_file.with_suffix(".lock").unlink(missing_ok=True)
-    remove_session_pointer(os.environ.get("CLAUDE_CODE_SESSION_ID"), gate_file)
+    session_id = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if read_session_pointer(session_id) == gate_file.resolve():
+        session_pointer_path(session_id).unlink(missing_ok=True)
 
 
 FINISH_KEY = "finish"
 
 
-def finish_gate():
+def finish_gate(gate_file, checked_gate):
     # Exit 1 only when the coder never handed back through the hook and the stored commands fail now.
-    gate_file = gate_path(".")
-    if gate_file is None or not gate_file.exists():
-        print("coder gate: none set")
-        return
-
-    try:
-        checked_gate = json.loads(gate_file.read_text())
-    except FileNotFoundError:
-        print("coder gate: none set")
-        return
-
-    if checked_gate["coders"]:
-        clear_gate()
-        return
-
     report = _run_gate_under_lock(gate_file, checked_gate, agent_id=None)
     if report is None:
         print("coder gate: none set")
         return
 
     finish = report.coder
-    log_gate_run(report.gate, finish, report.seconds, report.counts)
     print(f"coder gate: no coder handed back through the hook; ran the stored commands: {finish['result']} after "
           f"{finish['runs']} run(s), {command_lists_text(finish)}{restored_note(finish)}")
     if finish["result"] == "deny":
@@ -381,8 +350,8 @@ def finish_gate():
 
     if finish["result"] == "cap":
         print(failure_text(report.failures))
-        print(f"coder gate: still failing after {MAX_DENIES} sends to the coder; the review handoff lists it under "
-              "`flagged`.")
+        print(f"coder gate: still failing after {MAX_DENIES} sends to the coder. This is no pass: carry each failing "
+              "command above and its result as a failing check until a later check covers it.")
     delete_gate(gate_file)
 
 
@@ -628,21 +597,7 @@ def log_gate_run(gate, coder, seconds, counts):
     append_gate_log(row)
 
 
-GateRunReport = namedtuple("GateRunReport", ["gate", "coder", "seconds", "counts", "failures"])
-
-
-def _read_unexpired_gate(gate_file):
-    # The stored gate, or None when it is gone or older than MAX_GATE_AGE_SECONDS.
-    # Fail-open: a gate that does not exist, or that a clear removed since the path was built (clear takes no lock),
-    # leaves nothing to run, so the hand-back goes through.
-    try:
-        checked_gate = json.loads(gate_file.read_text())
-    except FileNotFoundError:
-        return None
-
-    if time.time() - checked_gate["setAt"] > MAX_GATE_AGE_SECONDS:
-        return None
-    return checked_gate
+GateRunReport = namedtuple("GateRunReport", ["coder", "seconds", "counts", "failures"])
 
 
 def _apply_outcome(coder, outcome):
@@ -675,7 +630,7 @@ def _run_stored_gate(gate, budget_seconds, earlier):
     outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
     _apply_outcome(record, outcome)
     counts = GateCounts(len(real_failures), len(timed_out), len(setup_faults), len(not_started))
-    return GateRunReport(gate, record, seconds, counts, real_failures)
+    return GateRunReport(record, seconds, counts, real_failures)
 
 
 def _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started=None):
@@ -687,11 +642,8 @@ def _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started=None):
 
         # Fail-open: a gate cleared, or set again (new setAt) during the lock wait, is not the gate
         # that was checked above, so the hand-back goes through.
-        try:
-            gate = json.loads(gate_file.read_text())
-        except FileNotFoundError:
-            return None
-        if gate["setAt"] != checked_gate["setAt"]:
+        gate = read_gate(gate_file)
+        if gate is None or gate["setAt"] != checked_gate["setAt"]:
             return None
 
         budget_seconds = GATE_BUDGET_SECONDS
@@ -702,7 +654,8 @@ def _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started=None):
         report = _run_stored_gate(gate, budget_seconds, records.get(record_key, {}))
         records[record_key] = report.coder
         script_utils.write_text_atomically(gate_file, json.dumps(gate, indent=1))
-        return report
+    log_gate_run(gate, report.coder, report.seconds, report.counts)
+    return report
 
 
 def close_pass_reason_or_none(event):
@@ -730,22 +683,17 @@ def run_hook():
     if event.get("agent_type") != "coder":
         return
 
-    gate_file = hook_gate_file(event)
-    if gate_file is None:
-        return
-
     # The age check runs before the lock, so a coder that the gate does not cover never waits on the lock. The
     # gate is read again under the lock: a coder that held it may have written its result.
-    checked_gate = _read_unexpired_gate(gate_file)
-    if checked_gate is None:
+    gate_file = read_session_pointer(event.get("session_id")) or gate_path(event.get("cwd") or ".")
+    checked_gate = read_gate(gate_file)
+    if checked_gate is None or time.time() - checked_gate["setAt"] > MAX_GATE_AGE_SECONDS:
         return
 
     agent_id = event.get("agent_id") or "unknown"
     report = _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started)
     if report is None:
         return
-
-    log_gate_run(report.gate, report.coder, report.seconds, report.counts)
 
     if report.coder["result"] == "deny":
         hook_input.emit_decision("deny", denial(report.failures) + restored_note(report.coder))
@@ -811,14 +759,8 @@ def main():
         env_assignments, commands = _parse_set_arguments(sys.argv[2:])
         set_gate(commands, env_assignments)
         return
-    if verb == "summary":
-        print_gate_summary()
-        return
-    if verb == "clear":
-        clear_gate()
-        return
-    if verb == "finish":
-        finish_gate()
+    if verb in ("summary", "clear", "finish"):
+        report_gate(verb)
         return
     if verb == "hook":
         hook_input.run_gate(run_hook)

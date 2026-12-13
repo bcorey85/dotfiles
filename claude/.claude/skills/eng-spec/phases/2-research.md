@@ -11,16 +11,16 @@
    When Phase 1 read the ticket from a file inside the repo, also pass
    `--source-ticket <repo-relative-path>` so research searches skip it. The script runs
    `spec-questions → spec-leak-check → spec-research` and prints the paths (`01-questions.md`,
-   leak check verdict, `02-research.md`).
+   leak check verdict, `02-research.md`). Run it once in the background; read its output at the exit notice.
 
    **Pass the ticket by path, never inline**, and don't hand-edit `01-questions.md`.
 
    Exits non-zero with `UNRESOLVED` → a question is entangled with the goal.
    Put it to the user and re-run; don't wave it through.
 
-   **The user cancels while research runs** → delete only
-   `<task-dir>/01-questions.md` with a plain `rm <path>` (no flags), stop the script,
-   and tell the user the directory is left for them to remove.
+   **The user cancels while research runs** → stop the script, then delete only
+   `<task-dir>/01-questions.md` with a plain `rm <path>` (no flags), and tell the user the
+   directory is left for them to remove.
 
 6. **Summarize `02-research.md`, then let the user drill in.** Never step
    through every section in turn.

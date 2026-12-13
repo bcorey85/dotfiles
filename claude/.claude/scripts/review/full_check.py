@@ -661,6 +661,14 @@ def targeted_exit(result):
     return 1
 
 
+def is_unscoped_check_command(repo, command):
+    if not command:
+        return False
+    return memory_cap_scope.whole_verification_command(command, str(repo)) or any(
+        pathlib.Path(word).name == "full_check.py" and "--targeted" not in words
+        for words in shell_command.resolved_command_words(command) for word in words[:2])
+
+
 def targeted_setup_failed(check):
     if check["exit_code"] != 2:
         return False
@@ -721,7 +729,7 @@ def run_targeted(args, parser, source):
     base = script_utils.git_output(repo, "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}")
     if not base:
         parser.error("--targeted requires --base to name a commit")
-    run_id = full_check_receipt.start_targeted_evidence(repo)
+    run_id = full_check_receipt.start_targeted_evidence(repo, base, args.plan, args.phase)
     try:
         env = gate_env.repo_check_env(repo, args.plan)
         commands = gate_commands.changed_gate_commands(repo, base, args.plan or gate_commands.NO_PLAN, args.phase, env)

@@ -30,7 +30,7 @@ varied the block.
 
 | hash | file | section | evidence | reason |
 | --- | --- | --- | --- | --- |
-| e74613ec | skills/_shared/review-loop.md | ## Step 7 (close check only): full suite | procedure run, user rule | Run the full check once on the settled close tree. [change](changes/notes/2026-12-10-derive-a-targeted-review-check-from-the-changed.md) |
+| a79e17cb | skills/_shared/review-loop.md | ## Step 7 (close check only): full suite | procedure run, user rule | Run the full check once on the settled close tree. [change](changes/notes/2026-12-10-derive-a-targeted-review-check-from-the-changed.md) |
 | 5aa4a1c1 | skills/_shared/review-loop.md | ## Step 8 (close check with criteria): plan-verifier | procedure run | Pass the original criteria target, take verdict and counts from JSON, and take details from the report and criteria sources. [change](changes/notes/2026-12-12-read-verifier-details-from-the-report-and-branch.md) Scope verifier runs to avoid replaying the close suite. [change](changes/notes/2026-12-10-derive-a-targeted-review-check-from-the-changed.md) |
 | 56293f2c | skills/close-branch/SKILL.md | ## Step 6: recap | procedure run | Pass the resolved folder even for ticket-only closes and report a nonblocking recap failure without assuming the append succeeded. [change](changes/notes/2026-12-12-read-verifier-details-from-the-report-and-branch.md) Show finder and coder trial feedback in the close recap, not the findings count. [change](changes/notes/2026-12-12-require-a-helper-search-and-report-what-it-got.md) |
 | a1069138 | skills/close-branch/SKILL.md | (preamble) | unproven | Invocation metadata. Existing block enrolled with this file. |

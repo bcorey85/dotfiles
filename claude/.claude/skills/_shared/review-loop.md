@@ -259,10 +259,11 @@ All asks rejected ends the loop: reason `all_asks_rejected`.
 ## Step 7 (close check only): full suite
 
 Only after the loop ends done with no blocker and no open finding, run `python3
-~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/close-check.log'`, plus `--ci-gate <run>` when
-the caller names one. Record the result in `<state>`. Run this once, after all fixes and asks settle. On a nonzero
-exit or an unverified result, stop with `failed_check`; do not send it back to a fix round. A resume uses the check
-recorded on the unchanged tree rather than running another suite. Continue to Step 8 or credit after a pass or a
+~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/close-check.log' --base <base>`, plus
+`--ci-gate <run>` when the caller names one. Record the result in `<state>`. Run this once, after all fixes and asks
+settle. On a `pre-existing failure: <commit>` line, report `failed_check` and go to the credit decision, which
+revalidates the matching failure. On any other nonzero exit or an unverified result, stop with `failed_check`; do not
+retry in a fix round. A resume uses the result on the unchanged tree. Continue to Step 8 or credit after a pass or
 declared CI deferral; the credit command verifies any required CI.
 
 ## Step 8 (close check with criteria): plan-verifier

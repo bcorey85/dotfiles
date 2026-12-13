@@ -19,6 +19,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder)
 import code_wait
 import coder_report
 import format_files
+import full_check
 import full_check_receipt
 import harness_call
 import loop_credit
@@ -251,6 +252,14 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     return last_next
 
 
+def refuse_unscoped_check(repo, check_cmd, scope, state_path, resume):
+    if not scope:
+        return
+    saved = review_core.load_state(state_path) if resume and os.path.isfile(state_path) else {}
+    if full_check.is_unscoped_check_command(repo, check_cmd or saved.get("check_cmd")):
+        sys.exit("review_driver: scoped reviews need a targeted check; use --full-check for targeted routing")
+
+
 def start_action(
     harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None,
     lane=None, scope=None,
@@ -260,6 +269,7 @@ def start_action(
     `scope` are given). Refuses a checkout another live session holds: its edits would
     join the scope, and a fix pass or a put-back would revert them."""
     exit_if_checkout_held(repo)
+    refuse_unscoped_check(repo, check_cmd, scope, state_path, resume)
     if resume and os.path.isfile(state_path):
         format_review_files(repo, state_path)
         resume_args = ["check-final", "--state", state_path]
@@ -649,10 +659,12 @@ def parse_args(argv):
     return args
 
 
-def record_phase_result(payload, repo, scope, plan, phase, base):
+def record_phase_result(payload, repo, scope, plan, phase, base, saved):
     """Mark the completion only after a clean scoped review; never write publication credit here."""
     if scope != "phase" or not plan or not phase or payload.get("reason") not in CREDITED_REASONS:
         return
+    if saved.get("phase") == "done" and not saved.get("final_check_due"):
+        return  # Resuming a completed decision must not sign a newer check.
     if payload.get("blocker") or payload.get("open"):
         return
     if not full_check_receipt.record_phase_completion(repo, plan, phase, base):
@@ -723,7 +735,7 @@ def main(argv=None):
         payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, opts, result)
     review = state_review(state_path)
     record_phase_result(payload, repo, scope, saved.get("plan", plan), saved.get("phase_name", args.phase),
-                        reviewed_base)
+                        reviewed_base, saved)
     if scope:
         payload["credit"] = loop_credit.CLOSE_CHECK_REQUIRED
     else:

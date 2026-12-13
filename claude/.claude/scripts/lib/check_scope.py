@@ -69,6 +69,7 @@ CHECK_RUN_PREFIXES = [
 ]
 # These are the only prefixes after which naming a test root folder is no scope.
 PYTEST_RUN_PREFIXES = [["pytest"], ["python", *PYTEST_MODULE_WORDS]]
+PYTEST_VALUE_OPTIONS = {"-c", "--config-file", "--maxfail", "-o", "--override-ini"}
 UNITTEST_PREFIX = ["python", "-m", "unittest"]
 UNITTEST_NAME_FILTER_OPTIONS = ("-k",)
 UNITTEST_PATTERN_OPTIONS = ("-p", "--pattern")
@@ -301,14 +302,17 @@ def direct_check_scope(words, cwd=None):
 def check_run_scope(words, prefix, cwd):
     # "targeted" or "whole" for a command that starts with one of CHECK_RUN_PREFIXES, as direct_check_scope reads it.
     leave_out_flags = LEAVES_OUT_FLAGS["ruff"] if prefix == ["ruff", "check"] else CHECK_RUN_LEAVES_OUT_FLAGS
-    roots = test_root_directories(cwd) if cwd is not None and prefix in PYTEST_RUN_PREFIXES else frozenset()
-    named_roots = {os.path.normpath(word) for word in words[len(prefix):]} & roots
+    pytest_run = prefix in PYTEST_RUN_PREFIXES
+    args = words[len(prefix):]
+    args = without_flag_values(args, PYTEST_VALUE_OPTIONS) if pytest_run else args
+    roots = test_root_directories(cwd) if cwd is not None and pytest_run else frozenset()
+    named_roots = {os.path.normpath(word) for word in args} & roots
     # Naming one root of several leaves the others out, so the roots are no scope only when all are named.
     roots = roots if named_roots == roots else frozenset()
     # A word that starts with a selection flag has its value attached (`-kfoo`, `--testNamePattern=foo`); the
     # space form already reads its value as a scope word.
     selection_flags = () if prefix == ["ruff", "check"] else SELECTION_VALUE_FLAGS
-    scope_words = [word for word in words[len(prefix):]
+    scope_words = [word for word in args
                   if word.startswith(CHANGED_FILES_FLAGS) or word.startswith(selection_flags)
                   or word.split("=", 1)[0] in leave_out_flags
                   or not (word.startswith("-") or word == "run" or word in WHOLE_PACKAGE_PATHS

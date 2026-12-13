@@ -77,6 +77,8 @@ def _require_review(plan, phase_id):
         return
     if full_check_receipt.phase_review_completed(repo, plan, phase_id, base, phase_file.stat().st_mtime):
         return
+    if full_check_receipt.phase_check_attempted(repo, plan, phase_id, base, phase_file.stat().st_mtime):
+        raise ValueError(f"Phase {phase_id} lacks a current review of the latest targeted check")
     credit = review_credit.check_credit(repo, target=None).record
     if credit and isinstance(credit.get("at"), str) and isinstance(credit.get("merge_base"), str):
         reviewed_at = iso_time.parse_zoned_iso_timestamp(credit["at"])

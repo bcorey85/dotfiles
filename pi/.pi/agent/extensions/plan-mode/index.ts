@@ -18,7 +18,7 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { Key } from "@earendil-works/pi-tui";
+import { Key, truncateToWidth } from "@earendil-works/pi-tui";
 import {
   extractTodoItems,
   isSafeCommand,
@@ -84,13 +84,14 @@ export default function planModeExtension(pi: ExtensionAPI): void {
     // Widget showing todo list
     if (executionMode && todoItems.length > 0) {
       const lines = todoItems.map((item) => {
+        const label = truncateToWidth(item.text, 50);
         if (item.completed) {
           return (
             ctx.ui.theme.fg("success", "☑ ") +
-            ctx.ui.theme.fg("muted", ctx.ui.theme.strikethrough(item.text))
+            ctx.ui.theme.fg("muted", ctx.ui.theme.strikethrough(label))
           );
         }
-        return `${ctx.ui.theme.fg("muted", "☐ ")}${item.text}`;
+        return `${ctx.ui.theme.fg("muted", "☐ ")}${label}`;
       });
       ctx.ui.setWidget("plan-todos", lines);
     } else {

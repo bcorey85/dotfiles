@@ -10,6 +10,16 @@ import uuid
 from collections import namedtuple
 
 from script_core import (
+    TRANSCRIPT_TAIL_BYTES,
+    git_output,
+    last_nonblank_line,
+    nearest_existing_folder,
+    one_line,
+    subagent_transcript_path,
+    transcript_tail_lines,
+    write_text_atomically,
+)
+from script_text import (
     CONVERSATION_RECORD_TYPES,
     FILE_NAME,
     FINDING_QUOTED_SPAN,
@@ -19,16 +29,8 @@ from script_core import (
     PATH_LINE,
     PATH_TEXT,
     SKILL_BASE_MARKER,
-    TRANSCRIPT_TAIL_BYTES,
     TRANSCRIPT_UNREADABLE,
-    git_output,
-    last_nonblank_line,
     line_suffix,
-    nearest_existing_folder,
-    one_line,
-    subagent_transcript_path,
-    transcript_tail_lines,
-    write_text_atomically,
 )
 
 

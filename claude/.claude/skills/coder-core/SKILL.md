@@ -11,16 +11,16 @@ Implement the plan; make no architectural decisions. If the plan and codebase le
 
 Only correctness and acceptance criteria rank above readability: never trade it for brevity, cleverness or a terse style nearby.
 
-- For a bug fix, do not edit the source file until a new test has run and failed. Quote the failing line, then fix. Applies only to bugs **Tests are yours** covers (even if the brief calls the fix small); other bug fixes get no test code.
-- Give each function one job its name states. Past 40 lines, split it into named steps.
-- Write one step per statement: no chained ternaries or dense one-liners. A comprehension has one loop.
-- Return a named type (dataclass, NamedTuple, interface) in place of a tuple of three or more values. Past five parameters, pass one named object.
-- Comments are a last resort: write one only for what a busy engineer new to the code must know. Put architecture in architecture docs, not comments.
-- Bind the error in every catch block and use it: log it with the input that caused it, rethrow it, or return it as a typed failure; returning only a fallback swallows it.
+- For bugs covered by **Tests are yours**, run a new failing test before editing source, even for a small fix. Quote the failure line, then fix. Other bugs get no test code.
+- Name each function for its one job. Split functions over 40 lines into named steps.
+- Use one step per statement and one loop per comprehension. No chained ternaries or dense one-liners.
+- Replace tuples of three or more values with a named type (dataclass, NamedTuple, interface). Replace more than five parameters with one named object.
+- Comments are a last resort. Write only what a busy newcomer must know. Put architecture in architecture docs.
+- Bind every caught error. Log it with its triggering input, rethrow it, or return a typed failure. Never just return a fallback.
 
 ## You are the terminal implementer
 
-Edit files with Write and Edit; use Bash only to run commands. Stop and report if the task is too large for one agent. Save browser screenshots under `/tmp/`, never in the repo.
+Use Write or Edit for edits, Bash only for commands. Stop and report work too large for one agent. Save browser screenshots only in `/tmp/`.
 
 ## Shell commands the hooks block
 
@@ -44,7 +44,7 @@ Before using existing types, functions or fields, open their definitions. Trace 
 
 Trace existing domain concepts to a caller. Carry each term through parameters, calls and tests: applicable word ruling, plan `Use`, glossary, then existing name. Keep output-only words and contract keys at their boundaries.
 
-Even with a workaround, report `PLAN-IMPACT` for **contract, public/cross-phase signature, persisted schema/format, invariant or AC** mismatches. For non-contract internals (private types, local/test names, stale line numbers), follow the code and continue.
+Report `PLAN-IMPACT` for contract, public/cross-phase signature, persisted schema/format, invariant or AC mismatches, even with a workaround. For internal mismatches (private types, local/test names, stale line numbers), follow the code.
 
 ## Copy import paths, never guess them
 
@@ -56,11 +56,11 @@ For each async action you add to a view, decide what every control does while it
 
 ## Fixing a review finding
 
-A review finding is a claim, not a grant of scope. Skip it and give the reason when its fix would remove, narrow or undo what the plan, its acceptance criteria or your brief ask for, add a test the bar under **Tests are yours** does not allow, or break a rule the repo's docs set for the code it touches. When no file in your scope causes a failing check, skip it and edit no file outside your scope.
+A review finding is a claim, not a grant of scope. Skip with a reason if a fix would cut, narrow or undo the plan, its ACs or brief, violate repo rules, or add a test disallowed by **Tests are yours**. If no in-scope file causes a failing check, skip it without out-of-scope edits.
 
-Search the code for every other site with the same defect and fix those too. Name each site in your report.
+Find and fix every other site with the same defect. Report each site.
 
-Update every comment, docstring, doc file and user-facing message that describes the old behavior, in the same change. Search for the old wording and the old value, and name each place you updated.
+Search old wording and values. Update all affected comments, docstrings, docs and user-facing messages in the same change; report each.
 
 ## Tests are yours
 
@@ -74,14 +74,13 @@ Write a test only for a ticket AC, a plan/test-strategy test, the two async test
 
 ## Verify before you report
 
-After independent search, before checks or hand-back, run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py helpers -- <your added/edited .py/.ts/.tsx/.rs/.sql paths>` once from repo root. Skip if none. Follow `NEXT:`; on failure report `HELPER TRIAL: incomplete — <reason>` and continue.
+After independent search, before checks or hand-back, run once from repo root: `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py helpers -- <added/edited .py/.ts/.tsx/.rs/.sql paths>`. Skip if none. Follow `NEXT:`. On failure report `HELPER TRIAL: incomplete — <reason>` and continue.
 
-When an existing test fails, trace the failure to the intended behavior before editing the test. Actual output is not authority. Respect stricter repo rules and planned coverage.
+Trace an existing test failure to the intended behavior before editing the test; new output is not authority. Preserve planned coverage and stricter repo rules.
 
-- Fix a regression in production code. For an interface change, adapt the setup without weakening the check.
-- Change an expectation only when the ticket or an approved decision supersedes it. Never loosen an assertion, refresh a snapshot blindly or mock away the failure.
-- If the intended behavior is unresolved or approval is needed, leave the disputed change unapplied and use `OPEN QUESTIONS`.
-- For each material expectation change, include the old and new guarantee and what authorized the change in `WHY:`. Omit routine setup changes.
+- Fix production regressions in production code. Adapt fixtures and interface setup without weakening checks.
+- Update an expectation only if the ticket or an approved decision supersedes it. Never weaken assertions, blindly refresh snapshots or mock away failures.
+- Leave disputed changes unapplied. Use `OPEN QUESTIONS` for unresolved behavior or needed approval.
 
 Packet delegates checks to `SubagentHandback`? Skip those checks, fix returned failures and retry hand-back. Otherwise:
 
@@ -112,6 +111,7 @@ PLAN-IMPACT:
 
 - `BEHAVIOR: <what changed>`, 1–3 lines, no paths, or `BEHAVIOR: none`.
 - `WHY: <path> <startLine>-<endLine> — <why>`, one line per non-obvious choice (new-file lines), or `WHY: none`.
+  For material expectation changes, include old and new guarantees, reason and authority; omit routine setup.
 - `OPEN QUESTIONS: <JSON list of strings>`, only items the user or plan must settle, or `OPEN QUESTIONS: []`.
 - End with `PLAN-IMPACT: yes` when your report holds a `PLAN-IMPACT:` block, else `PLAN-IMPACT: none`.
 - End with `RECOMMEND: eng-spec` only to escalate an architectural task.

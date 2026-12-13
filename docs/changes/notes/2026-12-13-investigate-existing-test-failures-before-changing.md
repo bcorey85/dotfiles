@@ -16,7 +16,7 @@ queue: "561"
 
 ## Change
 
-The coder fixes production regressions and preserves assertions when adapting setup. A changed expectation needs a superseding requirement or decision. Unresolved choices stay open. The existing WHY line carries material changes and their authority.
+The coder fixes production regressions and preserves assertions when adapting setup. A changed expectation needs a superseding ticket requirement or approved decision. Unresolved choices stay open. The existing WHY line carries the old and new guarantee, reason and authority. The compact candidate shortens existing directives in place to meet the coder-core cap.
 
 ## Evidence
 
@@ -24,7 +24,7 @@ User rule, saved handback and local gate replay.
 
 ## Result
 
-Candidate only. The gate accepted both a corrected calculation and an expectation changed to match the output. That comparison does not show a model effect. Both smoke arms hit the five-hour limit before returning decisions.
+Unmeasured compact candidate. The saved handback and gate replay predate this wording. On the prior draft, the gate accepted both a corrected calculation and an expectation changed to match the output; smoke arms timed out without decisions. Neither is behavioral evidence for this candidate.
 
 ## Watch
 
@@ -32,4 +32,4 @@ No intake metric distinguishes a justified expectation change from matching the 
 
 ## Back-out
 
-Remove the existing-test decision block from Verify before you report and refresh its anchor.
+Revert the compact coder variant and its anchors; use a cap-compliant baseline if removing the #561 behavior.

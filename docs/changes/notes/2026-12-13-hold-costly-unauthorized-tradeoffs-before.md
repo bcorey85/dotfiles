@@ -18,9 +18,13 @@ queue: "563"
 
 `/code` and the coder use the same decision rule during implementation and review repair, including runs without a plan and deviations that leave all criteria unchanged. The coder reports the discovery, practical impact and decision needed before dependent work, and continues independent work. Review repair carries the decision through the existing ask and resume path. Routine deviations still proceed and required sign-offs still apply.
 
+Implementation and review-repair packets name the scoped rule read. An incomplete coder report after a denial keeps the check failed; the caller collects both reports before finalizing a shared gate. Stops retain the original scope and outstanding work. Resume applies only the decisions given, verifies changes from independent work, and retains failed checks and completed fix dispositions. Review validates its saved tree before applying a ruling.
+
 ## Evidence
 
 User rule. Source inspection traced the implementation handback, repair dispatch, targeted check retries and existing resume paths. The earlier ticket investigation found conflicting instructions, not a confirmed missed or needless interruption.
+
+Independent static review of the candidate identified delivery and ordering gaps. The hand-back hook denies the tool call before it can deliver the report; the foreground final reply can report the hold, but cannot stand in for a passing check. `finish` can print stored denials with exit 0. A changed review snapshot still requires fresh review before a pending ruling may be applied.
 
 ## Result
 
@@ -34,8 +38,9 @@ Before shipping, compare avoidable interruptions and silent costly choices in bo
 
 For the off arm restore the following prompt clauses from `7c895906c`, leaving unrelated changes in place:
 
-- `claude/.claude/skills/code/SKILL.md`: **Resume** (line 33), the plan-impact introduction and no-AC bullet (35, 38), and Step 4b (137). Remove **Tradeoff decisions** and the early-stop instruction under Step 4b.
-- `claude/.claude/skills/coder-core/SKILL.md`: the role line (8) and the no-AC/other-AC rule in **PLAN-IMPACT findings** (101).
-- `claude/.claude/skills/_shared/review-loop.md`: remove the tradeoff routing after Step 4's plan-impact bullet (184) and the post-reply instructions before Step 5 verification (236). Restore Step 5's targeted-check retry and round disposition (250, 258) and Step 6's ask handling (274–279).
+- `claude/.claude/skills/code/SKILL.md`: restore **Files & stops**, **Resume**, the plan-impact introduction and no-AC bullet, Step 3's packet and no-plan instructions, and Step 4's intro, question and gate handling, review inputs, result routing and parallel note. Remove **Tradeoff decisions**.
+- `claude/.claude/skills/coder-core/SKILL.md`: restore the role line, delegated-check instruction, no-AC/other-AC rule and `OPEN QUESTIONS` line.
+- `claude/.claude/skills/_shared/review-loop.md`: remove the added Step 4 routing and Step 5 post-reply instructions. Restore Step 5's packet, targeted checks and fix dispositions, Step 6's ask handling, and **The result**'s phase-credit condition.
+- `claude/.claude/agents/code-fork.md`: restore the feedback instruction. Restore ask/resume routing in `claude/.claude/skills/{review,review-findings,close-branch}/SKILL.md`.
 
-To abandon the candidate rather than run the off arm, revert its commit, including the note and corresponding anchors.
+To abandon the candidate rather than run the off arm, revert both candidate commits, including the note and corresponding anchors.

@@ -61,7 +61,7 @@ Dispatch `coder` ONCE with the blocking list (split into two sequential `coder` 
 
 Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>`, `<scope>` `branch-exit`, **close check** enabled, the plan when one exists, and the ticket, task dir or plan from `## Arguments` below as `<criteria>`. Its lane is `verify`. Use `<run folder>/close-review-loop.md` (`git rev-parse --path-format=absolute --git-path code-phase`) as its `<state>`. Give it any `HELPER TRIAL:` lines from the finder and coders as caller observations, never notes. Make no repo edit until it ends. Then read its result block and act:
 
-- `action: ask`: put each ask to the user, record the ruling in the plan's decision log (`03-decisions.md` or `## Plan Deviations`), apply it in the loop's state, and go on at the loop's Step 6.
+- `action: ask`: put the asks, blockers and failed checks to the user. Go to the loop's Step 6 with the rulings; leave the saved state untouched until it checks the tree. With a plan, record the rulings in `03-decisions.md` or `## Plan Deviations` after resuming that tree.
 - A blocker, a failing check or an open finding: an open item; put its text under Open items.
 - `credit` other than `recorded`: an open item; put its text under Open items.
 - `strays` other than `none`: list each line in the recap.

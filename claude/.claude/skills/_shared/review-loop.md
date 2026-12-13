@@ -184,6 +184,7 @@ Keep the reviewer, `file:line` and checked labels with each finding.
 - A finding with a `PLAN-IMPACT:` block goes to the caller's plan-impact rules with the block whole.
 - Apply **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md` before dispatching fixes. Keep a finding that
   needs that user decision as an `ask`, not a `fix`; send only independent fixes.
+- Leave repairs dependent on a caller's existing hold open; let that caller surface its decision.
 
 ## Step 5: fix, then verify
 
@@ -211,6 +212,7 @@ Plan: <plan>                                    (with a plan, then:)
 <domain_language.py output verbatim, if any>
 <phase scope only:> Phase <N> is the <heading> section of the plan, lines <a>-<b>. Read only that section of it.
 Acceptance criteria: <plan folder>/acceptance-criteria.md      (when it exists)
+Before editing, Read only **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md` (from that heading to **Plan impacts**).
 
 Fix only the findings listed below. Do not refactor surrounding code. Do not "improve" things you notice along the way. Do not rename, restructure, or add abstractions that aren't required by the fix itself. A focused 5-line fix is the right output, not a 50-line cleanup PR.
 
@@ -223,7 +225,7 @@ If a listed finding turns out to be a false positive on inspection, skip it and 
 1. <file>:<line> <title>: <detail>[ Ruling: <reason>]
 ...
 
-For each finding you skip, write one line in your report in the form `SKIPPED <n>: <reason>`, where n is the finding's number. When you stop on a PLAN-IMPACT, write that line for each finding you left unapplied.
+For each finding you skip, write one line in your report in the form `SKIPPED <n>: <reason>`, where n is the finding's number. For a hold, use `OPEN QUESTIONS` to name each affected finding and decision; it is not a skip.
 For a test request skipped under coder-core's scope rule, cite the limiting criterion or repo rule and the count if capped.
 
 Run only tests for the files you changed. The loop runs targeted checks after your pass.
@@ -236,11 +238,11 @@ When a finding says a code comment is wrong, stale or misleading, fix it by edit
 ```
 
 After each coder reply, including a check repair, read `OPEN QUESTIONS` and any `PLAN-IMPACT` blocks before
-dispatching dependent work. Apply **Tradeoff decisions** with the code, ticket criteria, notes and any plan.
-If evidence settles a held fix, give the answer and source to a fresh coder once. For each tradeoff still held,
-make the finding an `ask` in `<state>`, not skipped or fixed. For a check repair without a finding, add a seeded
-ask at the affected file:line. Put the discovery, practical impact, decision needed and independent work in its
-detail.
+dispatching dependent work. Apply **Tradeoff decisions**, Step 4's plan-impact routing, and required approvals.
+Check required approvals against new information, even for an accepted fix. Give a settled answer and source to a fresh coder
+once if an edit remains. Keep decisions that still require the user as `ask` in `<state>`, not skipped or fixed. For a
+check repair without a finding, add a seeded ask at the affected file:line. Its detail carries the discovery,
+impact, decision needed and independent work.
 
 Then verify, in this order:
 
@@ -256,17 +258,20 @@ Then verify, in this order:
    and the passes together removed half or more of them, end the loop: reason `fix_gutted_change`.
 4. **Targeted check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log'
    --targeted --base <base>`, plus `--plan '<plan>' --phase <N>` when both exist. Exit 2 ends the loop:
-   reason `check_setup_fault`. If a failure needs a repair held by an ask, record it and go to Step 6 before dispatching.
-   On any other nonzero exit, dispatch the coder with `The check command fails. Fix
-   the cause. Its whole output is in <log>.` and the result lines, then verify again. After two failing targeted
-   checks in a row, end the loop: reason `check_still_failing`.
+   reason `check_setup_fault`. Record any failure as `failed_check` in `<state>` until a later check covers it.
+   If its repair is held, do not retry; finish the ticket checks and dispositions below before returning to the caller.
+   Otherwise on a nonzero exit, use the Step 5 packet with the same scope, criteria, notes and approval rules.
+   Add `The check command fails. Fix the cause. Its whole output is in <log>.` and the result lines. Triage the
+   reply before retrying or verifying again. End after two failing targeted checks unless the repair is held;
+   reason `check_still_failing`.
    After each fix pass check the final files against each affected `Ticket criteria` item in `<state>`.
    Include any `Branch test cap` from the notes in this check, even when it came only from the brief.
    For an absence criterion, search its full scope, including tests and new files in scope. Record the criterion
-   and file:line or search result in `<state>`. A contradiction or an unverified affected criterion ends the loop
-   without credit: reason `ticket_check_failed`. Report the criterion and evidence as a blocker.
-5. **Round.** Mark each remaining fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When a
-   tradeoff is held, go to Step 6 before another round. Otherwise, when the pass changed
+   and file:line or search result in `<state>`. Report a contradiction or unverified criterion as a blocker,
+   without credit: reason `ticket_check_failed`. If the criterion depends on a held decision, carry the blocker
+   to Step 6 with that ask; otherwise end the loop.
+5. **Round.** Mark applied fixes `fixed` and reported skips `skipped: <reason>` in `<state>`. Leave other fixes open.
+   Go to Step 6 for held decisions or after a Step 6 fix pass. Otherwise, when the pass changed
    nothing, end the loop: `all_fixes_skipped` when it skipped every fix, else `no_code_change`. When this was round
    `<round budget>`, end the loop: reason `max_rounds_reached` (its fix is checked, never reviewed again). Else start
    round 2 at Step 1.
@@ -285,11 +290,12 @@ blocker, or name the missing snapshot or failed command. Leave the work tree and
 Rule each open ask yourself, read-only, on its own merits from the code, the diff and the plan: `accept` (fix it),
 `reject` (leave it), or `user` only for a product, scope or acceptance-criteria choice the code and the plan do not
 answer, or a held choice under **Tradeoff decisions**. An ask on a protected file (`CLAUDE.md`, `CLAUDE.local.md`,
-`AGENTS.md`, `settings.json`) is always `user`. A resume without an answer to a held choice leaves it held.
-Write each ruling with its reason to `<state>`. Accepted asks become fixes: run one more fix pass and verify (Step 5)
-even past round 2, then end unless that pass raises another ask. If a targeted failure was held and the ruling leaves
-it unfixed, keep the failure open without credit. Before returning `action: ask` with the remaining user asks,
-run Step 5's three tree commands and save the id as `ask_tree` in `<state>`. If the snapshot fails, end with the failed command as a blocker.
+`AGENTS.md`, `settings.json`) is always `user`. Preserve required approvals; a resume applies only the user's
+explicit rulings on user asks, after checking `ask_tree`. Leave unanswered asks held.
+In `<state>`, record each ruling and reason: an accepted ask becomes `fix`, a rejection `rejected`. Dispatch only
+those authorized repairs in Step 5, even past round 2. Verify before yielding to remaining or new asks. Keep
+unresolved check failures open without credit. Before returning `action: ask`, save Step 5's tree id as `ask_tree`;
+if the snapshot fails, end with the failed command as a blocker.
 All asks rejected ends the loop: reason `all_asks_rejected`.
 
 ## Step 7 (close check only): full suite
@@ -358,8 +364,8 @@ A row the writer refuses: fix that row and rerun only it.
 
 ## The result
 
-For a nonempty phase with a plan, when the loop ends done with no blocker or open finding, run `python3
-~/.claude/scripts/review/loop_credit.py record-phase '<repo>' --base <base> --plan '<plan>' --phase <N> --reason
+For a nonempty planned phase that ends done with no blocker, open finding, unresolved check or implementation hold,
+run `python3 ~/.claude/scripts/review/loop_credit.py record-phase '<repo>' --base <base> --plan '<plan>' --phase <N> --reason
 <reason>`. This enables the phase tick without granting branch credit. A nonzero exit is a blocker; report its
 output.
 

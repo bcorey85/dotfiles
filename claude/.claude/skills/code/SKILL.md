@@ -21,7 +21,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 **End the run only at a STOP below.** Everywhere else, take the next reversible step that follows from the task (a dispatch, a re-run, a read, a coder edit in scope) and report it afterward. Never end the run to ask leave for such a step or only to report progress: a coder dispatch, a re-run, a write and a confirmation are all reversible. Before a step that cannot be undone or that leaves this machine, STOP: name the step and say that `/code resume` runs it. When two paths are both defensible, take the one closer to the plan and name it in the report.
 
-**Files & stops.** A coder makes every code edit and structural plan edit; use `python3 ~/.claude/scripts/code/plan_edit.py` for a one-line `## Plan Deviations` entry or a `## Phase Status` tick. You write only files in `<run folder>`: `stop.md`, `run-notes.txt`, `phase-base` and the files the review loop names. Every STOP writes `<run folder>/stop.md` and ends with `To go on: /code resume <plan path> <your feedback>` (absolute plan path, or `To go on: /code resume <your feedback>` with no plan file). Each ask a stop puts to the user carries its context: what the code does now, what the finding wants changed and why, what changes for behavior or the plan, and your recommendation with its reason. Read the packet's finding text and the diff to write it. A choice listed without that context is not an ask; rule it yourself by the plan, or name what you need to know.
+**Files & stops.** A coder makes every code edit and structural plan edit; use `python3 ~/.claude/scripts/code/plan_edit.py` for a one-line `## Plan Deviations` entry or a `## Phase Status` tick. You write only files in `<run folder>`: `stop.md`, `run-notes.txt`, `phase-base` and the files the review loop names. Every STOP writes `<run folder>/stop.md` and ends with `To go on: /code resume <plan path> <your feedback>` (absolute plan path, or `To go on: /code resume <your feedback>` with no plan file). Keep the original brief in an incomplete no-plan stop. Each ask a stop puts to the user carries its context: what the code does now, what the finding wants changed and why, what changes for behavior or the plan, and your recommendation with its reason. Read the packet's finding text and the diff to write it. A choice listed without that context is not an ask; rule it yourself by the plan, or name what you need to know.
 
 **Word rulings.** Without a plan file, use the run notes. With a plan file:
 
@@ -30,13 +30,17 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 **Run notes.** Text after the plan file or ticket id in the task text (other than `resume` and its feedback) is the run notes. A number right after the plan path picks that phase in place of the first unchecked one. It isn't a run note. Run notes are the text after it. Put the run notes, word for word, under the line `Run notes from the user. They bind this run; the plan stays the spec:` in the prompt of every coder you dispatch for the phase. When there are run notes, at the start of a fresh run write them, word for word, to `<run folder>/run-notes.txt`.
 
-**Resume.** When the task text starts with `resume`, an absolute path right after it names the plan, and that plan's git repo is the repo root for the run. The rest is the user's feedback on the last stop; none means go on. Append any feedback, word for word, to `<run folder>/run-notes.txt`: it binds the rest of the run as run notes do. With a plan, when the feedback rejects a change a finding asked for, a coder also adds it to the plan's constraints as one line naming what is out of scope, the ruling, who and the date: run notes end with the phase, and the plan carries the ruling into later phases. With no path and no `<run folder>/stop.md`, go to step 0. Rebuild where the run stopped from `<run folder>/stop.md`, the plan's `## Phase Status`, `git status --short`, `<run folder>/phase-base` and `<run folder>/review-loop.md`. If the last review stopped on `action: ask`, apply each ruling to its ask in `<run folder>/review-loop.md` (accept: it becomes a fix; reject: it stays as is), then go on at `~/.claude/skills/_shared/review-loop.md` Step 6 with the rulings made. Otherwise apply the feedback to the stop and go on from the step that stopped. A resume whose feedback changes files dispatches its coder, then runs step 4's review before any stop, unless the diff is empty.
+**Resume.** After `resume`, an absolute file path names the plan and its repo; an absolute directory names the repo for a no-plan run. The rest is feedback; append it verbatim to `<run folder>/run-notes.txt`. With neither a path nor a stop file, go to step 0. Read `<run folder>/stop.md`, the plan's `## Phase Status` when present, `git status --short`, `<run folder>/phase-base` and any review state before dispatch.
+
+- Apply only rulings the feedback gives. With a plan, have the coder record rejected changes in its constraints with the ruling, who and the date after any pending review ask is resolved.
+- If the review loop stopped on `action: ask`, pass its rulings to `~/.claude/skills/_shared/review-loop.md` Step 6 before editing the saved tree. Retain implementation rulings if both kinds of decision are pending.
+- To resume an implementation hold, restore the original brief and the completed and unfinished work from the stop. At step 3 dispatch only authorized unfinished work. Carry unanswered decisions and failed checks forward even when the new coder does not report them again. If no work can proceed, STOP with that state. A bare `resume` is not approval.
+- Otherwise go on from the step that stopped. If resumed work changes files, run step 4's review before stopping again; do not dispatch repairs that depend on a held decision.
 
 **Tradeoff decisions.** Investigate first: trace the affected behavior and check the task, code and available rulings.
 
 - Interrupt for a tradeoff only if it is concrete, consequential, not authorized by the user, and either costly to reverse or likely to undermine the intended outcome. This applies even without a plan or AC change, including in review repair. Uncertainty alone, settled choices and routine deviations do not interrupt. Required approvals still apply.
 - Hold the affected work before making or building on the choice; continue independent work. In `OPEN QUESTIONS`, a coder reports what they found, the practical impact and the decision needed. Also report a plan or design mismatch in the existing `PLAN-IMPACT` form.
-- On a tradeoff STOP outside the review loop, resume at step 3 with the ruling in the run notes. Without a ruling, keep affected work on hold; a bare `resume` does not authorize it.
 
 **Plan impacts.** Apply **Tradeoff decisions** before dependent work (step 4). Put each reported impact on the phase-end list. At phase end, before the phase-end block:
 
@@ -95,6 +99,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    Paths are relative to <repo root>.
 
    <domain_language.py output verbatim, if any>
+   Before editing, Read only **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md` (from that heading to **Plan impacts**).
    Plan text to read:
    - <plan> lines <a>-<b> (Phase <N>)
    - <plan> lines <a>-<b> (<each cited section before the first phase except Domain Language>, cited by the phase)
@@ -116,15 +121,15 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    1. In your first response, Read every plan range and every file above, in parallel, in that one response.
    2. Do not re-read them. Do not explore with cat, rg, grep, ls or find. Open a file outside this list only for a question it does not answer, such as where a field is set or whether a helper already exists.
    3. Plan all edits first. Then make them with as many Edit and Write calls per response as you can, in parallel.
-   4. <gate set:> Run the `coder-core` helper lookup on applicable edits, but no typecheck, lint, tests or other checks. When you call SubagentHandback, a hook runs the checks first and returns any failures to you. Fix them, then call SubagentHandback again.
+   4. <gate set:> Run the `coder-core` helper lookup on applicable edits. Follow its `SubagentHandback` instructions for gated checks and denied handbacks; do not run those checks yourself.
       <no gate:> Run the phase's checks once, after all edits, as your directives say.
    ```
 
-   Read the plan's section list and the phase text to fill it; read no source file to fill it beyond a `ls` of a new file's folder and its sibling folders to name the pattern file. With no plan file (a plain task or a pasted plan), put the task text in the coder's prompt in place of the phase line and the plan lists.
+   Read the plan's section list and the phase text to fill it; read no source file to fill it beyond a `ls` of a new file's folder and its sibling folders to name the pattern file. With no plan file (a plain task or a pasted plan), replace the phase line and plan lists with the original brief, not resume feedback. Keep the required **Tradeoff decisions** read. On a held-task resume, also name remaining authorized work and exclusions.
 
    The coder's prompt holds no stage or commit step; a commit the task asks for becomes the phase-end commit subject.
 
-4. **After the coder's dispatch**: dispatch the coder in the foreground, so the Agent call returns its report (an id alone: wait per fork-runner's § Waiting on an Agent). Then, for every phase, a pure move or rename too:
+4. **After the coder's dispatch**: dispatch in the foreground and collect all reports, including incomplete replies (an id alone: wait per fork-runner's § Waiting on an Agent). In parallel, collect both before stopping or finalizing the shared gate. For every phase, a pure move or rename too:
 
    a. **Plan impact.** The coder's report must hold the fixed form below, or the line `PLAN-IMPACT: none`:
 
@@ -140,20 +145,21 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
       The header alone on its line; each key on one line, indented two spaces; one block per impact. Each block goes on the phase-end list. A report with neither: SendMessage the coder the form above once and ask for its plan impact in that form. Still none: STOP, saying the coder's plan impact is not in the fixed form after one ask, and dispatch no coder on it.
 
-   b. **Coder open questions.** An `OPEN QUESTIONS: <JSON list>` line: settle each question yourself, read-only, from the code it names, the plan, `acceptance-criteria.md`, `00-ticket.md` and `03-decisions.md`. One of them answers it: list it under the phase-end block's `Coder asks settled` with the answer and the `file:line` that answers it; when the answer calls for an edit the coder has not made, SendMessage the coder the answer and ask it to make the edit and report again. A tradeoff between defensible behaviors, a change to a contract or an AC, a step only the user can take, or a question nothing answers: list it under `Asks for you`; never put a settled one to the user.
+   b. **Coder open questions.** For every reply, including a gate retry, read `OPEN QUESTIONS` and apply **Tradeoff decisions** to it and the plan impacts before requesting edits. Check the code, task, and any plan, criteria and decision log. Send a settled answer and its source to the coder if an edit is needed, and list it under `Coder asks settled` at phase end. Keep required approvals and user-only steps; report routine unresolved observations at handback, not as user decisions.
 
-      Apply **Tradeoff decisions** to both the open questions and plan impacts before sending any coder back to edit. If a decision is needed, finish independent work (including any other coder's report), then STOP before dependent work rather than waiting for phase end. Put what was found, its impact, the actual decision and what can proceed separately in the stop.
+      Finish independent work. For an implementation hold, keep the phase or plain brief, completed and pending work, rulings, and outstanding decisions in the incomplete stop. Explain the discovery, impact and decision needed.
 
-   c. **Hand-back gate.** Run `python3 ~/.claude/scripts/code/coder_gate.py finish`. On exit 1, SendMessage the coder its output, wait for its report, and run `finish` again.
+   c. **Hand-back gate.** After all reports, run `python3 ~/.claude/scripts/code/coder_gate.py finish` once for the shared gate. Read outcomes even on exit 0. On exit 1, SendMessage only failures the responsible coder can repair; run a–b on its reply before calling `finish` again. Do not repeat a known held failure; keep failed or unverified checks open until a later check covers them.
 
-   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. Its lane is `eng-spec` for an eng-spec plan, else `code`. Make no edit in the repo until it ends.
+      If there is a hold or unresolved gate failure, the phase is incomplete. On a resume that changed files, run d before the STOP; keep held work out of fixes and do not record phase credit. Otherwise STOP now. Name failed checks alongside any outstanding decisions.
 
-   e. **Route its result.**
-      - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) and each `strays` line that is not `none` in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.
+   d. **Review.** Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>` the sha in `<run folder>/phase-base`, `<scope>` `phase`, the plan and `<N>`, and the run notes in `<run folder>/run-notes.txt` as notes. Its lane is `eng-spec` for an eng-spec plan, else `code`. Pass any held work and unresolved gate checks as caller notes, not user rulings. Make no edit in the repo until it ends.
+
+   e. **Route its result.** Carry implementation holds and unresolved gate results into any STOP below.
+      - `action: ask` → STOP. Put each ask (`id`, `file:line`, `title`, `detail`) plus `failed_check`, any blocker and nonempty `strays` in `<run folder>/stop.md` for the user to rule; never rule a user-handed ask yourself.
       - A blocker, a failing check, or an open finding → STOP: the phase does not end; name each reason, the open findings and each `strays` line that is not `none`.
+      - If implementation is still incomplete, return to step 3 only for newly authorized work; otherwise STOP without ticking.
       - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `strays` line that is not `none`, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, with a plan file, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>`; with none, skip the tick. Then go to the phase end.
-
-   With two parallel coders, run a-c for each before d.
 
    Give the loop any `HELPER TRIAL:` lines from the coders as caller observations, never run notes. Put the combined line in the next stop, with or without a plan. Before the loop, combine any lines yourself on a stop. Keep them outside findings and verification.
 

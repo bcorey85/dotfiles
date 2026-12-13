@@ -41,7 +41,9 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
    b. **Finder dispatch**: ONE `smell-reviewer` (pinned; omit `model` unless `+fast`) with the prompt the script printed. Every finding must carry `file:line` (and the sibling/prior-art `file:line` for duplication).
 
-   c. **Work list** = finder findings + the sweep matches; present as a statement, not a question. `[design-decision]` and every `### Ask` finding → user, never coder list. Log a `[plan-structure]` ask per `~/.claude/skills/_shared/refactor-rows.md`; step 5 logs only its ruling row: `actioned=fixed ask_decided_by=<user|session>` with the `finding_id` the ask row printed (`refactor-rows.md`). Nothing found → say so, log the run row empty-handed, and stop.
+   c. Relay the finder’s `HELPER TRIAL:` line even on an empty work list. Keep it out of the work list and finding rows.
+
+   **Work list** = finder findings + the sweep matches; present as a statement, not a question. `[design-decision]` and every `### Ask` finding → user, never coder list. Log a `[plan-structure]` ask per `~/.claude/skills/_shared/refactor-rows.md`; step 5 logs only its ruling row: `actioned=fixed ask_decided_by=<user|session>` with the `finding_id` the ask row printed (`refactor-rows.md`). Nothing found → say so, log the run row empty-handed, and stop.
 
 4. **Targeted mode** — when the argument names specific code or a specific goal:
    - Read the referenced files; name the goal (structure, readability, perf, maintainability, pattern alignment)
@@ -57,7 +59,7 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
    - **Pass the test rule verbatim** (never modify/weaken/delete a test; blocked → stop and report; verbatim moves fine)
    - Needs redesign → report back, recommend `/eng-spec`
 
-   **After coders complete**, summarize: what, why, structural changes, concerns.
+   **After coders complete**, summarize: what, why, structural changes, concerns. Relay any `HELPER TRIAL:` line.
 
    **Test audit (conditional)**: dispatch `test-reviewer` (pinned; omit `model`) when the refactor could change test guarantees (moved/split/merged logic, behavior-adjacent paths, touched test files, coder uncertainty). SKIP for purely mechanical refactors with green checks. Weakened/altered tests flagged → test-rule violation: stop, alert the user.
 

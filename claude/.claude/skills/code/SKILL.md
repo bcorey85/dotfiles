@@ -105,7 +105,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    1. In your first response, Read every plan range and every file above, in parallel, in that one response.
    2. Do not re-read them. Do not explore with cat, rg, grep, ls or find. Open a file outside this list only for a question it does not answer, such as where a field is set or whether a helper already exists.
    3. Plan all edits first. Then make them with as many Edit and Write calls per response as you can, in parallel.
-   4. <gate set:> Do not run typecheck, lint, tests or any other check. When you call SubagentHandback, a hook runs the checks first and returns any failures to you. Fix them, then call SubagentHandback again.
+   4. <gate set:> Run the `coder-core` helper lookup on applicable edits, but no typecheck, lint, tests or other checks. When you call SubagentHandback, a hook runs the checks first and returns any failures to you. Fix them, then call SubagentHandback again.
       <no gate:> Run the phase's checks once, after all edits, as your directives say.
    ```
 
@@ -141,6 +141,8 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
       - Otherwise report each `fixed`, `skipped`, `advisory`, and `rejected` finding in one line, each `strays` line that is not `none`, then run `python3 ~/.claude/scripts/code/phase_change_file.py` from the repo root. On exit 1, dispatch a coder with its output to file the change file, and run it again. On exit 2, STOP with its output. On exit 0, with a plan file, tick the phase with `python3 ~/.claude/scripts/code/plan_edit.py tick <plan> <N>`; with none, skip the tick. Then go to the phase end.
 
    With two parallel coders, run a-c for each before d.
+
+   Carry each `HELPER TRIAL:` line from the coders and loop into the next stop, including a stop without a plan. Keep it separate from findings and the verification lists.
 
    Summarize the coder's report: what was implemented, issues flagged, follow-up items, and the coder's `WHY:` lines grouped by file as `path:start-end — <note>` (omit when every coder reported `WHY: none`).
 

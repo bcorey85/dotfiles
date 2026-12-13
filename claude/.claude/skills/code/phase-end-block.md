@@ -13,6 +13,8 @@ Check yourself (answer each in your head; open the file only for one you cannot)
 
 Models: <each writing agent (phase coder, review loop fix coder, asks coder) — the model it ran on, or its own default>
 
+<HELPER TRIAL: lines from the phase, if any>
+
 Plan impacts adopted (no AC changed):
 - <deviation line>
 

@@ -108,6 +108,7 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 
 ### Change map                    (from git diff --stat)
 ### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; the loop's rounds, check, credit and criteria result; deferred close-pass rows)
+### Helper search                 (HELPER TRIAL: lines from the finder, coders and loop, if any; not findings)
 ### Criteria changes              (each sign-off line rg printed: the AC, what changed, who signed, when)
 ### Concentration                 (largest module and branch counts, and the Diff split line)
 ### Deferred findings             (deferred_findings.py's line as printed, or each row triaged fixed / stale / carried)

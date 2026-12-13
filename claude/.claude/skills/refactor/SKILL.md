@@ -37,11 +37,13 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
 
 3. **Branch audit (default)**: target = entire branch diff. Do NOT ask focus, do NOT read changed files.
 
+   Unless already read this task or blinded, run `python3 ~/.claude/scripts/tools/toolkit_brief.py` alongside branch prep. Keep weekly notes to yourself. Continue on empty output or error.
+
    a. Run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py branch-prep`. It prints a `Run row:` command, the base it chose (the `branch-base` helper picks it; pass `--base REF` to override), the mechanical-sweep matches, a one-line count of the jscpd clone pairs (markdown and text pairs left out) that have a site on a changed line (work tree only; a note says when detection is skipped or fails), a one-line count of the renamed-copy pairs (same body once names, attribute names and literals are stripped) and near-match pairs (a few tokens apart) between each changed Python, TypeScript, Rust function or SQL CTE and every function/CTE in the repo (a note says when TypeScript is not read), and the finder prompt with the changed-file list: committed, uncommitted and untracked changes against the merge base (deleted, renamed, binary and untracked files marked), followed by those pairs, the shape pairs, and each added function's nearest other functions. `STOP:` when the branch diff, the uncommitted changes and the untracked files are all empty, a base with no shared history, or no base found.
 
    b. **Finder dispatch**: ONE `smell-reviewer` (pinned; omit `model` unless `+fast`) with the prompt the script printed. Every finding must carry `file:line` (and the sibling/prior-art `file:line` for duplication).
 
-   c. Relay the finder’s `HELPER TRIAL:` line even on an empty work list. Keep it out of the work list and finding rows.
+   c. Keep the finder’s `HELPER TRIAL:` line outside the work list and findings. Relay it if stopping here, even on an empty list. Otherwise save it for step 5.
 
    **Work list** = finder findings + the sweep matches; present as a statement, not a question. `[design-decision]` and every `### Ask` finding → user, never coder list. Log a `[plan-structure]` ask per `~/.claude/skills/_shared/refactor-rows.md`; step 5 logs only its ruling row: `actioned=fixed ask_decided_by=<user|session>` with the `finding_id` the ask row printed (`refactor-rows.md`). Nothing found → say so, log the run row empty-handed, and stop.
 
@@ -59,13 +61,13 @@ Specialist agents find; coders fix; `/review` gates. Two finders:
    - **Pass the test rule verbatim** (never modify/weaken/delete a test; blocked → stop and report; verbatim moves fine)
    - Needs redesign → report back, recommend `/eng-spec`
 
-   **After coders complete**, summarize: what, why, structural changes, concerns. Relay any `HELPER TRIAL:` line.
+   **After coders complete**, summarize: what, why, structural changes, concerns. Save any `HELPER TRIAL:` lines with the finder’s. On an earlier stop, relay the distinct observations once yourself.
 
    **Test audit (conditional)**: dispatch `test-reviewer` (pinned; omit `model`) when the refactor could change test guarantees (moved/split/merged logic, behavior-adjacent paths, touched test files, coder uncertainty). SKIP for purely mechanical refactors with green checks. Weakened/altered tests flagged → test-rule violation: stop, alert the user.
 
    **Log.** Read `~/.claude/skills/_shared/refactor-rows.md`. Run the run row the prep printed and one finding row per finder finding; `lane` from conversation or planning artifacts; targeted mode has no finder and logs nothing.
 
-   **Auto-dispatch review**: tell the user you're auto-dispatching `/review`, then Skill-invoke `/review` with a `handoff:` block holding `tests-run:` (the test command and result from the coder report) and `flagged:` (the coder's concerns, or `none`).
+   **Auto-dispatch review**: tell the user you're auto-dispatching `/review`, then Skill-invoke `/review` with the saved `HELPER TRIAL:` lines before a separate `handoff:` block holding `tests-run:` (the test command and result from the coder report) and `flagged:` (the coder's concerns, or `none`).
 
 6. **Audit mode — global DRY / pattern sweep of pre-existing code. Report-only: no coders, no `/review`, no code changes.**
 

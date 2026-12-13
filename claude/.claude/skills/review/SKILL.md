@@ -14,6 +14,7 @@ allowed-tools: [Agent, Bash, Read, Write, Skill]
 
 1. **Start**, unless `$ARGUMENTS` starts with `resume`. Map `$ARGUMENTS` to the loop's inputs:
    - `--repo <absolute path>` when the work lives outside your cwd's repo: that path is `<repo>`
+   - From `/refactor`, pass `HELPER TRIAL:` lines before `handoff:` to the loop as caller observations, not notes.
    - a `handoff:` block or a brief file in the session scratchpad: Write its text to `<run folder>/review-notes.txt`; it is the loop's notes
    - a file path, with no handoff block: list each under `Review these files closely:` in that same notes file
    - `phase=<N>` re-reviews a committed `/code` phase. Require `plan=<path>` and no `base=`; otherwise stop.
@@ -29,7 +30,7 @@ allowed-tools: [Agent, Bash, Read, Write, Skill]
 
 2. **Read the loop's result block** when it ends.
    - `action: done`: report `reason`, each `fixed`, `skipped`, `advisory` and `rejected` finding in one line, each `open` finding, any `blocker` and `failed_check`, and `credit`. When `credit` is not `recorded`, say that the push check will remind about this tree when it changes code (it never blocks the push) and why, and that merge needs the credit.
-   - Either action: relay any `HELPER TRIAL:` lines and report each `strays` line that is not `none`.
+   - Either action: report each `strays` line that is not `none`. Relay the combined `HELPER TRIAL:` line if present.
    - `action: ask`: put each ask to the user (id, file:line, title, detail) and stop. Never rule an ask yourself. Once the user rules, go on at step 3: `/review resume <ruling>`.
 
 3. **Resume** (`$ARGUMENTS` starts with `resume`; the rest is the user's ruling): apply each ruling to its ask in `<run folder>/review-loop.md` (accept: it becomes a fix; reject: it stays as is), then go on at the review loop's Step 6 with the rulings made, and go on at step 2.

@@ -37,8 +37,8 @@ works. It keeps the last run's lines in `${XDG_STATE_HOME:-~/.local/state}/lane-
   <name>: <branch>, worktree gone, <owner>
   <name>: <branch>, git failed (<reason>), <owner>
   <owner> is `owner <name> (live)` (the live name of the session id the lane records, or the id when that session has
-  no name), `orchestrator gone (<id>)` when no live session holds that id, or `reports_to <name or ->` for a lane
-  that records no session id.
+  no name), `orchestrating session gone (<id>)` when no live session holds that id, or `reports_to <name or ->` for a
+  lane that records no session id.
 The state is against origin/HEAD of the lane's main checkout, else origin/master, else origin/main; the dirty count
 is the `git status --porcelain` line count of the lane's worktree.
 
@@ -219,7 +219,7 @@ def viewer_report():
 
 
 def open_background_jobs(transcript):
-    """The count of background shells and subagents the transcript launched that have not reported back."""
+    """The count of background shells and subagents the transcript started that have not reported back."""
     try:
         return loop_transcript.LoopTranscript(transcript).open_dispatches()
     except (OSError, ValueError) as error:
@@ -371,14 +371,14 @@ def finished_idle_text(lane, state, agents, process_rows):
 
 
 def owner_text(lane):
-    """Who owns the lane: `owner <live name or id> (live)`, `orchestrator gone (<id>)` when no live session holds the
-    recorded id, or `reports_to <name or ->` when the entry records no session id."""
+    """Who owns the lane: `owner <live name or id> (live)`, `orchestrating session gone (<id>)` when no live session
+    holds the recorded id, or `reports_to <name or ->` when the entry records no session id."""
     orchestrator = lane.get("orchestrator")
     if orchestrator is None:
         return f"reports_to {lane['reports_to'] or '-'}"
     label = session_registry.live_owner_label(orchestrator)
     if label is None:
-        return f"orchestrator gone ({orchestrator})"
+        return f"orchestrating session gone ({orchestrator})"
     return f"owner {label} (live)"
 
 

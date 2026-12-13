@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cap a quality check at one re-run per edit.
 
-PostToolUse(Write|Edit|MultiEdit|NotebookEdit) touches `edits`; PreToolUse(Bash) denies a check whose last run is
+PostToolUse(Write|Edit|MultiEdit|NotebookEdit) touches `edits`; PreToolUse(Bash) blocks a check whose last run is
 newer than `edits`, unless a file in the repo was changed by means the Write/Edit hook never sees (shell
 redirection, a script) more recently than that run, then it allows. PostToolUse(Bash) records the run;
 PostToolUseFailure(Bash) does too, except when the run did not finish: an interrupt (`is_interrupt`) or an exit
@@ -22,21 +22,21 @@ the other `command_after_wrappers` option wrappers, `uv run`, `poetry run`, `pip
 A run record keeps the run's start in a line, so an edit made while the
 check ran allows the rerun; the record's own time is the run's end. A command with a formatter that rewrites files
 (`cargo fmt`, `prettier --write`, `ruff format`...) or a git call that rewrites the tree (`git merge`, `checkout`,
-`reset`...) is never denied when every check in it runs only after the formatter succeeded (joined to it by `&&`,
+`reset`...) is never blocked when every check in it runs only after the formatter succeeded (joined to it by `&&`,
 pipes allowed), and resets the cap like an edit; its checks are recorded with no start line.
 Key: normalized command + effective cwd (POSIX cksum) +
 the agent that ran it: a run is capped only against an earlier run by the same agent, so a subagent's first run of a
 check is always allowed. The agent is the hook input's `agent_id` (set only inside a subagent); the main thread has
 none. Edits are shared by every agent of the session, because they change the tree all of them see. A `cargo test`
 scoped to a named target (`--lib`, `--doc`, `--test <name>`, `--bin <name>`, a test-name filter) is never capped;
-unscoped it is. A check step with `--help`, `-h`, `--version` or `-V` as a whole word runs nothing: never denied,
-never recorded. A check in the body of a `for` loop (`for i in 1 2 3; do pytest x; done`) is never denied, so a flake
-check can repeat with no edit between; it is still recorded, so a plain rerun after it is denied. A `while` or `until`
+unscoped it is. A check step with `--help`, `-h`, `--version` or `-V` as a whole word runs nothing: never blocked,
+never recorded. A check in the body of a `for` loop (`for i in 1 2 3; do pytest x; done`) is never blocked, so a flake
+check can repeat with no edit between; it is still recorded, so a plain rerun after it is blocked. A `while` or `until`
 body, an `if`, a bare `true;` and a `for` over fewer than two values get no such exemption. A run whose output was
 piped into `tail`, `head`, `grep` or `rg` and not kept in a file (`>`, `&>`, `| tee <file>`) is recorded as cut: one
-rerun with stdout sent to a file is then allowed, and the deny names that form without rebuilding the command. Escape: a
-trailing `#skip-quality-cap`. Fails closed only on the PreToolUse Bash path; state errors fail open. State lives in
-~/.claude/state/quality-check/<session>/.
+rerun with stdout sent to a file is then allowed, and the block names that form without rebuilding the command.
+Escape: a trailing `#skip-quality-cap`. Fails closed only on the PreToolUse Bash path; state errors fail open. State
+lives in ~/.claude/state/quality-check/<session>/.
 """
 import collections
 import contextlib
@@ -105,7 +105,7 @@ STDOUT_TO_FILE = re.compile("(^|" + WS + ")[1&]?>>?" + WS + "*(?!/dev/null(" + W
 # The second line of a run record whose output went through tail, head, grep or rg and was not kept in a file.
 CUT_MARK = "cut"
 DENY_TAIL = (" If it still fails after that batch fix, stop and ask the user. To repeat a check on purpose, run it in "
-             "one loop over two or more values, `for i in 1 2 3; do <check>; done`. If you believe this deny is "
+             "one loop over two or more values, `for i in 1 2 3; do <check>; done`. If you believe this block is "
              "wrong, stop and tell the user what you were about to run.")
 DENY_TEXT = ("' already ran this session and nothing has been edited since. Re-running unchanged code cannot "
              "produce a different result. Read that run's whole output, fix every failure in one batch, then run "
@@ -115,7 +115,7 @@ CUT_DENY_TEXT = ("' already ran this session and nothing has been edited since, 
                  f"sent to a file, `<check> {LOG_REDIRECT}`, with any file list written out rather than built "
                  "by a `$( )` substitution. Read the WHOLE log, fix every failure in one batch, then run it once "
                  "more." + DENY_TAIL)
-CHAIN_DENY_TEXT = (" This call was denied as a whole because of that fragment alone: none of its other steps ran. "
+CHAIN_DENY_TEXT = (" This call was blocked as a whole because of that fragment alone: none of its other steps ran. "
                    "Send the other steps again without it, as their own call.")
 
 UNRESOLVED_PATH = re.compile(r"[$`*?\[]")
@@ -293,7 +293,7 @@ def mark_run_starts(checks):
 
 
 def clear_run_starts(checks):
-    """Drop the start marks, so a later Post does not date a run by a mark an earlier refused call left."""
+    """Drop the start marks, so a later Post does not date a run by a mark an earlier blocked call left."""
     for check in checks:
         with contextlib.suppress(OSError):
             os.unlink(check.run_file + START_SUFFIX)

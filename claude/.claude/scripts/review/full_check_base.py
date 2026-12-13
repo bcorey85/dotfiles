@@ -52,9 +52,9 @@ FAILED_LINT_SETTING_SKIPPED = "failed (lint of the changed files; the suites-on-
 # The repo's files give a check, but the changed paths touch none of its parts: nothing to run, nothing missing.
 NOT_RUN_NO_PART = "not run (the change touches no part of the discovered check)"
 NOT_RUN_WRONG_PART_PREFIX = "not run (the check covers "
+NO_CHECK_REMEDY = "Add the line `Quality check (<repo name>): `<command>`` to your machine-local CLAUDE.local.md."
 NO_CHECK_NOTE = ("no full check ran: no local entry, no CLAUDE.md `Quality check:` line and no Makefile or package "
-                 "check was found. Add the line `Quality check (<repo name>): `<command>`` "
-                 "to your machine-local CLAUDE.local.md.")
+                 f"check was found. {NO_CHECK_REMEDY}")
 TIMEOUT_NOTE = ("the full check ran past its time limit and did not finish, so no full check result stands. "
                 "Add a faster command as the line `Quality check (<repo name>): `<command>`` "
                 "to your machine-local CLAUDE.local.md.")
@@ -85,7 +85,7 @@ def fault_note(result):
 
 # Where the command came from, kept in the receipt's started row.
 ResolvedCheck = collections.namedtuple("ResolvedCheck", "command source")
-SOURCE_LOCAL = "local"
+SOURCE_LOCAL = full_check_receipt.SOURCE_LOCAL
 SOURCE_REPO = "repo"
 SOURCE_DISCOVERED = "discovered"
 MISSING_MODULE = re.compile(r"No module named '?([A-Za-z_][\w.]*)'?")

@@ -12,11 +12,13 @@ Usage:
 import argparse
 import json
 import pathlib
+import subprocess
 import sys
 from typing import NamedTuple
 
 TOOLS_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(TOOLS_DIR.parent / "lib"), str(TOOLS_DIR.parent / "review"), str(TOOLS_DIR)]
+import branch_row_store
 import direct_edit_repo
 import git_calls
 import git_preflight
@@ -27,8 +29,9 @@ import script_utils
 import suites_on_github
 
 GIT_TIMEOUT_SECONDS = review_credit.GIT_TIMEOUT_SECONDS
+TELEMETRY_DIR = TOOLS_DIR.parent / "telemetry"
+LOG_BRANCH_ROW = TELEMETRY_DIR / "log_branch_row.py"
 DEFAULT_REMOTE = "origin"
-STALE_CREDIT_REMINDER = "code paths changed since the last recorded review; run /review before merge"
 
 
 class PushBranchError(Exception):
@@ -81,6 +84,20 @@ def judge_push(top, remote, branch, *, base_ref=None, suites_source=suites_on_gi
     return _credit_decision(top, remote, base_ref)
 
 
+def stale_credit_reminder(top, base_ref):
+    """Explain a mismatch without substituting another tree or base for the one being pushed."""
+    work_tree = review_credit.check_credit(top, base_ref=base_ref, target=None)
+    if work_tree.status == review_credit.CREDIT_MATCHED:
+        return ("review credit matches the work tree, not HEAD; inspect git status --short and files "
+                "changed by the check. Settle what belongs in the commit before rerunning /review")
+    if base_ref:
+        recorded = review_credit.check_credit(top)
+        if recorded.record is not None:
+            return (f"HEAD matches review credit against {recorded.record['base_ref']}, not --base {base_ref}; "
+                    "verify the base and run /review against the intended base before merge")
+    return "no matching review credit for HEAD; check what the full check rewrote and run /review before merge"
+
+
 def _credit_decision(top, remote, base_ref):
     """The push is always allowed; a missing or stale review credit only adds a reminder."""
     credit = review_credit.check_credit(top, base_ref=base_ref)
@@ -88,7 +105,9 @@ def _credit_decision(top, remote, base_ref):
         changes_code = review_credit.changes_code(top, base_ref=base_ref)
         if changes_code is False:
             return PushDecision(True, "no-code-change")
-        return PushDecision(True, "unreviewed", STALE_CREDIT_REMINDER)
+        if changes_code is None:
+            return PushDecision(True, "unreviewed", "cannot compare HEAD to the base; verify it before running /review")
+        return PushDecision(True, "unreviewed", stale_credit_reminder(top, base_ref))
     if credit.status == review_credit.CREDIT_MATCHED:
         return PushDecision(True, "reviewed")
     unreviewed = review_credit.unreviewed_push(top, remote=remote, base_ref=base_ref)
@@ -122,6 +141,40 @@ def _integrate_remote_branch(top, remote, branch):
                                            timeout=GIT_TIMEOUT_SECONDS)
     integrate = ["merge", "--no-edit"] if local_merges else ["rebase", "--no-autostash"]
     script_utils.run_or_raise(["git", "-C", str(top), *integrate, tracking], PushBranchError, check=True)
+
+
+def rerun_branch_row(top, branch):
+    """After a push, append a recap when a prior row supplies a base. A failure never fails the push."""
+    try:
+        prior = branch_row_store.newest_row(top, branch)
+        base = prior.get("base") if prior else None
+        if not base:
+            return
+
+        done = subprocess.run([sys.executable, str(LOG_BRANCH_ROW), "--repo", str(top), "--base", str(base)],
+                              capture_output=True, text=True, check=False)
+    except OSError as error:
+        print(f"push_branch: branch row not refreshed: {error}", file=sys.stderr)
+        return
+
+    if done.returncode == 0:
+        return
+
+    problem = branch_refresh_problem(done)
+    print(f"push_branch: {problem}", file=sys.stderr)
+
+
+def branch_refresh_problem(done):
+    try:
+        report = json.loads(done.stdout) if done.stdout else {}
+        appended = report.get("appended") is True
+        diagnostics = "; ".join(report.get("problems", []))
+    except (AttributeError, TypeError, ValueError) as error:
+        return f"branch row not refreshed: invalid append outcome: {error}"
+
+    reason = diagnostics or done.stderr.strip() or f"exit {done.returncode}"
+    outcome = "branch row refreshed with source failures" if appended else "branch row not refreshed"
+    return f"{outcome}: {'; '.join(reason.splitlines())}"
 
 
 def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False, dry_run=False,
@@ -165,6 +218,7 @@ def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False
         check=True,
     )
     payload["pushed"] = True
+    rerun_branch_row(top, branch)
     return payload
 
 

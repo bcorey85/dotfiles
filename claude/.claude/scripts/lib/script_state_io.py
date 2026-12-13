@@ -32,12 +32,17 @@ from script_core import (
 )
 
 
-def read_json_object(file, report_torn=False):
+def read_json_object(file, report_torn=False, *, strict=False):
     """The JSON object in `file` (a str or a Path), or {} when it is missing, unreadable, torn (a writer part-way
     through) or holds no object. A torn file is named on stderr only when `report_torn` is set, so a hook that reads
-    state files stays quiet."""
+    state files stays quiet. Strict reads treat only a missing file as empty."""
     file = pathlib.Path(file)
     found, error = _load_json_file(file)
+    if strict and not isinstance(error, FileNotFoundError):
+        if error is not None:
+            raise error
+        if not isinstance(found, dict):
+            raise ValueError(f"{file}: expected a JSON object")
     if isinstance(error, OSError):
         return {}
     if error is not None:
@@ -616,13 +621,19 @@ def read_session_state(state_dir, session, error_prefix):
     return data
 
 
-def read_jsonl(path):
-    """The rows of a JSON-lines file; a missing file is no rows and a torn or non-object line is skipped."""
+def read_jsonl(path, *, strict_read=False):
+    """A missing file is no rows; torn or non-object lines are skipped. Strict reads surface filesystem errors."""
     path = pathlib.Path(path)
-    if not path.exists():
+    if not strict_read and not path.exists():
         return []
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError as error:
+        if strict_read:
+            return []
+        raise FileNotFoundError(f"{path}: disappeared during read") from error
     object_rows = []
-    for line in path.read_text(encoding="utf-8", errors="replace").split("\n"):
+    for line in text.split("\n"):
         try:
             row = json.loads(line)
         except ValueError:

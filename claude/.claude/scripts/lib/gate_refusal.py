@@ -1,6 +1,6 @@
 """The deny decision a gate prints, and the `[name]` tag its reason opens with. Python 3.9 stdlib only.
 
-A gate imports this module in place of hook_input, so a Bash call that no gate refuses never loads script_utils.
+A gate imports this module in place of hook_input, so a Bash call that no gate blocks never loads script_utils.
 hook_input re-exports these names for the callers that already import it.
 """
 import json
@@ -13,7 +13,7 @@ GATE_TAG = re.compile(r"\[[a-z0-9_-]+\] ")
 
 
 def hook_name():
-    """The name stderr messages open with; it also supplies the deny reason's [name] tag.
+    """The name stderr messages open with; it also supplies the block reason's [name] tag.
 
     Scripts are snake_case files; the name stays the kebab-case hook id.
     """
@@ -22,14 +22,14 @@ def hook_name():
 
 
 def refusal_reason(reason):
-    """A deny reason that opens with the gate's `[name]` tag, so a refusal names the gate that made it."""
+    """A block reason that opens with the gate's `[name]` tag, so a block names the gate that made it."""
     if GATE_TAG.match(reason):
         return reason
     return f"[{hook_name()}] {reason}"
 
 
 def decision_line(decision, reason):
-    """The one-line PreToolUse permission decision JSON, as `jq -nc` prints it. A deny reason opens with its tag."""
+    """The one-line PreToolUse permission decision JSON, as `jq -nc` prints it. A block reason opens with its tag."""
     if decision == "deny":
         reason = refusal_reason(reason)
     encoded = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,

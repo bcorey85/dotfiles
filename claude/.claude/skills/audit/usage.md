@@ -21,7 +21,7 @@ from `~/.claude/projects/**/*.jsonl`, aggregated by `ccusage-breakdown`
 - Weight by model tier: opus/fable-class messages drain limits several times
   faster than sonnet-class per token. A modest fable row can outweigh a big
   sonnet row.
-- **main vs subagents split**: fat main-session numbers → the orchestrator
+- **main vs subagents split**: fat main-session numbers → the orchestrating session
   (model choice, always-loaded context, long sessions) is the cost center;
   fat subagent numbers → the dispatch pipeline (fan-out per task) is.
 - Many small sessions with high New In → per-session overhead (system prompt,

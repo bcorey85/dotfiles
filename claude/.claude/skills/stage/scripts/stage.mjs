@@ -373,7 +373,7 @@ for (const [path, meta] of changed) {
 
   // Hash the exact change and check the verdict cache. cachedClean means a
   // prior reviewer pass cleared this identical diff — the skill can skip
-  // re-review on a re-run (e.g. after /fix touched other files). Never
+  // re-review on a re-run (e.g. after a fix pass touched other files). Never
   // overrides a tier: an ESCALATE file that is cachedClean is still ESCALATE.
   entry.hash = hashChange(meta.status, lines);
   if (lines?.firstLine && meta.status !== "D") entry.line = lines.firstLine;

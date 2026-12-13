@@ -94,7 +94,7 @@ def _created_subagent_id(record):
 
 
 def child_conversations(transcript_file):
-    """List of `(child_conversation_id, agent_type)` launched via `invoke_subagent` in `transcript_file`, in order."""
+    """List of `(child_conversation_id, agent_type)` dispatched via `invoke_subagent` in `transcript_file`, in order."""
     children = []
     seen = set()
     pending_roles = []

@@ -1,6 +1,6 @@
-"""code_fork_runs.py: owner of a session's code-fork launches, their plan paths, and whether a fork runs.
+"""code_fork_runs.py: owner of a session's code-fork dispatches, their plan paths, and whether a fork runs.
 
-`code_forks` reads a session transcript for its background `code` Skill launches and the agent id each started.
+`code_forks` reads a session transcript for its background `code` Skill dispatches and the agent id each started.
 `fork_is_running` reads the tail of a fork's own transcript. The meta file and task notifications are never read:
 both can still say finished after SendMessage resumed the fork."""
 import os
@@ -56,7 +56,7 @@ def parse_launch_args(args, cwd):
 
 
 def plan_path(args, cwd):
-    """The real path of the plan named by a code launch, or None."""
+    """The real path of the plan named by a code dispatch, or None."""
     return parse_launch_args(args, cwd).plan
 
 
@@ -78,7 +78,8 @@ def launched_plans(mapped):
 
 
 def code_forks(session_transcript):
-    """[(agent id, plan path)] of the background forked runs the session's `code` launches started, in launch order."""
+    """[(agent id, plan path)] of the background forked runs the session's `code` dispatches started, in dispatch
+    order."""
     forks = []
     with transcript_lines.mapped_file(session_transcript) as mapped:
         plans = launched_plans(mapped)

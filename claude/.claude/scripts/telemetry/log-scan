@@ -32,7 +32,7 @@
 #   required:
 #     scan=acceptance-stub|prohibition|other
 #       prohibition = a banned pattern that must not appear at all (a plan's
-#       "git grep <X> returns zero hits" criterion). candidates is the hit
+#       "git grep <X> returns zero hits" Success Criteria item). candidates is the hit
 #       count, so a passing run is exit=1 with candidates=0.
 #     stage=code-phase|refactor|manual
 #     exit=<the scan's actual exit code — see above>

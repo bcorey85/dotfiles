@@ -3,7 +3,7 @@
 
 Two ceilings. RESIDENT is SKILL.md plus the single largest file in phases/ (what is in context during a run and has
 to survive compaction). TOTAL is every guarded file at once (eng-spec, its spec-* agents, the _shared files it
-consumes). An edit that grows past a ceiling is denied; growth only by displacement. Ceiling changes need the
+consumes). An edit that grows past a ceiling is blocked; growth only by displacement. Ceiling changes need the
 user's explicit sign-off: never raise one to make an edit fit. CLAUDE_SKIP_HOOKS skips the gate. Any error allows.
 """
 import json

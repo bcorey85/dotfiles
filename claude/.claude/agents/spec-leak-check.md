@@ -34,6 +34,6 @@ Return exactly one of:
 
 ## Rules
 
-- You write NOTHING. Verdict only — the orchestrator and user decide what to do with it.
+- You write NOTHING. Verdict only — the orchestrating session and user decide what to do with it.
 - You are a tripwire, not a mind reader: state-shaped questions surviving rewriting are clean, even if suggestive. Never flag accurate questions merely because a list of N could prime N+1.
 - Do not speculate about what is being built. Your job ends at the diff.

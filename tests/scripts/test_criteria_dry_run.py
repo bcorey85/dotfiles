@@ -89,7 +89,7 @@ class CriteriaDryRunTest(unittest.TestCase):
         self.assertIn("zz-no-such-daemon", flagged[0])
 
     def test_flags_a_count_that_differs_from_the_count_in_the_plans_code(self):
-        self.assertIn("count criterion says 2 but the plan's own code blocks give 3", self.report)
+        self.assertIn("count item says 2 but the plan's own code blocks give 3", self.report)
 
     def test_exits_1_when_a_check_needs_an_answer(self):
         self.assertEqual(self.run_result.returncode, 1)

@@ -1,6 +1,6 @@
 # Phase 4: Architect exploration (explore only — no design yet)
 
-9. **Launch the `architect` agent** with the scope (frontend / backend /
+9. **Dispatch the `architect` agent** with the scope (frontend / backend /
    fullstack), the ticket, and **`02-research.md`**:
 
    > Stage 1: explore only, do NOT produce an implementation plan. The research

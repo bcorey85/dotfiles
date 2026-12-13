@@ -1,6 +1,6 @@
 ---
 name: plan-verifier
-description: "Checks each plan criterion against the branch diff: done, partial or missing, with evidence. Dispatched by /verify at branch end."
+description: "Checks each plan AC against the branch diff: done, partial or missing, with evidence. Dispatched by /verify at branch end."
 model: opencode-go/mimo-v2.6-pro
 mode: subagent
 color: "#06b6d4"
@@ -39,7 +39,7 @@ When the dispatch says `ticket: none (plan-only)`, the `ACn` lines of `acceptanc
 Verdict **every** item in scope:
 
 - **`done`** — `file:line` evidence of the behavior, not of an attempt at it.
-- **`partial`** — the change exists but does not cover what the criterion states. Say what is
+- **`partial`** — the change exists but does not cover what the AC states. Say what is
   missing.
 - **`missing`** — no diff evidence. Say where you looked.
 
@@ -52,18 +52,18 @@ Verdict **every** item in scope:
 Read that file — user-written behavior criteria, predating implementation. For **every** id in it, verdict:
 
 - **covered** — name the test that asserts it, `file:line`, and say in one clause why that test
-  fails if the criterion is violated.
+  fails if the AC is violated.
 - **manual** — listed under `## Manual only`; satisfied by appearing on the smoke-test
   checklist, never by a test.
-- **MISSING** — no test asserts it. Quote the criterion verbatim. This is a `missing` item on
+- **MISSING** — no test asserts it. Quote the AC verbatim. This is a `missing` item on
   the report, never a note.
 
-Judge by **behavior, not markers**: tests carry no ids to grep — read criterion, read candidate, decide whether it would actually fail if the behavior broke. A related-sounding name is not coverage.
+Judge by **behavior, not markers**: tests carry no ids to grep — read the AC, read candidate, decide whether it would actually fail if the behavior broke. A related-sounding name is not coverage.
 
-You cannot detect narrowing by counting, only by comparing the criterion's sentence against what the
+You cannot detect narrowing by counting, only by comparing the AC's sentence against what the
 test actually asserts. Where they differ, quote both.
 
-A criterion the work claims to have implemented must be covered by a test the suite actually
+An AC the work claims to have implemented must be covered by a test the suite actually
 **collects and runs** — a skipped, pending, or never-imported test is MISSING.
 
 **Any `partial` or `missing` → report Job 1, run the Automated Verification commands anyway
@@ -93,20 +93,18 @@ and never call one passed without its `CHECK` line. Do not fix anything that fai
 
 Runs only on clean Job 1. No Manual Verification items → say so and stop — that is not "behaviorally verified".
 
-Execute what a terminal can drive and record by editing the item's line **in the plan**:
+Run what the terminal can drive, including browser checks, and record the result on the item's line **in the plan**:
 
 ```
 - [x] agent-verified: <item> — <evidence: the exact command + the observed output>
 - [ ] human-only: <item> — <why it cannot be driven from a terminal>
 ```
 
-**NO browser driving of any kind** — UI-level items are `human-only`, full stop; they accumulate into `/verify`'s smoke-test checklist.
-
 **Never check an item without captured evidence** — observed output pasted from the run. An item you ran but can't show output for is `human-only`.
 
 ## Write scope — a hard fence
 
-**Your ONLY permitted edit is a `Manual Verification` checkbox line** — no code changes (gaps route to `/fix`), never `Success Criteria` / `acceptance-criteria.md` / `## Phase Status` (phase-done is your dispatcher's edit), never commit/stage/stash. Do not "fix" a criterion's wording — a wrong plan is a finding for the user.
+**Your ONLY permitted edit is a `Manual Verification` checkbox line** — no code changes (gaps route to `/review findings=`), never `Success Criteria` / `acceptance-criteria.md` / `## Phase Status` (phase-done is your dispatcher's edit), never commit/stage/stash. Do not "fix" an AC's wording — a wrong plan is a finding for the user.
 
 ## Output Format
 
@@ -119,10 +117,10 @@ Execute what a terminal can drive and record by editing the item's line **in the
 ### Verdicts
 | Source item | Verdict | Evidence |
 |-------------|---------|----------|
-| <ticket req / plan criterion> | done / partial / missing | `file:line` or cmd result |
+| <ticket req / plan AC> | done / partial / missing | `file:line` or cmd result |
 
 ### Acceptance criteria
-[Per id: covered (test `file:line`) | manual (on the smoke checklist) | ⚠️ MISSING — quote the criterion. Or "no acceptance-criteria.md".]
+[Per id: covered (test `file:line`) | manual (on the smoke checklist) | ⚠️ MISSING — quote the AC. Or "no acceptance-criteria.md".]
 
 ### Gaps  (omit when clean)
 [Each: the item, what is missing, where you looked, and what would satisfy it.]

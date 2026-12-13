@@ -88,6 +88,37 @@ class ReceiptValidityTest(ReceiptTestCase):
         subprocess.run([*git, "add", "-A"], check=True)
         subprocess.run([*git, "commit", "-q", "-m", message], check=True)
 
+    def test_review_credit_requires_the_same_failure_not_just_the_same_test_on_base(self):
+        root = pathlib.Path(self.repo)
+        (root / "CLAUDE.md").write_text("Quality check: `python3 -m unittest discover`\n")
+        (root / "test_old.py").write_text(
+            "import unittest, app\nclass Old(unittest.TestCase):\n"
+            "    def test_old(self):\n        self.assertEqual(app.x if __debug__ else 3, 0)\n")
+        self.commit_all("already failing")
+        base = script_utils.head_commit(self.repo)
+        env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+        env.update(REVIEW_GATE_DIR=str(pathlib.Path(self.log).parent), PYTHONDONTWRITEBYTECODE="1")
+        check = [sys.executable, str(SCRIPT), self.repo, "--log", self.log]
+        credit = [sys.executable, str(SCRIPT.with_name("loop_credit.py")), "record", self.repo,
+                  "--base", base, "--reason", "no_actionable_findings"]
+        subprocess.run(check, capture_output=True, env=env)
+        (root / "other.py").write_text("unrelated = True\n")
+        self.commit_all("unrelated change")
+        subprocess.run([*check, "--base", base], capture_output=True, env=env)
+        allowed = subprocess.run(credit, capture_output=True, text=True, env=env)
+        self.assertEqual(allowed.returncode, 0, allowed.stdout + allowed.stderr)
+        self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
+
+        # Vary the assertion result without changing any test dependency or the declared command.
+        python = pathlib.Path(self.log).with_name("python3")
+        python.write_text(f'#!/bin/sh\nexec "{sys.executable}" -O "$@"\n')
+        python.chmod(0o755)
+        env["PATH"] = f"{python.parent}{os.pathsep}{env['PATH']}"
+        subprocess.run([*check, "--base", base], capture_output=True, env=env)
+        self.assertIn("AssertionError: 3 != 0", pathlib.Path(self.log).read_text())
+        refused = subprocess.run(credit, capture_output=True, text=True, env=env)
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+
     def test_a_commit_that_changes_code_after_the_run_voids_the_receipt(self):
         self.commit_all("one")
         receipt_repo.plant_receipt(self.repo)
@@ -638,6 +669,64 @@ class SettingSkippedReceiptTest(ReceiptTestCase):
         reason = full_check_receipt.receipt_problem(self.repo, accepts_skipped=True)
 
         self.assertIsNone(reason)
+
+
+class CreditAfterCheckTest(ReceiptTestCase):
+    """The full_check.py run, then loop_credit.py record, as a review loop's end runs them."""
+
+    def setUp(self):
+        super().setUp()
+        root = pathlib.Path(self.log).parent
+        self.home = root / "home"
+        (self.home / ".claude").mkdir(parents=True)
+        fake_bin = root / "bin"
+        fake_bin.mkdir()
+        self.fake_pytest = fake_bin / "pytest"
+        self.env = {**os.environ, "HOME": str(self.home), "REVIEW_GATE_DIR": str(root), "PYTHONDONTWRITEBYTECODE": "1",
+                    "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}"}
+        git = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "base"], check=True)
+        self.base = script_utils.head_commit(self.repo)
+        self.edit()
+
+    def run_check(self, runner_output):
+        self.fake_pytest.write_text(f"#!/bin/sh\necho '{runner_output}'\n")
+        self.fake_pytest.chmod(0o755)
+        subprocess.run([sys.executable, str(SCRIPT), self.repo, "--log", self.log, "--base", self.base],
+                       capture_output=True, env=self.env, check=True)
+
+    def record_credit(self, reason):
+        credit = [sys.executable, str(SCRIPT.with_name("loop_credit.py")), "record", self.repo,
+                  "--base", self.base, "--reason", reason]
+        return subprocess.run(credit, capture_output=True, text=True, env=self.env)
+
+    def test_a_scoped_check_from_the_local_entry_earns_credit_but_a_repo_line_does_not(self):
+        command = "pytest tests/test_a.py"
+        local_file = self.home / ".claude" / "CLAUDE.local.md"
+        repo_name = pathlib.Path(self.repo).name
+        for source, expected_exit in (("local", 0), ("repo", 1)):
+            if source == "local":
+                local_file.write_text(f"Quality check ({repo_name}): `{command}`\n")
+            else:
+                local_file.write_text("")
+                pathlib.Path(self.repo, "CLAUDE.md").write_text(f"Quality check: `{command}`\n")
+            self.run_check("3 passed in 0.1s")
+
+            for reason in ("no_actionable_findings", "max_rounds_reached"):
+                with self.subTest(reason=reason, source=source):
+                    recorded = self.record_credit(reason)
+
+                    self.assertEqual(recorded.returncode, expected_exit, recorded.stdout + recorded.stderr)
+
+    def test_a_test_command_that_ran_no_test_earns_no_credit(self):
+        pathlib.Path(self.repo, "CLAUDE.md").write_text("Quality check: `pytest`\n")
+
+        self.run_check("no tests ran in 0.01s")
+        refused = self.record_credit("no_actionable_findings")
+
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+        self.assertIsNotNone(full_check_receipt.receipt_problem(self.repo))
 
 
 if __name__ == "__main__":

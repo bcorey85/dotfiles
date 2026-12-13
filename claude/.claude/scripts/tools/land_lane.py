@@ -4,7 +4,7 @@
 Lands a checked lane and confirms its PR, or resumes cleanup after a confirmed merge. <main> is read from the
 lane's git common dir. The test workflow is read from the lane (script-tests.yml, else suite.yml). A push that starts
 no workflow run (agent-evals runs suite.yml only for bin/**, ruff.toml and the workflow file) gets a workflow_dispatch
-run after 120 seconds with none, and the land waits for that run: nothing lands untested.
+run after 120 seconds with none. Landing waits for that run to pass on the exact lane head.
 Steps, in order:
   0. A lane with uncommitted changes, tracked or untracked (ignored files excepted), stops the run.
   1. <main> must have <base> checked out (a detached HEAD or another branch stops the run).
@@ -16,7 +16,9 @@ Steps, in order:
      into <main> brings in, read against <main>'s own HEAD (the lane HEAD and <remote>/<base>, so commits <main> has
      not pulled count), stops the run, exit 1, before the merge, the lane push, the test result or the push.
   4. Stop if a review is running in the lane. When <remote>/<base> is not an ancestor of the lane HEAD, merge it
-     in the lane. A conflict is aborted and listed; a merge that fails for another reason is reported as that.
+     in the lane. A conflict is left in progress in the lane and listed, so the lane session resolves it,
+     commits the merge and reruns land_lane instead of a human hand-off; a merge that fails for
+     another reason is reported as that.
      Merged or not, the lane branch is then pushed to
      <remote> and the run waits for a green run of the lane repo's test workflow on GitHub for that exact commit
      (github_run.py); a failed, cancelled, missing or pending run stops the run before the push to <base>. A failed
@@ -29,9 +31,10 @@ Steps, in order:
   5. The main-on-<base> check and the preflight run again, since <main> may have changed during the wait for the test
      result. The lane must still be clean, on the same branch and at the same commit as after the merge in step 4;
      else the run stops, since the test result is not for what would be pushed.
-  6. Merge the checked PR head through GitHub where no-bypass strict rules are in force. Only the approved
+  6. Recheck the base and merge the checked PR head through GitHub under the repository's rules. Only the approved
      private bcorey85/agent-evals clone uses a non-force update; local file remotes retain the direct path.
-     Restart checks on competing base changes, up to three attempts total. If GitHub cannot confirm a PR merge,
+     Restart checks on detected base changes, up to three attempts total. Non-strict CI can still let GitHub merge
+     the tested head into a base updated after the final check. If GitHub cannot confirm a PR merge,
      return 1 without cleanup or pulling the main checkout even if publication succeeded.
   7. `git -C <main> pull --no-rebase --ff-only` runs and its exit code is the exit code of this run.
 Every stop in steps 0 to 6 prints the state, then `rerun: <command>` on its own line. A failure in step 7 prints
@@ -162,9 +165,26 @@ def merge_base_into_lane(lane, base_ref, remote_base):
         raise LandError(f"merging {remote_base} into {lane} failed without a conflict: "
                         f"{merged.stderr.strip() or merged.stdout.strip()}; nothing was aborted; "
                         f"inspect with `git -C {shlex.quote(lane)} status`")
-    land_git(lane, "merge", "--abort")
-    raise LandError(f"merging {remote_base} conflicts in {', '.join(conflicted)}; merge aborted; "
-                    f"merge {remote_base} in {lane} by hand")
+    raise LandError(f"merging {remote_base} conflicts in {', '.join(conflicted)}; "
+                    f"merge left in progress in {lane}; resolve the conflicts there, commit the merge, "
+                    "then rerun land_lane")
+
+
+def unmerged_paths(lane):
+    """The paths with a merge conflict still open in the lane."""
+    listed = land_git(lane, "diff", "--name-only", "--diff-filter=U", "-z", check=False)
+    return [name for name in listed.stdout.split("\0") if name]
+
+
+def stop_on_unfinished_merge(lane):
+    """A merge an earlier stopped landing left in the lane: name what remains before anything else reads the lane."""
+    if land_git(lane, "rev-parse", "--verify", "--quiet", "MERGE_HEAD", check=False).returncode != 0:
+        return
+    conflicted = unmerged_paths(lane)
+    if conflicted:
+        raise LandError(f"{lane} has a merge in progress with unresolved conflicts ({', '.join(conflicted)}); "
+                        "resolve them, commit the merge, then rerun land_lane")
+    raise LandError(f"{lane} has a merge in progress; commit the resolved merge, then rerun land_lane")
 
 
 def remote_base_ref(remote_base):
@@ -311,17 +331,21 @@ def stop_on_tracked_plan_files(lane, base_ref):
 
 
 def land_once(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None,
-              test_source=GITHUB_RUN, on_pr_publish=None):
+              test_source=GITHUB_RUN, on_pr_publish=None, required_claim=None):
     """One pass of steps 0 to 6; the LandedPass. `check_pass(lane, remote_base, vouched)` runs between the merge
     and the test result and stops the run by raising; an exception other than PushRejectedError goes to the caller.
     `push_guard`, when given, returns a context manager held across the post-test checks and push; `before_push` runs
     inside it before the push. `test_source` is GITHUB_RUN or LOCAL_SUITE (see tests_pass)."""
     remote_base = f"{remote}/{base}"
     base_ref = remote_base_ref(remote_base)
+    stop_on_unfinished_merge(lane)
     stop_on_dirty_lane(lane)
     stop_unless_main_has_base(main, base)
     state = read_lane_state(lane)
     _, pr = lookup_landing_pr(lane, remote, base, state)
+    if required_claim and (not pr or pr["state"] != "OPEN" or pr["claim"][0] != required_claim
+                           or pr["target"][1] != "native"):
+        raise LandError(f"expected a protected open PR claimed by {required_claim}; nothing published")
     resumed = complete_pr_landing(lane, remote, state, pr, "already merged")
     if resumed is not None:
         return resumed
@@ -471,16 +495,38 @@ def hold_land_lock(main):
         raise LandError(str(error)) from error
 
 
+def watch_after_landing(main, remote, base, landed):
+    """The post-merge master-CI watch for a pass that pushed: (phrase, action) from merge_gate_revert."""
+    if landed.outcome.startswith("already merged"):
+        return "", "skipped"
+    try:
+        import merge_gate_revert
+    except Exception as error:
+        return f"master CI watch skipped ({error})", "skipped"
+    watch = getattr(merge_gate_revert, "watch_merged_head", None)
+    if watch is None:
+        return "master CI watch skipped (watcher not in this merge_gate_revert)", "skipped"
+    return watch(main, remote, base, landed.commit, landed.pr)
+
+
 def land(lane, main, remote, base, check_pass=None, before_push=None, push_guard=None, test_source=GITHUB_RUN,
          on_pr_publish=None):
-    """Steps 0 to 6, up to MAX_ATTEMPTS passes; the LandedPass of the pass that pushed."""
+    """Steps 0 to 6 plus the post-merge master-CI watch, up to MAX_ATTEMPTS passes; the LandedPass of
+    the pass that pushed. A red master run reverts the merge, pauses the gate and stops here."""
     with hold_land_lock(main):
         for _attempt in range(MAX_ATTEMPTS):
             try:
-                return land_once(lane, main, remote, base, check_pass, before_push=before_push,
+                landed = land_once(lane, main, remote, base, check_pass, before_push=before_push,
                                  push_guard=push_guard, test_source=test_source, on_pr_publish=on_pr_publish)
             except PushRejectedError as rejected:
                 last_cause = str(rejected)
+                continue
+            phrase, action = watch_after_landing(main, remote, base, landed)
+            if action in ("reverted", "revert-failed"):
+                raise LandError(phrase)
+            if phrase and action != "skipped":
+                landed = landed._replace(outcome=f"{landed.outcome}; {phrase}")
+            return landed
     raise LandError(f"{remote}/{base} moved during all {MAX_ATTEMPTS} attempts ({last_cause})")
 
 

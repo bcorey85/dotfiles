@@ -39,7 +39,7 @@ For one phase of a multi-phase plan, read shared sections before Phase 1, your `
 
 ## Check the plan against the code it names
 
-Open the definition of any existing type, function, or field before using it. Trace what sets each field you branch, match, parse, or compute on. If code differs from the plan on a **contract, public/cross-phase signature, persisted schema/format, invariant, or acceptance criterion**, report a `PLAN-IMPACT` even if a workaround exists. For non-contract internals (private helper types like `Vec` vs `BTreeSet`, local/test names, stale line numbers), match the codebase and continue.
+Open the definition of any existing type, function, or field before using it. Trace what sets each field you branch, match, parse, or compute on. If code differs from the plan on a **contract, public/cross-phase signature, persisted schema/format, invariant, or AC**, report a `PLAN-IMPACT` even if a workaround exists. For non-contract internals (private helper types like `Vec` vs `BTreeSet`, local/test names, stale line numbers), match the codebase and continue.
 
 ## Copy import paths, never guess them
 
@@ -59,7 +59,7 @@ Update every comment, docstring, doc file and user-facing message that describes
 
 ## Tests are yours
 
-Write a test only for a ticket acceptance criterion, a plan/test-strategy test, the two async tests above, or a failure that is (1) reached in normal use, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow). Non-ticket criteria and every new case, row, assertion or fixture meet that bar. A test checks one behavior — never grow one for another fix.
+Write a test only for a ticket AC, a plan/test-strategy test, the two async tests above, or a failure that is (1) reached in normal use, (2) likely, and (3) costly (data loss, security, crash, wrong result, blocked flow). Non-ticket criteria and every new case, row, assertion or fixture meet that bar. A test checks one behavior — never grow one for another fix.
 
 - Follow the project's test layout and assert plan/AC behavior, not implementation details. Keep test and helper modules cohesive (split >600–800-line god files by domain; in Rust use submodules under `tests/<domain>/main.rs`). Prefer in-process calls over CLI subprocesses unless testing CLI parsing, exit codes, or process lifecycle.
 - Search the suite at every layer before adding a test. Delete any test that duplicates an existing catch, only checks/self-mocks its unit, calls a private helper directly, pins verbatim markdown/message wording, tests the framework, restates code, or copies a constant/registry value no AC names.
@@ -69,7 +69,7 @@ Write a test only for a ticket acceptance criterion, a plan/test-strategy test, 
 
 ## Verify before you report
 
-If your brief says a hook runs checks on `SubagentHandback`, skip them; fix what it returns and call `SubagentHandback` again. Otherwise:
+If your coder packet says a hook runs checks on `SubagentHandback`, skip them; fix what it returns and call `SubagentHandback` again. Otherwise:
 
 - Run typecheck, lint, and tests for changed files only, using: (1) the phase's command (if whole-suite, run the repo's runner on changed files), else (2) the repo's documented runner (`CLAUDE.md`, `Makefile`, package scripts), else (3) plain `pytest`.
 - A collection error or 0 tests is not a pass. Never run a whole test suite, whole-package lint, or build. Run multi-minute test files by test name or in the background.

@@ -8,11 +8,7 @@ allowed-tools: [Bash, Read, Glob, Grep, Skill, Agent]
 
 # Hillclimb — fixes to the environment from a session and its subagents
 
-Every change to a skill, agent or log is the user's call: queue the candidates that clear the bar in `## Queue`, log each one you queued and count the ones you skipped.
-
-Read a session and its subagents, for waste first and then for what else went wrong, and propose changes to the Claude toolkit that would have made it go better.
-
-The toolkit is `~/dotfiles/claude/.claude/` (skills, agents, rules, hooks, `settings.json`, gates, scripts, the global CLAUDE.md) and `~/agent-evals/`. The queue is for toolkit fixes only. A candidate whose fix lands only in the project repo the session worked in (its code, tests, CI, project CLAUDE.md, project `.claude/skills/`) goes in the report's `Project repo` list. Never run `gh_queue.py` for it.
+Every change to a skill, agent or log is the user's call: queue the candidates that clear the bar in `## Queue`, log each one you queued and count the ones you skipped. The toolkit is `~/dotfiles/claude/.claude/` (skills, agents, rules, hooks, `settings.json`, gates, scripts, the global CLAUDE.md) and `~/agent-evals/`; never run `gh_queue.py` for a candidate whose fix lands only in the project repo the session worked in — it goes in the report's `Project repo` list.
 
 ## Input
 
@@ -28,8 +24,8 @@ $ARGUMENTS
 1. Run `python3 ~/.claude/scripts/tools/hillclimb_reads.py list`, with the session ids when you have them. Pass `--until $(date -u +%Y-%m-%dT%H:%M:%SZ)` when a session you read is still open: the run reads only rows up to that time, so it can finish. It prints the run id, every item that has a page or is gone, a count of the rest, and the groups.
 2. Run `python3 ~/agent-evals/bin/tao_scoreboard.py --json` and take every entry of `collapse_candidates`: keys `dotfiles` and `agent_evals`, each a list of `{"path", "fix_commits"}`, or null when that repo could not be read. Write each path in its live form: `~/.claude/<rest>` for a dotfiles `claude/.claude/<rest>` path, `~/agent-evals/<path>` for an agent-evals path.
 3. Run `python3 ~/.claude/scripts/tools/hillclimb_waste.py <run>` with one `--collapse-file <live path>` for each candidate. Each line is a moment, saved in the run's moments file as a `mechanical` row; its file, row and target stand for its quote. A `collapse` line is the first call of a transcript that names that file. You decide whether a repeat was needed. A question about a line goes to each reader that holds pages of that transcript. Keep the harness lines apart. When it exits above 0, report its message and go on with the readers.
-4. Launch one `general-purpose` agent with `model: sonnet` for each group, all in one message (or `invoke_subagent` with `TypeName: self` and `Model: flash` or `inherit` in `agy`). Its prompt is one line: `Read ~/.claude/skills/hillclimb/reader-brief.md and follow it for run <run> group <group>.`
-5. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, launch one new reader on that group. When it says an item is new or a page is in group `none`, run `list --run <run>` and launch a reader on each new group. For each group it says has no moments list, ask that group's reader to save it with `SendMessage` (`send_message` in `agy`); when the reader is gone, launch a new one on the group. Launch each round's readers in one message. Then run `check` again.
+4. Dispatch one `general-purpose` agent with `model: sonnet` for each group, all in one message (or `invoke_subagent` with `TypeName: self` and `Model: flash` or `inherit` in `agy`). Its prompt is one line: `Read ~/.claude/skills/hillclimb/reader-brief.md and follow it for run <run> group <group>.`
+5. When the readers are back, run `hillclimb_reads.py check <run>`. For each group it names unread pages of, dispatch one new reader on that group. When it says an item is new or a page is in group `none`, run `list --run <run>` and dispatch a reader on each new group. For each group it says has no moments list, ask that group's reader to save it with `SendMessage` (`send_message` in `agy`); when the reader is gone, launch a new one on the group. Launch each round's readers in one message. Then run `check` again.
 6. Done when `check` exits 0. When it still exits 1 after one round of new readers, the run is incomplete.
 
 Never open a transcript of the run yourself, before or after `check`: no page, and no script, `jq` or `rg` over its file. The one exception is `hillclimb_waste.py`. When a moment needs more than its line gives, ask the reader of its `group` with `SendMessage` (`send_message` in `agy`).
@@ -111,23 +107,17 @@ When the `same idea` match of a candidate you queue is closed and the moment cam
 
 Price each candidate you queue, each open match you record a sighting on, and only the three costliest skipped waste moments, with one call each, and paste the line it prints unchanged:
 
-- Export file: `python3 ~/.claude/scripts/tools/moment_price.py price <file> <first>-<last>`
-- Live session by rows or call ids (preferred): `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --rows <row numbers> [--file <transcript file>]` (or `--call <call ids>`).
-- Live session when only a window is known: `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --since <first row time> --until <last row time>` (its line carries `(whole window)`).
-- The script stops with a reason: paste `unpriced: <reason>` in place of the line.
+export file `python3 ~/.claude/scripts/tools/moment_price.py price <file> <first>-<last>`; live session by rows or call ids (preferred) `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --rows <row numbers> [--file <transcript file>]` (or `--call <call ids>`); live session when only a window is known `python3 ~/.claude/scripts/tools/moment_price.py price --session <session id> --since <first row time> --until <last row time>` (its line carries `(whole window)`); when the script stops with a reason, paste `unpriced: <reason>` in place of the line.
 
 One command for each candidate you queue; a cut passes `--work-evidence` (put the price line and how many times the moment happened in the session in the body):
 
 ```bash
 python3 ~/agent-evals/bin/gh_queue.py new "<title, no backticks or $>" --origin hillclimb --kind <chore|method|live-edit> --source <repo-relative path the fix touches, such as claude/.claude/scripts/review/x.py> [--work-evidence "<data-ingest file>: <row count>"] --body - <<'EOF'
 <one sentence naming the gain>
-
 Session cost: <price line or unpriced: reason>
 Session count: <N>
-
 ## Context
 <the moment and what it cost>
-
 ## Done when
 <a command or a file read that shows the result; name a test only for a bug that loses work, writes a wrong record, crashes or ships a defect unseen>
 EOF
@@ -141,11 +131,7 @@ The first line is the first line that `check` printed, unchanged. Under it goes 
 
 Before the log, write the waste check: the moments file's path, then one line for each waste kind of `~/.claude/skills/hillclimb/reader-brief.md` and each other kind the `kinds` line names but `defect` and `collapse`. Each line: the kind, its count from the `kinds` line of `check`, and up to three moments from the file with file, row and quote, or `none`. For a `mechanical` row, its line stands for the quote. Harness rows get one line with their count. On the line for corrections, each moment also names the steering line that failed, or `no steering line`.
 
-The `Collapse` section, after the waste check and before the log: one line for each file of the `collapse` moments, with its `fix_commits` from the `--json` output of `tao_scoreboard.py` and the open collapse item `gh_queue.py prior "Collapse <file name>"` names, or the issue number of the item you queue:
-
-```bash
-python3 ~/agent-evals/bin/gh_queue.py new "Collapse <file name>" --origin hillclimb --kind method --direction convergent --source <repo-relative path> --body "<fix count> fix commits in 90 days; this run touched it at <file, row>."
-```
+The `Collapse` section, after the waste check and before the log: one line for each file of the `collapse` moments, with its `fix_commits` from the `--json` output of `tao_scoreboard.py` and the open collapse item `gh_queue.py prior "Collapse <file name>"` names, or the issue number of the item you queue, queuing a new collapse item with `python3 ~/agent-evals/bin/gh_queue.py new "Collapse <file name>" --origin hillclimb --kind method --direction convergent --source <repo-relative path> --body "<fix count> fix commits in 90 days; this run touched it at <file, row>."`:
 
 With no `collapse` moment, the section is the line `Collapse: none touched`. For each null list of `collapse_candidates`, the section instead has the line `Collapse: unknown, scoreboard could not read <repo>`. A `collapse` moment stays out of the log.
 

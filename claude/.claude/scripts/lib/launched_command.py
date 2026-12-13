@@ -14,7 +14,7 @@ in an option value into steps of its own, so `xargs -P$(nproc) -n 1 X` and `floc
 the quoted form is read.
 A launcher nested in another launcher, or in text a launcher runs, is judged as the bare form is. So one whose
 first non-option word is land_lane.py, such as an argument file or lock file (`flock /tmp/l xargs -a land_lane.py cat`),
-is denied."""
+is blocked."""
 import posixpath
 from typing import NamedTuple
 

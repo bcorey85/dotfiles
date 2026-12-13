@@ -44,8 +44,8 @@ Change a file only with Edit or Write: never `sed -i`, `perl -pi` or a shell red
 6. **Verify every citation before writing.** Re-open each cited location and
    confirm those exact lines show what you claim; cite from a fresh read, not
    recall.
-7. Check the questions file still exists with `rg --files --glob '<the glob>' <questions path>`. If it is gone, the spec was cancelled: write
-   nothing and return `cancelled: questions file removed`.
+7. Immediately before writing, run `test -f '<questions path>'` on the explicit questions file, not a search.
+   If it fails, write nothing and return `cancelled: questions file removed`.
 8. Write `02-research.md` beside the questions file. Never prefix that name.
 9. Return ONLY the file path and a one-line completion note. Never summarize the
    findings in your reply.

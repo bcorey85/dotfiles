@@ -1,4 +1,4 @@
-"""Whether a check covers the final tree of a review loop that hit its round cap.
+"""Whether a check covers the final tree of a review loop that used up its round budget.
 
 A passed full check covers it, or a caller's CI gate run that verifies the tree. When the suites-on-GitHub
 setting skipped the full check, a green local suite run or a green GitHub test run on the tree covers it instead,
@@ -54,8 +54,8 @@ def setting_skip_coverage_problem(repo):
 
 
 def round_cap_coverage_problem(repo):
-    """None when a check covers the final tree of a loop that hit the round cap: a passed full check or CI gate, or,
-    when the suites-on-GitHub setting skipped it, a green local suite run or GitHub test run on the tree, or, when
+    """None when a check covers the final tree of a loop that used up its round budget: a passed full check or CI gate,
+    or, when the suites-on-GitHub setting skipped it, a green local suite run or GitHub test run on the tree, or, when
     the full check deferred to CI, green GitHub runs of every workflow on the tree. Else why none does."""
     if not repo:
         return NO_PASSED_CHECK

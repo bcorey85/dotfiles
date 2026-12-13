@@ -4,20 +4,21 @@ read by every gate that asks whether it did. A gate never matches a command's te
 Store: append-only JSON lines at `git rev-parse --git-path full-check/receipts.jsonl`, so each work tree keeps its own.
 Every row carries the `run_id` of one run and a `kind`:
 
-  started   before the check starts: ts, configured (the resolved check command), source (where it came from: local,
-            repo or discovered; null when none; overridden when the review loop ran its `--test` commands in place
-            of a default check that hit a setup fault or an environment gap, or was itself overridden), command (the
+  started   before the check starts: ts, head, comparison_tree (for eligible unittest runs), configured (the
+            resolved check command), source (local, repo, discovered, null when none; overridden when the
+            review loop ran its `--test` commands in place
+            of a default check that hit a setup-fault or an environment gap, or was itself overridden), command (the
             command run), left_out (the Expected red steps it left out: [{"command", "until"}]).
   step      one per && step of the command run, written from the parsed command before it starts: index, step (its
-            text), runs_tests, scope (its lib/check_scope.py scope; a test step with scope "targeted"
-            voids the receipt).
+            text), runs_tests, scope (its lib/check_scope.py scope).
   finished  ts, result (full_check's result string), exit (of the whole command), timed_out, ci (the repo leaves its
             full suite to CI, or a caller's CI gate stood: full_check.standing_gate), satisfied (the run met the full
             check this phase owes: the command exited 0, there was no command to run, or a caller's CI gate stood
             (`not run (CI gate: <run>)`, only when lib/ci_run.py finds that the run verifies the tree; else
             `...; not verified: <reason>` and unsatisfied), or a caller or the suites-on-GitHub setting turned the check
             off (`not run (skipped by the caller)`, `not run (skipped by the suites-on-GitHub setting)`); a runner
-            summary that reports failures voids an exit 0),
+            summary that reports failures, or output that says a test command ran no test and shows no passed test,
+            voids an exit 0),
             ci_gate (present, true, only on a run where a caller's CI gate stood: full_check.standing_gate),
             skipped (present, true, only on a run the caller or the setting turned off; the review loop
             (review_driver, review_core) alone accepts such a receipt, so every other reader treats it as not run:
@@ -30,27 +31,38 @@ Every row carries the `run_id` of one run and a `kind`:
             lib/notes_paths.py left out; null when it cannot be taken).
 
 A receipt is valid for the current tree when the latest started run has a finished row that is satisfied, none of its
-test steps has scope "targeted" (an overridden run is let through), and the current tree, fingerprinted against its
-notes_base with the same log and the notes paths left out, equals its notes_tree. That holds whatever HEAD names, so
-a commit or an edit of plans and docs alone keeps the receipt, and any other change voids it. A row with no
+test steps has scope "targeted" unless the started row's source is `overridden` or `local` (`repo` and `discovered`
+stay refused), and the current tree, fingerprinted against its notes_base with the same log and the notes paths left
+out, equals its notes_tree. That holds whatever HEAD names, so a commit or an edit of plans and docs alone keeps the
+receipt, and any other change voids it. A row with no
 notes_tree is valid only while HEAD still names the commit in its head and its tree equals the current tree's.
 A later started run with no finished row (a killed run) leaves no older receipt valid.
 """
 import datetime
+import json
 import pathlib
+import sys
 import uuid
 
+import check_output
 import notes_paths
 import reviewed_tree
 import script_utils
+import unittest_scope
+from iso_time import parse_zoned_iso_timestamp
 
 RECEIPTS_GIT_PATH = "full-check/receipts.jsonl"
 TARGETED_EVIDENCE_GIT_PATH = "full-check/targeted-evidence.jsonl"
 STARTED, STEP, FINISHED = "started", "step", "finished"
-# The started row's source for a run whose command the review loop took from `--test` arguments after a setup fault in
+# The started row's source for a run whose command the review loop took from `--test` arguments after a setup-fault in
 # the default check, or an environment gap in it, or an earlier overridden run: its test steps are targeted by design,
 # so they do not void the receipt.
 SOURCE_OVERRIDDEN = "overridden"
+# The started row's source for a command from the user's own `Quality check (<repo>)` entry in CLAUDE.local.md. The
+# user named it, so a targeted test step in it does not void the receipt; one from a repo CLAUDE.md line or from
+# discovery does.
+SOURCE_LOCAL = "local"
+SCOPE_ACCEPTING_SOURCES = (SOURCE_OVERRIDDEN, SOURCE_LOCAL)
 SKIPPED_PROBLEM = "the caller skipped the full check"
 # The finished row's `skipped_by` for a run the suites-on-GitHub setting turned off, and the reader's text for it.
 SKIPPED_BY_SETTING = "setting"
@@ -118,12 +130,13 @@ def append(repo, row):
     script_utils.append_jsonl(path, {"ts": stamp, **row})
 
 
-def write_started_row(repo, configured, command, left_out=(), source=None):
+def write_started_row(repo, configured, command, left_out=(), source=None, *, comparison_tree=None):
     """Write the started row, before the check process starts. Returns the run id. `source` says where `configured`
     came from: `local`, `repo` or `discovered`; None when there is none."""
     run_id = uuid.uuid4().hex
     append(repo, {"kind": STARTED, "run_id": run_id, "configured": configured, "command": command, "source": source,
-                  "left_out": [{"command": entry["command"], "until": entry["until"]} for entry in left_out]})
+                  "left_out": [{"command": entry["command"], "until": entry["until"]} for entry in left_out],
+                  "head": current_head(repo), "comparison_tree": comparison_tree})
     return run_id
 
 
@@ -134,7 +147,7 @@ def write_step_row(repo, run_id, index, step, runs_tests, scope):
 
 
 def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied, tree, log, skipped=False,
-                       skipped_by="", ci_gate=False):
+                       skipped_by="", ci_gate=False, failure_signature=None, base_failure=None):
     """Write the finished row. `tree` is the fingerprint of the work tree after the check and its rewrites; `head` is
     the commit HEAD names when the row is written, which the fingerprint does not cover; `skipped` marks a run the
     caller or the setting turned off and `skipped_by` is `setting` for the latter; `notes_tree` is the same tree
@@ -151,7 +164,149 @@ def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied
         row["skipped_by"] = skipped_by
     if ci_gate:
         row["ci_gate"] = True
+    if failure_signature:
+        row["failure_signature"] = failure_signature
+    if base_failure:
+        row["base_failure"] = base_failure
     append(repo, row)
+
+
+def comparison_ancestor(repo, base):
+    if not base:
+        return None
+    sha = script_utils.git_output(repo, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
+    return sha if sha and script_utils.is_ancestor(repo, sha, "HEAD") else None
+
+
+def evidence_runs(path):
+    """Read started and finished pairs without silently skipping torn or conflicting evidence."""
+    runs = {}
+    if not path.exists():
+        return runs
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            row = json.loads(line)
+            run_id = row["run_id"]
+            kind = row["kind"]
+            if not isinstance(run_id, str) or not run_id:
+                raise ValueError(f"missing run ID in {path}")
+            if kind == STARTED and run_id not in runs:
+                runs[run_id] = (row, None)
+            elif kind == FINISHED and run_id in runs and runs[run_id][1] is None:
+                runs[run_id] = (runs[run_id][0], row)
+            elif kind != STEP or run_id not in runs:
+                raise ValueError(f"unexpected {kind!r} row for run {run_id!r} in {path}")
+    return runs
+
+
+def base_store_paths(repo):
+    local = receipts_path(repo)
+    main = script_utils.main_checkout_dir(repo)
+    if local is None or main is None:
+        return set()
+    if main.is_bare:
+        return {local}
+    main_path = receipts_path(main.folder)
+    return {local, main_path} if main_path else set()
+
+
+def may_be_base_run(started, finished, sha):
+    """A known dirty checkout is not a clean base run. Unknown or unfinished attempts can supersede evidence."""
+    clean = reviewed_tree.NO_CHANGE_FINGERPRINT
+    if finished and finished.get("head") == sha and finished.get("tree") == clean:
+        return True
+    head = started.get("head") or (finished or {}).get("head")
+    tree = started.get("comparison_tree")
+    return head in (None, sha) and tree in (None, clean)
+
+
+def newest_base_run(repo, sha):
+    candidates = []
+    run_ids = set()
+    for path in base_store_paths(repo):
+        runs = evidence_runs(path)
+        if run_ids.intersection(runs):
+            return None
+        run_ids.update(runs)
+        previous = None
+        for started, finished in runs.values():
+            if not may_be_base_run(started, finished, sha):
+                continue
+            stamp = parse_zoned_iso_timestamp(started["ts"])
+            if previous is not None and stamp < previous:
+                return None
+            previous = stamp
+            candidates.append((stamp, started, finished))
+    candidates.sort(key=lambda run: run[0], reverse=True)
+    if not candidates or (len(candidates) > 1 and candidates[0][0] == candidates[1][0]):
+        return None
+    stamp, started, finished = candidates[0]
+    if finished is None:
+        return None
+    finished_at = parse_zoned_iso_timestamp(finished["ts"])
+    if finished_at < stamp or any(finishes_at_or_after(run[2], finished_at) for run in candidates[1:]):
+        return None
+    return started, finished
+
+
+def finishes_at_or_after(finished, cutoff):
+    return finished is not None and parse_zoned_iso_timestamp(finished["ts"]) >= cutoff
+
+
+def signed_failure(started, finished):
+    """The signature of a supported failed run on a stable tree; legacy receipts do not attest to this."""
+    command = started.get("command")
+    if not isinstance(command, str) or not check_output.UNITTEST_COMMAND.fullmatch(command):
+        return None
+    if (command != started.get("configured") or started.get("left_out")
+            or started.get("source") == SOURCE_OVERRIDDEN):
+        return None
+    if not finished.get("tree") or started.get("comparison_tree") != finished["tree"]:
+        return None
+    if not started.get("head") or started["head"] != finished.get("head"):
+        return None
+    if finished.get("exit") != 1 or any(finished.get(key) is not False for key in ("ci", "timed_out", "satisfied")):
+        return None
+    if finished.get("ci_gate") or finished.get("skipped"):
+        return None
+    signature = finished.get("failure_signature")
+    return signature if isinstance(signature, str) and signature else None
+
+
+def matching_base_run(repo, base, command, signature):
+    """Use the newest clean matching receipt on this ancestor only when the diff is outside unittest's scope."""
+    sha = comparison_ancestor(repo, base)
+    if not sha or not signature or not unittest_scope.outside_dependencies(repo, sha):
+        return None
+    try:
+        run = newest_base_run(repo, sha)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"full check: cannot read base evidence for {sha}: {error}", file=sys.stderr)
+        return None
+    if not run:
+        return None
+    started, finished = run
+    if finished.get("head") != sha or finished.get("tree") != reviewed_tree.NO_CHANGE_FINGERPRINT:
+        return None
+    if started.get("command") != command or signed_failure(started, finished) != signature:
+        return None
+    return {"commit": sha, "run_id": started["run_id"]}
+
+
+def confirmed_base_failure(repo, base):
+    """Revalidate the same clean base run before granting review credit, never a passing suite receipt."""
+    started, rows = latest_run(repo)
+    finished = finished_row(rows)
+    if not started or not finished or not finished.get("base_failure"):
+        return False
+    signature = signed_failure(started, finished)
+    if not signature:
+        return False
+    match = matching_base_run(repo, base, started["command"], signature)
+    if match != finished["base_failure"] or finished["head"] != current_head(repo):
+        return False
+    return (finished["tree"] == current_tree(repo, finished.get("log"))
+            and started["run_id"] == latest_run_id(repo))
 
 
 def latest_run(repo):
@@ -233,12 +388,12 @@ def latest_receipt(repo, accepts_skipped=False):
     if not finished.get("satisfied"):
         return f"the latest full check run did not verify the tree: {finished.get('result')}", finished
 
-    # A declared check that names files, excludes tests or selects some in a test step is no full check. A step whose
+    # A targeted test step is refused unless the started row's source is in SCOPE_ACCEPTING_SOURCES. A step whose
     # scope cannot be read (a make call with a NAME=value argument) or that was scored none (cargo test, go test ./...,
     # unittest discover) is let through.
     scoped = next((row for row in rows if row.get("kind") == STEP and row.get("runs_tests")
                    and row.get("scope") == "targeted"), None)
-    if scoped is not None and started.get("source") != SOURCE_OVERRIDDEN:
+    if scoped is not None and started.get("source") not in SCOPE_ACCEPTING_SOURCES:
         return f"the latest full check run was scoped: `{scoped.get('step')}`", finished
 
     ran_on = finished.get("tree")

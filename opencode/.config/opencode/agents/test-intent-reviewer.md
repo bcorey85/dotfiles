@@ -70,7 +70,7 @@ The shape no grep decides: the **one-sided pin** — one half of a boundary exer
 
 ## Step 4 — Cull check (added tests only)
 
-For every test **added** in the diff — never a modified pre-existing test, and never a test covering an acceptance criterion (those are requirements) — ask: **what implementation bug would make this test fail?** Name a concrete, plausible defect in our code that this test, and no sibling test, would catch. If you can't, classify it **CULL** — the typical shapes: it asserts a mock/spy was called with the args the code just passed it; it exercises the framework or a library rather than our code; it restates the implementation with no behavioral oracle; or it re-covers a branch a sibling test already owns with only cosmetic input changes. One smoke test per unit is exempt (it is the redundant 2nd+ that culls). A test that kills no imaginable mutant is diff noise; flagging it IS your job here — coverage _gaps_ stay `test-reviewer`'s.
+For every test **added** in the diff — never a modified pre-existing test, and never a test covering an AC (those are requirements) — ask: **what implementation bug would make this test fail?** Name a concrete, plausible defect in our code that this test, and no sibling test, would catch. If you can't, classify it **CULL** — the typical shapes: it asserts a mock/spy was called with the args the code just passed it; it exercises the framework or a library rather than our code; it restates the implementation with no behavioral oracle; or it re-covers a branch a sibling test already owns with only cosmetic input changes. One smoke test per unit is exempt (it is the redundant 2nd+ that culls). A test that kills no imaginable mutant is diff noise; flagging it IS your job here — coverage _gaps_ stay `test-reviewer`'s.
 
 **When the thought experiment is not decidable by reading, stop — do NOT run the mutation.** Classify it **REQUIRES-MUTATION**: state the exact mutation, which test should kill it, and let the dispatcher route it to `mutation-tester`. You are read-only — never seek write access, never report an unobserved outcome, never improvise execution. Unroutable → `REQUIRES-MUTATION — unrouted`, left unresolved. An unanswered question is a finding; a fabricated answer is a defect.
 
@@ -89,14 +89,14 @@ Two passes over the tests the branch **added or modified**:
    - **Hand-fed loop** — the loop's expected values are computed by the same expression the code under test uses.
 2. **Absence pass** — the shape pass's blind spot: walk the plan's success criteria and named contract values — per promise, **which assertion pins it?** A promised value no assertion holds (a field never asserted, a documented third case never exercised, a contract shape pinned only as "some object") is a WEAK finding of class `absent`, cited to the plan line. Cross-phase artifacts — goldens, equivalence tests, cache round-trips — get this pass explicitly; they are where per-phase eyes never land.
 
-Every WEAK finding cites the plan line it under-pins. **No plan citation → UNVERIFIABLE, not WEAK.** Recommended fix names the exact stronger assertion — route is `/fix`.
+Every WEAK finding cites the plan line it under-pins. **No plan citation → UNVERIFIABLE, not WEAK.** Recommended fix names the exact stronger assertion — route is `/review findings=`.
 
 ## Step 6 — Cull all (`scope: cull-all` only)
 
 Judge every test in the files the dispatch lists, whoever added it. For each test, in order:
 
 1. Open the code it exercises. Name the `file:line` of the branch it checks and one mutation there that makes it fail. Cannot name both → `UNSURE`.
-2. It covers a criterion the test, the ticket or the plan names → `KEEP`.
+2. It covers an AC the test, the ticket or the plan names → `KEEP`.
 3. Another test, which you open and read, fails on the same mutation with the same input shape → `CULL-COVERED`, naming that survivor as `file:line`.
 4. The failure is reached in normal use, is likely, and loses work, writes a wrong record, crashes, ships a defect unseen or breaks security → `KEEP`.
 5. Otherwise → `CULL-MINOR`, naming the failure that will no longer be caught.
@@ -137,7 +137,7 @@ A bug in the **spec itself** (wrong intent on paper) is out of scope — test, p
 [Each: test file:line, the exact mutation to apply, which test you expect to kill it, and what the cull verdict becomes under each outcome. Route to `mutation-tester`. Empty section omitted.]
 
 ### WEAK — assertion covers the behavior but under-pins the plan
-[Each: test file:line, the assertion, its shape (one of the six, or `absent`), the plan line it under-pins, and the exact stronger/missing assertion. Route to `/fix`. Empty section omitted; always report `WEAK: <n>` in the header counts.]
+[Each: test file:line, the assertion, its shape (one of the six, or `absent`), the plan line it under-pins, and the exact stronger/missing assertion. Route to `/review findings=`. Empty section omitted; always report `WEAK: <n>` in the header counts.]
 
 ### INTENT-ALIGNED (summary count)
 [Just a count + one line. Do not enumerate — these are fine.]

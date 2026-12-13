@@ -3,8 +3,8 @@
 Analyze the flywheel from five logs. Before you count a log, read its writer's usage header for the fields, and get its file from `~/.claude/scripts/telemetry/append-jsonl-row --local-path <type>`.
 
 - **Catches**: `review_metrics`, by `~/.claude/skills/review/log-review-metrics`. Never report `comment_noise`, nor `class_closed` or `fixed_classes` on rows dated before 2026-09-01.
-- **Per-finding rows**: `review_run` and `review_finding`, by `~/.claude/skills/review/log-review-finding`. Keep only the newest row (latest `date`) per `finding_id` before any count.
-- **Escapes**: `review_escape`, by `~/.claude/scripts/telemetry/log-escape`. Read `level` and `rule_id` from its `escape_text` file; `severity` is on legacy rows only.
+- **Per-finding rows**: `review_run` and `review_finding`, by `~/.claude/skills/review/log-review-finding`. Keep only the newest row per `finding_id` before any count; use append order for rows with the same `date`.
+- **Escapes**: `review_escape`, by `~/.claude/scripts/telemetry/log_escape.py`. Read current `level` and `rule_id` from the primary escape row, not `escape_text`. Use `severity` on legacy rows only.
 - **Scans**: `scan_run`, by `~/.claude/scripts/telemetry/log-scan`.
 - **Plans**: `spec_run`, by `~/.claude/scripts/telemetry/log-spec-run`.
 
@@ -28,18 +28,18 @@ Analyze the flywheel from five logs. Before you count a log, read its writer's u
 1c. **Per-class recall** — join `kind=finding` rows and escape rows on `class`. Per class report the raw pair:
 
 - **caught** = `kind=finding` rows of that class, listed by `gate`.
-- **missed** = escape rows of that class, listed by `gate_missed`.
+- **missed** = live escape rows of that class with no `failed` entries, listed by `stage_found`.
 - **recall** = caught / (caught + missed), with both numbers beside it, never alone.
 
-Read it by class, not by gate. Three corrections:
+Read it by class, not by gate:
 
-- **Attribute a miss only to a gate that could have caught it.** Read `gate_missed=eng-spec` rows in step 1d, never here.
+- Attribute legacy misses only to the source named by `gate_missed`. Use walkthrough comparisons only for legacy rows. Count legacy `gate_missed=eng-spec` rows separately in step 1d.
 - **A class with zero escapes is not a gate with perfect recall.** With no downstream capture point for the class, report recall as unmeasured and name the missing capture point.
 - **A class with no value in the logging vocabulary cannot be scored.** Report a domain that scores under `other` as an instrument defect, never a recall number.
 
 Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gate on unmeasured recall; propose the missing capture point first.
 
-1d. **Planning denominator** — from the plans file. Skip with one line if it is missing or thin. The numerator is the `gate_missed=eng-spec` escapes from step 1c's missed side. Report defects per finalized plan AND per criterion (`sum(criteria)`). Report `sum(falsified)` beside them: sweep yield is `falsified / (falsified + eng-spec escapes)`; a yield trending to zero over 10+ plans means the sweep is not running or checks the wrong claims. Count `verdict=abandoned` rows separately, never drop them.
+1d. **Planning denominator** — from the plans file. Skip with one line if it is missing or thin. Use `gate=plan-reviewer` findings to report current plan-review catches per finalized plan and per AC (`sum(criteria)`). Report `sum(falsified)` beside them. For comparable legacy windows only, show `gate_missed=eng-spec` counts and compute `falsified / (falsified + eng-spec escapes)`. Count `verdict=abandoned` rows separately, never drop them.
 
 2. **Aggregate the catches** with jq/awk in a single pass (redirect to a temp file if long), scoped to the repo filter when one was passed. Compute:
    - **Run count** total and per repo. Exclude `lane=stage`, `lane=phase-gate` and `lane=test-audit` rows from all loop math; they feed only their own metrics below.
@@ -50,9 +50,9 @@ Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gat
    - **Test-intent yield**: firings = rows with `test_intent_ran=1`; findings = sum(`test_intent`). Findings-per-firing, split by `lane` (`phase-gate` = bug-pinning half, `test-audit` = cull + coverage-net + weak half).
    - **Cull volume**: sum(`culled`) and per-run average.
    - **Smell yield**: sum(`smells`) and findings per run. Compare against `class=smell|duplication` escape volume.
-   - **Complexity escapes**: count `class=complexity` escape rows apart from `smell`/`duplication`. Zero rows means `/refactor simplify` has not run: check that before reading the count.
+   - **Complexity escapes**: count `class=complexity` escape rows apart from `smell`/`duplication`. Measure `/refactor simplify` activity from its `gate=complexity-reviewer` run rows, not the number of complexity escapes.
    - **Result distribution**: `PASS` / `PASS WITH WARNINGS` / `NEEDS CHANGES`, with `NOT DISPATCHED` as its own bucket. Any other value on a pre-2026-09-01 row counts as no-verdict-recorded.
-   - **Escapes**, from the escapes file: counts by `gate_missed`, by `class`, by `stage_found` and by `miss_reason`; level mix (legacy rows by `severity`); per repo; by `lane` (`eng-spec` vs bare `code`); `guard` distribution split by `gate_missed`. Headline per gate: **escape ratio** = its escapes vs. its catch volume over the same period.
+   - **Escapes**, from the escapes file: use live rows with no `failed` entries for escape counts and ratios. Count by `class`, `stage_found`, `miss_reason`, level, repo and lane. For legacy rows use `severity` and compare catch volume only with the source named by `gate_missed`. Report the credited share (`credit_at`). Report live rows with nonempty `failed` separately as instrument failures: give their count, share of live rows, and failed facts.
 
 3. **Interpret** — flag every hit:
 
@@ -64,16 +64,15 @@ Headline = the LOWEST-recall class a reviewer owns. Never propose retiring a gat
 | test_intent                                         | frequent > 0         | bug-pinning recurring; reinforce spec-first test writing in coders                                                                                                                                                                           |
 | culled                                              | not trending to 0    | the coder overproducing tests; name the test class from the transcripts before any budget rule goes into `coder-core`. Sustained 0 at healthy volume = the coder's test volume holds                                                        |
 | test-intent yield                                   | ≈ 0 over 10+ firings | tighten trigger at the dead lane's dispatch site (`code` phase gate or `test-audit`) or drop that half                                                                                                                                       |
-| drift-gate escapes                                  | recurring            | phase drift gates untrustworthy; raise more phases to `risk: high` until zero                                                                                                                                                                |
-| walkthrough / cc / pr-human `class=bug`             | any cluster          | reviewer missing real bugs; name the missed class from the escape rows before any rule goes into code-reviewer                                                                                                                               |
+| legacy drift escapes (`gate_missed`)               | recurring            | phase drift gates untrustworthy; raise more phases to `risk: high` until zero                                                                                                                                                                |
+| cc / pr-human `class=bug`             | any cluster          | reviewer missing real bugs; name the missed class from the escape rows before any rule goes into code-reviewer                                                                                                                               |
 | pr-bot escapes                                      | recurring class      | fold that class into the in-loop reviewer's domain (the lens runs too late)                                                                                                                                                                  |
-| eng-spec escapes                                    | any volume           | never a review miss; remediate upstream in `/eng-spec` only. `plan-drift` clusters = criteria written un-runnable; `bug` clusters = wrong domain model in spec. Healthy shape = caught at phase-gate; arriving at `verify` / pr-human is not |
-| walkthrough share of escapes                        | rising               | the skim dial: near-zero at healthy catch volume = walkthrough redundant, skimming safe; rising = walkthrough is load-bearing                                                                                                                |
-| guard `none` share, plan-stage rows                 | rising               | finalization sweep waved through. Weight rungs 1–2 (`type` / `convention`); `rule`-heavy = guards parked in prompt budget                                                                                                                    |
+| legacy eng-spec escapes                             | any volume           | never a review miss; remediate upstream in `/eng-spec` only. `plan-drift` clusters = criteria written un-runnable; `bug` clusters = wrong domain model in spec. Healthy shape = caught at phase-gate; arriving at `verify` / pr-human is not |
+| legacy walkthrough share of escapes                 | rising               | the skim dial: near-zero at healthy catch volume = walkthrough redundant, skimming safe; rising = walkthrough is load-bearing                                                                                                                |
 | smell / duplication escapes                         | dominating           | smell gate not closing its gap; check its size trigger fires before re-tuning its prompt                                                                                                                                                     |
 | escapes ≈ 0 with healthy catches                    | sustained            | gates earning trust; low-risk phase boundaries stay mechanical                                                                                                                                                                               |
 | smell yield ≈ 0 over 10+ firings with smell escapes | —                    | specialist prompt or prior-art search too weak; read transcripts before tuning                                                                                                                                                               |
-| smell never firing                                  | healthy volume       | size trigger miscalibrated; recheck `SMELL_MIN_ADDED_LINES` in `scripts/review/review_core.py`                                                                                                                                               |
+| smell never firing                                  | healthy volume       | size trigger miscalibrated; recheck the smell-reviewer's added-lines trigger in `_shared/review-loop.md` Step 2                                                                                                                              |
 | one smell category dominating                       | —                    | strengthen matching coder-core write-time rule (cheaper to prevent)                                                                                                                                                                          |
 
 4. **Report**: a short table of the numbers, then the flags from step 3 (or "calibration looks healthy"). Note once that metrics are counts only: refining the reviewer's rules needs the review transcripts.

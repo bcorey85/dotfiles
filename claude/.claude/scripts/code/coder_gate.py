@@ -8,7 +8,7 @@
   coder_gate.py finish            run from the repo root right after the coder returns. No gate: prints "none set".
                                   A coder handed back through the hook: acts as `clear`. No coder did (it ended its
                                   turn without calling SubagentHandback, so the hook never ran): runs the stored
-                                  commands now, stores the run under "finish", and on a pass, timeout, setup fault or
+                                  commands now, stores the run under "finish", and on a pass, timeout, setup-fault or
                                   command error prints the summary and deletes the gate. On a real failure it keeps
                                   the gate, prints the failing tests and output tails, and exits 1 with a last line
                                   that tells the caller to send that output to the coder and run `finish` again.
@@ -22,13 +22,13 @@
                                   run that died before `clear`, or a second concurrent run in the same session) gates
                                   every later coder hand-back of that session with that gate until `clear` or
                                   MAX_GATE_AGE_SECONDS.
-                                  A /code fork (agent type code-fork) is not a coder: the hook denies its hand-back
+                                  A code-fork (agent type code-fork) is not a coder: the hook blocks its hand-back
                                   while its transcript shows a coder dispatch with no review and no stop.md write
                                   after it (fork_review.py), or a close pass its coders ticked with no /close-branch
                                   call in the run or with a counted criteria box open (fork_close_pass.py), and reads
                                   no gate file.
-  coder_gate.py bash-hook         PreToolUse hook on Bash: refuses detected Bash writes into the work tree by a
-                                  coder or code fork. Only a coder is subject to the whole-package check.
+  coder_gate.py bash-hook         PreToolUse hook on Bash: blocks detected Bash writes into the work tree by a
+                                  coder or code-fork. Only a coder is subject to the whole-package check.
 
 A command may hold {files}, or {files:.ts,.tsx} to keep only those suffixes, and {tests} or {tests:.ts,.tsx} to keep
 only test-named files; {jest-tests} also keeps the script files under __tests__/, which jest runs. At every hand-back
@@ -37,30 +37,30 @@ directory of a leading `cd <dir> &&` or of a package manager's folder flag (`pnp
 `yarn --cwd`), else the repo root. A command whose list is empty is skipped, never passed or
 failed.
 
-set and a coder's bash-hook refuse whole test suites, whole-package lint or builds, including through a make target
+set and a coder's bash-hook block whole test suites, whole-package lint or builds, including through a make target
 or a docker exec or run call (make is read from the Makefile text; a NAME=value argument, a
 missing Makefile or a missing target lets the call through, and make -n, -q, -t or -h runs no recipe line except one
 marked `+` or one that names `$(MAKE)`, which is not judged). The gate runs at every hand-back and a coder runs its
 checks after every edit, and the review loop runs the full check command once, at its end.
 
-The hook runs the stored commands when a coder calls SubagentHandback. If any command fails, it refuses the call
+The hook runs the stored commands when a coder calls SubagentHandback. If any command fails, it blocks the call
 and returns the output tail of each failed command to the coder, at most 3 times per coder. A command that hits the
-timeout (1200 s) gave no test result: it is stored as timed_out, apart from failed, and never denies the call. A run
+timeout (1200 s) gave no test result: it is stored as timed_out, apart from failed, and never blocks the call. A run
 with no failures and a timed-out command has the result "timeout". On a pass, a timeout or the cap, it appends the
 gate result to the hand-back message, so the caller reads the report as final. The stamp names each timed-out command
 with the last 600 characters of its output, and says that the gate got no result from it: the command is too broad,
 or a test hangs. The whole run has a time budget (GATE_BUDGET_SECONDS) under the hook's own timeout, so a slow run
 still ends with a verdict: a command gets at most the budget left, and one that cannot start in what is left is stored
-as not-started, apart from failed, and never denies the call (a run with no failure, command error or setup fault then
+as not-started, apart from failed, and never blocks the call (a run with no failure, command error or setup-fault then
 has the result "timeout"). A failure that shows the environment cannot run the check (exit 126 or 127, a runner that
 cannot start the program, no package manifest where it ran, a run that found no test to run, an exit 0 from a test
 command or from a command that names `manage.py test`, with `Ran 0 tests` or no tests ran output, a
 package-manager or engine version mismatch, a missing module
 from outside the repo with no failed test, or, under pytest, a Django settings error with no failed test unless the
 coder changed a settings module or an app config, or a test-database collision that repeats on its one retry 30 s
-later, or that the budget leaves no time to retry) is a setup fault: it never denies the call or counts toward the
-cap, a run with only setup faults has the result "setup-fault", and the stamp names each one with its output tail.
-Two exit-0 runs still deny: one whose runner summary counts failures, and a filtered run that matched no test. A
+later, or that the budget leaves no time to retry) is a setup-fault: it never blocks the call or counts toward the
+cap, a run with only setup-faults has the result "setup-fault", and the stamp names each one with its output tail.
+Two exit-0 runs still block: one whose runner summary counts failures, and a filtered run that matched no test. A
 denial lists the failing tests above the output tail. With no gate, a gate older than 6 hours, or another agent type,
 the hand-back goes through untouched. Parallel coders take turns. The commands run in the environment
 gate_env.repo_check_env gives (the personal gate-env file and the plans' variables, the stored --env over them) and in
@@ -68,7 +68,7 @@ the shared memory-capped slice. A tracked file that was clean before the run and
 the index, and the stamp, the denial or the finish output names it.
 A failure whose output names a path that does not exist where the command ran (pytest's `file or directory not
 found`, python's `can't open file`, a shell or `cd` error) is a command error: the command is wrong, not the code. It
-never denies the call or counts toward the cap, a run whose only failures are command errors has the result
+never blocks the call or counts toward the cap, a run whose only failures are command errors has the result
 "command-error", and the stamp names each one with its missing-path line."""
 import json
 import os
@@ -144,7 +144,7 @@ SHELL_WRITE_REASON = ("This command writes {paths} through the shell, which skip
                       "file in your scratchpad.")
 FILES_PLACEHOLDER = re.compile(r"\{(files|tests|jest-tests)(?::([^{}]*))?\}")
 # What a command did at the gate. A coder's stored "commands" map holds {command: {"outcome": ..., "detail": ...}} for
-# each command that did not pass: the detail is the output tail of a timeout or setup fault, the missing-path line of a
+# each command that did not pass: the detail is the output tail of a timeout or setup-fault, the missing-path line of a
 # command error, else "".
 FAILED = "failed"
 TIMED_OUT = "timed-out"
@@ -167,7 +167,7 @@ CLEAR_COMMAND_OUTCOMES = ((FAILED, "failed"), (TIMED_OUT, "timed out (no test re
                           (NOT_STARTED, "not started (time budget used up)"), (SKIPPED, "skipped"))
 # The stamp section of each kind of command that gave no test result: (outcome, heading, closing advice, line format
 # of one command). The heading fills {budget_seconds}; a line fills {command}, {detail} and, for a timeout,
-# {timeout_seconds}, the timeout that command got, and, for a setup fault, {tool_note}, the missing program, the
+# {timeout_seconds}, the timeout that command got, and, for a setup-fault, {tool_note}, the missing program, the
 # test-database collision and its fix, or "".
 NO_RESULT_STAMP_SECTIONS = (
     (TIMED_OUT,
@@ -490,7 +490,7 @@ def _failure_of(command, code, output, verdict):
 def _run_retrying_collision(command, repo_root, environment, command_timeout, budget_seconds, started):
     # (exit code, output, the timeout the last run used) of the command. A run that collided on a shared test
     # database waits and runs once more, in what the budget has left; when no time is left, or the retry collides
-    # too, the collided output stands and sort_failures reads it as a setup fault.
+    # too, the collided output stands and sort_failures reads it as a setup-fault.
     if vitest_run_without_module_cache(command) is not None:
         command += " 2>&1"
     code, output = memory_cap_scope.run_capped_command(command, repo_root, environment, command_timeout)
@@ -575,7 +575,7 @@ SetupFault = namedtuple("SetupFault", ["command", "code", "output"])
 
 
 def setup_fault_note(fault):
-    # " (<tool> not found on PATH)" when the setup fault is an exit 127 that names a missing program, else "".
+    # " (<tool> not found on PATH)" when the setup-fault is an exit 127 that names a missing program, else "".
     # A test-database collision names the collision and the fix instead.
     if check_output.is_test_db_collision(fault.output):
         return f" ({check_output.TEST_DB_COLLISION_FAULT})"
@@ -606,9 +606,9 @@ def sort_failures(failures, repo_root):
 
 
 def gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started=()):
-    # The one outcome of a gate run, worst first. A command error ranks above a setup fault: the command names a path
+    # The one outcome of a gate run, worst first. A command error ranks above a setup-fault: the command names a path
     # that does not exist, so the command is wrong whatever the environment is, and the fix is to correct the command.
-    # A command that fails and also shows a setup fault was already sorted as a command error by sort_failures.
+    # A command that fails and also shows a setup-fault was already sorted as a command error by sort_failures.
     if real_failures:
         return RESULT_FAILED
     if command_errors:
@@ -785,7 +785,7 @@ def close_pass_reason_or_none(event):
 def run_hook():
     hook_started = time.monotonic()
     event = json.load(sys.stdin)
-    # A /code fork is judged on its own transcript, its coders' transcripts and the plan, never on the coder gate file.
+    # A code-fork is judged on its own transcript, its coders' transcripts and the plan, never on the coder gate file.
     # The review check fails closed: its crash exits 2 through run_gate. The close-pass check fails open
     # (close_pass_reason_or_none).
     if event.get("agent_type") == FORK_AGENT_TYPE:

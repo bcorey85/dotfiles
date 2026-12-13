@@ -404,7 +404,7 @@ def manual_format_failure(plan_lines, plan_name, resume_line=""):
 
 # Acceptance-criteria cross-references. spec.md is written before acceptance-criteria.md, so a bare `AC<n>` in the spec
 # can only be the ticket's numbering, while the criteria file numbers its own. A bare `AC<n>` must therefore name
-# criterion n of the criteria file (the spec line shares at least two content words with it); a reference to the
+# AC n of the criteria file (the spec line shares at least two content words with it); a reference to the
 # ticket's number is written "ticket AC<n>". `AC` is upper case and stands alone: `ac3-evidence.md` and
 # `test_ac1_x` are names, not references.
 
@@ -431,8 +431,8 @@ def ac_quotes(text, backticks=True):
 
 
 def plan_ac_quotes(plan_path):
-    """{span: [labels]} for the quoted spans of the criteria beside the plan: `AC<n>` for each criterion of its
-    acceptance-criteria.md and `Ticket #n` for each criterion of the ticket beside it. A missing file, and a ticket
+    """{span: [labels]} for the quoted spans of the criteria beside the plan: `AC<n>` for each AC of its
+    acceptance-criteria.md and `Ticket #n` for each AC of the ticket beside it. A missing file, and a ticket
     with no criteria heading, add nothing. Any other PlanFormatError propagates, its message starting with the file's
     full path and the line (a file that is not UTF-8 has no line); an OSError propagates naming its file."""
     plan_folder = PlanFolder.of(plan_path)
@@ -506,10 +506,10 @@ def spec_ac_failures(spec_path, rewords_ruled=False):
 
 
 def ac_reference_failures(spec_text, criteria_text, spec_name=SPEC_FILE_NAME, criteria_name=CRITERIA_FILE_NAME):
-    """One `name:line: message` string for each bare `AC<n>` in the spec that does not name criterion n of the
+    """One `name:line: message` string for each bare `AC<n>` in the spec that does not name AC n of the
     criteria file. `criteria_text` None means the criteria file does not exist, so every bare reference fails. A
     reference written `ticket AC<n>` is never checked. Fenced blocks are skipped. The line holding the reference, and
-    the line after it, must share at least MIN_SHARED_WORDS content words with the criterion."""
+    the line after it, must share at least MIN_SHARED_WORDS content words with the AC."""
     criteria = criteria_by_id(criteria_text, criteria_name) if criteria_text is not None else {}
     lines = spec_text.splitlines()
     fenced = script_utils.fenced_line_indexes(lines)

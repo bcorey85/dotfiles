@@ -353,6 +353,53 @@ class PlanCheckVerdictTest(unittest.TestCase):
         self.assertIn(f"{self.plan}:{bad_line}:", done.stdout)
 
 
+CLEAN_SPEC = ("## Phase Status\n\n- [ ] Phase 1: A\n\n"
+              "## Phase 1: A\n\n#### Automated Verification:\n\n- [ ] N/A — test\n")
+
+
+class DomainLanguageCheckTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = pathlib.Path(folder.name).resolve()
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        (self.repo / "docs").mkdir()
+        self.glossary = self.repo / "docs" / "glossary.md"
+        self.glossary.write_text("# Glossary\n")
+        subprocess.run(["git", "-C", str(self.repo), "add", "docs/glossary.md"], check=True)
+        self.spec = self.repo / "spec.md"
+
+    def check(self, spec_text):
+        self.spec.write_text(spec_text)
+        return subprocess.run([sys.executable, str(PLAN_CHECK), "check", str(self.spec)], cwd=self.repo,
+                              capture_output=True, text=True, check=False)
+
+    def test_a_word_ruling_line_off_the_form_fails(self):
+        spec_text = CLEAN_SPEC + "\n## Domain Language\n\nNone: no concept touched.\n"
+        (self.repo / "03-decisions.md").write_text("- Word ruling: say delivery from now on\n")
+
+        done = self.check(spec_text)
+
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("03-decisions.md:1:", done.stdout)
+
+    def test_a_spec_with_a_missing_or_empty_domain_language_section_fails_in_a_glossary_repo(self):
+        empty_section = (
+            CLEAN_SPEC
+            + "\n## Domain Language\n\n"
+            + "| Concept | Use | Retired | Output word | Contract-bound keys |\n"
+            + "| --- | --- | --- | --- | --- |\n"
+        )
+        specs = {"no heading": CLEAN_SPEC, "empty section": empty_section}
+
+        for label, spec in specs.items():
+            with self.subTest(label):
+                done = self.check(spec)
+
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn("Domain Language", done.stdout)
+
+
 CRITERIA_SPEC = ("## Phase Status\n\n- [ ] Phase 1: First (risk: low)\n\n"
                  "## Phase 1: First\n\n#### Automated Verification:\n\n- [ ] N/A — test\n\n"
                  "## Acceptance Criteria\n\nSee the criteria file.\n")

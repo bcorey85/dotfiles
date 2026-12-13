@@ -21,6 +21,7 @@ from merge_gate_test_support import (
     STUB_BUILD_FINDINGS,
     MergeGateFixture,
     git,
+    review_credit,
     write,
 )
 
@@ -222,13 +223,8 @@ class MergeGateChecksTest(MergeGateFixture):
 
     def test_standalone_branch_review_lands_without_close_branch_and_survives_doc_commits(self):
         self.lane_change("tests/scripts/new.txt", "new\n", change_file=False)
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
-        recorded = subprocess.run(
-            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "review_credit.py"),
-             "record", str(self.lane), "--base", "origin/master", "--committed"],
-            capture_output=True, text=True, env=env,
-        )
-        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
+        credit = review_credit.write_credit(self.lane, base_ref="origin/master", target="HEAD", by_label=True)
+        self.assertIsNotNone(credit)
         write(self.lane, NOTE_PATH, "A change note.\n")
         write(self.lane, "docs/changes/index.md", "# Index\n")
         anchors = (self.lane / "docs/rule-anchors.md").read_text()
@@ -242,24 +238,16 @@ class MergeGateChecksTest(MergeGateFixture):
     def test_standalone_branch_review_fails_after_code_commit_or_unreviewed_base(self):
         self.lane_change("tests/scripts/first.txt", "1\n")
         self.lane_change("tests/scripts/second.txt", "2\n", change_file=False)
-        recorded = subprocess.run(
-            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "review_credit.py"),
-             "record", str(self.lane), "--base", "HEAD~1", "--committed"],
-            capture_output=True, text=True, env=os.environ.copy(),
-        )
-        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
+        credit = review_credit.write_credit(self.lane, base_ref="HEAD~1", target="HEAD", by_label=True)
+        self.assertIsNotNone(credit)
         before = self.origin_master()
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
         self.assert_failed_check(finished, "verify-branch")
         self.assertIn("was measured from", finished.stdout)
 
-        recorded = subprocess.run(
-            [sys.executable, str(self.main / SCRIPTS_RELATIVE / "lib" / "review_credit.py"),
-             "record", str(self.lane), "--base", "origin/master", "--committed"],
-            capture_output=True, text=True, env=os.environ.copy(),
-        )
-        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
+        credit = review_credit.write_credit(self.lane, base_ref="origin/master", target="HEAD", by_label=True)
+        self.assertIsNotNone(credit)
         self.lane_change("tests/scripts/unreviewed.txt", "3\n", change_file=False)
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)

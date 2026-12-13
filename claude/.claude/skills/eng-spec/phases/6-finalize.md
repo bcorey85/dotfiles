@@ -17,7 +17,7 @@
       block, **then send the resolution back to that architect** and take its
       revised plan. Architects cannot edit files: get each changed section's
       full text and write it in yourself.
-    - **Testability lint**, one question per Success Criterion: could a reader of
+    - **Testability lint**, one question per Success Criteria line: could a reader of
       ONLY the plan decide it pass/fail (named command, output, or test)? A
       failure is UNDERSPECIFIED — resolve with the user like a `DESIGN GAP`, never
       left to the coder's reading. (Falsifiability is checked in step 16b.)
@@ -54,13 +54,13 @@
       the pre-implementation tree and prints `CHECK <n> RED|GREEN|BROKEN|ENV|UNPARSED|CLOSING`
       plus `FLAG` lines. Clean RED is good; GREEN, BROKEN, ENV or UNPARSED lets the coder
       pass with no check running. CLOSING items are listed, not run.
-      A `FLAG` is a criterion defect (a `pgrep -f` that matches its own shell, a count
+      A `FLAG` is a criteria defect (a `pgrep -f` that matches its own shell, a count
       differing from the plan's code), except `environment failure` (ENV): install the
       missing tool or version, set the variable, or start the refused service,
       then re-run first. Pass `--skip <n>` for each command
       that writes.
     - **Criteria that read a file or a diff**: open the file and confirm it holds
-      what the criterion looks for, and that the container or path is the one the
+      what the line looks for, and that the container or path is the one the
       phase changes. An `rg` over prose uses `-U` and `\s+`, or a wrapped phrase
       passes unseen.
 
@@ -88,7 +88,7 @@ these before Phase 7 and resolve every miss with the user like a `DESIGN GAP`.
       `= true` and a bare `NOT` before a helper call. Each one on a warehouse
       boolean is written `IS [NOT] TRUE` or wrapped in `COALESCE`, since a CDC
       flag can be NULL where the source says false.
-    - **Work the hooks will deny** — `rg` phase bodies and change lists (not just `**File**:` lines) for hook-protected directories.
+    - **Work the hooks will block** — `rg` phase bodies and change lists (not just `**File**:` lines) for hook-protected directories.
     - **Superseded deliverables** — check whether each phase's deliverable already landed on base while the spec was written. Re-building shipped work is a plan defect, not a merge conflict.
 
     STANDARD path: counts + names only; the rest run only on surfaces the architect flagged.
@@ -100,7 +100,7 @@ questions it refused to default.
 
     Do not write the list yourself, and do not ask the architect to. Then rerun
     `plan check` on the spec (and after every edit to the list): it fails an `AC<n>` that is not
-    that criterion's id; write `ticket AC<n>` for the ticket's number.
+    that AC's id; write `ticket AC<n>` for the ticket's number.
 
     **Open the walk with a read-back.** In 15 lines or fewer, say what the
     system will do after this ticket, in the ticket owner's words: what goes in,
@@ -111,6 +111,6 @@ questions it refused to default.
     **Then walk the draft with the user and take strikes and corrections.** They
     hold authority over every line: put damage-path questions to them in ONE turn — policy is the ticket-owner's call, never defaulted; "out of scope" is an answer (log under `## Direction & Constraints`); silence is not. **No Phase 7 before they respond.**
 
-    **Coverage sweep, after the user signs off the list.** For each behavioral criterion, name the phase whose `#### Automated Verification:` will produce a test for it. Prose text the LLM reads counts as behavior. A criterion that only a `rg` check, a manual step or nothing covers gets one of two fixes: add a test-verified line to the owning phase, or move the criterion to `## Manual only` with its reason. Report it as `coverage: <n> mapped, <m> fixed of <total>`.
+    **Coverage sweep, after the user signs off the list.** For each behavioral AC, name the phase whose `#### Automated Verification:` will produce a test for it. Prose text the LLM reads counts as behavior. An AC that only a `rg` check, a manual step or nothing covers gets one of two fixes: add a test-verified line to the owning phase, or move the AC to `## Manual only` with its reason. Report it as `coverage: <n> mapped, <m> fixed of <total>`.
 
 Plan saved. Go to Phase 6.5 (fresh-eyes review + planning-lane log row) — carry `gaps` and `falsified` forward.

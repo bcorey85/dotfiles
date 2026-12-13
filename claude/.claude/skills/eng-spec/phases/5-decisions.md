@@ -1,8 +1,7 @@
 # Phase 5: Design resolution — one recommendation list, drill-downs on request, logged as it lands
 
-## Open the ledger first (mechanical — no thinking, no asking)
+## Open the ledger first
 
-**Do this before the first design question leaves your mouth.**
 
 11. **`Write` `03-decisions.md`** (append, if the walkthrough created it) into
     the task directory, from the architect briefs — every decision point and open
@@ -25,7 +24,7 @@
 
     ## Direction & Constraints
 
-    <!-- NOT-a-decision context: user constraints, ruled-out directions, corrected ticket premises. Compaction's first casualties, captured nowhere else. -->
+    <!-- NOT-a-decision context: user constraints, ruled-out directions, corrected ticket premises. -->
     ```
 
     Items are ADD-ONLY: a decision that surfaces mid-conversation gets appended to
@@ -48,6 +47,7 @@
 
     - Never batch decisions into a table.
     - No real alternative = constraint: record it under `## Direction & Constraints`.
+    - A ruled word is logged as a word ruling (`_shared/plan-format.md`).
     - A rejection that only narrows scope needs the user's explicit sign-off.
     - A choice that leaves credentials or data alive past the user's removal intent: state it in security terms, and it needs the user's explicit sign-off.
 
@@ -81,20 +81,20 @@
         a recommendation you hold weakly. Say why in the line.
       - Never present an open question that has no recommendation as if it had
         one; mark it `needs answer from <who>`.
-    - End with: "Name numbers to dig into, or say approve the rest."
+    - End with: "Name numbers to dig into, or say accept the rest."
     - **Drill-down, per item the user names:** what the decision is and why it is
       live, every option with its real cost and what it makes worse, your
       recommendation stated last.
     - Several drill-downs named at once → one message, one section each.
     - Expect a question back, not a choice; follow it freely. Wait after each
       drill-down.
-    - **"Approve the rest"** approves every recommendation the user has not named,
+    - **"Accept the rest"** accepts every recommendation the user has not named,
       except ⚠ lines: each ⚠ line needs its own explicit yes.
-    - Log each approved item as its own four-field block (step 13); its Reasoning
-      names the user, the date, and that the user approved the recommendation from
+    - Log each accepted item as its own four-field block (step 13); its Reasoning
+      names the user, the date, and that the user accepted the recommendation from
       the list.
     - **Split the check out of the decision.** A claim shaped like _"we know X because we looked at Y"_ is its own queue item — its own line in the list, never a subordinate clause.
     - **Scope gate (blocking).** A decision that would add a migration, index,
       table, endpoint, or dependency the ticket did not imply: mark it ⚠ with the
-      cost. Scope is the ticket-owner's call, so a batch approval never covers it.
+      cost. Scope is the ticket-owner's call, so a batch ruling never covers it.
     - No spec, no finalization until every queue line in `03-decisions.md` is ticked — the completeness test is mechanical, not "feels finished".

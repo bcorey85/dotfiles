@@ -12,8 +12,7 @@ Because the diff is taken against `merge-base(base_ref, HEAD)`:
 
 State: `~/.claude/state/review-gate/credits.json` (`reviewed_tree.review_gate_dir()`).
 
-CLI:
-  review_credit.py record <repo> [--base REF] [--by LABEL] [--committed]
+CLI (checks credit without writing credit records):
   review_credit.py check  <repo> [--base REF] [--worktree]
 """
 import argparse
@@ -296,7 +295,16 @@ def whole_branch_base_ref(top, base_ref, timeout=GIT_TIMEOUT_SECONDS, default_re
     return default_ref
 
 
-def write_credit(repo_dir, *, base_ref=None, by="review", target=None, review=None, timeout=GIT_TIMEOUT_SECONDS):
+def is_credit_label(row):
+    """Explicit CLI labels and the built-in writers' legacy labels, not arbitrary session ids."""
+    by = row["by"]
+    if row.get("by_label") is True:
+        return True
+    return by in {"review", "review-loop", "review-core", "agy", "claude"} or by.startswith("review-driver/")
+
+
+def write_credit(repo_dir, *, base_ref=None, by="review", target=None, review=None, timeout=GIT_TIMEOUT_SECONDS,
+                 by_label=False):
     """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None.
     A narrow review stores its merge-base sha as `base_ref`, so the row resolves after git prunes the folded base.
     `review` ({scope, reviewers}) names the loop's scope and the reviewers that ran, an empty list included."""
@@ -322,6 +330,8 @@ def write_credit(repo_dir, *, base_ref=None, by="review", target=None, review=No
         "fingerprint": computed.fingerprint,
         "merge_base": computed.merge_base,
     }
+    if by_label:
+        record["by_label"] = True
     if review is not None:
         record["review"] = review
     store_path = credit_store_path()
@@ -393,14 +403,8 @@ def check_credit(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_
 
 
 def _build_parser():
-    parser = argparse.ArgumentParser(description="Record or check harness-agnostic merge-base review credit.")
+    parser = argparse.ArgumentParser(description="Check harness-agnostic merge-base review credit.")
     sub = parser.add_subparsers(dest="command", required=True)
-
-    rec = sub.add_parser("record", help="Record review credit for a repo.")
-    rec.add_argument("repo", help="Path inside the git repository.")
-    rec.add_argument("--base", default=None, help="Base ref (default: origin/HEAD or master/main).")
-    rec.add_argument("--by", default="review", help="Label of the writer (e.g. review-core, agy, claude).")
-    rec.add_argument("--committed", action="store_true", help="Fingerprint HEAD instead of the working tree.")
 
     chk = sub.add_parser("check", help="Check whether a repo's code paths match a recorded review credit.")
     chk.add_argument("repo", help="Path inside the git repository.")
@@ -411,15 +415,6 @@ def _build_parser():
 
 def main(argv=None):
     args = _build_parser().parse_args(argv)
-    if args.command == "record":
-        target = "HEAD" if args.committed else None
-        recorded = write_credit(args.repo, base_ref=args.base, by=args.by, target=target)
-        if recorded is None:
-            print(json.dumps({"recorded": False}))
-            return 1
-        print(json.dumps({"recorded": True, "credit": recorded}, sort_keys=True))
-        return 0
-
     target = None if args.worktree else "HEAD"
     result = check_credit(args.repo, base_ref=args.base, target=target)
     payload = {"status": result.status, "problem": result.problem, "credit": result.record}

@@ -1,6 +1,6 @@
-"""lane_sessions.py: the lane sessions a session started. Two optional sources: the lane entries whose `orchestrator` is
-the session (`lane_entries.all_entries`), and the branches of the `herdr-worktree` calls in the session's own
-transcript. A session with no lane gives none, and works with no lanes folder and no git.
+"""lane_sessions.py: the lane sessions a session started. Two optional sources: the lane entries whose
+`orchestrator` key is the session (`lane_entries.all_entries`), and the branches of the `herdr-worktree` calls in the
+session's own transcript. A session with no lane gives none, and works with no lanes folder and no git.
 
 A lane session of a branch is a top-level transcript that is no subprocess child, with an mtime after the call or the
 entry's start, whose first `gitBranch` within the first BRANCH_SEARCH_BYTES is the branch. A session forked from the

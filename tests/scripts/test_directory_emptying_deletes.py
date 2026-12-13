@@ -2,6 +2,7 @@
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -57,6 +58,17 @@ class EmptiedDirectoriesTest(unittest.TestCase):
     def test_the_last_file_of_a_folder_empties_it(self):
         (self.folder / "a").unlink()
         self.assertEqual(self.emptied("rm d/b"), [str(self.folder)])
+
+    def test_the_only_untracked_file_of_the_branch_own_plan_folder_empties_nothing(self):
+        repo = self.root / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        subprocess.run(["git", "checkout", "-q", "-b", "fix/test-lane"], cwd=repo, check=True)
+        plan_folder = repo / "docs" / "plans" / "test-lane"
+        plan_folder.mkdir(parents=True)
+        (plan_folder / "00-ticket.md").write_text("x")
+
+        self.assertEqual(self.emptied("rm docs/plans/test-lane/00-ticket.md", directory=repo), [])
 
     def test_a_recursive_rm_is_left_to_the_recursive_delete_gate(self):
         for command in ("rm -r d", "rm -rf d", "rm -R d", "rm --recursive d", "rm -fr d/a d/b", "rm d/a d/b -r"):

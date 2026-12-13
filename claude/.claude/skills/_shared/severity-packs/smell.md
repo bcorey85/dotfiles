@@ -14,7 +14,7 @@ for every duplication claim. No count and no citation means no finding.
   sits at two sites that already disagree, or at three or more sites; or a block of 8 lines or more is copied.
 - smell:S2 The diff writes again what an existing helper already does. The finding names the helper's `file:line`.
 - smell:S3 Dead weight with zero references outside tests: an export, a param, a branch, an import, or a
-  sub-expression that cannot change the result; a guard with a named reason it can never fire.
+  sub-expression that cannot change the result; a guard with a named reason it can never fire. That reason must cite the called code's contract (`file:line`) showing the call does not need the guard, and a transaction, lock or permission check around a call into code that requires one is not S3.
 - smell:S4 Misplaced logic, where the fix is a mechanical move: business logic in a handler or component; a
   plain-value helper inside a feature module; or one new function doing several jobs.
 - smell:S5 A new name misleads about what the thing does, or breaks the vocabulary of its siblings.

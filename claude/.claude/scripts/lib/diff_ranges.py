@@ -6,6 +6,7 @@ import re
 
 HUNK_HEADER = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 NEW_FILE_HEADER = re.compile(r"^\+\+\+ (?:b/)?(.+?)(?:\t.*)?$")
+OLD_FILE_HEADER = re.compile(r"^--- (?:a/)?(.+?)(?:\t.*)?$")
 # Lines either side of a changed run that still count as inside it.
 RANGE_SLACK = 3
 

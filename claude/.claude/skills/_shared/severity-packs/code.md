@@ -18,7 +18,7 @@ Check the core must-fix rules first, then these, then the core should-fix rules.
   history, and you confirm a bounded form exists that does less: an unindexed filter, an unbounded scan, a synchronous walk or spawn.
 - code:S2 A verification, timing or parity script that is not a mandatory check passes on zero samples, zero
   rows or skipped labels.
-- code:S3 A new file that no plan step or criterion asks for, or a new doc that repeats a sibling doc or the code.
+- code:S3 A new file that no phase or AC asks for, or a new doc that repeats a sibling doc or the code.
 - code:N Perf nobody measured, and a style choice no written rule covers.
 ## drop_floor
 Never graded: code the diff did not add or change; a guess with no traced path ("might", "potential");

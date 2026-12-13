@@ -149,9 +149,9 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         write_findings(fpath, [ask_item])
         _, rec, _ = run_core("record", "--state", state, "--in", fpath)
         ask_id = rec["next"]["asks"][0]["id"]
-        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "reject", "--reason", "no")
+        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--ruling", "reject", "--reason", "no")
         self.assertEqual(ruled["next"]["action"], "done")
-        _, overturned, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "accept", "--reason", "ok")
+        _, overturned, _ = run_core("rule", "--state", state, "--id", ask_id, "--ruling", "accept", "--reason", "ok")
         self.assertEqual(overturned["next"]["action"], "fix")
         self.assertEqual(overturned["next"]["fixes"][0]["id"], ask_id)
 
@@ -812,13 +812,13 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
 
     def test_reject_after_round_cap_keeps_the_cap_reason(self):
         state, ask_id = self.capped_loop_with_open_ask()
-        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "reject", "--reason", "no")
+        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--ruling", "reject", "--reason", "no")
         self.assertEqual(ruled["next"]["action"], "done")
         self.assertEqual(ruled["next"]["reason"], "max_rounds_reached")
 
     def test_accept_after_round_cap_applies_the_fix_and_keeps_the_cap_reason(self):
         state, ask_id = self.capped_loop_with_open_ask()
-        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "accept", "--reason", "yes")
+        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--ruling", "accept", "--reason", "yes")
         self.assertEqual(ruled["next"]["action"], "fix")
         self.assertEqual(ruled["next"]["fixes"][0]["id"], ask_id)
         with open(state, encoding="utf-8") as handle:
@@ -849,13 +849,13 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         with open(state, encoding="utf-8") as handle:
             findings = json.load(handle)["findings"]
         ask_id = next(item["id"] for item in findings if item["title"] == "Floats?")
-        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--decision", "accept", "--reason", "yes")
+        _, ruled, _ = run_core("rule", "--state", state, "--id", ask_id, "--ruling", "accept", "--reason", "yes")
         self.assertEqual(ruled["next"]["action"], "done")
         self.assertEqual(ruled["next"]["reason"], "check_still_failing")
 
     def test_skipped_accepted_ask_after_the_cap_still_ends_max_rounds_reached(self):
         state, ask_id = self.capped_loop_with_open_ask()
-        run_core("rule", "--state", state, "--id", ask_id, "--decision", "accept", "--reason", "yes")
+        run_core("rule", "--state", state, "--id", ask_id, "--ruling", "accept", "--reason", "yes")
         skips = os.path.join(os.path.dirname(state), "skips.json")
         write_text(skips, json.dumps({"skipped": {ask_id: "SKIPPED: not needed"}}))
         _, ver, _ = run_core("verify", "--state", state, "--skipped", skips)

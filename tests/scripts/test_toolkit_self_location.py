@@ -72,8 +72,6 @@ ALLOWED_HITS = [
     ("scripts/gates/git_discipline_gate.py", "{script_name} runs only as `python3 ~/.claude/scripts/tools/", PRINTED),
     ("scripts/lib/suites_on_github.py", "python3 ~/.claude/scripts/tools/push_branch.py {quoted}", PRINTED),
     ("scripts/lib/verifier_rows.py", "python3 ~/.claude/scripts/tools/queue_ticket.py", PRINTED),
-    ("scripts/telemetry/log-escape", "Run the ratchet (", PRINTED),
-    ("scripts/telemetry/log-escape", "Pick the label from", PRINTED),
     ("skills/refactor/scripts/flow_common.py", "RUN_ROW_WRITER = ", PRINTED),
     ("skills/refactor/scripts/simplify_flow.py", "GROWTH_COMMAND = ", PRINTED),
     ("scripts/telemetry/log_agent_usage.py", "os.path.join(os.environ.get", DATA_FILE + ", name on the next line"),

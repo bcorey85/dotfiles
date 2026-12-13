@@ -70,11 +70,13 @@ opencode/.config/opencode/bun.lock
 pi/.pi/agent/npm/
 pi/.pi/agent/auth.json
 pi/.pi/agent/sessions/
+pi/.pi/agent/missions/
 pi/.pi/agent/bin/
 pi/.pi/agent/install/
 pi/.pi/agent/models-store.json
 pi/.pi/agent/pi-subagents/
 pi/.pi/agent/extensions/pi-permission-system/logs/
+pi/.pi/agent/powerline-footer/inbox.jsonl
 
 .DS_store
 

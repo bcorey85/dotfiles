@@ -73,6 +73,8 @@ PYTEST_VALUE_OPTIONS = {
     "-c", "--config-file", "--maxfail", "-o", "--override-ini", "--tb", "--color", "--code-highlight",
     "--junitxml", "--junit-xml", "--junit-prefix", "--durations", "--durations-min", "--rootdir", "--basetemp",
     "--log-level", "--log-file", "--log-file-level", "--log-format", "--capture", "-r", "-p",
+    "--log-cli-level", "--log-cli-format", "--log-cli-date-format", "--log-date-format", "--log-file-format",
+    "--log-file-date-format", "--log-auto-indent", "--show-capture", "--verbosity",
 }
 UNITTEST_PREFIX = ["python", "-m", "unittest"]
 UNITTEST_NAME_FILTER_OPTIONS = ("-k",)

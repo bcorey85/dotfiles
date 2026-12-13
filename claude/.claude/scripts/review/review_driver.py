@@ -19,7 +19,6 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder)
 import code_wait
 import coder_report
 import format_files
-import full_check
 import full_check_receipt
 import harness_call
 import loop_credit
@@ -252,14 +251,6 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     return last_next
 
 
-def refuse_unscoped_check(repo, check_cmd, scope, state_path, resume):
-    if not scope:
-        return
-    saved = review_core.load_state(state_path) if resume and os.path.isfile(state_path) else {}
-    command = check_cmd or saved.get("check_cmd")
-    if command and not full_check.is_builtin_targeted_check(command):
-        sys.exit("review_driver: scoped reviews need a targeted check; use --full-check for targeted routing")
-
 
 def start_action(
     harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None,
@@ -270,7 +261,6 @@ def start_action(
     `scope` are given). Refuses a checkout another live session holds: its edits would
     join the scope, and a fix pass or a put-back would revert them."""
     exit_if_checkout_held(repo)
-    refuse_unscoped_check(repo, check_cmd, scope, state_path, resume)
     if resume and os.path.isfile(state_path):
         format_review_files(repo, state_path)
         resume_args = ["check-final", "--state", state_path]
@@ -592,7 +582,7 @@ def parse_args(argv):
     )
     parser.add_argument("--state", required=True)
     check_group = parser.add_mutually_exclusive_group()
-    check_group.add_argument("--check", default=None)
+    check_group.add_argument("--check", default=None, help="custom verification command for an unscoped run")
     check_group.add_argument(
         "--full-check",
         action="store_true",
@@ -703,7 +693,9 @@ def main(argv=None):
     saved = review_core.load_state(state_path) if resume else {}
     scope = saved.get("review_scope") if resume else args.scope
     check_cmd = args.check
-    if args.full_check and scope:
+    if scope:
+        if args.check:
+            sys.exit("review_driver: scoped reviews derive their targeted check; omit --check")
         check_cmd = full_check_command(repo, state_path, saved.get("base_commit", base),
                                        saved.get("plan", plan), saved.get("phase_name", args.phase), None,
                                        targeted=True)

@@ -450,7 +450,9 @@ def scoped_whole_step(words):
     program = os.path.basename(words[0])
     if program == "go" and check_scope.step_runs_tests(words):
         return check_scope.WHOLE_GO_MODULE in words and not check_scope.runner_names_part_of_suite(words)
-    if program in check_scope.RUNNER_VALUE_FLAGS and check_scope.step_runs_tests(words):
+    runs_named_runner = (program in {"rspec", "phpunit", "bats"}
+                         or (program == "dotnet" and words[1:2] == ["test"]))
+    if program in check_scope.RUNNER_VALUE_FLAGS and (runs_named_runner or check_scope.step_runs_tests(words)):
         return not check_scope.runner_names_part_of_suite(words)
     has_package = any(word in {"-p", "--package"} or word.startswith("--package=") for word in words)
     return (program == "cargo" and "--all-targets" in words and not has_package

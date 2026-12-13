@@ -661,17 +661,6 @@ def targeted_exit(result):
     return 1
 
 
-def is_builtin_targeted_check(command):
-    """A scoped scripted review may run only the targeted runner it builds itself."""
-    steps = shell_command.split_command_steps(command)
-    if len(steps) != 1:
-        return False
-    words = shell_command.closed_segment_words(command) or []
-    if "--" in words:
-        words = words[:words.index("--")]
-    return words[:2] == [sys.executable, str(pathlib.Path(__file__).resolve())] and "--targeted" in words[2:]
-
-
 def targeted_setup_failed(check):
     if check["exit_code"] != 2:
         return False

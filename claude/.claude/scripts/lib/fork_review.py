@@ -1,37 +1,11 @@
 """fork_review.py: whether a code-fork that dispatched a coder for a phase finished that phase's review, or stopped
 before the phase ended with an explicit incomplete stop.
 
-The fork's own transcript decides which calls ran and what they printed; the run folder is never read. The transcript
-is split into phase segments at each phase_start.py or code_phase.py start call that follows a segment needing no
-review or already reviewed (a transcript with no such call is one segment). A segment that holds a coder dispatch is
-reviewed when one of these comes after its first coder dispatch:
-- an incomplete stop: a Write of `stop.md` in a `code-phase` folder of a git dir, whose result is no error, whose text
-  does not open with a phase-complete line, and which holds a reason and a `To go on:` line;
-- the finished prose loop: for a phase started with `phase_start.py --phase <plan> <N>`, a `plan_edit.py tick` of
-  Phase <N> (the tick runs its own review check); for a planless phase, a `full_check.py --targeted` call followed by
-  a phase_change_file.py call with no error result, or no diff against the phase base;
-- the review driver of the scripted loop (`starts_review`, or a code_phase.py after-coder call whose output says the
-  driver started), kept while that loop is still watched.
-A tick coder dispatched after the review comes after the first coder dispatch, so it needs no second review.
-The last segment is the phase the work tree belongs to, so for it the tree is read too (`last_segment_gaps`): the plan
-marks Phase <N> done, or for a planless phase the latest targeted-check evidence covers the tree as it stands; and when
-the tree changed a test file against the phase base (the `--base` of the phase's targeted check, else HEAD), a
-test-reviewer report came back after the coder. No script output is matched: the tick shows in the plan, the check in
-its receipt.
-
-Fails open: a transcript that is missing, cannot be read, or belongs to another agent type is never judged, and a torn
-line is skipped. `missing_review_reason` has two callers; this module never checks the event name:
-- gates/turn_end_gate.py checks for SubagentStop (the final text reply of a fork) before it calls;
-- code/coder_gate.py `hook` checks no event name: its settings.json registration on the SubagentHandback matcher
-  limits it to PreToolUse SubagentHandback (a fork that ends through the hand-back).
-Both checks read the fork through `read_hook_fork`, which reads a transcript once per process, so the two calls of a
-SubagentStop or of a SubagentHandback share one `read_fork_review` parse.
-lib/fork_close_pass.py also uses `transcript_path_of`.
-
-Fields each event supplies: PreToolUse SubagentHandback `agent_type` and `agent_transcript_path` are `exercised`
-(test_open_child_gate.py, test_coder_gate.py). The SubagentStop field names come from no captured event; when the event
-lacks `agent_type` the agent's meta file (`agentType`) names it, and when it lacks `agent_transcript_path` the path is
-read from the session transcript and the agent id."""
+`missing_review_reason` returns REASON with what is missing, or None; `review_gaps` returns the list of what is
+missing. A phase counts as reviewed on a finished review or an incomplete stop, read from the code-fork's own
+transcript; the last phase's work tree is read too. It fails open: a transcript that is missing, unreadable or
+another agent's is never judged. gates/turn_end_gate.py (SubagentStop) and code/coder_gate.py `hook` (SubagentHandback)
+call it, and neither checks the event name here."""
 import dataclasses
 import os
 import pathlib
@@ -207,7 +181,9 @@ def placed_script_calls(command, cwd, script_name):
     placed = shell_steps.placed_commands(command, cwd or "/", skip_unread=True, on_unread=lambda _step: None)
     for placed_command in placed:
         folder = placed_command.directory
-        known = {**assigned, "PWD": folder} if folder else assigned
+        known = {**assigned, "HOME": os.environ.get("HOME", "")}
+        if folder:
+            known["PWD"] = folder
         words = [expand_assigned(word, known) for word in placed_command.words]
         for index, word in enumerate(words):
             if word_names_command(word, script_name):
@@ -229,7 +205,7 @@ def full_output(record, preview):
 
 
 class ForkReader:
-    """Reads a fork transcript line by line into phase segments."""
+    """Reads a code-fork transcript line by line into phase segments."""
 
     def __init__(self):
         self.segments = [Segment()]
@@ -268,8 +244,9 @@ class ForkReader:
         if not isinstance(command, str):
             return
 
-        # A phase_start.py call opens a new phase only after a phase that needs no review or got one: a fork also calls
-        # it mid-phase to read the run state, and a resumed fork's tick coder comes before its first call.
+        # A phase_start.py call opens a new phase only after a phase that needs no review or got one: a code-fork
+        # also calls it mid-phase to read the run state, and a resumed code-fork's tick coder comes before its first
+        # call.
         start_calls = script_call_arguments(command, PHASE_START_SCRIPT)
         phase_calls = script_call_arguments(command, PHASE_SCRIPT)
         starts_phase = start_calls or any(call[:1] == [PHASE_START_VERB] for call in phase_calls)
@@ -293,7 +270,7 @@ class ForkReader:
         """The prose loop's end of a phase: its targeted check, the change-file check and the tick."""
         for call, folder in placed_script_calls(command, cwd, PLAN_EDIT_SCRIPT):
             if call[:1] == [TICK_VERB] and len(call) >= 2:
-                plan = os.path.join(folder or segment.repo or "", call[1])
+                plan = os.path.join(folder or segment.repo or "", os.path.expanduser(call[1]))
                 segment.ticks.append(Tick(line_number, plan, call[2] if len(call) >= 3 else None))
         for call, folder in placed_script_calls(command, cwd, FULL_CHECK_SCRIPT):
             if TARGETED_FLAG in call:
@@ -335,7 +312,7 @@ class ForkReader:
             segment.review_wait_lines.append(line_number)
 
     def take_test_reviewer_result(self, segment, line_number, text):
-        """A foreground dispatch's result is its report; a background launch's report comes later as an agent
+        """A foreground dispatch's result is its report; a background dispatch's report comes later as an agent
         message from the agent id it names."""
         launched = loop_transcript.AGENT_ID.search(text) if loop_transcript.ASYNC_LAUNCH in text else None
         if launched is None:
@@ -364,8 +341,8 @@ class ForkReader:
 
 
 def read_fork_review(transcript_path):
-    """The ForkReview of a fork transcript, read in one pass, with whether the fork's own calls include a Skill call
-    of /close-branch. A transcript whose first record is not the /code skill
+    """The ForkReview of a code-fork transcript, read in one pass, with whether the code-fork's own calls include a
+    Skill call of /close-branch. A transcript whose first record is not the /code skill
     text is not a code run and is not read further."""
     reader = ForkReader()
     seen_first_record = False
@@ -498,7 +475,7 @@ def last_segment_gaps(segment):
 
 
 def review_gaps(fork_review):
-    """What keeps the fork's phases from counting as reviewed; empty when every phase is."""
+    """What keeps the code-fork's phases from counting as reviewed; empty when every phase is."""
     *earlier, last = fork_review.segments
     if not all(segment_reviewed(segment) for segment in earlier):
         return ["an earlier phase of this run has no review after its coder"]
@@ -506,7 +483,7 @@ def review_gaps(fork_review):
 
 
 def transcript_path_of(hook):
-    """The fork's transcript path from the event, None when the event names no way to find it."""
+    """The code-fork's transcript path from the event, None when the event names no way to find it."""
     names_agent_path = hook.get("agent_transcript_path")
     names_session_path = hook.get("transcript_path") and hook.get("agent_id")
     if not names_agent_path and not names_session_path:

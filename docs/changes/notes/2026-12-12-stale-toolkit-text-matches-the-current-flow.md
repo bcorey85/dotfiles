@@ -33,7 +33,7 @@ The prompt audit and its second opinion, each line checked against the file it n
 
 ## Result
 
-Text only. The eng-spec tree is at 8,698 of 8,700 words.
+Text only. The eng-spec tree is at 8,698 of 8,700 words by `spec_budget_gate.py`'s count.
 
 ## Watch
 

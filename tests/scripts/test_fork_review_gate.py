@@ -433,8 +433,8 @@ class ForkReviewGateTests(unittest.TestCase):
         reports = {
             "no reviewer": ([], False),
             "foreground report": ([ft.result_record("toolu_review", "No findings.")], True),
-            "background launch with no report": ([launched], False),
-            "background launch then its report": ([launched, delivered], True),
+            "background dispatch with no report": ([launched], False),
+            "background dispatch then its report": ([launched, delivered], True),
         }
         for label, (results, passes) in reports.items():
             with self.subTest(label=label):
@@ -479,6 +479,32 @@ class ForkReviewGateTests(unittest.TestCase):
         self.assertEqual(0, ran.returncode, ran.stdout + ran.stderr)
 
         self.assert_passes(self.run_gate())
+
+    def test_a_change_note_filed_after_the_targeted_check_still_passes_a_planless_phase(self):
+        self.make_repo(phase_done=False)
+        repo = str(self.repo)
+        check = (f"python3 {toolkit_paths.REVIEW_DIR / 'full_check.py'} {repo} --log {self.root / 'check.log'} "
+                 "--targeted --base HEAD")
+        subprocess.run([sys.executable, "-B", *check.split()[1:]], capture_output=True, text=True, check=True,
+                       cwd=repo)
+        records = [ft.tool_record("Bash", {"command": "python3 ~/.claude/scripts/code/phase_start.py --new-run"},
+                                  "toolu_start", repo),
+                   ft.coder_record(),
+                   ft.tool_record("Bash", {"command": check}, "toolu_check", repo),
+                   ft.tool_record("Bash", {"command": "python3 ~/.claude/scripts/code/phase_change_file.py"},
+                                  "toolu_change", repo),
+                   ft.result_record("toolu_change", "filed a change note")]
+        self.write_records(ft.skill_record(), *records, ft.text_record())
+        notes = self.repo / "docs" / "changes" / "notes"
+        notes.mkdir(parents=True)
+        (notes / "2026-12-12-a-change.md").write_text("---\ntitle: a change\n---\n")
+
+        self.assert_passes(self.run_gate())
+
+        fork_review.HOOK_FORK_READS.clear()
+        (self.repo / "app.py").write_text("print(2)\n")
+
+        self.assert_sent_back(self.run_gate())
 
     def in_process_hook(self):
         return {"agent_type": "code-fork", "agent_id": AGENT_ID, "agent_transcript_path": str(self.transcript)}

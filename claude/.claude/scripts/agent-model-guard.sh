@@ -70,8 +70,7 @@ if [[ "$model" == *opus* ]]; then
   shopt -u nocasematch
   {
     echo "[agent-model-guard] BLOCKED: Agent call sets model containing 'opus' at the call site."
-    echo "Call-site Opus is forbidden. The only legitimate way to run a subagent on Opus"
-    echo "is a 'model: opus' line in the agent file's own frontmatter."
+    echo "Call-site Opus is forbidden."
     echo "Use 'haiku' (read-only/lookup) or 'sonnet' (fan-out implementation) at the call site."
   } >&2
   reason="Agent call sets model containing 'opus' at the call site, and call-site opus is forbidden. Dispatch again with no model, so the agent file's own pin applies, or with model 'sonnet' or 'haiku'."
@@ -123,11 +122,9 @@ fi
   echo "No 'model:' frontmatter was found in the agent file (or the agent file does not exist)."
   echo "Without a pin the subagent inherits the dispatching session's model — silently running Opus"
   echo "when dispatched from an Opus session."
-  echo "Either:"
-  echo "  - Add 'model: <opus|sonnet|haiku>' to the agent file's frontmatter, OR"
-  echo "  - Pass an explicit model at the call site:"
-  echo "      model: \"haiku\"  - read-only / lookup work"
-  echo "      model: \"sonnet\" - fan-out implementation or analysis"
+  echo "Pass an explicit model at the call site:"
+  echo "  model: \"haiku\"  - read-only / lookup work"
+  echo "  model: \"sonnet\" - fan-out implementation or analysis"
 } >&2
 reason="Agent call to subagent_type='${subagent}' has no model pin: its agent file has no 'model:' line, or there is no agent file, so it would run on the dispatching session's model. Dispatch again with an explicit model: 'haiku' for read-only lookups, 'sonnet' for implementation or analysis."
 deny "$reason"

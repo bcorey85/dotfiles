@@ -14,7 +14,7 @@ test: "tests/scripts/test_fork_write_scope.py::ResumeReviewTest.test_a_corrupt_r
 
 ## Change
 
-`code/resume_review_gate.py` checks for a review state file (`review-loop.md`, `review-core-state.json`) newer than the record before it gives up on an unreadable `resume.json`, using the record file's own time in place of its `at`. The record is never trusted or deleted. The deny texts of `gates/fork_write_scope.py`, `review/open_child_gate.py` and `gates/wait_loop_gate.py` no longer name `review_driver.py` or `code_phase.py after-coder`: they name the prose review loop, waiting on each child with `code_wait.py agent`, and the coder's hand-back gate after the phase coder.
+`code/resume_review_gate.py` checks for a review state file (`review-loop.md`, `review-core-state.json`) newer than the record before it gives up on an unreadable `resume.json`, using the record file's own time in place of its `at`. The record is never trusted or deleted. The block texts of `gates/fork_write_scope.py`, `review/open_child_gate.py` and `gates/wait_loop_gate.py` no longer name `review_driver.py` or `code_phase.py after-coder`: they name the prose review loop, waiting on each child with `code_wait.py agent`, and the coder's hand-back gate after the phase coder.
 
 ## Evidence
 
@@ -22,7 +22,7 @@ The second review traced the dead end: the gate honored a legacy `loop-dir` befo
 
 ## Result
 
-A corrupt record with a newer `review-loop.md` allows the stop; with an older one it still denies. 29 fork-write-scope tests pass.
+A corrupt record with a newer `review-loop.md` allows the stop; with an older one it still blocks. 29 fork-write-scope tests pass.
 
 ## Watch
 

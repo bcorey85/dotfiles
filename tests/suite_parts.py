@@ -11,7 +11,11 @@ import re
 import sys
 import time
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "claude" / ".claude" / "scripts" / "lib"))
+_REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+_LIB_DIR = _REPO_ROOT / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib"
+if not _LIB_DIR.is_dir():
+    _LIB_DIR = _REPO_ROOT / "claude" / ".claude" / "scripts" / "lib"
+sys.path.insert(0, str(_LIB_DIR))
 import parallel_tests
 import script_utils
 

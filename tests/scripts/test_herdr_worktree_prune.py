@@ -28,7 +28,15 @@ HERDR_WORKTREE_PRUNE = pathlib.Path(
     os.environ.get("HERDR_WORKTREE_PRUNE")
     or (pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin" / "herdr-worktree-prune")
 )
-LANES_CLI = pathlib.Path(__file__).resolve().parents[2] / "claude" / ".claude" / "scripts" / "tools" / "lanes.py"
+LANES_CLI = (
+    pathlib.Path(__file__).resolve().parents[2]
+    / "agent-toolkit"
+    / "claude"
+    / ".claude"
+    / "scripts"
+    / "tools"
+    / "lanes.py"
+)
 REAL_GIT = shutil.which("git")
 
 # State lives in $STATE_DIR: workspaces.json and agents.json are the answers; `fail` makes every call fail, `garbage`

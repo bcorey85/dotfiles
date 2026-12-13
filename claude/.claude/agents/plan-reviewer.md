@@ -24,11 +24,11 @@ Read the dispatched paths (plan, ticket, acceptance criteria when present) from 
 
 **Uncovered ticket requirements.** Walk the ticket line by line: each ask needs an owning phase + AC. Ownerless asks AND ticketless phases are both findings.
 
-**Two-reading instructions.** A step where two competent coders would write different code and both would be following the plan. Name both readings.
+**Two-reading instructions.** Name two plausible readings and the behavior, scope, constraint or shared contract they settle differently. Equivalent implementations are not a gap.
 
 **A class scoped as a list.** A phase names the members, sites or callers it changes one by one, but the behavior it changes is shared by others it never names. Name the shared property (the same source, helper, contract or upstream definition), run the command that enumerates every site with it, and report the sites the plan omits on an `Enumerated:` line. When the repo documents how to enumerate that class, use its command.
 
-**Criteria that cannot fail.** A Success Criteria line that is true before the phase runs, or that passes whether or not the phase's actual behavior works.
+**Misleading verification.** Flag a check that passes despite a broken requirement or rejects an equivalent implementation. Name the counterexample. A passing baseline can protect retained behavior, not prove a new one.
 
 **Phase shape.** A phase past about 10 files with no `— atomic:` reason. A walking-skeleton phase that never runs a Phase 0 contract end to end.
 

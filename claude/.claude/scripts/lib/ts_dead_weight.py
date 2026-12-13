@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """ts_dead_weight.py: dead exports and single-caller forwarding wrappers a branch adds to TS/JS code.
 
-Two checks over TS/JS files the branch adds or touches (excluding test and index barrel files):
+Two checks over non-test TS/JS source files the branch adds or touches:
   - dead-export: an `export function|const|let|var|class|type|interface|enum <name>` with no reference in any other
-    non-test TS/JS file.
+    non-test TS/JS file. Skip declarations in files with index names, but count references from them.
   - single-caller-forwarder: an added function/arrow whose body is a single forwarding call and that has exactly one
     call site across non-test TS/JS files.
 

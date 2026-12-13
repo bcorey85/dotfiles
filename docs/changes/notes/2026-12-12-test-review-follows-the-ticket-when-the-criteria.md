@@ -4,7 +4,7 @@ change_type: "changed"
 title: "Test review follows the ticket when the criteria file disagrees"
 description: "The test reviewer asks for the assertion the ticket requires, even when the source and criteria file agree on another value."
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T21:40:35-06:00"}
-seq: 56
+seq: 57
 kind: "structured"
 components: ["agent/test-reviewer"]
 evidence: ["rule meter"]

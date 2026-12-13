@@ -1176,16 +1176,23 @@ class EntrylessCloseTest(RealRepoCase):
         self.assertIn("known lanes:", result.stderr)
         self.assertIn("other-lane", result.stderr)
 
-    def test_entryless_close_of_a_worktree_of_a_bare_repo_refuses(self):
-        bare = self.root / "repo.git"
+    def test_entryless_close_of_a_worktree_of_a_bare_repo_succeeds(self):
+        project = self.root / "proj"
+        bare = project / ".bare"
+        project.mkdir()
         self.git(self.root, "clone", "--bare", str(self.root / "origin.git"), str(bare))
-        bare_worktree = self.root / "bare-fork"
+        self.git(bare, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        self.git(bare, "fetch", "origin")
+        self.git(bare, "remote", "set-head", "origin", "--auto")
+        (project / ".git").write_text("gitdir: ./.bare\n")
+        bare_worktree = project / "fork2"
         self.git(bare, "worktree", "add", str(bare_worktree), "-b", "fork2")
         self.workspace_on(bare_worktree)
 
         result = self.run_script("--close", str(bare_worktree))
 
-        self.assert_refused_changing_nothing(result, "is bare, missing or not a work tree")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(bare_worktree.exists())
 
     def test_entryless_failed_workspace_close_prunes_nothing(self):
         self.merge_fork()

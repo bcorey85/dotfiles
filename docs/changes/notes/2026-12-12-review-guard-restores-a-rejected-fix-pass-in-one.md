@@ -10,6 +10,7 @@ components: ["skill/review"]
 evidence: ["census"]
 watches: []
 test: ""
+asked: "2026-12-12: The user selected #523 to simplify stray_guard.py."
 queue: "523"
 ---
 

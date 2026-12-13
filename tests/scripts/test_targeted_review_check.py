@@ -53,5 +53,7 @@ class TargetedReviewCheckTest(unittest.TestCase):
         )
         completed = self.targeted("--plan", "plan.md", "--phase", "1")
         self.assertNotEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-        self.assertIn("no tests ran", self.log.read_text())
+        output = self.log.read_text()
+        self.assertIn("1 tests in 1 files, 0 failed", output)
+        self.assertIn("no tests ran", output)
         self.assertFalse((self.repo / ".git/full-check/targeted-evidence.jsonl").exists())

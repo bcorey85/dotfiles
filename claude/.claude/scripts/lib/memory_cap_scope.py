@@ -20,6 +20,7 @@ capped or not: a main session's tool call must run it with run_in_background so 
 of one or a few named test files is not one."""
 import os
 import re
+import shlex
 import shutil
 import sys
 import uuid
@@ -441,20 +442,28 @@ def foreground_full_suite(command):
 
 
 # Wrappers that run the next program in the folder the shell is in.
-def whole_verification_command(command, start_dir):
-    """Recognize repo verification wrappers as well as ordinary whole-check commands."""
+def scoped_whole_step(words):
     import check_scope  # pylint: disable=import-outside-toplevel
 
-    if check_scope.runs_whole_check(command, start_dir) or foreground_full_suite(command):
+    if step_is_full_suite(words):
         return True
-    for words in shell_command.resolved_command_words(command):
-        program = os.path.basename(words[0])
-        if (program in {"cargo", "go"} and check_scope.step_runs_tests(words)
-                and not check_scope.runner_names_part_of_suite(words)):
-            return True
-        if program == "cargo" and "--all-targets" in words and check_scope.runs_cargo_clippy(command):
-            return True
-    return False
+    program = os.path.basename(words[0])
+    if program == "go" and check_scope.step_runs_tests(words):
+        return check_scope.WHOLE_GO_MODULE in words and not check_scope.runner_names_part_of_suite(words)
+    if program != "cargo":
+        return False
+    if check_scope.step_runs_tests(words):
+        return not check_scope.runner_names_part_of_suite(words)
+    has_package = any(word in {"-p", "--package"} or word.startswith("--package=") for word in words)
+    return ("--all-targets" in words and not has_package
+            and check_scope.runs_cargo_clippy(shlex.join(words)))
+
+
+def whole_verification_command(command, start_dir):
+    """Recognize whole suites in both direct checks and resolved Make recipes."""
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    return check_scope.scanned_command(command, start_dir, extra_whole=scoped_whole_step).runs_whole()
 
 
 STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",

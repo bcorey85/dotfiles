@@ -438,7 +438,8 @@ def runs_only_ignored_tests(cargo_words):
 
 class CheckScan:
     # What a command line runs: the widest scope found, and the make recipe commands that run a whole suite.
-    def __init__(self):
+    def __init__(self, extra_whole=None):
+        self.extra_whole = extra_whole
         self.scope = "none"
         self.whole_recipes = []
         self.visited_depths = {}
@@ -563,7 +564,7 @@ def scan_words(simple_command, scan, assigned_names=frozenset()):
         scan_make(simple_command._replace(words=words), scan)
         return
 
-    scope = direct_check_scope(words, simple_command.cwd)
+    scope = "whole" if scan.extra_whole and scan.extra_whole(words) else direct_check_scope(words, simple_command.cwd)
     scan.note(scope)
     if scope == "whole" and simple_command.recipe:
         scan.whole_recipes.append((*simple_command.recipe, simple_command.written_command))
@@ -626,8 +627,8 @@ def scan_target(target_scan, target, depth):
         scan_command(recipe_command, directory, scan, depth, (target_scan.make_call, target))
 
 
-def scanned_command(command, cwd):
-    scan = CheckScan()
+def scanned_command(command, cwd, *, extra_whole=None):
+    scan = CheckScan(extra_whole)
     scan_command(command, cwd, scan)
     return scan
 

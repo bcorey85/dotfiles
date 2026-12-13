@@ -516,7 +516,7 @@ def cargo_commands(repo_dir, paths, derives_tests, *, targeted=False):
 
 def takes_listed_test_command(command, repo_dir):
     # A listed test command the gate can store: `coder_gate.py set` refuses one that runs a whole suite.
-    return check_scope.runs_tests(command) and not memory_cap_scope.whole_verification_command(command, str(repo_dir))
+    return check_scope.runs_tests(command) and not check_scope.runs_whole_check(command, str(repo_dir))
 
 
 def runs_cargo(command):
@@ -550,7 +550,8 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None, *, include_chang
         if package_dir is not None:
             by_package.setdefault(package_dir, []).append(path)
 
-    listed_tests = [command for command in listed if takes_listed_test_command(command, repo_dir)]
+    listed_tests = [command for command in listed if takes_listed_test_command(command, repo_dir)
+                    and not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
     listed_families = set().union(*(test_command_families(command) for command in listed_tests))
     derives_js_tests = include_changed_tests or not listed_families & {"js", UNKNOWN_FAMILY}
     derives_python_tests = include_changed_tests or not listed_families & {"python", UNKNOWN_FAMILY}
@@ -601,6 +602,14 @@ def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
     return commands, has_section
 
 
+def go_test_commands(repo_dir, paths):
+    """Use the current-package test command for each changed package inside a Go module."""
+    packages = dict.fromkeys((repo_dir / path).parent for path in paths
+                             if path.endswith(".go") and nearest_directory_with(repo_dir, path, "go.mod"))
+    return [crate_command("go test .", script_utils.directory_relative_to(repo_dir, package))
+            for package in packages]
+
+
 def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
     """Derive test and lint commands for the actual diff, without running a whole check."""
     from coder_gate import fill_files
@@ -609,6 +618,7 @@ def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
     commands, _ = plan_gate_commands(repo_dir, plan, phase, env, paths=paths)
     commands = filter(None, (fill_files(command, str(repo_dir), base=base) for command in commands))
     return [command for command in commands if not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
+    commands = list(dict.fromkeys([*commands, *go_test_commands(repo_dir, paths)]))
 
 
 

@@ -307,6 +307,10 @@ def standing_gate(repo, ci_run, log, setting_on):
 
     return ci_run, verdict
 
+def resolved_run_env(repo, env, targeted):
+    return env if targeted else gate_env.repo_check_env(repo, env=env)
+
+
 
 def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
         source=None, ci_run="", skipped=False, setting_skipped=False, setting_on=False, targeted=False):
@@ -370,7 +374,7 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
     if run_id:
         write_step_rows(repo, run_id, check_command)
 
-    env = gate_env.repo_check_env(repo, env=env)
+    env = resolved_run_env(repo, env, targeted)
     before = take(repo)
     exit_code = run_check_command_retrying_collision(repo, check_command, log, timeout, env, on_start)
 
@@ -609,6 +613,25 @@ def targeted_exit(result):
     return 1
 
 
+def targeted_setup_failed(check):
+    if check["exit_code"] != 2:
+        return False
+    return any(pathlib.Path(word).name == "full_check.py" and "--targeted" in words
+               for words in shell_command.resolved_command_words(check["cmd"]) for word in words[:2])
+
+
+def local_targeted_commands(repo, commands, source):
+    setting = suites_on_github.read_setting(source)
+    workflow = repo / github_run.WORKFLOW_DIR / github_run.workflow_for(repo)
+    in_ci = full_suite_runs_in_ci(repo)
+    kept = []
+    for command in commands:
+        if suites_on_github.skips_check(setting, in_ci, command, repo, workflow.is_file()):
+            print(f"targeted check: deferred to CI: {command}")
+        else:
+            kept.append(command)
+    return kept
+
 def run_targeted_steps(repo, commands, args, base, env, left_out):
     """Judge each command separately under one deadline and keep a single combined log."""
     deadline = time.monotonic() + args.timeout
@@ -636,7 +659,7 @@ def run_targeted_steps(repo, commands, args, base, env, left_out):
         full_check_receipt.write_targeted_evidence(repo, log)
     return 0
 
-def run_targeted(args, parser):
+def run_targeted(args, parser, source):
     """Run only commands derived for changed paths and never write a full-check receipt."""
     import gate_commands
 
@@ -648,14 +671,17 @@ def run_targeted(args, parser):
         env = gate_env.repo_check_env(repo, args.plan)
         commands = gate_commands.changed_gate_commands(repo, base, args.plan or gate_commands.NO_PLAN, args.phase, env)
         commands, left_out = targeted_phase_steps(repo, commands, args.plan, args.phase)
-    except OSError as error:
-        parser.error(str(error))
+        commands = local_targeted_commands(repo, commands, source)
+    except (OSError, ValueError) as error:
+        parser.error(f"targeted check configuration ({args.plan or repo}): {error}")
     if not commands:
         print("targeted check: not run (no changed-path test or lint command resolved)")
         for entry in left_out:
             print("expected red: " + expected_red.entry_text(entry))
         return 0
     for command in commands:
+        if any(operator not in {"", "&&"} for operator, _ in shell_command.split_command_steps(command)):
+            parser.error(f"targeted check steps must propagate failure with &&: {command}")
         if sum(check_scope.step_runs_tests(words) for words in shell_command.resolved_command_words(command)) > 1:
             parser.error(f"list each targeted test command separately: {command}")
     return run_targeted_steps(repo, commands, args, base, env, left_out)
@@ -682,7 +708,7 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     if args.targeted:
         if args.ci_gate or separator < len(argv):
             parser.error("--targeted does not take a CI gate or a handed command")
-        return run_targeted(args, parser)
+        return run_targeted(args, parser, source)
 
     declared = configured_check_command(args.repo, args.base)
     command_words = argv[separator + 1:]

@@ -26,7 +26,7 @@ Steps, in order:
        verify-branch  a review credit is recorded for this tree, measured from a commit
                       <remote>/<base> holds
        change-file    a toolkit change adds or edits a docs/changes/notes file (.githooks/change-file-check)
-       kind-fields    `build_changes.py --check` of ~/agent-evals (or $AGENT_EVALS_DIR) passes on docs/changes
+       kind-fields    Except in agent-evals, `build_changes.py --check` passes on docs/changes
        rule-meter     any rule-prose diff carries rule-meter on/off counts in its change note's Result (or is a
                       kind: fix wiring edit, or names a procedure rule's proof run in `proof`), and the note
                       names that exact repo path, backticked, in its `## Change` section
@@ -192,12 +192,12 @@ def read_branch_credit(lane):
     return review_credit.check_credit(lane)
 
 
-def check_excluded(lane, base_ref, entries):
+def check_excluded(lane, base_ref, entries, *, require_settings):
     def blob_text(sha):
         return land_lane.land_git(lane, "cat-file", "blob", sha).stdout
 
     try:
-        protected = merge_gate_paths.protected_paths(lane, base_ref)
+        protected = merge_gate_paths.protected_paths(lane, base_ref, require_settings=require_settings)
     except merge_gate_paths.MergeGatePathsError as error:
         return CheckResult(EXCLUDED, str(error).splitlines())
     found = merge_gate_paths.excluded_entries(entries, protected, blob_text)
@@ -382,17 +382,19 @@ def static_checks(credit, credited_head, gate_checkout):
     tool exits non-zero or is missing from agent-evals counts as failed; a git or tool call that cannot run stops the
     run as a git-step failure, and nothing is pushed to <base>."""
 
-    def run_checks(lane, remote_base, vouched):
+    def run_checks(lane, remote_base, vouched, repo):
         base_ref = land_lane.remote_base_ref(remote_base)
         if vouched.head == land_lane.land_git_text(lane, "rev-parse", base_ref):
             raise NothingToLandError(f"nothing to land; {lane} holds nothing {remote_base} lacks; nothing pushed")
         entries = read_diff(lane, base_ref, vouched.head)
         paths = diff_entry_paths(entries)
+        # Only the verified agent-evals remote lacks the toolkit registry and change bundle.
+        agent_evals = repo == "github.com/bcorey85/agent-evals"
         results = [
-            check_excluded(lane, base_ref, entries),
+            check_excluded(lane, base_ref, entries, require_settings=not agent_evals),
             check_verify_branch(credit, credited_head, lane, base_ref, vouched.head),
             check_change_file(lane, gate_checkout, base_ref, vouched.head),
-            check_kind_fields(lane),
+            CheckResult(KIND_FIELDS, []) if agent_evals else check_kind_fields(lane),
             check_rule_meter(lane, entries, paths),
             check_rule_anchors(lane, gate_checkout),
             check_collapse(lane, base_ref),

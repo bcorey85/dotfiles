@@ -112,7 +112,10 @@ def run_fix_step(harness, repo, action, opts, tmpdir, state_path):
         f"{check.get('log')}.\nThe end of its output:\n{check.get('tail')}"]
     list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
-    prompt = review_loop_plan.fix_prompt(repo, finding_texts, action, list_dir, agents_dir=agents_dir)
+    try:
+        prompt = review_loop_plan.fix_prompt(repo, finding_texts, action, list_dir, agents_dir=agents_dir)
+    except (OSError, plan_format.PlanFormatError) as error:
+        sys.exit(f"review_driver: {error}")
     exit_if_checkout_held(repo)
     report = invoke_harness(
         harness,

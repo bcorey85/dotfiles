@@ -1,6 +1,7 @@
 # Glossary
 
-One concept, one word. Use the canonical term; never a name it lists under Avoid.
+Use one name for each toolkit concept. `Avoid` applies only to that meaning. A review finding is not an
+issue, but a GitHub issue is still an issue. This glossary does not prescribe ordinary English.
 
 ## Sessions and lanes
 
@@ -204,7 +205,7 @@ Avoid: "criterion"
 
 ### coder packet
 
-_noun_ · `claude/.claude/scripts/code/coder_packet.py`
+_noun_ · `claude/.claude/skills/code/SKILL.md`, Step 3
 
 The block /code puts in the coder's prompt for one plan phase.
 

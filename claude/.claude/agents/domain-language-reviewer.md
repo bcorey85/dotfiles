@@ -17,17 +17,22 @@ When the prompt has a `Repo root: <path>` line, run every command as `cd <path> 
 
 1. The repo's glossary: `git ls-files ':(icase,glob)**/glossary.md'`. Read each one whole, whatever its layout. None:
    return no findings.
-2. When the prompt names a plan: its domain-language section, if any, and every word ruling in it or beside it.
+2. With a plan: read `## Domain Language` and the word rulings in `## Plan Deviations` and adjacent `03-decisions.md`
+   where present. Skip fenced examples. Apply output-only rulings only to output.
 3. Every added line of the diff the prompt names, in every file: code, tests and docs. Never skip a file; if you
    cannot read one, name it in your summary.
+4. For a new domain name, follow its value or action to the definition and callers, including unchanged code.
+   Cross a model, API or UI boundary when needed to tell whether the meaning changed. Report only added lines.
 
 ## Check
 
 Flag an added word when the glossary or the plan says to use another word for that thing: a retired word, an alias,
 the wrong casing of a named term (`firm admin` where the glossary names `Firm Admin`), or an internal word in text a person reads (output, error messages, UI, docs).
-Flag one concept named two ways in the added lines. Skip the plain English sense of a word, and keys another program
-owns (JSON fields it does not write, columns, rule ids).
+Check inflections under the same term. Skip ordinary English, genuinely different concepts, agreed audience
+labels and keys another program owns.
 
-Each finding quotes the glossary or plan line it rests on. A word the glossary or plan replaces breaks a written repo
-rule: core:S4, should-fix, by `~/.claude/skills/_shared/severity-core.md`. A two-way name with no written rule is
-core:N. Class: `smell`. Report each word once per file, with every line it is on.
+- Written violation: quote the glossary or plan line. Grade `core:S4`, should-fix, by `~/.claude/skills/_shared/severity-core.md`.
+- One concept named two ways without a written rule: cite both `file:line` locations and show how they refer to
+  the same thing. One may predate the diff. Grade `core:N`.
+
+Class: `smell`. Report each word once per file, with every affected added line.

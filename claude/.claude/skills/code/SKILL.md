@@ -23,7 +23,10 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 **Files & stops.** A coder makes every code edit and structural plan edit; use `python3 ~/.claude/scripts/code/plan_edit.py` for a one-line `## Plan Deviations` entry or a `## Phase Status` tick. You write only `<run folder>/stop.md` and `<run folder>/run-notes.txt`. Every STOP writes `<run folder>/stop.md` and ends with `To go on: /code resume <plan path> <your feedback>` (absolute plan path, or `To go on: /code resume <your feedback>` with no plan file). Each ask a stop puts to the user carries its context: what the code does now, what the finding wants changed and why, what changes for behavior or the plan, and your recommendation with its reason. Read the packet's finding text and the diff to write it. A choice listed without that context is not an ask; rule it yourself by the plan, or name what you need to know.
 
-**Word rulings.** Log a user word ruling with `python3 ~/.claude/scripts/code/plan_edit.py deviation <plan> "<word-ruling line>"` (form: `_shared/plan-format.md`).
+**Word rulings.** Without a plan file, use the run notes. With a plan file:
+
+- Log each user word ruling with `python3 ~/.claude/scripts/code/plan_edit.py deviation '<plan>' '<word-ruling line>'` (form: `_shared/plan-format.md`).
+- Before dispatching a coder, including on resume, run `python3 ~/.claude/scripts/lib/domain_language.py '<plan>'` from the repo root. STOP on error. Include its nonempty output verbatim even when the phase never cites the section.
 
 **Run notes.** Text after the plan file or ticket id in the task text (other than `resume` and its feedback) is the run notes. A number right after the plan path picks that phase in place of the first unchecked one. It isn't a run note. Run notes are the text after it. Put the run notes, word for word, under the line `Run notes from the user. They bind this run; the plan stays the spec:` in the prompt of every coder you dispatch for the phase. When there are run notes, at the start of a fresh run write them, word for word, to `<run folder>/run-notes.txt`.
 
@@ -84,9 +87,10 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
    Implement Phase <N> of <plan>. Read it phase-scoped.
    Paths are relative to <repo root>.
 
+   <domain_language.py output verbatim, if any>
    Plan text to read:
    - <plan> lines <a>-<b> (Phase <N>)
-   - <plan> lines <a>-<b> (<each section before the first phase that the phase text names>, cited by the phase)
+   - <plan> lines <a>-<b> (<each cited section before the first phase except Domain Language>, cited by the phase)
    - <plan> lines <a>-<b> (<each other phase the phase text cites>, cited by Phase <N>)
    - <plan> lines <a>-<b> (Testing Strategy)          (when the plan has one)
    - <plan folder>/acceptance-criteria.md (the requirements list)     (when it exists)

@@ -39,7 +39,14 @@ For one phase of a multi-phase plan, read shared sections before Phase 1, your `
 
 ## Check the plan against the code it names
 
-Open the definition of any existing type, function, or field before using it. Trace what sets each field you branch, match, parse, or compute on. If code differs from the plan on a **contract, public/cross-phase signature, persisted schema/format, invariant, or AC**, report a `PLAN-IMPACT` even if a workaround exists. For non-contract internals (private helper types like `Vec` vs `BTreeSet`, local/test names, stale line numbers), match the codebase and continue.
+Open the definition of any existing type, function, or field before using it. Trace what sets each field you branch, match, parse, or compute on.
+
+Trace an existing domain concept from its definition to a caller before naming it in new code. Carry the same term through parameters, calls and tests:
+
+- Take it from the applicable word ruling, the plan's `Use` column or the glossary, in that order. Otherwise use the term on that path.
+- Keep output-only words and contract keys at their boundaries.
+
+If code differs from the plan on a **contract, public/cross-phase signature, persisted schema/format, invariant, or AC**, report a `PLAN-IMPACT` even if a workaround exists. For non-contract internals (private helper types like `Vec` vs `BTreeSet`, local/test names, stale line numbers), match the codebase and continue.
 
 ## Copy import paths, never guess them
 

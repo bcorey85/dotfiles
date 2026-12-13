@@ -3,6 +3,7 @@
 #
 # usage: append-jsonl-row [--strict] <type>   (the row is read from stdin)
 #        append-jsonl-row --local-path <type>   (prints the file of <type>; exit 1 with no file)
+#        append-jsonl-row --toolkit-version     (prints installed provenance as JSON; no input or log write)
 #
 # --strict: a row it drops (HOME unset, invalid JSON, failed append) exits 3 in place of 0; the
 # stderr line stays. Without --strict a dropped row still exits 0.
@@ -66,6 +67,7 @@ if [ -z "${HOME:-}" ]; then
 fi
 
 case "$row_type" in
+  --toolkit-version) [[ -z "$path_only" ]] || exit 1; schema_version=null; kind="" ;;
   review_finding) log_file="${REVIEW_FINDINGS_FILE:-$HOME/.claude/review-findings.jsonl}"; schema_version=3; kind=finding ;;
   review_run) log_file="${REVIEW_FINDINGS_FILE:-$HOME/.claude/review-findings.jsonl}"; schema_version=3; kind=run ;;
   review_metrics) log_file="${REVIEW_METRICS_FILE:-$HOME/.claude/review-metrics.jsonl}"; schema_version=2; kind="" ;;
@@ -86,9 +88,6 @@ if [ -n "$path_only" ]; then
   exit 0
 fi
 
-# The checkout is not the repo: repo-name names a linked worktree by its main checkout.
-repo=$("$script_dir/../tools/repo-name" 2>/dev/null || true)
-
 # A Git hook may have exported the reviewed repo's Git environment. Resolve the stowed writer instead.
 toolkit_revision() (
   unset CDPATH GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
@@ -102,7 +101,7 @@ toolkit_revision() (
 )
 
 version="" release="" exact=null warning=""
-if [[ $row_type == branch_recap || $row_type == review_run ]]; then
+if [[ $row_type == branch_recap || $row_type == review_run || $row_type == --toolkit-version ]]; then
   revision=$(toolkit_revision 2>/dev/null) || revision=""
   if [[ $revision =~ ^(toolkit-[0-9]{4}-W[0-9]{2})-([0-9]+)-g([0-9a-f]{40})$ ]]; then
     release=${BASH_REMATCH[1]} version=${BASH_REMATCH[3]} exact=false
@@ -114,7 +113,13 @@ if [[ $row_type == branch_recap || $row_type == review_run ]]; then
   fi
 fi
 
-input_row=$(cat)
+if [[ $row_type == --toolkit-version ]]; then
+  repo="" input_row='{}'
+else
+  # The checkout is not the repo: repo-name names a linked worktree by its main checkout.
+  repo=$("$script_dir/../tools/repo-name" 2>/dev/null || true)
+  input_row=$(cat)
+fi
 
 # Ids, the head commit and free-text or name keys (desc, file, commit, branch, ticket) are strings:
 # a 16-hex id such as 12e4567890123456 reads as a number.
@@ -137,6 +142,11 @@ if ! jsonl_row=$(printf '%s\n' "$input_row" | jq -c --argjson sv "$schema_versio
     else (try ($release[8:12] + "-12-28T00:00:00Z" | fromdateiso8601 | strftime("%V")) catch "00") as $last
       | if $release[-2:] >= "01" and $release[-2:] <= $last then $release else null end
     end;
+  def installed:
+    weekly_release as $tag |
+    {toolkit_version: (if $version != "" then $version else null end),
+     toolkit_release: $tag, toolkit_release_exact: (if $tag then $exact else null end)};
+  if $row_type == "--toolkit-version" then installed else
   del(.date, .schema_version, .repo, .session, .toolkit_version, .toolkit_release, .toolkit_release_exact)
   | with_entries(.key as $key | .value |= typed($key))
   | (if has("result") then .result |= spaced_result else . end)
@@ -146,14 +156,15 @@ if ! jsonl_row=$(printf '%s\n' "$input_row" | jq -c --argjson sv "$schema_versio
     + (if $session != "" then {session: $session} else {} end)
     + (if $repo != "" then {repo: $repo} else {} end)
     + (if $kind != "" then {kind: $kind} else {} end)
-    + (if $row_type == "review_run" or $row_type == "branch_recap" then
-         weekly_release as $tag |
-         {toolkit_version: (if $version != "" then $version else null end),
-          toolkit_release: $tag, toolkit_release_exact: (if $tag then $exact else null end)}
-       else {} end)
-    + .' 2>/dev/null); then
+    + (if $row_type == "review_run" or $row_type == "branch_recap" then installed else {} end)
+    + . end' 2>/dev/null); then
   echo "append-jsonl-row: $row_type row is not valid JSON, row dropped" >&2
   exit "$drop_exit"
+fi
+
+if [[ $row_type == --toolkit-version ]]; then
+  printf '%s\n' "$jsonl_row"
+  exit 0
 fi
 
 if ! { mkdir -p -- "$(dirname -- "$log_file")" && printf '%s\n' "$jsonl_row" >> "$log_file"; } 2>/dev/null; then

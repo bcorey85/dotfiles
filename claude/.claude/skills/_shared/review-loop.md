@@ -16,6 +16,8 @@ The caller gives you:
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
 - Notes: in `phase` scope read `<run folder>/run-notes.txt` when present. This is the run notes file `/code`
   passes, not a second set of caller notes. Keep any separate caller notes.
+- Caller observations: save `HELPER TRIAL:` lines from the caller, reviewers and fix coders in `<state>` as they
+  arrive. Restore them on resume. Keep them local, out of `<notes>`, agent prompts, findings, verification and credit.
 - A CI gate: a CI run the user ruled is the test gate, when the caller names one.
 - `<lane>`: the caller’s lane, else `none`.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
@@ -39,6 +41,9 @@ phase notes from disk before dispatch. Include each nonempty block once, with or
   on a fresh loop; restore them from `<state>` only on resume of that loop.
 
 ## Step 1: the diff of this round
+
+With the first diff, run `python3 ~/.claude/scripts/tools/toolkit_brief.py '<repo>'` once per task. Skip if already read or
+blinded. Weekly notes are for the orchestrator alone, never `<notes>` or agent prompts. Continue on empty output or error.
 
 Run `git -C <repo> diff --stat <base>`, `git -C <repo> diff --numstat <base>` and `git -C <repo> status --short -uall`.
 The round's files are every changed tracked file plus every untracked file. Added lines are the sum of the numstat
@@ -320,7 +325,9 @@ Use the space-separated reviewer names sent across all rounds from `<state>` (on
 or `none` if no reviewer ran. Add `--criteria-run` in `branch-exit` scope with criteria. It checks the full-check receipt and CI for the final tree and records the credit.
 `credit` is the value of the `credit` key it prints. Any other ending: `credit` is why the loop stopped.
 
-Keep any `HELPER TRIAL:` lines from reviewers and fix coders in `<state>` and return them outside findings, never as finding rows.
+On either result, combine `HELPER TRIAL:` observations into one line: each distinct effect once, both sites and why,
+including disagreements and incomplete reasons. All `none` gives one `none` (no evidence). On resume omit only
+observations already shown to the user, not those still waiting for the branch recap.
 
 End with one block the caller routes on:
 
@@ -336,7 +343,7 @@ open: <any fix still open>
 blocker: <the guard or setup text, or none>
 failed_check: <the last failing check line, or none>
 credit: <recorded, or why not>
-HELPER TRIAL: <each reported line; omit when absent>
+HELPER TRIAL: <combined line; omit without new reports>
 strays: <one line each: file, and the diff path; none when no pass left one>
 asks: <action ask only: id, file:line, title, detail>
 criteria: <branch-exit with criteria only: result, gaps, deferred, checklist>

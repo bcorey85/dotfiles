@@ -45,8 +45,10 @@ A reply to a user prompt that asks a question passes (`asks_a_question`): the an
 prompt asks when the user's own words hold a `?` or open on a question word, and do not open on a request such as `can
 you` or `please`. A transcript that cannot be read gives no prompt, so the message is judged alone.
 """
+import pathlib
 import re
 
+import script_utils
 from message_text import without_quoted_spans
 from user_prompts import user_words
 
@@ -154,7 +156,30 @@ def names_rule_reserved_decision(message):
     return False
 
 
-def closing_question(message):
+# Pair each approval rule in CLAUDE.md with the action it reserves, not every mention of the topic.
+RESERVED_ACTIONS = (
+    (re.compile(r"\bnever\s+(?:coin|add|introduce)\b[^.!?]*\b(?:domain terms?|glossary)\b[^.!?]*\bwithout\b", re.I),
+     re.compile(r"\b(?:coin|add|introduce)\b[^?]*\b(?:domain terms?|(?:to|in|into) (?:the )?glossary)\b", re.I)),
+)
+
+
+def reserved_by_repo(asked_step, cwd):
+    actions = [rule for rule, action in RESERVED_ACTIONS if action.search(asked_step)]
+    if not actions:
+        return False
+    rules = pathlib.Path(script_utils.work_tree_top(cwd) or cwd) / "CLAUDE.md"
+    try:
+        text = rules.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    for paragraph in re.split(r"\n\s*\n", text):
+        for sentence in SENTENCE_END.split(" ".join(paragraph.split())):
+            if USER_DECISION_REQUIRED.search(sentence) and any(rule.search(sentence) for rule in actions):
+                return True
+    return False
+
+
+def closing_question(message, cwd):
     """The last permission question in the message's tail that names no outward step and no repo-rule-reserved
     decision, or None."""
     unquoted_message = without_quoted_spans(OPENING_QUESTION, message.strip())
@@ -168,6 +193,6 @@ def closing_question(message):
     asked_step = last_match.group(0)[last_match.end("opening") - last_match.start():]
     if OUTWARD_STEP.search(asked_step):
         return None
-    if names_rule_reserved_decision(unquoted_message):
+    if names_rule_reserved_decision(unquoted_message) or reserved_by_repo(asked_step, cwd):
         return None
     return last_match.group(0)

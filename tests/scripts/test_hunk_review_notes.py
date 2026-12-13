@@ -56,7 +56,7 @@ assert.equal(diagnostics.length, 1, 'the note event should report the failure');
                     EXTENSION.as_uri(),
                 ],
                 cwd=root,
-                env={**os.environ, "XDG_STATE_HOME": root},
+                env={**os.environ, "XDG_STATE_HOME": root, "HUNK_REVIEW_PIDFILE": str(pathlib.Path(root) / "hunk.pid")},
                 capture_output=True,
                 text=True,
                 timeout=10,

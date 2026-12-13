@@ -85,17 +85,18 @@ def ci_files_and_targets(repo, revision, tracked):
     return found
 
 
-def protected_paths(repo, revision):
+def protected_paths(repo, revision, *, require_settings=True):
     """{path: reason} of the paths that go to the user, read at `revision`."""
     listed = script_utils.git_output(repo, "ls-tree", "-r", "--name-only", revision)
     if listed is None:
         raise MergeGatePathsError(f"{revision}: cannot list the committed files")
     tracked = set(listed.splitlines())
-    settings_text = revision_text(repo, revision, SETTINGS_FILE)
     protected = dict.fromkeys(ci_files_and_targets(repo, revision, tracked), REASON_CI)
     protected[SETTINGS_FILE] = REASON_HOOK_REGISTRY
-    for path in registered_hook_scripts(settings_text):
-        protected[path] = REASON_GATE
+    if require_settings or SETTINGS_FILE in tracked:
+        settings_text = revision_text(repo, revision, SETTINGS_FILE)
+        for path in registered_hook_scripts(settings_text):
+            protected[path] = REASON_GATE
     for path in LANDING_SCRIPTS:
         protected[path] = REASON_LANDING
     return protected

@@ -48,8 +48,8 @@ While they run, read the diff yourself for a surprise neither is placed to see (
 
 Merge the two reports, the hygiene and concentration findings and your own findings into one list, deduplicated by file and line. Each item keeps its file, line, source and proposed change. Split it into **blocking** (for the coder) and **non-blocking** (deferred to one follow-up item):
 
-- **Blocking (goes to the coder):** items that grade must-fix by `~/.claude/skills/_shared/severity-core.md` (a reviewer's `[blocker]`, or your own finding by the same ladder). Any test an item asks for must meet the impact bar in `~/.claude/skills/_shared/severity-core.md` with no existing test catching it; never a private helper or verbatim wording/markdown test.
-- **Non-blocking (deferred, not dispatched to the coder):** every should-fix and nit item, out-of-bar test requests, feature creep, `OVERSIZED`/`TEST-FANOUT` cleanups, and `REQUIRES-MUTATION` culls. Group them into one follow-up item under `Open items` in Step 6.
+- **Blocking (goes to the coder):** items that grade must-fix by `~/.claude/skills/_shared/severity-core.md` (a reviewer's `[blocker]`, or your own finding by the same ladder), plus confirmed duplicate implementations of the same behavior that can be consolidated without changing a public contract or resolving a design ask (cite both sites and reuse one implementation, even when the copies agree). Any test an item asks for must meet the impact bar in `~/.claude/skills/_shared/severity-core.md` with no existing test catching it; never a private helper or verbatim wording/markdown test.
+- **Non-blocking (deferred, not dispatched to the coder):** every remaining should-fix and nit item, out-of-bar test requests, feature creep, `OVERSIZED`/`TEST-FANOUT` cleanups, and `REQUIRES-MUTATION` culls. Group them into one follow-up item under `Open items` in Step 6.
 
 An `ask` that cuts or changes a ticket AC goes to the user, not to the coder. Other blocking asks take their proposed change; non-blocking asks defer.
 
@@ -106,7 +106,11 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 ```
 ## Branch recap — <repo> @ <branch>
 
-<one paragraph: what this branch does, from the spec>
+<Lead with the result in ordinary use or the practical limit that matters most. Trace the main behavior path and link the code or doc to read first.>
+
+<From the existing surprise read and review evidence, surface any material mismatch with a reasonable expectation, even if intentional. Give the trigger, who is affected, the consequence, any workaround and file:line evidence. Distinguish verified outcomes from open questions and intended trade-offs from defects. Omit if none.>
+
+<Report material changes to test expectations and why, separately from review or verification gaps. Omit if none.>
 
 ### Change map                    (from git diff --stat)
 ### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; the loop's rounds, check, credit and criteria result; deferred close-pass rows)

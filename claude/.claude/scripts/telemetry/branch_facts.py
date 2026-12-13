@@ -444,6 +444,13 @@ def record_group(source, checkpoint, group, records, replay):
 def record_turn_batch(source, checkpoint, offsets, path):
     """Persist the range before appending so a retry keeps the same IDs even if the transcript grew."""
     end = checkpoint.get("pending")
+    if (
+        source.include_sidechain
+        and checkpoint["offset"] == 0
+        and end is None
+        and not os.path.exists(source.transcript)
+    ):
+        return False
     tail = transcript_tail(source.transcript, checkpoint["offset"], end)
     if tail.new_offset == checkpoint["offset"]:
         return False

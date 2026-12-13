@@ -55,23 +55,14 @@ import_guard.guard("quality-check-cap", __name__)
 import bash_ast
 import check_output
 import check_scope
+import command_words
+import git_subcommand_options
 import hook_input
+import launched_command
 import reviewed_tree
 import script_utils
 from hook_input import EMPTY_INPUT, JqError, cksum, exit_code_in_error_text, jq_field, jq_get, truthy
 from memory_cap_scope import CHECK_LOG, LOG_REDIRECT, program_after_systemd_run
-from shell_command import (
-    command_after_wrappers,
-    git_subcommand,
-    parse_simple_commands,
-    redirection_writes_file,
-    segment_words,
-    split_command_steps,
-    words_without_redirections,
-)
-from shell_directory import path_word
-from shell_statements import shell_code
-from shell_steps import legacy_runs_only_after_success, legacy_step_surely_ran
 
 SIGNAL_EXIT_CODES = range(129, 193)
 # 126 (not executable) and 127 (command not found): the shell never started the check.
@@ -88,20 +79,13 @@ FORMATTER_WRITES_BY_DEFAULT = re.compile("^(cargo fmt|rustfmt|black|ruff format|
 GIT_TREE_REWRITE_SUBCOMMANDS = {"merge", "checkout", "switch", "reset", "pull", "rebase", "restore", "cherry-pick",
                                 "revert", "am", "apply", "clean", "rm", "mv"}
 HELP_FLAGS = ("--help", "-h", "--version", "-V")
-LOOP_HEADER = re.compile("^(for|while|until)" + WS)
-LOOP_BODY_START = re.compile("^(do|then|else)(" + WS + "+|$)")
-LOOP_END = re.compile("^done(" + WS + "|$)")
-FOR_VALUES = re.compile("^for" + WS + r"+\w+" + WS + "+in" + WS + "+(.*)$", re.S)
 SEQ_COUNT = re.compile(r"^\$\(seq" + WS + r"+(\d+)(?:" + WS + r"+(\d+))?" + WS + r"*\)$")
 BRACE_RANGE = re.compile(r"^\{(\d+)\.\.(\d+)\}$")
-LEADING_OPENERS = re.compile(r"^(?:[({!" + SP + "]|(?:if|elif|while|until)(?=" + WS + "))+")
-CD_SEGMENT = re.compile("^cd" + WS + "+([^" + SP + "]+)$")
 LOCAL_WRAPPERS = ("time", "npx", "bunx")
 LOCAL_WRAPPER_PAIRS = (("pnpm", "exec"), ("yarn", "dlx"))
-OUTPUT_FILTER_START = re.compile("^(tail|head|grep|rg)(" + WS + "|$)")
-TEE_TO_FILE = re.compile("^tee(" + WS + "+-a)?" + WS + "+[^-" + SP + "]")
-# `>`, `>>`, `1>`, `&>` or `&>>` onto a file: stdout lands in it. `2>` and a descriptor copy (`>&2`) do not count.
-STDOUT_TO_FILE = re.compile("(^|" + WS + ")[1&]?>>?" + WS + "*(?!/dev/null(" + WS + "|$))[^&|;<>" + SP + "]")
+OUTPUT_FILTER_PROGRAMS = frozenset({"tail", "head", "grep", "rg"})
+LOOP_COMPOUND_KINDS = frozenset({"for_statement", "c_style_for_statement", "while_statement", "until_statement"})
+FIX_WRITE_FLAGS = ("--fix", "--write")
 # The second line of a run record whose output went through tail, head, grep or rg and was not kept in a file.
 CUT_MARK = "cut"
 REPORT_STOP = "stop retrying: a subagent hands the failure to its caller, and the main session tells the user"
@@ -238,46 +222,51 @@ def recorded_output_was_cut(run_file):
     return CUT_MARK in run_record_lines(run_file)[1:]
 
 
-def piped_step(steps, index):
-    """The step that reads the output of the step at `index` through a pipe, stripped, or None."""
-    if index + 1 >= len(steps) or steps[index + 1][0] != "|":
-        return None
-    return steps[index + 1][1].strip(SP)
+def piped_step(parsed, index):
+    """The statement that reads the output of the statement at `index` through a pipe, or None."""
+    return bash_ast.next_in_pipeline(parsed, index)
 
 
-def saves_output(steps, index, segment):
+def _is_tee_to_file(statement):
+    words = statement.words
+    if not words or words[0] != "tee":
+        return False
+    rest = words[2:] if words[1:2] == ("-a",) else words[1:]
+    return bool(rest) and not rest[0].startswith("-")
+
+
+def saves_output(parsed, statement):
     """True when the check step sends its stdout to a file, by a redirection or through `| tee <file>`."""
-    if STDOUT_TO_FILE.search(segment):
-        return True
-    reader = piped_step(steps, index)
-    return reader is not None and TEE_TO_FILE.match(reader) is not None
+    for redirect in statement.redirects:
+        if not command_words.redirection_writes_file(redirect.operator, redirect.target):
+            continue
+        writes_stdout = redirect.descriptor in ("", "1") or redirect.operator in ("&>", "&>>")
+        if writes_stdout and redirect.target != "/dev/null":
+            return True
+    reader = piped_step(parsed, statement.index)
+    return reader is not None and _is_tee_to_file(reader)
 
 
-def cuts_output(steps, index):
+def cuts_output(parsed, index):
     """True when the check step's output goes into tail, head, grep or rg."""
-    reader = piped_step(steps, index)
-    return reader is not None and OUTPUT_FILTER_START.match(reader) is not None
+    reader = piped_step(parsed, index)
+    return reader is not None and bool(reader.words) and reader.words[0] in OUTPUT_FILTER_PROGRAMS
 
 
-def redirect_files(segment, cwd):
+def redirect_files(statement, cwd):
     """The files the check step's output redirections write, as absolute paths. A target the hook cannot resolve (a
     variable, a glob, a substitution) and a /dev path are left out."""
-    try:
-        commands = parse_simple_commands(segment)
-    except ValueError:
-        return []
-
     files = []
-    for _words, redirections in commands:
-        for operator, target in redirections:
-            if not redirection_writes_file(operator, target):
-                continue
-            if not target or UNRESOLVED_PATH.search(target) or target.startswith("/dev/"):
-                continue
+    for redirect in statement.redirects:
+        if not command_words.redirection_writes_file(redirect.operator, redirect.target):
+            continue
+        target = redirect.target
+        if not target or UNRESOLVED_PATH.search(target) or target.startswith("/dev/"):
+            continue
 
-            expanded_target = path_word(target)
-            path = os.path.normpath(os.path.join(cwd, expanded_target))
-            files.append(path)
+        expanded_target = command_words.path_word(target)
+        path = os.path.normpath(os.path.join(cwd, expanded_target))
+        files.append(path)
     return files
 
 
@@ -341,10 +330,10 @@ def run_gave_no_result(error_text, cwd):
     return check_output.failed_without_a_result(exit_code, error_text, repo_root)
 
 
-def record_runs(checks, steps, succeeded, state_dir, has_formatter, failure_text=None):
+def record_runs(checks, parsed, succeeded, state_dir, has_formatter, failure_text=None):
     """Record each check that surely ran. `failure_text` is the error text of a failed run, None after a success."""
     for check in checks:
-        if not legacy_step_surely_ran(steps, check.index, succeeded):
+        if not bash_ast.step_surely_ran(parsed, check.index, succeeded):
             continue
         if redirect_failed(check):
             continue
@@ -383,20 +372,9 @@ def tree_changed_since_run(cwd, run_file):
     return git_state_hash(cwd) != recorded
 
 
-def first_command_words(segment):
-    """The words of the step's first command, from the shell syntax tree, else from the word splitter with its
-    redirections left out. A leading group opener, `if`/`elif`/`while`/`until`/`!` keyword and an unbalanced
-    trailing `)` are dropped first, as a loop header or subshell step carries them."""
-    segment = LEADING_OPENERS.sub("", segment)
-    while segment.endswith(")") and segment.count(")") > segment.count("("):
-        segment = segment[:-1].rstrip(" ")
-    commands = bash_ast.ast_simple_commands(segment)
-    if commands:
-        return list(commands[0])
-    words = words_without_redirections(segment)
-    if words is None:
-        words = segment_words(segment)
-    return list(words)
+def first_command_words(statement):
+    """The words of the statement, assignments first."""
+    return list(statement.all_words)
 
 
 def peel_wrappers(words):
@@ -407,7 +385,7 @@ def peel_wrappers(words):
         while words and script_utils.ENV_ASSIGNMENT_NAME.match(words[0]):
             assignments.append(words[0])
             words = words[1:]
-        after_wrappers = command_after_wrappers(words, peel_containers=False)
+        after_wrappers = launched_command.command_after_wrappers(words, peel_containers=False)
         wrapper_words = words[:len(words) - len(after_wrappers)]
         peeled = program_after_systemd_run(after_wrappers)
         if peeled and peeled[0] in LOCAL_WRAPPERS:
@@ -421,53 +399,56 @@ def peel_wrappers(words):
         words = peeled
 
 
-def writes_files(segment):
-    """True when the segment is a formatter or fixer that rewrites files, or a git call that rewrites the tree."""
-    words = segment.split()
-    if words and words[0] == "git" and git_subcommand(words) in GIT_TREE_REWRITE_SUBCOMMANDS:
-        return True
-    if not FORMATTER_START.search(segment):
+def writes_files(words):
+    """True when the words are a formatter or fixer that rewrites files, or a git call that rewrites the tree."""
+    if not words:
         return False
+    if words[0] == "git" and git_subcommand_options.git_subcommand(words) in GIT_TREE_REWRITE_SUBCOMMANDS:
+        return True
+    segment = shlex.join(words)
     if FORMATTER_READS_ONLY.search(segment):
         return False
-    return bool(FORMATTER_WRITES.search(segment) or FORMATTER_WRITES_BY_DEFAULT.search(segment))
+    if FORMATTER_START.search(segment):
+        return bool(FORMATTER_WRITES.search(segment) or FORMATTER_WRITES_BY_DEFAULT.search(segment))
+    has_fix_flag = any(
+        word in FIX_WRITE_FLAGS or any(word.startswith(flag + "=") for flag in FIX_WRITE_FLAGS) for word in words
+    )
+    return has_fix_flag and check_scope.is_check(segment)
 
 
-def is_help_probe(segment):
+def is_help_probe(words):
     """True when the check step asks for usage or the version (`--help`, `-h`, `--version`, `-V` as a whole word of
     this step) and so runs nothing."""
-    words = segment_words(segment)
     return any(word in HELP_FLAGS for word in words)
 
 
-def for_loop_repeats(header):
-    """True when a `for` header runs its body at least twice: two or more listed values, `$(seq N)` or `{a..b}` with
+def for_loop_repeats(compound):
+    """True when a `for` compound runs its body at least twice: two or more listed values, `$(seq N)` or `{a..b}` with
     N or b - a + 1 at least 2. A one-value loop is a dodge, not a repeat."""
-    values = FOR_VALUES.match(header)
+    values = compound.values
     if not values:
         return False
-
-    listed = values.group(1).strip()
-    seq = SEQ_COUNT.match(listed)
-    if seq:
-        first = int(seq.group(1)) if seq.group(2) else 1
-        last = int(seq.group(2) or seq.group(1))
-        return last - first + 1 >= 2
-
-    brace = BRACE_RANGE.match(listed)
-    if brace:
-        return abs(int(brace.group(2)) - int(brace.group(1))) + 1 >= 2
-
-    return len(listed.split()) >= 2
+    if len(values) == 1:
+        listed = values[0]
+        seq = SEQ_COUNT.match(listed)
+        if seq:
+            first = int(seq.group(1)) if seq.group(2) else 1
+            last = int(seq.group(2) or seq.group(1))
+            return last - first + 1 >= 2
+        brace = BRACE_RANGE.match(listed)
+        if brace:
+            return abs(int(brace.group(2)) - int(brace.group(1))) + 1 >= 2
+        return False
+    return len(values) >= 2
 
 
 def state_dir_for(root, session):
     return root + "/" + session
 
 
-def follows_a_formatter(steps, format_indexes, check_index):
+def follows_a_formatter(parsed, format_indexes, check_index):
     """True when some formatter step is one the check at `check_index` runs only after."""
-    return any(legacy_runs_only_after_success(steps, format_index, check_index) for format_index in format_indexes)
+    return any(bash_ast.runs_only_after_success(parsed, format_index, check_index) for format_index in format_indexes)
 
 
 def run_file_for(state_dir, key, agent_id):
@@ -500,54 +481,47 @@ def should_skip_failure(root_json):
     return bool(check_output.stopped_on_missing_path(error_text) or check_output.shell_parse_error_line(error_text))
 
 
-def resolve_cd_target(target, cwd, home):
-    if target.startswith("~"):
-        target = home + target[1:]
-    return target if target.startswith("/") else cwd + "/" + target
-
-
-def is_capped_check(segment):
+def is_capped_check(words):
+    segment = shlex.join(words)
     return (
         check_scope.is_check(segment)
-        and not is_help_probe(segment)
+        and not is_help_probe(words)
         and not check_scope.names_cargo_test_target(segment)
     )
 
 
-def collect_command_steps(steps, cwd, home, state_dir, agent_id):
+def _statement_in_repeat_loop(parsed, statement):
+    loop_entries = [idx for kind, _part, idx in statement.compound if kind in LOOP_COMPOUND_KINDS]
+    if not loop_entries:
+        return False
+    innermost = parsed.compounds[loop_entries[-1]]
+    return innermost.kind == "for_statement" and for_loop_repeats(innermost)
+
+
+def collect_command_steps(parsed, cwd, home, state_dir, agent_id):
+    del home
     checks = []
     format_indexes = []
-    loop_kinds = []
-    for index, (_, segment) in enumerate(steps):
-        segment = re.sub("^" + WS + "+", "", segment)
-        segment = re.sub(WS + "+$", "", segment)
-        moved = CD_SEGMENT.match(segment)
-        if moved:
-            cwd = resolve_cd_target(moved.group(1), cwd, home)
+    for placed in launched_command.placed_statements(parsed, cwd, peel_containers=False, warn_commands=()):
+        statement = placed.statement
+        if not bash_ast.is_outer(statement):
             continue
-        segment = LOOP_BODY_START.sub("", segment)
-        if LOOP_HEADER.match(segment):
-            loop_kinds.append("repeat" if for_loop_repeats(segment) else segment.split()[0])
-        elif LOOP_END.match(segment):
-            if loop_kinds:
-                loop_kinds.pop()
+        assignments, words = peel_wrappers(first_command_words(statement))
+        if writes_files(words):
+            format_indexes.append(statement.index)
             continue
-        assignments, words = peel_wrappers(first_command_words(segment))
-        peeled_command = shlex.join(words)
-        if writes_files(peeled_command):
-            format_indexes.append(index)
-            continue
-        if not is_capped_check(peeled_command):
+        if not is_capped_check(words):
             continue
 
+        step_cwd = placed.directory if placed.directory is not None else cwd
         norm = shlex.join(assignments + words)
-        key = str(cksum((norm + "\n" + cwd).encode("utf-8", "surrogateescape")))
+        key = str(cksum((norm + "\n" + step_cwd).encode("utf-8", "surrogateescape")))
         run_file = run_file_for(state_dir, key, agent_id)
-        in_repeat_loop = bool(loop_kinds) and loop_kinds[-1] == "repeat"
-        output_saved = saves_output(steps, index, segment)
-        output_cut = not output_saved and cuts_output(steps, index)
-        checks.append(CheckStep(index, norm, run_file, cwd, in_repeat_loop, output_saved, output_cut,
-                                redirect_files(segment, cwd)))
+        in_repeat_loop = _statement_in_repeat_loop(parsed, statement)
+        output_saved = saves_output(parsed, statement)
+        output_cut = not output_saved and cuts_output(parsed, statement.index)
+        checks.append(CheckStep(statement.index, norm, run_file, step_cwd, in_repeat_loop, output_saved, output_cut,
+                                redirect_files(statement, step_cwd)))
     return checks, format_indexes
 
 
@@ -567,19 +541,20 @@ def deny_if_cached(checks, state_dir, chain_text):
         raise DenyError("[quality-check-cap] '" + check.norm + CUT_DENY_TEXT + chain_text)
 
 
-def check_pre_tool_use(checks, steps, format_indexes, state_dir, skipped):
+def check_pre_tool_use(checks, parsed, format_indexes, state_dir, skipped):
     if skipped:
         clear_run_starts(checks)
         return
 
     if format_indexes:
-        every_check_follows_a_formatter = all(follows_a_formatter(steps, format_indexes, check.index)
+        every_check_follows_a_formatter = all(follows_a_formatter(parsed, format_indexes, check.index)
                                               for check in checks)
         if every_check_follows_a_formatter:
             clear_run_starts(checks)
             return
 
-    is_real_chain = any(op in ("&&", "||", ";", "&") and step.strip() for op, step in steps[1:])
+    outer = [statement for statement in parsed.statements if bash_ast.is_outer(statement)]
+    is_real_chain = any(bash_ast.list_operator(statement) in ("&&", "||", ";", "&") for statement in outer[1:])
     chain_text = CHAIN_DENY_TEXT if is_real_chain else ""
     deny_if_cached(checks, state_dir, chain_text)
     mark_run_starts(checks)
@@ -619,8 +594,12 @@ def run(raw, state):
     skipped = event == "PreToolUse" and "#skip-quality-cap" in command
     command = command.replace("#skip-quality-cap", "")
 
-    steps = split_command_steps(shell_code(command))
-    checks, format_indexes = collect_command_steps(steps, cwd, home, state_dir, agent_id)
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        if parsed.unreadable_reason == bash_ast.UNREADABLE_NO_PARSER:
+            sys.stderr.write("quality-check-cap: no bash parser available\n")
+        return
+    checks, format_indexes = collect_command_steps(parsed, cwd, home, state_dir, agent_id)
 
     if event in ("PostToolUse", "PostToolUseFailure"):
         succeeded = event == "PostToolUse"
@@ -628,10 +607,10 @@ def run(raw, state):
             with contextlib.suppress(OSError):
                 touch(state_dir + "/edits")
         failure_text = None if succeeded else jq_field(root_json, "error")
-        record_runs(checks, steps, succeeded, state_dir, bool(format_indexes), failure_text)
+        record_runs(checks, parsed, succeeded, state_dir, bool(format_indexes), failure_text)
         return
 
-    check_pre_tool_use(checks, steps, format_indexes, state_dir, skipped)
+    check_pre_tool_use(checks, parsed, format_indexes, state_dir, skipped)
 
 
 def main():

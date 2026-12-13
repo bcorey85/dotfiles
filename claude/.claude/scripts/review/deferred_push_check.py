@@ -23,9 +23,9 @@ import sys
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR.parent / "lib"))
+import bash_ast
+import git_subcommand_options
 import script_utils
-import shell_command
-from shell_statements import statements
 
 DEFAULT_FINDINGS_FILE = pathlib.Path.home() / ".claude" / "review-findings.jsonl"
 LISTED_CLASSES = {"bug", "correctness"}
@@ -44,8 +44,12 @@ CLOSING_LINE = ("Before this push opens a PR, fix each one still open with /revi
 
 
 def is_trigger(command):
-    for words in statements(command):
-        if words[0] == "git" and shell_command.git_subcommand(words) == "push":
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return False
+    for statement in parsed.statements:
+        words = list(statement.words)
+        if words and words[0] == "git" and git_subcommand_options.git_subcommand(words) == "push":
             return True
         if words[:3] == ["gh", "pr", "create"]:
             return True

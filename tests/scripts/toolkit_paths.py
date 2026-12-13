@@ -47,7 +47,7 @@ HOOK_INPUT_LIB_MODULES = (
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = (
     "criteria_verdict.py", "coder_gate_commands.py", "shell_command.py", "shell_options.py",
-    "shell_directory.py", "shell_quoting.py", "command_words.py", "launched_command.py",
+    "shell_quoting.py", "command_words.py", "launched_command.py",
                           "git_subcommand_options.py",
                           "makefile_text.py",
                           "test_run_output.py", "check_output.py", "check_scope.py", "numstat.py", "source_paths.py",

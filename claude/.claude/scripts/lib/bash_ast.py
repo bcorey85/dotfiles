@@ -139,14 +139,9 @@ class ParsedCommand(typing.NamedTuple):
     node_statements: typing.Mapping
 
 
-def ast_simple_commands(command):
-    """Return simple-command word lists (with leading assignments) via tree-sitter-bash, or None on parse error."""
-    root = parse_bash(command)
-    if root is None or has_error(root):
-        return None
-    out = []
-    walk_simple_commands(root, out)
-    return out
+def is_outer(statement):
+    """True when `statement` is not inside a command_substitution or process_substitution."""
+    return not any(kind in ("command_substitution", "process_substitution") for kind, _part, _idx in statement.compound)
 
 
 def unwrap_node(node):

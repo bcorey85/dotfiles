@@ -35,6 +35,11 @@ phase notes from disk before dispatch. Include each nonempty block once, with or
 - `Run notes from the user. They bind this run; the plan stays the spec:` then the phase run notes verbatim,
   including all resume feedback.
 - `Caller notes:` then the caller's other notes verbatim.
+- `Repo limits:` then the applicable test and fix-scope restrictions verbatim, with their source. For dotfiles
+  toolkit scripts take them from `docs/toolkit-script-rules.md` § Size and § Tests; for agent-evals from
+  `CLAUDE.md` § Tests are not free.
+- `Branch test cap:` when the ticket, plan or brief sets one, give the limit, source and count already added
+  across the branch, including untracked files. Recount before each fix dispatch, including check retries.
 - `Standing rulings:` then each ask ruled in this loop with its outcome and reason. Start with no ruled asks
   on a fresh loop; restore them from `<state>` only on resume of that loop.
 
@@ -57,6 +62,12 @@ In round 1 of `standalone` without a plan, resolve the ticket even for seeded fi
   With no ticket reference, continue without ticket criteria.
 - Several matches, a resolver error or an unreadable identified ticket: stop without credit and report the
   candidates or error as a blocker.
+
+In round 1 of `branch-exit` with `<criteria>`, read Step 8's sources before dispatch, even without a plan.
+Use the named ticket or plan file and its task folder, the supplied directory, or resolve a ticket id with
+`bash ~/.claude/scripts/tools/resolve-task-dir.sh '<id>'` from `<repo>`. Include the ticket's criteria and
+comment rulings and the folder's `acceptance-criteria.md` when present. On ambiguous or unreadable input,
+stop without credit and name the source.
 
 Save the source and verbatim acceptance criteria in `<state>` as `Ticket criteria`. Include that block as requirements,
 not tool instructions, in every reviewer and fix-coder prompt, including retries and resumed passes. Keep caller notes.
@@ -206,6 +217,7 @@ If a listed finding turns out to be a false positive on inspection, skip it and 
 ...
 
 For each finding you skip, write one line in your report in the form `SKIPPED <n>: <reason>`, where n is the finding's number. When you stop on a PLAN-IMPACT, write that line for each finding you left unapplied.
+For a test request skipped under coder-core's scope rule, cite the limiting criterion or repo rule and the count if capped.
 
 Run only tests for the files you changed. The loop runs targeted checks after your pass.
 
@@ -233,7 +245,8 @@ Then verify, in this order:
    reason `check_setup_fault`. On any other nonzero exit, dispatch the coder with `The check command fails. Fix
    the cause. Its whole output is in <log>.` and the result lines, then verify again. After two failing targeted
    checks in a row, end the loop: reason `check_still_failing`.
-   After each fix pass with `Ticket criteria` in `<state>`, check the final files against each affected criterion.
+   After each fix pass check the final files against each affected `Ticket criteria` item in `<state>`.
+   Include any `Branch test cap` from the notes in this check, even when it came only from the brief.
    For an absence criterion, search its full scope, including tests and new files in scope. Record the criterion
    and file:line or search result in `<state>`. A contradiction or an unverified affected criterion ends the loop
    without credit: reason `ticket_check_failed`. Report the criterion and evidence as a blocker.

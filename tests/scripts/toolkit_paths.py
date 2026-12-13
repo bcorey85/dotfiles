@@ -42,7 +42,7 @@ HOOK_INPUT_LIB_MODULES = (
     "script_state_io.py", "import_guard.py", "gate_refusal.py",
     "code_text.py",
     "command_words.py", "launched_command.py", "git_subcommand_options.py", "bash_ast.py", "bash_ast_steps.py",
-    "bash_ast_words.py", "bash_ast_walk.py", "tree_sitter_xml.py",
+    "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_parse.py", "tree_sitter_xml.py",
 )
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = (
@@ -63,9 +63,9 @@ CODER_GATE_LIB_MODULES = (
                           "stop_file_names.py", "shell_statements.py", "shell_expansion.py", "memory_cap_scope.py",
                           "message_text.py", "agent_names.py", "fork_close_pass.py", "close_pass_boxes.py",
                           "session_registry.py", "process_group.py", "file_lock.py", "bash_ast.py",
-                          "bash_ast_steps.py", "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_file_writes.py",
-                          "repo_file_writes.py", "command_file_writes.py", "inline_python_writes.py",
-                          "python_calls.py", "tree_sitter_xml.py")
+                          "bash_ast_steps.py", "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_parse.py",
+                          "bash_ast_file_writes.py", "repo_file_writes.py", "command_file_writes.py",
+                          "inline_python_writes.py", "python_calls.py", "tree_sitter_xml.py")
 
 
 def first_python_that_starts(names):

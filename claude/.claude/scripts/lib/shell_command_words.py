@@ -12,8 +12,8 @@ from command_words import expand_assigned, word_names_command  # noqa: F401  (ex
 from shell_command import (
     closed_segment_words,
     command_after_wrappers,
+    legacy_resolved_command_words,
     parse_raw_simple_commands,
-    resolved_command_words,
     split_command_steps,
     split_simple_commands,
     step_words,
@@ -65,7 +65,7 @@ def command_call_arguments(command, command_name):
     basename: the words after it. `grep tee f` and `echo tee f` give nothing for `tee`. Read as
     `legacy_script_call_arguments` reads."""
     code = shell_code(command)
-    words_by_command = resolved_command_words(code) or step_words(code)
+    words_by_command = legacy_resolved_command_words(code) or step_words(code)
     return [words[1:] for words in words_by_command if words and word_names_command(words[0], command_name)]
 
 
@@ -75,7 +75,7 @@ def legacy_script_call_arguments(command, script_name):
     `shell_code` gives it, so a quote inside a heredoc body hides no later call; text shlex cannot read (`grep 'a\\|b'`)
     is read through `step_words`."""
     code = shell_code(command)
-    words_by_command = resolved_command_words(code) or step_words(code)
+    words_by_command = legacy_resolved_command_words(code) or step_words(code)
     calls = []
     for words in words_by_command:
         for index, word in enumerate(words):

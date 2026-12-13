@@ -4,9 +4,9 @@ import re
 import typing
 
 import command_file_writes
+import command_words
 import inline_python_writes
-import shell_command
-import shell_options
+import launched_command
 from bash_ast import parse_bash, unquote_word, walk_scoped
 
 
@@ -23,15 +23,15 @@ def _redirect_write(node, directory):
         return None
     operator = node.text[:destination.start - node.start].strip().lstrip("0123456789")
     target = unquote_word(destination)
-    if not shell_options.redirection_writes_file(operator, target):
+    if not command_words.redirection_writes_file(operator, target):
         return None
     return FileWrite(target, destination.text, directory)
 
 
 def _command_writes(words, raw_words, directory, stdin_text):
     # The files one simple command writes by its own words, and the paths its inline Python program opens to write.
-    peeled = shell_command.command_after_wrappers(list(words))
-    if peeled and shell_options.interpreter_family(peeled[0]) == "python":
+    peeled = launched_command.command_after_wrappers(list(words))
+    if peeled and launched_command.interpreter_family(peeled[0]) == "python":
         code = inline_python_writes.inline_code(peeled[1:], stdin_text)
         return [FileWrite(path, path, directory) for path in inline_python_writes.written_paths(code or "")]
     launched = command_file_writes.launched_program(words)

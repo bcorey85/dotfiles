@@ -32,7 +32,7 @@ import gate_refusal
 import tool_call_flags
 from agent_names import FORK_AGENT_TYPE, REVIEW_LOOP_AGENT_TYPE
 from harness_limits import BACKGROUND_AFTER_SECONDS
-from shell_command import resolved_command_words, step_words, wrapper_chain
+from shell_command import legacy_resolved_command_words, step_words, wrapper_chain
 from shell_statements import clean, shell_code, statements
 
 MAX_TOTAL_WAIT = 120
@@ -258,7 +258,7 @@ def kills_unrecorded_process(words):
 
 
 def kill_reason(command):
-    if any(kills_unrecorded_process(words) for words in resolved_command_words(command)):
+    if any(kills_unrecorded_process(words) for words in legacy_resolved_command_words(command)):
         return KILL_REASON
     return None
 

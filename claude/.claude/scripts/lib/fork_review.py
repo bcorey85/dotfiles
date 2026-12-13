@@ -3,9 +3,10 @@ before the phase ended with an explicit incomplete stop.
 
 `missing_review_reason` returns REASON with what is missing, or None; `review_gaps` returns the list of what is
 missing. A phase counts as reviewed on a finished review or an incomplete stop, read from the code-fork's own
-transcript; the last phase's work tree is read too. It fails open: a transcript that is missing, unreadable or
-another agent's is never judged. gates/turn_end_gate.py (SubagentStop) and code/coder_gate.py `hook` (SubagentHandback)
-call it, and neither checks the event name here."""
+transcript; the last phase's work tree is read too. It fails open on the transcript: one that is missing, unreadable
+or another agent's is never judged. It fails closed on a call of phase_start.py, plan_edit.py or full_check.py that
+cannot be read as bash: the phase is not reviewed. gates/turn_end_gate.py (SubagentStop) and code/coder_gate.py
+`hook` (SubagentHandback) call it, and neither checks the event name here."""
 import dataclasses
 import os
 import pathlib
@@ -88,6 +89,7 @@ class Segment:
     checks: list = dataclasses.field(default_factory=list)
     change_file_lines: list = dataclasses.field(default_factory=list)
     test_report_lines: list = dataclasses.field(default_factory=list)
+    unread_call_lines: list = dataclasses.field(default_factory=list)
 
 
 class Pending(NamedTuple):
@@ -197,6 +199,15 @@ def placed_script_calls(command, cwd, script_name):
     return calls
 
 
+def names_unread_script_call(command):
+    """Whether the command text cannot be read as bash and names a script whose calls place the phase (its start, its
+    tick, its targeted check). Such a call gives `placed_script_calls` nothing, so the phase's end is unknown."""
+    if read_command(command).readable:
+        return False
+    placing_scripts = (PHASE_START_SCRIPT, PLAN_EDIT_SCRIPT, FULL_CHECK_SCRIPT)
+    return any(script in command for script in placing_scripts)
+
+
 def full_output(record, preview):
     """The whole text of a result: the stored file's when the row names one and it can be read, else `preview`."""
     stored_path = stored_result.persisted_output_path(record)
@@ -260,6 +271,8 @@ class ForkReader:
         if starts_phase and segment_reviewed(self.segments[-1]):
             self.segments.append(Segment())
         segment = self.segments[-1]
+        if names_unread_script_call(command):
+            segment.unread_call_lines.append(line_number)
         for words, folder in placed_script_calls(command, cwd, PHASE_START_SCRIPT):
             segment.phase = phase_start_number(words) or segment.phase
             segment.repo = folder or segment.repo
@@ -452,6 +465,8 @@ def segment_reviewed(segment):
     """Whether a phase needs no review or got one, read from the transcript alone."""
     if segment.coder_line is None:
         return True
+    if after(segment.unread_call_lines, segment.coder_line):
+        return False
     if after(segment.stop_lines, segment.coder_line) or driver_reviewed(segment):
         return True
     return loop_finished(segment)
@@ -503,6 +518,9 @@ def last_segment_gaps(segment):
     """What keeps the last phase from counting as reviewed; empty when it is reviewed."""
     if segment.coder_line is None:
         return []
+    if after(segment.unread_call_lines, segment.coder_line):
+        return ["a call of phase_start.py, plan_edit.py or full_check.py after the coder cannot be read as bash, so "
+                "the phase's end is unknown"]
     if after(segment.stop_lines, segment.coder_line) or driver_reviewed(segment):
         return []
     repo = script_utils.repo_root(segment.repo) if segment.repo else None

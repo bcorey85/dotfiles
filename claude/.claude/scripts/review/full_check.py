@@ -666,7 +666,7 @@ def targeted_setup_failed(check):
     if check["exit_code"] != 2:
         return False
     return any(pathlib.Path(word).name == "full_check.py" and "--targeted" in words
-               for words in shell_command.resolved_command_words(check["cmd"]) for word in words[:2])
+               for words in shell_command.legacy_resolved_command_words(check["cmd"]) for word in words[:2])
 
 
 def local_targeted_commands(repo, commands, source):
@@ -740,7 +740,8 @@ def run_targeted(args, parser, source):
     for command in commands:
         if any(operator not in {"", "&&"} for operator, _ in shell_command.split_command_steps(command)):
             parser.error(f"targeted check steps must propagate failure with &&: {command}")
-        if sum(check_scope.step_runs_tests(words) for words in shell_command.resolved_command_words(command)) > 1:
+        step_words = shell_command.legacy_resolved_command_words(command)
+        if sum(check_scope.step_runs_tests(words) for words in step_words) > 1:
             parser.error(f"list each targeted test command separately: {command}")
     return run_targeted_steps(repo, commands, args, base, env, left_out, run_id)
 

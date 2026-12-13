@@ -82,6 +82,20 @@ def variable_assignments(command):
     return assigned
 
 
+def words_with_operators(text):
+    """The words of each statement of `text`, `NAME=value` assignments first, the list or pipe operator that joins a
+    statement to the one before it put in front of its words. None when the text cannot be read."""
+    parsed = bash_ast.read_command(text)
+    if not parsed.readable:
+        return None
+    words = []
+    for statement in parsed.statements:
+        if statement.operator and statement.operator != "\n":
+            words.append(statement.operator)
+        words.extend(statement.all_words)
+    return words
+
+
 def redirection_writes_file(operator, target):
     """True when a redirection can create or change a file: an output operator (`>`, `>>`, `&>`, `>&`, `<>`) whose
     target is not /dev/null and not a file-descriptor copy (`>&1`, `>&2`, `>&-`). An input redirection never does."""

@@ -112,7 +112,7 @@ from shell_options import (
 from shell_quoting import join_line_continuations, quoted_positions, strip_comments
 
 
-def resolved_command_words(command):
+def legacy_resolved_command_words(command):
     """The words of each simple command, quotes and escapes resolved and wrapper words (`builtin`, `command`, `{`)
     dropped; empty when shlex cannot read the command."""
     try:

@@ -3,8 +3,8 @@ them."""
 import os
 
 import bash_ast_file_writes
+import command_words
 import script_utils
-import shell_directory
 from bash_ast_walk import UNREAD_DIRECTORY
 
 _HOME_PREFIXES = ("~/", "$HOME/", "${HOME}/")
@@ -26,7 +26,7 @@ def _named_path(write):
     for prefix in _HOME_PREFIXES:
         if raw_target.startswith(prefix):
             return os.path.realpath(os.path.join(os.path.expanduser("~"), raw_target[len(prefix):]))
-    if shell_directory.UNREAD_FOLDER.search(raw_target):
+    if command_words.UNREAD_FOLDER.search(raw_target):
         return None
     if not os.path.isabs(write.target) and UNREAD_DIRECTORY in write.directory:
         return None

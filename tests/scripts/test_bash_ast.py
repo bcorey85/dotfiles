@@ -14,9 +14,11 @@ import toolkit_paths  # noqa: E402
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 
 import bash_ast  # noqa: E402
+import bash_ast_parse  # noqa: E402
 import git_calls  # noqa: E402
 import git_destructive_calls  # noqa: E402
 import land_lane_calls  # noqa: E402
+import tree_sitter_xml  # noqa: E402
 
 PARITY_COMMANDS = (
     "a && b && c",
@@ -91,10 +93,10 @@ class BashAstBypassTest(unittest.TestCase):
 
 class BashAstCliPathTest(unittest.TestCase):
     def test_unterminated_quote_on_cli_path_keeps_an_error_tree(self):
-        if bash_ast.bash_grammar_path() is None or bash_ast.tree_sitter_xml.tree_sitter_command() is None:
+        if bash_ast.bash_grammar_path() is None or tree_sitter_xml.tree_sitter_command() is None:
             self.skipTest("tree-sitter CLI or bash.so not installed")
         bash_ast.parse_bash.cache_clear()
-        with mock.patch.object(bash_ast, "_python_parser", return_value=None):
+        with mock.patch.object(bash_ast_parse, "_python_parser", return_value=None):
             root = bash_ast.parse_bash('git reset --hard "unterminated')
         bash_ast.parse_bash.cache_clear()
         self.assertIsNotNone(root)
@@ -450,7 +452,9 @@ class WheelCliParityTest(unittest.TestCase):
         bash_ast.parse_bash.cache_clear()
         bash_ast.read_command.cache_clear()
         result = {}
-        patch = mock.patch.object(bash_ast, "_python_parser", return_value=None) if python_parser_missing else None
+        patch = None
+        if python_parser_missing:
+            patch = mock.patch.object(bash_ast_parse, "_python_parser", return_value=None)
         try:
             if patch:
                 patch.start()
@@ -468,7 +472,7 @@ class WheelCliParityTest(unittest.TestCase):
         return result
 
     def test_the_wheel_and_the_cli_read_the_same_statements(self):
-        has_cli = bash_ast.bash_grammar_path() is not None and bash_ast.tree_sitter_xml.tree_sitter_command()
+        has_cli = bash_ast.bash_grammar_path() is not None and tree_sitter_xml.tree_sitter_command()
         has_wheel = importlib.util.find_spec("tree_sitter_bash") is not None
         if not has_wheel or not has_cli:
             self.skipTest("needs both the tree-sitter wheel and the CLI with a bash grammar")

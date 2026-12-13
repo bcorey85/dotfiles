@@ -550,6 +550,15 @@ def peeled_commands(simple_commands):
     return [words for words in unwrapped if words]
 
 
+def resolved_command_words(command):
+    """The words of each statement of `command`, quotes resolved and wrapper words dropped; empty when the text cannot
+    be read."""
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return []
+    return peeled_commands([list(statement.all_words) for statement in parsed.statements])
+
+
 def names_code_runner(command):
     """True when the command text names a code runner (CODE_RUNNERS) as a word."""
     return bool(CODE_RUNNERS.search(command))

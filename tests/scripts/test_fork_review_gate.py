@@ -193,6 +193,13 @@ class ForkReviewGateTests(unittest.TestCase):
 
         self.assert_sent_back(self.run_gate())
 
+    def test_a_phase_start_call_that_cannot_be_read_as_bash_is_sent_back(self):
+        self.write_records(ft.skill_record(), ft.coder_record(), ft.bash_record(ft.REVIEW_START_COMMAND),
+                           ft.bash_record(ft.WAIT_REVIEW_COMMAND),
+                           ft.bash_record(ft.PHASE_START_COMMAND + " --phase plan.md 2; ls *(.)"), ft.text_record())
+
+        self.assert_sent_back(self.run_gate())
+
     def test_mid_phase_phase_start_call_before_the_review_passes(self):
         self.write_records(ft.skill_record(), ft.coder_record(), ft.bash_record(ft.PHASE_START_COMMAND),
                            ft.bash_record(ft.REVIEW_START_COMMAND), ft.bash_record(ft.WAIT_REVIEW_COMMAND),

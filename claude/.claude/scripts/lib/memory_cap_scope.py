@@ -463,7 +463,8 @@ def whole_verification_command(command, start_dir):
     """Recognize whole suites in both direct checks and resolved Make recipes."""
     import check_scope  # pylint: disable=import-outside-toplevel
 
-    return check_scope.scanned_command(command, start_dir, extra_whole=scoped_whole_step).runs_whole()
+    scan = check_scope.scanned_command(command, start_dir, extra_whole=scoped_whole_step)
+    return scan.runs_whole() or scan.scope == "unresolved"
 
 
 STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",

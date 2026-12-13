@@ -606,8 +606,7 @@ def go_test_commands(repo_dir, paths):
     """Use the current-package test command for each changed package inside a Go module."""
     packages = dict.fromkeys((repo_dir / path).parent for path in paths
                              if path.endswith(".go") and nearest_directory_with(repo_dir, path, "go.mod"))
-    return [crate_command("go test .", script_utils.directory_relative_to(repo_dir, package))
-            for package in packages]
+    return [f"cd {shlex.quote(str(package.relative_to(repo_dir)))} && go test ." for package in packages]
 
 
 def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
@@ -616,9 +615,9 @@ def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
 
     paths = script_utils.changed_files(repo_dir, base)
     commands, _ = plan_gate_commands(repo_dir, plan, phase, env, paths=paths)
+    commands = list(dict.fromkeys([*commands, *go_test_commands(repo_dir, paths)]))
     commands = filter(None, (fill_files(command, str(repo_dir), base=base) for command in commands))
     return [command for command in commands if not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
-    commands = list(dict.fromkeys([*commands, *go_test_commands(repo_dir, paths)]))
 
 
 

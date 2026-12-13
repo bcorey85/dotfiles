@@ -686,7 +686,9 @@ def run_targeted_steps(repo, commands, args, base, env, left_out):
     log = pathlib.Path(args.log).resolve()
     log.parent.mkdir(parents=True, exist_ok=True)
     tested = False
-    with tempfile.NamedTemporaryFile(dir=log.parent) as scratch, log.open("wb") as output:
+    tree = full_check_receipt.current_tree(repo, log)
+    git_dir = script_utils.git_path(repo, ".")
+    with tempfile.NamedTemporaryFile(dir=git_dir) as scratch, log.open("wb") as output:
         for command in commands:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -703,8 +705,10 @@ def run_targeted_steps(repo, commands, args, base, env, left_out):
                 print(tail)
                 return status
             tested |= result == PASSED and check_scope.runs_tests(command)
-    if tested:
-        full_check_receipt.write_targeted_evidence(repo, log)
+            if full_check_receipt.current_tree(repo, log) != tree:
+                print("targeted check: the command changed the checked tree")
+                return 1
+    full_check_receipt.write_targeted_evidence(repo, log, tree, base, args.plan, args.phase, tested)
     return 0
 
 def run_targeted(args, parser, source):
@@ -726,6 +730,8 @@ def run_targeted(args, parser, source):
         print("targeted check: not run (no changed-path test or lint command resolved)")
         for entry in left_out:
             print("expected red: " + expected_red.entry_text(entry))
+        tree = full_check_receipt.current_tree(repo, args.log)
+        full_check_receipt.write_targeted_evidence(repo, args.log, tree, base, args.plan, args.phase, False)
         return 0
     for command in commands:
         if any(operator not in {"", "&&"} for operator, _ in shell_command.split_command_steps(command)):

@@ -81,6 +81,24 @@ class PlanEditAndRelayCountsTests(unittest.TestCase):
         self.assertNotEqual(tick.returncode, 0)
         self.assertEqual(plan.read_text(), SAMPLE_PLAN)
 
+    def test_tick_accepts_current_targeted_phase_verification_without_branch_credit(self):
+        plan = self.root / "spec.md"
+        plan.write_text(SAMPLE_PLAN)
+        base = self._start_phase(plan)
+        (self.root / "app.py").write_text("value = 1\n")
+        tests = self.root / "tests"
+        (tests / "scripts").mkdir(parents=True)
+        (tests / "scripts/test_app.py").touch()
+        (tests / "parallel_tests.py").write_text("print('1 tests in 1 files, 0 failed')\n")
+        checked = self._run(CODE_DIR.parent / "review/full_check.py", str(self.root), "--targeted",
+                            "--base", base, "--plan", str(plan), "--phase", "1",
+                            "--log", str(self.root / ".git/targeted.log"))
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        tick = self._run(PLAN_EDIT, "tick", str(plan), "1")
+        self.assertEqual(tick.returncode, 0, tick.stdout + tick.stderr)
+        self.assertFalse((self.root / ".git/full-check/receipts.jsonl").exists())
+
+
     def test_plan_edit_adds_deviation_ticks_phase_and_refuses_bad_edits(self):
         plan = self.root / "spec.md"
         plan.write_text(SAMPLE_PLAN)

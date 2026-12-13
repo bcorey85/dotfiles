@@ -14,6 +14,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import code_wait
+import full_check_receipt
 import iso_time
 import plan_format
 import review_credit
@@ -73,6 +74,8 @@ def _require_review(plan, phase_id):
 
     # Check the live work tree, not HEAD or a previous loop's result. A branch review can cover a narrower phase.
     if reviewed_tree.tree_fingerprint(repo, base=base) == reviewed_tree.NO_CHANGE_FINGERPRINT:
+        return
+    if full_check_receipt.phase_check_completed(repo, plan, phase_id, base, phase_file.stat().st_mtime):
         return
     credit = review_credit.check_credit(repo, target=None).record
     if credit and isinstance(credit.get("at"), str) and isinstance(credit.get("merge_base"), str):

@@ -358,18 +358,31 @@ def latest_targeted_evidence(repo):
     return rows[-1] if rows else {}
 
 
-def write_targeted_evidence(repo, log):
-    """Record a passing targeted test separately from full-check receipts."""
+def write_targeted_evidence(repo, log, tree, base, plan, phase, tested):
+    """Record completed targeted verification separately from full-check receipts."""
     log = str(pathlib.Path(log).resolve())
-    tree = current_tree(repo, log)
     path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
     if path and tree:
-        script_utils.append_jsonl(path, {"run_id": uuid.uuid4().hex, "tree": tree, "log": log})
+        note_tree = notes_free_tree(repo, base, log) if plan and phase else None
+        script_utils.append_jsonl(path, {
+            "run_id": uuid.uuid4().hex, "tree": tree, "log": log, "tested": tested,
+            "base": base, "plan": str((pathlib.Path(repo) / plan).resolve()) if plan else None, "phase": phase,
+            "notes_tree": note_tree, "at": datetime.datetime.now(datetime.timezone.utc).timestamp(),
+        })
 
 
 def targeted_tested_tree(repo, run_id_before):
     row = latest_targeted_evidence(repo)
-    return bool(row.get("tree") and row["run_id"] != run_id_before and row["tree"] == current_tree(repo, row["log"]))
+    return bool(row.get("tested") and row.get("tree") and row["run_id"] != run_id_before
+                and row["tree"] == current_tree(repo, row["log"]))
+
+
+def phase_check_completed(repo, plan, phase, base, started):
+    """Only a targeted result on the current phase tree can support its hand-back."""
+    row = latest_targeted_evidence(repo)
+    return bool(row.get("plan") == str(plan) and row.get("phase") == phase and row.get("base") == base
+                and isinstance(row.get("at"), (int, float)) and row["at"] >= started
+                and row.get("notes_tree") and row["notes_tree"] == notes_free_tree(repo, base, row["log"]))
 
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the

@@ -7,8 +7,12 @@ include = [
     "scripts/.local/lib/*.py",
     "tests/scripts/**/*.py",
     "tests/duplicate_code.py",
+    "tests/test_quality.py",
+    "tests/toolkit_lint.py",
 ]
 extend-exclude = ["claude/.claude/skills/synced", "claude/.claude/skills/herdr", "claude/.claude/skills/tuios"]
+
+[format]
 
 [lint]
 select = ["E", "W", "F", "I", "N", "B", "UP", "SIM", "C4", "RUF"]

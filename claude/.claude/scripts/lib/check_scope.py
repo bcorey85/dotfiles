@@ -17,42 +17,33 @@ from collections import namedtuple
 
 import bash_ast
 import source_paths
-from command_words import contains_word_run, options_before_separator, without_assignments, without_flag_values
+from command_words import (
+    contains_word_run,
+    options_before_separator,
+    without_assignments,
+    without_flag_values,
+    word_set,
+)
 from launched_command import command_after_wrappers, docker_forwarded_variables, docker_set_variables, unwrap_docker
+
+
+def _words(text):
+    return tuple(text.split())
+
 
 PYTHON_PROGRAM = re.compile(r"python(3(\.\d+)?)?")
 # `manage.py test` options that take the next word as their value, which is not a test label.
-MANAGE_TEST_VALUE_OPTIONS = {
-    "-v",
-    "--verbosity",
-    "--settings",
-    "--pythonpath",
-    "--parallel",
-    "--testrunner",
-    "-t",
-    "--top-level-directory",
-    "-p",
-    "--pattern",
-    "--tag",
-    "--exclude-tag",
-}
+MANAGE_TEST_VALUE_OPTIONS = word_set(
+    "-v --verbosity --settings --pythonpath --parallel --testrunner -t --top-level-directory -p --pattern --tag "
+    "--exclude-tag"
+)
 # By runner: the flags that leave files or tests out of a `manage.py test` or CHECK_RUN_PREFIXES run. For the
 # CHECK_RUN_PREFIXES runners their space form already reads its value as a scope word; this list reads the `=` form.
 # ruff's --ignore takes rule codes, so it is no leave-out flag there. A script run through npm, yarn, pnpm or bun reads
 # the flags of every runner but ruff.
 LEAVES_OUT_FLAGS = {
     "manage.py": {"--exclude-tag"},
-    "pytest": {
-        "--ignore",
-        "--ignore-glob",
-        "--deselect",
-        "--lf",
-        "--last-failed",
-        "--sw",
-        "--stepwise",
-        "--co",
-        "--collect-only",
-    },
+    "pytest": word_set("--ignore --ignore-glob --deselect --lf --last-failed --sw --stepwise --co --collect-only"),
     "vitest": {"--exclude"},
     "jest": {"--testPathIgnorePatterns"},
     "eslint": {"--ignore-pattern", "--ignore-path"},
@@ -108,199 +99,57 @@ DISCOVER_VALUE_OPTIONS = {*UNITTEST_START_OPTIONS, "-t", "--top-level-directory"
 UNITTEST_MODULE_WORDS = ["-m", "unittest"]
 # A build always covers the whole package.
 BUILD_PREFIXES = [
-    ["npm", "run", "build"],
-    ["yarn", "build"],
-    ["yarn", "run", "build"],
-    ["pnpm", "build"],
-    ["pnpm", "run", "build"],
-    ["bun", "run", "build"],
+    line.split()
+    for line in ("npm run build", "yarn build", "yarn run build", "pnpm build", "pnpm run build", "bun run build")
 ]
 # Runners read by their own flags, not by CHECK_RUN_PREFIXES. One runs on part of its suite when given a positional
 # word (a file, a directory, a package or a test name) or a selector flag. By runner: the flags that take a value
 # word, which is no scope. tsc's and dotnet's project flags name the build file, and a whole run with them reads none.
 RUNNER_VALUE_FLAGS = {
-    "cargo": {
-        "--manifest-path",
-        "--target-dir",
-        "--target",
-        "-j",
-        "--jobs",
-        "--features",
-        "-F",
-        "--profile",
-        "-D",
-        "-A",
-        "-W",
-        "--test-threads",
-        "--color",
-        "--message-format",
-        "--config",
-        "-Z",
-        "--retries",
-        "--failure-output",
-        "--success-output",
-        "--status-level",
-        "--final-status-level",
-        "--max-fail",
-        "--cargo-profile",
-        "--archive-file",
-        "--format",
-        "--logfile",
-        "-P",
-        "--run-ignored",
-    },
-    "go": {
-        "-p",
-        "-coverprofile",
-        "-o",
-        "-count",
-        "-timeout",
-        "-parallel",
-        "-tags",
-        "-cpu",
-        "-covermode",
-        "-shuffle",
-        "-mod",
-        "-vet",
-        "-gcflags",
-        "-ldflags",
-        "-asmflags",
-        "-exec",
-        "-modfile",
-        "-overlay",
-        "-coverpkg",
-        "-bench",
-        "-benchtime",
-        "-blockprofile",
-        "-blockprofilerate",
-        "-cpuprofile",
-        "-memprofile",
-        "-memprofilerate",
-        "-mutexprofile",
-        "-mutexprofilefraction",
-        "-trace",
-        "-outputdir",
-        "-testlogfile",
-        "-fuzztime",
-        "-fuzzminimizetime",
-        "-pgo",
-        "-buildmode",
-        "-buildvcs",
-        "-toolexec",
-        "-compiler",
-        "-installsuffix",
-        "-list",
-    },
-    "mypy": {
-        "--python-version",
-        "--config-file",
-        "--cache-dir",
-        "--python-executable",
-        "--platform",
-        "--follow-imports",
-        "--disable-error-code",
-        "--enable-error-code",
-        "--junit-xml",
-        "--html-report",
-        "--cobertura-xml-report",
-        "--linecount-report",
-        "--custom-typeshed-dir",
-        "--always-true",
-    },
-    "pyright": {
-        "-p",
-        "--project",
-        "--pythonversion",
-        "--pythonpath",
-        "--venvpath",
-        "--level",
-        "--typeshedpath",
-        "--pythonplatform",
-        "--createstub",
-        "--verifytypes",
-    },
+    "cargo": word_set(
+        "--manifest-path --target-dir --target -j --jobs --features -F --profile -D -A -W --test-threads --color "
+        "--message-format --config -Z --retries --failure-output --success-output --status-level --final-status-level "
+        "--max-fail --cargo-profile --archive-file --format --logfile -P --run-ignored"
+    ),
+    "go": word_set(
+        "-p -coverprofile -o -count -timeout -parallel -tags -cpu -covermode -shuffle -mod -vet -gcflags -ldflags "
+        "-asmflags -exec -modfile -overlay -coverpkg -bench -benchtime -blockprofile -blockprofilerate -cpuprofile "
+        "-memprofile -memprofilerate -mutexprofile -mutexprofilefraction -trace -outputdir -testlogfile -fuzztime "
+        "-fuzzminimizetime -pgo -buildmode -buildvcs -toolexec -compiler -installsuffix -list"
+    ),
+    "mypy": word_set(
+        "--python-version --config-file --cache-dir --python-executable --platform --follow-imports "
+        "--disable-error-code --enable-error-code --junit-xml --html-report --cobertura-xml-report --linecount-report "
+        "--custom-typeshed-dir --always-true"
+    ),
+    "pyright": word_set(
+        "-p --project --pythonversion --pythonpath --venvpath --level --typeshedpath --pythonplatform "
+        "--createstub --verifytypes"
+    ),
     "tsc": {"-p", "--project", "-t", "--target", "-m", "--module", "--outDir", "--lib"},
-    "dotnet": {
-        "--project",
-        "-c",
-        "--configuration",
-        "-f",
-        "--framework",
-        "--logger",
-        "-v",
-        "--verbosity",
-        "-r",
-        "--runtime",
-        "-o",
-        "--output",
-        "--settings",
-        "--collect",
-        "-s",
-        "--arch",
-        "-a",
-        "--os",
-        "--test-adapter-path",
-        "--diag",
-        "--results-directory",
-        "-e",
-        "--environment",
-        "--blame-hang-timeout",
-    },
+    "dotnet": word_set(
+        "--project -c --configuration -f --framework --logger -v --verbosity -r --runtime -o --output --settings "
+        "--collect -s --arch -a --os --test-adapter-path --diag --results-directory -e --environment "
+        "--blame-hang-timeout"
+    ),
     # bats' -p is --pretty, a switch that takes no value and names no tests.
     "bats": {"-j", "--jobs", "-F", "--formatter", "-o", "--output", "--report-formatter"},
-    "rspec": {
-        "-f",
-        "--format",
-        "-r",
-        "--require",
-        "-I",
-        "--seed",
-        "--order",
-        "--out",
-        "--default-path",
-        "--failure-exit-code",
-        "--deprecation-out",
-        "-O",
-        "--options",
-    },
-    "phpunit": {
-        "-c",
-        "--configuration",
-        "--log-junit",
-        "--bootstrap",
-        "-d",
-        "--coverage-clover",
-        "--coverage-html",
-        "--coverage-xml",
-        "--testdox-html",
-        "--cache-result-file",
-        "--order-by",
-        "--random-order-seed",
-        "--printer",
-        "--test-suffix",
-        "--extensions",
-        "--cache-directory",
-        "--processes",
-        "--log-tap",
-    },
+    "rspec": word_set(
+        "-f --format -r --require -I --seed --order --out --default-path --failure-exit-code --deprecation-out "
+        "-O --options"
+    ),
+    "phpunit": word_set(
+        "-c --configuration --log-junit --bootstrap -d --coverage-clover --coverage-html --coverage-xml "
+        "--testdox-html --cache-result-file --order-by --random-order-seed --printer --test-suffix --extensions "
+        "--cache-directory --processes --log-tap"
+    ),
 }
 # By runner: the flags that pick part of the suite, or leave part of it out, and take a value, as `--flag value` or
 # `--flag=value`.
 RUNNER_SELECTOR_VALUE_FLAGS = {
-    "cargo": {
-        "-p",
-        "--package",
-        "--test",
-        "--bench",
-        "--bin",
-        "--example",
-        "-E",
-        "--filterset",
-        "--filter-expr",
-        "--skip",
-        "--partition",
-        "--exclude",
-    },
+    "cargo": word_set(
+        "-p --package --test --bench --bin --example -E --filterset --filter-expr --skip --partition --exclude"
+    ),
     "go": {"-run", "-skip", "-fuzz"},
     "mypy": {"-p", "--package", "-m", "--module", "--exclude"},
     "dotnet": {"--filter"},
@@ -342,17 +191,7 @@ TEST_RUNNER = re.compile(
     r"|(?:npm|pnpm|yarn|npx)\b.*\btest\b)\b"
 )
 # The flags that select tests by name or path and take a value.
-SELECTION_VALUE_FLAGS = (
-    "-k",
-    "-m",
-    "-t",
-    "-run",
-    "--testNamePattern",
-    "--test-name-pattern",
-    "--testPathPattern",
-    "--grep",
-    "--filter",
-)
+SELECTION_VALUE_FLAGS = _words("-k -m -t -run --testNamePattern --test-name-pattern --testPathPattern --grep --filter")
 # A command-line flag that names which tests to run. `-m` is left out: `python -m pytest` is no filter.
 TEST_FILTER_FLAGS = [flag for flag in SELECTION_VALUE_FLAGS if flag != "-m"] + ["--skip"]
 TEST_FILTER = re.compile(
@@ -362,32 +201,8 @@ TEST_WORD = re.compile(r"^(?:test(?:[:-][\w:.-]*)?|nextest)$")
 # Programs that run a named script or target, and Django's `manage.py`: a `test` word given to one runs tests.
 SCRIPT_RUNNERS = ("npm", "pnpm", "yarn", "bun", "make", "just", "task", "cargo", "go", "deno", "manage.py")
 # Programs whose arguments only name a test: a search, a file check, a print, a directory change.
-NON_TEST_PROGRAMS = (
-    "test",
-    "cd",
-    "git",
-    "rg",
-    "grep",
-    "echo",
-    "cat",
-    "ls",
-    "find",
-    "diff",
-    "head",
-    "tail",
-    "sed",
-    "less",
-    "more",
-    "tac",
-    "nl",
-    "awk",
-    "cut",
-    "sort",
-    "uniq",
-    "wc",
-    "jq",
-    "strings",
-    "bat",
+NON_TEST_PROGRAMS = _words(
+    "test cd git rg grep echo cat ls find diff head tail sed less more tac nl awk cut sort uniq wc jq strings bat"
 )
 NON_PROGRAM_KINDS = ("test", "declaration", "unset")
 DJANGO_TEST_RUN = re.compile(r"\bmanage\.py\s+test\b")
@@ -399,21 +214,9 @@ RUNNER_FAMILY_PATTERNS = {
 }
 
 # What is a check: a test, lint, typecheck or build run. A program here is a check with any arguments.
-CHECK_PROGRAMS = {
-    "tsc",
-    "eslint",
-    "ruff",
-    "mypy",
-    "golangci-lint",
-    "rspec",
-    "phpunit",
-    "shellcheck",
-    "luacheck",
-    "stylua",
-    "bats",
-    "pyright",
-    *TEST_RUNNER_WORDS,
-}
+CHECK_PROGRAMS = word_set(
+    "tsc eslint ruff mypy golangci-lint rspec phpunit shellcheck luacheck stylua bats pyright"
+) | set(TEST_RUNNER_WORDS)
 # By program: the subcommands that make it a check.
 CHECK_SUBCOMMANDS = {
     "go": {"test", "vet"},
@@ -428,37 +231,8 @@ PACKAGE_SCRIPT_RUNNERS = {"npm", "pnpm", "yarn", "bun"}
 PACKAGE_VERBS = {"install", "i", "ci", "add", "remove", "uninstall", "rm", "update", "link", "upgrade", "up", "un"}
 # Programs that add a package or look one up. One of these programs given a verb of PACKAGE_VERBS_AND_LOOKUPS is a
 # package step.
-PACKAGE_MANAGERS = {
-    "pip",
-    "pip3",
-    "uv",
-    "npm",
-    "pnpm",
-    "yarn",
-    "bun",
-    "poetry",
-    "pipenv",
-    "pdm",
-    "cargo",
-    "pipx",
-    "brew",
-    "apt",
-    "apt-get",
-    "dnf",
-    "yum",
-    "apk",
-}
-PACKAGE_VERBS_AND_LOOKUPS = PACKAGE_VERBS | {
-    "show",
-    "list",
-    "ls",
-    "info",
-    "view",
-    "download",
-    "search",
-    "why",
-    "outdated",
-}
+PACKAGE_MANAGERS = word_set("pip pip3 uv npm pnpm yarn bun poetry pipenv pdm cargo pipx brew apt apt-get dnf yum apk")
+PACKAGE_VERBS_AND_LOOKUPS = PACKAGE_VERBS | word_set("show list ls info view download search why outdated")
 # The package-manager flags that take a value word, which is no verb. `-w` takes one in npm only; elsewhere it is a
 # switch (pnpm `--workspace-root`).
 PACKAGE_VALUE_FLAGS = {"--prefix", "--filter", "-F", "--dir", "-w", "--workspace", "--cwd", "-C"}

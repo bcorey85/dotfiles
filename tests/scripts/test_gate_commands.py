@@ -637,7 +637,9 @@ class PythonRunnerTest(GateCommandsTestCase):
 
     def test_a_listed_manage_py_test_option_keeps_its_value_and_the_labels_go_before_the_options(self):
         cases = {
-            "python manage.py test --settings app.test": "python manage.py test app.tests.test_models --settings app.test --noinput",
+            "python manage.py test --settings app.test": (
+                "python manage.py test app.tests.test_models --settings app.test --noinput"
+            ),
             "python manage.py test --parallel": "python manage.py test app.tests.test_models --parallel --noinput",
             "python manage.py test --no-input": "python manage.py test app.tests.test_models --no-input",
         }

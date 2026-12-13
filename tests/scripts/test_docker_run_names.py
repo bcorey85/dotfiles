@@ -109,8 +109,12 @@ class UnnamedDockerRunsTest(unittest.TestCase):
 
     def test_the_fixed_form_keeps_the_step_text(self):
         cases = {
-            'docker run -v "$PWD":/app img > out.log': 'docker run --rm --name <ticket>-<purpose> -v "$PWD":/app img > out.log',
-            'docker run -e TOKEN="$TOKEN x" img > out.log': 'docker run --rm --name <ticket>-<purpose> -e TOKEN="$TOKEN x" img > out.log',
+            'docker run -v "$PWD":/app img > out.log': (
+                'docker run --rm --name <ticket>-<purpose> -v "$PWD":/app img > out.log'
+            ),
+            'docker run -e TOKEN="$TOKEN x" img > out.log': (
+                'docker run --rm --name <ticket>-<purpose> -e TOKEN="$TOKEN x" img > out.log'
+            ),
             'docker run -v "$(pwd)":/w image': 'docker run --rm --name <ticket>-<purpose> -v "$(pwd)":/w image',
             "docker run image > out.log 2>&1": "docker run --rm --name <ticket>-<purpose> image > out.log 2>&1",
             "docker run img$(echo x)": "docker run --rm --name <ticket>-<purpose> img$(echo x)",

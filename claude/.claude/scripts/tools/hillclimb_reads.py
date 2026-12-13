@@ -27,6 +27,7 @@ import os
 import pathlib
 import re
 import sys
+import types
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
@@ -982,27 +983,17 @@ VERBS = {
     "steering": cmd_steering,
 }
 
-
-import types
-
-
-def _cli_context():
-    return types.SimpleNamespace(
-        SCRIPT=SCRIPT,
-        __doc__=__doc__,
-        HELP_NOTE=HELP_NOTE,
-        UsageError=UsageError,
-        StopError=StopError,
-        STOPPED=STOPPED,
-    )
+_CLI_CONTEXT = types.SimpleNamespace(
+    SCRIPT=SCRIPT, __doc__=__doc__, HELP_NOTE=HELP_NOTE, UsageError=UsageError, StopError=StopError, STOPPED=STOPPED
+)
 
 
 def build_reads_parser():
-    return hillclimb_cli.make_reads_parser(_cli_context())
+    return hillclimb_cli.make_reads_parser(_CLI_CONTEXT)
 
 
 def main(argv=None):
-    return hillclimb_cli.run_cli(_cli_context(), VERBS, argv)
+    return hillclimb_cli.run_cli(_CLI_CONTEXT, VERBS, argv)
 
 
 if __name__ == "__main__":

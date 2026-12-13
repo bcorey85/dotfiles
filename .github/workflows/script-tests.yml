@@ -37,7 +37,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install ruff, which tests/lint.sh requires
-        run: pip install ruff==0.17.2
+        run: pip install ruff==0.17.6
 
       - name: Install tree-sitter-bash, which lib/bash_ast.py uses
         run: pip install tree-sitter==0.27.0 tree-sitter-bash==0.25.1

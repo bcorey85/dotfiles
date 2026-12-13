@@ -255,7 +255,9 @@ REWRITABLE = {
     "after_cd": "cd x && python3 -m unittest t.py",
     "after_cd_semicolon": "cd x; python3 -m unittest t.py",
     "redirected": "python3 -m unittest t.py > log",
-    "cd_and_redirected_parallel_tests": "cd /tmp/repo && python3 tests/parallel_tests.py test_land_lane.py > /tmp/land_lane.log 2>&1",
+    "cd_and_redirected_parallel_tests": (
+        "cd /tmp/repo && python3 tests/parallel_tests.py test_land_lane.py > /tmp/land_lane.log 2>&1"
+    ),
     "cd_with_variable": "cd $DIR && python3 -m unittest t.py",
     "piped": "python3 -m unittest t.py | tail -5",
     "assignment_only_then_semicolon": "FOO=1; python3 -m unittest t.py",

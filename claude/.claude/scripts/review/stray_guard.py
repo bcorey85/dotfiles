@@ -244,9 +244,9 @@ def guard_pass(state, state_path, allowed_files, check_log=None):
             out,
             HEAD_MOVED,
             (
-                f"HEAD moved from {state['start_head']} to {moved_to} during the run by a merge, reset or switch, so the "
-                "files that move changed differ from the tree the run started on; the loop put nothing back. Start a new "
-                "review from the new HEAD"
+                f"HEAD moved from {state['start_head']} to {moved_to} during the run by a merge, reset or switch, "
+                "so the files that move changed differ from the tree the run started on; the loop put nothing back. "
+                "Start a new review from the new HEAD"
             ),
         )
     changed = changed_paths(repo, "--diff-filter=MDT", state["base_commit"])
@@ -281,9 +281,9 @@ def guard_pass(state, state_path, allowed_files, check_log=None):
         out,
         GUARD_REMOVED,
         (
-            f"the fix pass removed a transaction or a lock ({named}). The code it wrapped may need it, and a suite whose "
-            "runner wraps each test in a transaction passes without it. The loop put the work tree back to the last "
-            f"tree a verify accepted, and the undone diff is in {diff_path}. Remove the block only by hand, after a "
-            "test that runs outside the test transaction passes without it"
+            f"the fix pass removed a transaction or a lock ({named}). The code it wrapped may need it, and a suite "
+            "whose runner wraps each test in a transaction passes without it. The loop put the work tree back to the "
+            f"last tree a verify accepted, and the undone diff is in {diff_path}. Remove the block only by hand, "
+            "after a test that runs outside the test transaction passes without it"
         ),
     )

@@ -180,7 +180,8 @@ NO_RESULT_STAMP_SECTIONS = (
     (
         TIMED_OUT,
         "\nHAND-BACK GATE TIMEOUT: these commands timed out with no test result:",
-        "\nThe gate got no result from these commands; they are not among the failures. The command is too broad for the "
+        "\nThe gate got no result from these commands; they are not among the failures. "
+        "The command is too broad for the "
         "gate, or a test hangs. Read the output tail for a failure printed before the hang.",
         "\n  `{command}`, timed out after {timeout_seconds} s, output tail:\n{detail}",
     ),
@@ -188,7 +189,8 @@ NO_RESULT_STAMP_SECTIONS = (
         SETUP_FAULT,
         "\nHAND-BACK GATE SETUP FAULT: these commands could not run the checks in this environment:",
         "\nThe gate got no test result from these commands; they are not among the failures. The command misses the "
-        "repo's test runner or virtualenv, or a dependency is not installed, or no package manifest is where it ran, or "
+        "repo's test runner or virtualenv, or a dependency is not installed, or no package manifest is where it ran, "
+        "or "
         "it ran no test, or the package-manager or engine version does not match. Run the repo's own test command for "
         "these files.",
         "\n  `{command}`{tool_note}, output tail:\n{detail}",
@@ -196,8 +198,8 @@ NO_RESULT_STAMP_SECTIONS = (
     (
         COMMAND_ERROR,
         "\nHAND-BACK GATE COMMAND ERROR: these commands name a path that does not exist where they ran:",
-        "\nThe gate got no test result from these commands; they are not among the failures and spent no denial. The gate "
-        "command is wrong, not the code. Run the repo's own test command for these files.",
+        "\nThe gate got no test result from these commands; they are not among the failures and spent no denial. "
+        "The gate command is wrong, not the code. Run the repo's own test command for these files.",
         "\n  `{command}`: {detail}",
     ),
     (

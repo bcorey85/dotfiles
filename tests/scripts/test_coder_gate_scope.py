@@ -762,7 +762,9 @@ class CommandCheckScopeTests(unittest.TestCase):
             "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/app.py')\np.write_text('x')\nEOF": "src/app.py",
             "python3 -c \"from pathlib import Path; Path('src/app.py').open('w')\"": "src/app.py",
             "f=src/app.py && sed -i 's/a/b/' \"$f\"": "src/app.py",
-            "python3 - <<'EOF'\ndef sub(p, a, b):\n    open(p, 'w').write(a + b)\nsub('src/app.py', 'a', 'b')\nEOF": "src/app.py",
+            (
+                "python3 - <<'EOF'\ndef sub(p, a, b):\n    open(p, 'w').write(a + b)\nsub('src/app.py', 'a', 'b')\nEOF"
+            ): "src/app.py",
         }
         reads = [
             "S=/tmp/scratch; for n in 1 2; do cp $S/base.db $S/run$n.db; done",

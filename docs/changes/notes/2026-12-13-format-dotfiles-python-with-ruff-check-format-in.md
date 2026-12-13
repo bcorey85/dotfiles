@@ -16,7 +16,7 @@ queue: "519"
 
 ## Change
 
-Formatted all Python files in `dotfiles` with `ruff format` (`0.17.6`, verified with AST comparison across all 547 reformatted files; converted `\0` before digits to `\x00` in two test fixtures so string merging preserves exact bytes). Added `[format]` to `ruff.toml`, added `ruff format --check` to `tests/lint.sh` (whole-tree and per-file mode), bumped CI `script-tests.yml` to `ruff==0.17.6`, split oversized tables out of `check_scope.py`, `launched_command.py`, and `hillclimb_reads.py` to stay under the 1,000-line cap after formatting, and updated `gates/format_changed.py` + `lib/format_files.py` to run `ruff format` on edited Python files at turn end in repos that configure `ruff format`.
+Formatted all Python files in `dotfiles` with `ruff format` (`0.17.6`, verified with AST comparison across all 547 reformatted files; converted `\0` before digits to `\x00` in two test fixtures so string merging preserves exact bytes). Added `[format]` to `ruff.toml`, added `ruff format --check` to `tests/lint.sh` (whole-tree and per-file mode), bumped CI `script-tests.yml` to `ruff==0.17.6`, compacted static option sets via `command_words.word_set` in `check_scope.py` and `launched_command.py` and tightened `_CLI_CONTEXT` in `hillclimb_reads.py` to stay under the 1,000-line cap after formatting, and updated `gates/format_changed.py` + `lib/format_files.py` to run `ruff format` on edited Python files at turn end in repos that configure `ruff format` (without `ruff check --fix`).
 
 ## Evidence
 

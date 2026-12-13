@@ -99,12 +99,16 @@ class PreCommitExcludeTest(unittest.TestCase):
         shapes = {
             "exclude: ^gen/": "^gen/",
             "exclude: '^gen/'  # generated": "^gen/",
-            "exclude: |\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$": "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$\n",
+            "exclude: |\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$": (
+                "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$\n"
+            ),
             "exclude: >\n          (?x)^(\n            gen/.* |\n\n            vendor/.*\n          )$\n"
             "          $": "(?x)^(\n  gen/.* |\n\n  vendor/.*\n)$ $\n",
             "exclude: >-  # folded\n          ^gen/": "^gen/",
             "exclude: >\n          ^gen/\n          |^vendor/": "^gen/ |^vendor/\n",
-            "exclude: >\n          ^gen/\n\n          |^vendor/\n\n\n          |^dist/": "^gen/\n|^vendor/\n\n|^dist/\n",
+            "exclude: >\n          ^gen/\n\n          |^vendor/\n\n\n          |^dist/": (
+                "^gen/\n|^vendor/\n\n|^dist/\n"
+            ),
             "exclude: >\n          ^gen/\n            |^vendor/\n          |^dist/": "^gen/\n  |^vendor/\n|^dist/\n",
             "exclude: >\n          ^gen/\n        files: ^x/": "^gen/\n",
         }

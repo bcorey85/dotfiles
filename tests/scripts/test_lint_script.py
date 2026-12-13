@@ -197,7 +197,9 @@ class LintScriptTest(unittest.TestCase):
 
         self.assertEqual(finished.returncode, 1, finished.stdout)
         self.assertEqual(
-            last_line(finished.stdout), "lint failed: ruff rules (failed, no error count)", finished.stdout
+            last_line(finished.stdout),
+            "lint failed: ruff rules (failed, no error count), ruff format (failed, no error count)",
+            finished.stdout,
         )
 
     def test_a_complexity_gate_that_cannot_run_reports_no_error_count(self):

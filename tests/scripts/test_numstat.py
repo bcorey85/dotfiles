@@ -40,7 +40,10 @@ class AddedLinesByGroupTest(unittest.TestCase):
         )
 
     def test_paths_with_odd_characters_come_back_exactly(self):
-        text = '1\t0\ta b => c.py\x002\t0\tq"uote.py\x004\t0\tdir/{x => y}/f.py\x005\t0\t\x00old name.py\x00new => name.py\x00'
+        text = (
+            '1\t0\ta b => c.py\x002\t0\tq"uote.py\x00'
+            "4\t0\tdir/{x => y}/f.py\x005\t0\t\x00old name.py\x00new => name.py\x00"
+        )
 
         self.assertEqual(
             {"a b => c.py": (1, 0), 'q"uote.py': (2, 0), "dir/{x => y}/f.py": (4, 0), "new => name.py": (5, 0)},

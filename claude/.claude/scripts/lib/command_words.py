@@ -46,6 +46,11 @@ def without_quote_characters(text):
     return _QUOTE_CHARACTERS.sub("", text)
 
 
+def word_set(text):
+    """The whitespace-separated words in `text`, as a set."""
+    return set(text.split())
+
+
 def word_names_command(word, name):
     """Whether the word, quotes removed, is the command `name` by its basename (`tee`, `/usr/bin/tee`)."""
     return os.path.basename(word) == name

@@ -2,6 +2,7 @@
 """refactor-flow: the read-only prep steps of the /refactor skill, one call per mode.
 
   refactor_flow.py branch-prep [--head REF] [--base REF] [--jscpd-timeout SECONDS]
+  refactor_flow.py helpers [--base REF] -- <edited-file...>   work-tree helper search (default base HEAD)
   refactor_flow.py audit-prep <dir> [--jscpd-timeout SECONDS]
   refactor_flow.py simplify-prep <dir|file...> [--slice N] [--diff BASE]
   refactor_flow.py simplify-growth --merge-base SHA --before-tree TREE
@@ -38,7 +39,9 @@ from flow_common import (
     NoSharedHistoryError,
     RefactorFlowError,
     diff_output,
+    empty_tree,
     git,
+    ls_files,
     next_line,
     pick_base,
     ref_exists,
@@ -78,6 +81,17 @@ BRANCH_NO_PAIRS_TEXT = "jscpd found no clone pair on changed lines"
 BRANCH_CANDIDATES = ("Each pair has a site on a line this branch changed. A new helper that repeats a helper "
                      "elsewhere in the repo is a duplication finding: name the existing one to reuse. "
                      "Apply the anti-churn line before you flag a pair.")
+
+
+def helper_trial(shapes):
+    """One reporting protocol for the coder and the branch reviewer."""
+    warning = shapes.skipped or "; ".join(shapes.notes)
+    coverage = f"Incomplete helper search: {warning}. " if warning else ""
+    return (coverage + "Helper search trial: use the shape results alongside your own search, not as a checklist. "
+            "A match doesn't prove equivalence; silence doesn't rule out duplicates. Check behavior at both sites. "
+            "Before findings or handoff, give one HELPER TRIAL: line. Include useful (verified lead), false positive "
+            "(misleading match) and miss (unlisted duplicate found independently) as observed, with both sites "
+            "and why. Use none for no evidence. Include incomplete and the reason for a partial or failed scan.")
 
 
 def parse_branch_diff(diff_text):
@@ -215,13 +229,23 @@ class BranchSpan(NamedTuple):
     untracked: list  # UntrackedFile entries; empty with --head
 
 
+def work_tree_change(root, base, paths=()):
+    """The tracked diff and untracked files for the shape search and branch audit."""
+    if paths:
+        untracked = [untracked_listing.classify_untracked(root, path) for path in ls_files(paths, "--others")]
+    else:
+        untracked = untracked_listing.untracked_files(root, error_type=RefactorFlowError)
+    return diff_output(base, "-U0", pathspecs=paths), untracked
+
+
 def read_branch_span(base, opts_head, root):
     if opts_head:
         diff_ref = f"{base}...{opts_head}"
+        diff_text = diff_output(diff_ref, "-U0")
         untracked = []
     else:
         diff_ref = work_tree_merge_base(base)
-        untracked = untracked_listing.untracked_files(root, error_type=RefactorFlowError)
+        diff_text, untracked = work_tree_change(root, diff_ref)
 
     files = labelled_span_files(diff_ref)
     files += [(entry.path, untracked_label(entry)) for entry in untracked]
@@ -229,7 +253,7 @@ def read_branch_span(base, opts_head, root):
     if untracked:
         shortstat_parts.append(f"{len(untracked)} untracked file(s)")
     shortstat = "; ".join(part for part in shortstat_parts if part)
-    return BranchSpan(diff_ref, files, diff_output(diff_ref, "-U0"), shortstat, untracked)
+    return BranchSpan(diff_ref, files, diff_text, shortstat, untracked)
 
 
 def committed_diff_loc(base, head):
@@ -296,6 +320,8 @@ def _print_branch_report(span, base, base_source, opts_head, root, jscpd_timeout
     print(f"\n{_sweep_text(matches)}\n")
     bound = _smell_bound(base, opts_head, span.diff_ref)
     _print_smell_prompt(span.files, bound, opts_head, root)
+    if not opts_head:
+        print(helper_trial(shapes))
     if pairs:
         clone_pairs.print_candidate_pairs(pairs, BRANCH_CANDIDATES)
     shape_clones.print_candidates(shapes)
@@ -319,6 +345,33 @@ def _branch_next():
                      "coder, run the step-5 test audit when the refactor could change test guarantees, log the "
                      "run row above and the finding and escape rows (refactor-rows.md), and hand off to /review. "
                      "Nothing found: log the run row with n_findings=0 and stop.")
+
+
+def helpers(opts):
+    """The same shape search as branch-prep, without a branch audit or reviewer dispatch."""
+    root = require_repo()
+    if Path(root).resolve() != Path.cwd():
+        raise RefactorFlowError("run helpers from the repo root with repo-relative file names")
+    if opts.base is not None:
+        base = git("rev-parse", "--verify", "--end-of-options", f"{opts.base}^{{commit}}").stdout.strip()
+    else:
+        base = "HEAD" if ref_exists("HEAD") else empty_tree()
+    paths = {str(Path(path)) for path in opts.paths}
+    diff_text, untracked = work_tree_change(root, base, sorted(paths))
+    diff_files = [file for file in parse_branch_diff(diff_text) if file.path in paths]
+    untracked = [entry for entry in untracked
+                 if entry.path in paths and entry.kind == change_added_ranges.UNTRACKED_TEXT]
+    if not diff_files and not untracked:
+        raise RefactorFlowError(f"helpers: no text changes for {sorted(paths)}; check the repo-relative files")
+    shapes = shape_clones.branch_shapes(diff_files, untracked, root)
+    missing = paths.difference(file.path for file in diff_files).difference(entry.path for entry in untracked)
+    if missing:
+        shapes.notes.append(f"no text changes for {sorted(missing)}")
+    shape_clones.print_candidates(shapes)
+    if not shapes.pairs and not shapes.listings and not shapes.skipped:
+        print("No helper candidates shown.")
+    print(next_line(helper_trial(shapes)))
+    return 0
 
 
 def audit_prep(opts):
@@ -356,6 +409,9 @@ def parse_arguments():
     branch.add_argument("--head")
     branch.add_argument("--base")
     branch.add_argument("--jscpd-timeout", type=int, default=clone_pairs.JSCPD_TIMEOUT_SECONDS)
+    search = sub.add_parser("helpers")
+    search.add_argument("--base")
+    search.add_argument("paths", nargs="+")
     audit = sub.add_parser("audit-prep")
     audit.add_argument("target")
     audit.add_argument("--jscpd-timeout", type=int, default=clone_pairs.JSCPD_TIMEOUT_SECONDS)
@@ -371,8 +427,8 @@ def parse_arguments():
 
 def main():
     opts = parse_arguments()
-    handlers = {"branch-prep": branch_prep, "audit-prep": audit_prep, "simplify-prep": simplify_flow.simplify_prep,
-                "simplify-growth": simplify_flow.simplify_growth}
+    handlers = {"branch-prep": branch_prep, "helpers": helpers, "audit-prep": audit_prep,
+                "simplify-prep": simplify_flow.simplify_prep, "simplify-growth": simplify_flow.simplify_growth}
     try:
         return handlers[opts.verb](opts)
     except RefactorFlowError as err:

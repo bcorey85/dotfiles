@@ -69,12 +69,14 @@ Write a test only for a ticket AC, a plan/test-strategy test, the two async test
 
 ## Verify before you report
 
-If your coder packet says a hook runs checks on `SubagentHandback`, skip them; fix what it returns and call `SubagentHandback` again. Otherwise:
+After independent search, before checks or hand-back, run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py helpers -- <your added/edited .py/.ts/.tsx/.rs/.sql paths>` once from repo root. Skip if none. Follow `NEXT:`; on failure report `HELPER TRIAL: incomplete — <reason>` and continue.
 
-- Run typecheck, lint, and tests for changed files only, using: (1) the phase's command (if whole-suite, run the repo's runner on changed files), else (2) the repo's documented runner (`CLAUDE.md`, `Makefile`, package scripts), else (3) plain `pytest`.
-- A collection error or 0 tests is not a pass. Never run a whole test suite, whole-package lint, or build. Run multi-minute test files by test name or in the background.
-- For added/changed SQL queries, views, or indexes, include an `EXPLAIN`/query-plan check. Benchmark, timing, parity, and verification scripts must fail closed (exit non-zero on 0 samples, 0 rows, or skipped labels).
-- Redirect full output to `/tmp/<name>.log 2>&1` and inspect with Read or `rg`; never pipe into `head`, `tail`, or `grep`. Report each command and exit code.
+Packet delegates checks to `SubagentHandback`? Skip those checks, fix returned failures and retry hand-back. Otherwise:
+
+- Run typecheck, lint and tests on changed files only: phase command (replace whole-suite with scoped repo runner), else documented runner (`CLAUDE.md`, `Makefile`, package scripts), else `pytest`.
+- Collection errors or zero tests fail. Never run full suites, whole-package lint or builds. Run multi-minute files by test name or in the background.
+- Check added/changed SQL queries, views and indexes with `EXPLAIN`/query plans. Benchmark, timing, parity and verification scripts must exit nonzero for zero samples, zero rows or skipped labels.
+- Redirect full output to `/tmp/<name>.log 2>&1`; inspect with Read/`rg`, never pipe to `head`/`tail`/`grep`. Report each command and exit code.
 
 ## PLAN-IMPACT findings (structured, never prose)
 

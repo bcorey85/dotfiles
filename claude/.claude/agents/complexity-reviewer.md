@@ -71,7 +71,7 @@ Prefix every finding with `[collapse]`. Anything that moves a public contract, c
 ## Output Format
 
 ```
-## Simplification Review
+## Collapse Review
 
 **Bound**: [module/files reviewed]
 **Shape**: [2-4 lines — the module's states, layers, and branch points as you mapped them]

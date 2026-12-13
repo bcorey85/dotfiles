@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""PreToolUse hook on Bash: rewrite or deny an `rg` call that has no path and no piped input.
+"""PreToolUse hook on Bash: rewrite or block an `rg` call that has no path and no piped input.
 
 When the command has no comments or heredocs and every step parses cleanly, each hanging `rg` step gets `.` appended
 through `updatedInput` with no `permissionDecision`, so Claude Code's normal permission flow still judges the rewritten
 command. Any hanging command that cannot be rewritten safely (subshells, comments, heredocs, dangling options) is
-denied, with the command to run instead when that command would not hang.
+blocked, with the command to run instead when that command would not hang.
 
 The Bash tool gives a command a stdin that is not a terminal. ripgrep then searches stdin and waits until the
 timeout. A step that is fed by a pipe (`cmd | rg foo`) or by a `<` redirection reads that input on purpose and passes.
@@ -145,7 +145,7 @@ def rewrite_hanging_rg(command):
 
 
 def decision(tool_input, command, words):
-    """The hook output for a hanging rg call: an updatedInput rewrite with no permissionDecision, or a deny naming the
+    """The hook output for a hanging rg call: an updatedInput rewrite with no permissionDecision, or a block naming the
     fixed command when that command would not hang."""
     rewritten = rewrite_hanging_rg(command)
     if rewritten is not None:

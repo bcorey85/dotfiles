@@ -151,7 +151,7 @@ class PlanOnlyTest(RowsBase):
         with self.assertRaises(verifier_rows.CriteriaError) as caught:
             self.inputs("docs/plans/x")
 
-        self.assertIn("holds no criterion outside its manual-only section", str(caught.exception))
+        self.assertIn("holds no AC outside its manual-only section", str(caught.exception))
 
     def test_a_folder_with_no_criteria_file_names_what_is_missing(self):
         self.plan_folder(criteria=None)

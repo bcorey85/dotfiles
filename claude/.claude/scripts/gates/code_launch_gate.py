@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""PreToolUse hook on Skill: deny overlapping `code` runs from this session.
+"""PreToolUse hook on Skill: block overlapping `code` runs from this session.
 
-Refuse a launch when another session holds the target checkout (the plan's checkout, else the launch checkout),
-or when this session's fork still runs on the named plan. A pathless resume checks forks on named plans in the
-current checkout instead; any other launch without a plan path skips only the running-fork check. The fork
-refusal names the running fork's agent id and says how to message or replace it. A subagent's call is exempt.
+Block a start when another session holds the target checkout (the plan's checkout, else the start checkout),
+or when this session's code-fork still runs on the named plan. A pathless resume checks code-forks on named plans in
+the current checkout instead; any other start without a plan path skips only the running code-fork check. The
+code-fork block names the running code-fork's agent id and says how to message or replace it. A subagent's call is
+exempt.
 
-Fail-open: any error exits 0 with no decision and names the gate on stderr, because a false deny blocks a launch.
+Fail-open: any error exits 0 with no decision and names the gate on stderr, because a false block stops a start.
 """
 
 import functools
@@ -25,15 +26,15 @@ from session_registry import checkout_holder_refusal, process_start_epoch
 
 DENY_TEXT = (
     "code-fork {ids} from this session still runs on {plan}. Send it the ruling or feedback with "
-    "SendMessage to that agent id; do not launch a second run. To replace it, SendMessage it `stop` and "
+    "SendMessage to that agent id; do not start a second run. To replace it, SendMessage it `stop` and "
     "wait for its stop, run python3 ~/.claude/scripts/code/fork_children.py <its id> (it names live "
-    "agents and stops its /code review loop), TaskStop each agent it names (for a launch with no agent "
-    "id yet, rerun it once it names one), then TaskStop the fork, then launch."
+    "agents and stops its /code review loop), TaskStop each agent it names (for a dispatch with no agent "
+    "id yet, rerun it once it names one), then TaskStop the code-fork, then start the run."
 )
 
 
 def running_forks(event, plan, checkout):
-    """This session's live code forks on `plan`, or on named plans in `checkout` for a pathless resume."""
+    """This session's live code-forks on `plan`, or on named plans in `checkout` for a pathless resume."""
     process_start = process_start_epoch(event.get("session_id"))
     if process_start is None:
         return []
@@ -62,7 +63,7 @@ def running_forks(event, plan, checkout):
 
 
 def second_launch_reason(event):
-    """Return the checkout-holder or overlapping-fork refusal for this Skill call, or None if neither applies."""
+    """Return the checkout-holder or overlapping code-fork block for this Skill call, or None if neither applies."""
     if os.environ.get("CLAUDE_SKIP_HOOKS"):
         return None
     if event.get("tool_name") != "Skill" or event.get("agent_id"):
@@ -97,7 +98,7 @@ def main():
         reason = second_launch_reason(event)
         if reason:
             gate_refusal.emit_decision("deny", reason)
-    except Exception as error:  # fail-open: a gate bug never blocks a launch
+    except Exception as error:  # fail-open: a gate bug never blocks a start
         sys.stderr.write(f"code_launch_gate: {type(error).__name__}: {error}\n")
     sys.exit(0)
 

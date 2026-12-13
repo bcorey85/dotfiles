@@ -1,6 +1,6 @@
 ---
 name: peer-review
-description: Peer-review a PR, a colleague's or your own — orient first (intent, change map, risk surface), then a report-only tiered review (blocking / suggestions / nits), then an optional one-at-a-time walkthrough with discussion. Never edits code, never enters the fix loop.
+description: Peer-review a colleague's PR or your own for acceptance criteria, maintainability and critical omissions. Report only, with an optional walkthrough. Never edits code or enters the review loop.
 allowed-tools:
   [
     Agent,
@@ -19,7 +19,7 @@ allowed-tools:
 
 Assist a human peer review of a PR: a colleague's, or the user's own branch before others read it. Two hard differences from `/review`:
 
-1. **Report-only.** NEVER dispatch `/fix`, never edit files, never run the convergence loop, never log review metrics (that flywheel measures OUR loop).
+1. **Report-only.** NEVER dispatch `/review` or a coder, never edit files, never run the convergence loop, never log review metrics (that flywheel measures OUR loop).
 2. **Orientation before judgment** — what changed and why, before any finding.
 
 ## Modifiers
@@ -80,109 +80,53 @@ Then proceed directly to the full review (step 4) — no gate, no prompt.
 
 ### 4. Dispatch the review
 
+Read `~/.claude/skills/_shared/severity-packs/peer.md` before dispatch.
+
 Dispatch `code-reviewer` (no `model` with `+deep`; otherwise `model: "sonnet"`) and, in the same message, `docs-reviewer` (no `model`), each with:
 
 - The worktree path as code root + exact changed-file list (never rediscover scope). >5 files → split on the largest natural boundary, parallel dispatch.
 - PR description + ticket summary/AC when found, as intent context. (AC _reconciliation_ stays in 4b.)
 - Existing review-thread locations from step 1, tagged: "already raised by another reviewer — do not re-report; note only if your disposition differs materially".
-- Framing: "Report-only peer review of a colleague's PR. Label each finding `blocker`/`ask`/`fix`/`nit` with concrete failure scenarios; each `blocker` states its firing precondition (realistic inputs/state, else not blocking) and its reproduction (exact input, command, or sequence). No fixes follow." Do NOT include a category checklist — the agent defines its own calibration.
+- Framing: "Report-only peer review. Use `~/.claude/skills/_shared/severity-packs/peer.md` after grading. For a blocker, give the precondition and exact input or steps that reproduce it. No findings is a valid result."
 
-### 4b. Acceptance-criteria reconciliation (main agent, when a ticket was found)
+### 4b. Check the ticket and PR claims (main agent)
 
-While the reviewers run, reconcile each acceptance criterion against the full diff yourself (you hold the whole diff from orientation; per-reviewer scopes are partial). Per criterion, one verdict with evidence:
+While the reviewers run, check the PR's claims against the full diff (peer:Q2). When there's a ticket, answer peer:Q1 for each AC and give one verdict with evidence:
 
 - **Met** — cite the file:line(s) that satisfy it
 - **Partial** — what's covered, what's missing
 - **Not addressed** — nothing in the diff touches it
 - **Not statically verifiable** — needs a runtime check or author confirmation; say which
 
-Unmet ≠ automatically blocking (may be a deliberate first slice) — but an AC the description _claims_ done and the diff doesn't deliver → surface prominently.
+Distinguish a deliberately deferred AC from a missing behavior the PR claims to deliver.
 
-For each criterion, also answer peer:Q1 in `~/.claude/skills/_shared/severity-packs/peer.md`: can QA exercise it on a deployed build today, through the product?
+### 4c. Check the whole change
 
-### 4c. Surprise audit (always, before presenting findings)
+Across reviewer boundaries, trace changed behavior from a real caller through the result or stored state. Check what happens on a normal failure, including a failed external call. Look for decisions the next maintainer must now change in multiple places.
 
-This pass answers a different question — **"does this code do something a description-trusting reviewer would not expect?"** Runs on every full review, unasked; part of the first pass.
+### 4d. Verify before reporting
 
-Main-agent, over the held diff + findings (no new dispatch). The frame is description-vs-operation, not more category sweep:
+Verify each claim yourself in the worktree, including AC verdicts and prior threads. Read the cited lines, callers and guards. Check counts and look for a test, contract or ticket decision that settles the question. Drop refuted claims silently.
 
-- **Hidden runtime dependencies** — a feature that silently hinges on something the description never mentions (a browser tab being open, a specific caller, an external timer).
-- **Silent / permanent failure modes** — paths where a transient error, a swallowed exception, or an ordering choice (e.g. state written _before_ a best-effort side effect) loses data or work with no retry and no signal.
-- **Scope surprises** — a limit, cap, default, or deletion that's broader or narrower than the description implies.
-- **"Technically conforms but sharper than implied"** — edges meeting AC on paper while behaving in ways the author likely didn't intend discovered.
+Grade what holds by `~/.claude/skills/_shared/severity-core.md` and the matching pack in `~/.claude/skills/_shared/severity-packs/` (`code.md` for behavior and docs, `smell.md` for structure, `test.md` for tests). Then apply the peer pack before presenting anything, regardless of source or severity.
 
-**Verify every candidate against the worktree first** — read enclosing code, check for the assumed-absent guard/retry, confirm cap scope. Not optional.
+### 5. Report the review
 
-Merge survivors into step 5's tiers tagged `(surprise-lens)` (Blocking ones state preconditions, as in step 4). Drop refuted candidates silently.
+Answer these three questions. Use a short table only for ACs.
 
-### 4d. Verify every finding (always, before step 5)
+1. **Acceptance criteria** — one row per AC: verdict, `file:line` evidence or missing behavior, and how QA can exercise it. Without a ticket, state the limitation and check the PR's stated intent.
+2. **Maintainability** — for each, name the next change and the work or risk this structure adds.
+3. **Critical omissions** — for each, name the entry point, triggering input or event, and the concrete consequence.
 
-Every finding goes to the user only after you check it yourself in the worktree: each reviewer finding, each AC verdict, your own surprise-lens findings, and your read of each prior-reviewer thread. A reviewer's report is a claim, not evidence.
+Number findings across the report, blockers first within each section. Give each once, in short prose with a `file:line` anchor. Put each ask beside the finding it affects. Link an existing thread instead of repeating its comment.
 
-For each one:
-
-- Read the cited lines and the code around them. Look for a guard, test, doc or PR-body line that already answers it.
-- For a question that the source settles (Centerbase, the ticket, the PR body, a rule file), read the source and settle it. Ask only what the source leaves open.
-- Check each number and count the finding states.
-- Set a verdict: **CONFIRMED** (keep), **REFUTED** (drop it, and list it in one line under "Dropped after checking"), or **PLAUSIBLE** (keep it as a question and name what would settle it).
-
-Downgrade a finding whose effect turns out smaller than the reviewer said. Never present an unchecked finding.
-
-Then grade every survivor, your own included, by `~/.claude/skills/_shared/severity-core.md` and its pack, and pass it through `~/.claude/skills/_shared/severity-packs/peer.md`. A finding on its drop floor is not presented; a reroute goes under "Questions for you".
-
-### 5. Present findings, tiered
-
-**Never a markdown table for a finding** — terminals collapse wide tables. One finding = short heading + prose. Tables only where every cell is a few words.
-
-```
-## Peer Review — PR #<n>: <title>
-
-### Acceptance criteria — <KEY> (when a ticket was found)
-| Criterion | Verdict | Evidence |     <- short cells only
-
-### 🔴 Blocking (`blocker`)
-
-**1. `path/file.ext:409-427` — <≤10-word title>**
-<1-3 sentences: what's wrong, the concrete failure it produces, and the precondition that makes it fire. Cite file:line inline.>
-
-### 🟠 Questions (`ask`)
-
-**2. `path/file.ext:146-159` — <title>**
-<1-2 sentences of context, then the question the author has to answer, as a question.>
-
-### 🟡 Suggestions (`fix`, non-blocking)
-
-**3. `path/file.ext:88` — <title>** <one sentence.>
-
-### ⚪ Nits (`nit`)
-
-**4. `path/file.ext:12` — <title>** <one clause.>
-
-### Questions for you (not for the author)
-**5. <title>** <the unmeasured fact or decision only the user can settle.>
-
-### Already raised by others
-| Author | File:Line | Overlaps finding # |
-```
-
-Suggestions/nits: one line each. No `Issue:`/`Failure scenario:` labels — the table in disguise; fold into prose.
-
-Number continuously across tiers. Then **offer the next step** (two options):
-
-- **Walk through the findings** — one at a time, with discussion; proceed to step 6.
-- **Done for now** — stop; the user acts on the findings as-is.
-
-(`+comment` stays a re-invocation modifier, not a menu option.)
+If nothing warrants a comment, give the AC verdicts, say so and go to step 7. Otherwise offer **Walk through the findings** (step 6) or **Done for now** (step 7).
 
 ### 6. Walkthrough (on "walk through")
 
-One finding per turn, tier order, blocking first. **Never batch.** Before each, jump the user's editor to its anchors with `nvim-jump` (`~/.claude/skills/_shared/nvim-jump.md`; main-checkout path, not worktree). Replies are conversation, not menu selection.
+One finding per turn, blockers first. **Never batch.** Before each, jump the user's editor to its anchors with `nvim-jump` (`~/.claude/skills/_shared/nvim-jump.md`; main-checkout path, not worktree). Replies are conversation, not menu selection.
 
-Before presenting each: read enclosing function + callers in the worktree (LSP; `rg` fallback — no installed deps there) and check for an elsewhere-guard. Then finding + concrete failing input + verdict:
-
-- **CONFIRMED** — the trace from input to wrong behavior, quoting lines.
-- **REFUTED** — quote the guard/invariant that makes it impossible. Say it plainly.
-- **PLAUSIBLE** — reachable but depends on state you can't verify statically; say what would settle it (a test to run, a question to ask the author).
+Recheck the evidence with the enclosing function and callers in the worktree (LSP; `rg` fallback). Withdraw a refuted finding and skip it in step 7. Otherwise show the trace, AC gap or maintenance cost.
 
 End each by asking: continue, drop, or stop. Track done/dismissed/comment-wanted for step 7. Dismissed = dropped, not re-argued.
 
@@ -190,11 +134,11 @@ The user can also name numbers (`walk 1 3 5`) to walk a subset, or type `next` /
 
 ### 7. Wrap up
 
-- `+comment`: draft one GitHub comment per comment-marked finding (never dismissed; describe, suggest, don't command; PLAUSIBLE as questions). No niceties or human-sounding filler: no thanks, greetings, praise, sign-offs, or softeners ("Thanks for this", "Nice work", "Just a thought"). Start each comment and the review body with the substance. Show full draft; after explicit approval, post it as one review per step 8.
+- `+comment`: draft one GitHub comment per comment-marked finding (never dismissed; describe, suggest, don't command). No niceties or human-sounding filler: no thanks, greetings, praise, sign-offs, or softeners ("Thanks for this", "Nice work", "Just a thought"). Start each comment and the review body with the substance. Show the full draft; only after explicit approval prepare one review per step 8.
 - `own-branch` only: each `blocker`, `ask` or `fix` the user kept as a real defect (not dismissed, not REFUTED) got past the loop's gates. Invoke `/escape` once per defect with `stage_found=peer-review`. Skip nits, and code the branch never sent through the loop. A `teammate` run logs no escape.
 - Always: `git worktree remove "${TMPDIR:-/tmp}/peer-review-<number>" --force` and confirm removal.
 
-### 8. Post the approved comments (`+comment` only)
+### 8. Post the accepted comments (`+comment` only)
 
 The agent never posts: `bash-safety-gate` blocks every mutating `gh api` call, and `gh pr review` cannot attach inline comments. Posting is always the user's `!` command; never wrap it in a script or alias that slips past the gate.
 

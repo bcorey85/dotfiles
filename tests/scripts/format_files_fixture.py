@@ -72,6 +72,7 @@ repos:
 
 
 FAKE_RUFF = """#!/bin/sh
+if [ "$1" = --version ]; then echo 'ruff {version}'; exit 0; fi
 echo "$@" >> {calls}
 [ "$1" = format ] || exit 0
 shift

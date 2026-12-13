@@ -1,13 +1,13 @@
 """standing_rulings.py: the one form and the one reader for a standing ruling, an order that covers a whole class of
-changes (`covers: rewords`, by the user or the orchestrating session for a criterion whose owner is `session` or
+changes (`covers: rewords`, by the user or the orchestrating session for an AC whose owner is `session` or
 `plan`; `covers: owner-lines`, by the user or the orchestrating session), and the test for a plan-impact record that
-only rewords a criterion.
+only rewords an AC.
 
 A standing ruling is one line in the plan's `## Plan Deviations` section or in `03-decisions.md` beside the plan:
 
     Standing ruling by <who> at <YYYY-MM-DD>: <a short paraphrase> covers: rewords|owner-lines
 
-The reader does not check who wrote it or who owns the criterion. `covers` is `rewords` or `owner-lines`. A cut or a
+The reader does not check who wrote it or who owns the AC. `covers` is `rewords` or `owner-lines`. A cut or a
 narrowing is never covered. The paraphrase holds no quote mark: a standing ruling never stores the user's words."""
 import re
 from typing import NamedTuple
@@ -26,26 +26,14 @@ STANDING_RULING_LINE = re.compile(
     rf"covers: (?P<covers>{COVERS_REWORDS}|{COVERS_OWNER_LINES})\s*\.?\s*$")
 
 
-def lines_starting(lines, start, indexes=None):
-    """(1-based number, line) of each of the 0-based `indexes` of `lines` (all of them by default) that the compiled
-    regex `start` matches."""
-    found = []
-    for index in range(len(lines)) if indexes is None else indexes:
-        if start.match(lines[index]):
-            found.append((index + 1, lines[index]))
-    return found
-
-
-def standing_rulings_in(lines, name, indexes=None):
-    """The standing rulings among the 0-based `indexes` of `lines` (all of them by default) of the file `name`, as
-    [{who, at, summary, covers}]. A line that starts `Standing ruling` and does not match the form raises
-    PlanFormatError (`name:line:`)."""
+def standing_rulings_in(source):
+    """Read standing rulings from one source, raising PlanFormatError on a malformed line."""
     rulings = []
-    for number, line in lines_starting(lines, STANDING_RULING_START, indexes):
+    for number, line in source.lines_starting(STANDING_RULING_START):
         match = STANDING_RULING_LINE.match(line)
         if match is None:
             raise plan_format.PlanFormatError(
-                f"{name}:{number}: a standing ruling line reads {line.strip()[:100]!r}; expected "
+                f"{source.name}:{number}: a standing ruling line reads {line.strip()[:100]!r}; expected "
                 f"`{STANDING_RULING_FORM}`")
         rulings.append(match.groupdict())
     return rulings
@@ -57,6 +45,12 @@ class RulingSource(NamedTuple):
     name: str
     lines: list
     indexes: list | None
+
+    def lines_starting(self, start):
+        """Yield matching ruling lines with their 1-based file numbers."""
+        for index in range(len(self.lines)) if self.indexes is None else self.indexes:
+            if start.match(self.lines[index]):
+                yield index + 1, self.lines[index]
 
 
 def ruling_sources(plan_path):
@@ -78,7 +72,7 @@ def standing_rulings(plan_path):
     `03-decisions.md` beside it. A file that is missing has none."""
     rulings = []
     for source in ruling_sources(plan_path):
-        rulings += standing_rulings_in(source.lines, source.name, source.indexes)
+        rulings += standing_rulings_in(source)
     return rulings
 
 
@@ -96,8 +90,8 @@ def reword_ruling(plan_path):
 
 
 def impact_rewords_criterion(records):
-    """True when `records` (PlanImpact) is not empty and every one has `kind` reword and names a criterion id in its
-    `acceptance_criteria`: each keeps its criterion and changes only its words."""
+    """True when `records` (PlanImpact) is not empty and every one has `kind` reword and names an AC id in its
+    `acceptance_criteria`: each keeps its AC and changes only its words."""
     if not records:
         return False
     for record in records:

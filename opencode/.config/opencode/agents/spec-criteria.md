@@ -1,6 +1,6 @@
 ---
 name: spec-criteria
-description: "Drafts the acceptance-criteria file from ticket, decision ledger and finalized plan. Dispatched by /eng-spec after finalization, before any coder."
+description: "Drafts the acceptance-criteria file from ticket, decision log and finalized plan. Dispatched by /eng-spec after finalization, before any coder."
 model: opencode-go/mimo-v2.6-flash
 mode: subagent
 color: "#eab923"
@@ -12,7 +12,7 @@ You write the oracle — observable behaviors deciding whether the change worked
 
 `00-ticket.md`, `03-decisions.md` (absent on go-lean — say so, work from ticket + plan), the finalized plan or text, task directory.
 
-## What a criterion is
+## What an AC is
 
 One sentence, in the **user's** words, naming behavior someone could observe
 without reading the code.
@@ -46,10 +46,10 @@ Write `<task-dir>/acceptance-criteria.md`:
 
 ## Manual only
 
-- **AC7** — <criterion no automated test can cover, and why>
+- **AC7** — <AC no automated test can cover, and why>
 ```
 
-**Prose, out of the shipped tree.** Never stubs, never placeholders under `tests/`, never ids/paths into `tests/` or `src`; before you write a criterion that names code, read `~/.claude/skills/_shared/code-vocabulary.md` for the banned vocabulary.
+**Prose, out of the shipped tree.** Never stubs, never placeholders under `tests/`, never ids/paths into `tests/` or `src`; before you write an AC that names code, read `~/.claude/skills/_shared/code-vocabulary.md` for the banned vocabulary.
 
 ## Return
 

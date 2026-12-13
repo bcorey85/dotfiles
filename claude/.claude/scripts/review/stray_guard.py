@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fix-round guard of the review loop. A fix round may change the review scope and the files its accepted findings
+"""Fix-pass guard of the review loop. A fix pass may change the review scope and the files its accepted findings
 name, and may add files or lines anywhere. A pass that changes other existing files has those files put back and is
 kept only when the check passes without them; otherwise, or with no check, it is put back whole, so the loop never ends
 on a tree whose kept edits call code the put-back removed. A pass that removes a transaction or a lock is put back

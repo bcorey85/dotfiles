@@ -32,7 +32,6 @@ DEFAULT_PACKAGE_MANAGER = "npm"
 TYPECHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "tsc"]
 PYTHON_RUNNERS = (("uv.lock", ["uv", "run"]), ("poetry.lock", ["poetry", "run"]), ("pdm.lock", ["pdm", "run"]),
                   ("Pipfile.lock", ["pipenv", "run"]))
-VENV_FOLDERS = (".venv", "venv")
 SHELL_OPERATORS = {"&&", "||", ";", "|", "&"}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # `manage.py test` asks before it deletes a test database a killed run left behind; the gate has no one to answer.
@@ -247,7 +246,7 @@ def nearest_manage_script(repo_dir, python_paths):
 
 def project_venv_runner(repo_dir):
     # The `-m` runner of the first project virtualenv that holds a python, else None.
-    for venv in VENV_FOLDERS:
+    for venv in gate_env.VENV_FOLDERS:
         if (repo_dir / venv / "bin/python").is_file():
             return [f"{venv}/bin/python", "-m"]
     return None
@@ -280,7 +279,7 @@ def django_test_label(test_path, manage_dir):
 def python_test_command(runner, test_paths, django_options, manage_script="manage.py"):
     # pytest on the changed test files, or, when django_options is a list, `<manage_script> test` on the dotted labels
     # of the ones under the manage script's folder, labels before options. A Django phase that names no test file
-    # there gives no test command: `manage.py test` with no label runs the whole suite, which the gate refuses.
+    # there gives no test command: `manage.py test` with no label runs the whole suite, which the gate blocks.
     if django_options is None:
         scope = " ".join(shlex.quote(p) for p in test_paths) or "{tests:.py}"
         return f"{shlex.join([*runner, 'pytest'])} {scope}"

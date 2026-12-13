@@ -1,6 +1,6 @@
 ---
 name: debug
-description: Find the root cause of a bug, test failure, crash, or unexpected behavior whose cause is not yet known, then hand the repair to /fix.
+description: Find the root cause of a bug, test failure, crash, or unexpected behavior whose cause is not yet known, then hand the repair to /review findings=.
 disable-model-invocation: true
 ---
 
@@ -14,7 +14,7 @@ Any technical failure: test failure, crash, wrong output, perf regression, flake
 
 Routing:
 
-- Cause already known, change only needs applying → **/fix**.
+- Cause already known, change only needs applying → **/review findings=**.
 - Hunting for bugs in a diff you just wrote → **/review**.
 - Traced hard and hit a wall outside our code (opaque library error, version mismatch) → WebSearch the exact error and versions and cite the sources. In-code causes come from tracing; outside knowledge comes from sources.
 
@@ -49,14 +49,14 @@ Form ONE hypothesis and prove it with evidence: a failing assertion at the origi
 
 - **One change, at the original trigger**, with nothing else bundled in.
 - Where the bad value crossed layers, add a check at each boundary it passed, so the class cannot recur.
-- `/debug` **diagnoses**, `/fix` **repairs**: hand the fix to /fix so the review gate runs.
+- `/debug` **diagnoses**, `/review findings=` **repairs**: hand the fix to it so the review gate runs.
 - **Count attempts.** A failed fix under 3 attempts → back to phase 1 with the new information and a NEW hypothesis. **At 3, STOP**: the architecture is usually wrong (each fix reveals fresh coupling). Raise it with the user as a design question.
 
 ## Output
 
 - **Root cause** — one sentence, with the origin `file:line`.
 - **Evidence** — what confirmed it (phase 3).
-- **Fix location and shape** — `path:line` plus what change, ready to hand to /fix.
+- **Fix location and shape** — `path:line` plus what change, ready to hand to /review findings=.
 - **Blast radius** — other call paths that reach the same origin and share the bug.
 
 An environmental or external cause is a valid finding once you prove it is external.

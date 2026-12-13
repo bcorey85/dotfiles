@@ -25,22 +25,18 @@ the file's last collapse pass, for the files the gate counts.
 import pathlib
 import re
 import sys
-from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+from file_growth import collapse_findings as collapse_findings
 from fix_churn import COLLAPSE_THRESHOLD, churn_summary, fix_commit_counts
 from moved_lines import moved_added_lines
 from numstat import added_lines_by_group, changed_lines_by_path
 from script_utils import git_output, rounded_percent
-from source_paths import is_code_path, is_doc_path, is_gate_counted, is_test_path, is_uncounted_path, module_of
+from source_paths import is_doc_path, is_gate_counted, is_test_path, is_uncounted_path, module_of
 
 MODULE_TRIGGER_LINES = 100
 BRANCH_TRIGGER_LINES = 300
 SPLIT_SHARE_LIMIT = 40
-GODFILE_LINE_LIMIT = 800
-TEST_HELPER_SINK_LIMIT = 500
-TEST_HELPER_SINK_BASENAMES = frozenset({"conftest.py", "testutils.ts", "testutils.tsx", "test_utils.py",
-                                        "test_helpers.py"})
 RUST_MOD_COMMON = re.compile(r"\bmod\s+common\s*;")
 SPLIT_PARTS = ("docs", "tests", "code")
 OVERSIZED_PARTS = ("docs", "tests")
@@ -80,77 +76,8 @@ def concentration_gate(repo_dir, base):
     }
 
 
-def is_test_helper_sink(path):
-    pure = pathlib.PurePosixPath(path)
-    if pure.name.lower() in TEST_HELPER_SINK_BASENAMES:
-        return True
-    return path == "tests/common/mod.rs"
-
-
 def committed_file_text(repo_dir, path):
     return git_output(repo_dir, "show", f"HEAD:{path}")
-
-
-class GrownFile(NamedTuple):
-    path: str
-    net_growth: int
-    line_count: int
-    limit: int
-
-
-def net_grown_files(repo_dir, numstat_text, new_paths):
-    """The existing counted files the diff grows by net lines, with each one's committed line count and limit."""
-    grown = []
-    for path, (added, deleted) in sorted(changed_lines_by_path(numstat_text).items()):
-        net_growth = added - deleted
-        if path in new_paths or net_growth <= 0:
-            continue
-        if not is_code_path(path):
-            continue
-
-        text = committed_file_text(repo_dir, path)
-        if text is None:
-            continue
-        limit = TEST_HELPER_SINK_LIMIT if is_test_helper_sink(path) else GODFILE_LINE_LIMIT
-        grown.append(GrownFile(path, net_growth, len(text.splitlines()), limit))
-    return grown
-
-
-class CollapseFinding(NamedTuple):
-    path: str
-    net_growth: int
-    line_count: int
-    limit: int
-    fix_commits: int
-
-    @property
-    def oversized(self):
-        return self.line_count > self.limit
-
-    @property
-    def churned(self):
-        return self.fix_commits >= COLLAPSE_THRESHOLD
-
-
-def collapse_findings(repo_dir, base):
-    """The CollapseFinding of each file the diff `base...HEAD` grows by net lines that is over its line limit or has
-    COLLAPSE_THRESHOLD fix commits since its last collapse pass, or None when git cannot read the diff or the log."""
-    numstat_text = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", f"{base}...HEAD")
-    new_files_numstat = git_output(repo_dir, "diff", "--numstat", "-z", "--no-renames", "--diff-filter=A",
-                                   f"{base}...HEAD")
-    if numstat_text is None or new_files_numstat is None:
-        return None
-
-    new_paths = set(changed_lines_by_path(new_files_numstat))
-    grown = net_grown_files(repo_dir, numstat_text, new_paths)
-    if not grown:
-        return []
-    counts = fix_commit_counts(repo_dir, paths=[file.path for file in grown])
-    if counts is None:
-        return None
-
-    findings = [CollapseFinding(*file, counts.get(file.path, 0)) for file in grown]
-    return [finding for finding in findings if finding.oversized or finding.churned]
 
 
 def rust_test_fanout_warnings(repo_dir, new_paths):
@@ -201,7 +128,7 @@ def split_line(split, new_split):
 
     verdicts = [
         f"OVERSIZED: new {part} files {share}% (limit {SPLIT_SHARE_LIMIT}%): check each new {part} file against a "
-        "plan step, criterion or finding, and cut the rest."
+        "phase, AC or finding, and cut the rest."
         for part, share in oversized
     ]
     return f"{line} {' '.join(verdicts)}"

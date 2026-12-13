@@ -3,8 +3,10 @@ review loop takes, and the result words of its rows. Imports only review_scope_n
 Owner of the review-row vocabulary. Import it; never list these values again.
 
   review_row_vocab.py check KEY=VALUE ...   exit 0 when every value is valid, else 1 with one stderr line per bad field
+  review_row_vocab.py check-labels --finding SEVERITY LEVEL RULE_ID CLASS ...   one --finding per row of one report
 """
 
+import argparse
 import functools
 import pathlib
 import re
@@ -16,6 +18,11 @@ MUST_FIX = "must-fix"
 SHOULD_FIX = "should-fix"
 NIT = "nit"
 LEVELS = (MUST_FIX, SHOULD_FIX, NIT)
+
+FIX = "fix"
+ASK = "ask"
+ADVISORY = "advisory"
+VALID_SEVERITIES = (FIX, ASK, ADVISORY)
 
 FINDING_CLASSES = (
     "bug", "smell", "duplication", "complexity", "plan-drift", "test-gap", "weak-assertion", "security", "perf",
@@ -89,8 +96,68 @@ def check_pairs(pairs):
     return problems
 
 
+def graded_fields(idx, raw):
+    """Check one finding against the published rules before routing it."""
+    if raw["severity"] not in VALID_SEVERITIES:
+        raise ValueError(f"findings[{idx}].severity {raw['severity']!r} not in {VALID_SEVERITIES}")
+    for key in (LEVEL_KEY, CLASS_KEY):
+        problem = field_problem(key, raw[key])
+        if problem:
+            raise ValueError(f"findings[{idx}].{problem}")
+    rule_id = raw[RULE_ID_KEY]
+    rule_level = defined_rule_level(rule_id)
+    if rule_level is None:
+        raise ValueError(f"findings[{idx}].rule_id {rule_id!r} is not a defined rule ID")
+    if raw[LEVEL_KEY] != rule_level:
+        raise ValueError(f"findings[{idx}].level must be {rule_level!r} for rule_id {rule_id!r}")
+    if raw[CLASS_KEY] in ("test-gap", "weak-assertion") and not (rule_id.startswith("test:") or rule_id == "core:M2"):
+        raise ValueError(f"findings[{idx}]: use the test pack for {raw[CLASS_KEY]} or core:M2 for a mandatory check; "
+                         "classify a live source bug as the bug instead")
+    return {key: raw[key] for key in (LEVEL_KEY, RULE_ID_KEY, CLASS_KEY)}
+
+
+def validate_routes(findings):
+    fixes_by = {finding["reviewer"] for finding in findings if finding["severity"] == FIX}
+    nit_counts = {}
+    for finding in findings:
+        author = finding["reviewer"]
+        finding["reviewer"] = author or "reviewer"
+        severity = finding["severity"]
+        is_nit = finding["level"] == NIT
+        if severity != ASK and is_nit != (severity == ADVISORY):
+            raise ValueError(f"{finding['reviewer']}: Keep asks as ask; for other findings, "
+                             "use advisory for nits and fix for must-fix or should-fix.")
+        if severity != ADVISORY or not author:
+            continue
+        nit_counts[author] = nit_counts.get(author, 0) + 1
+        if author in fixes_by or nit_counts[author] > 2:
+            raise ValueError(f"{author}: return at most two nits, and none alongside a fix")
+
+
+def check_labels(words):
+    """Check a single dispatch before the live loop merges, filters or reroutes its findings."""
+    parser = argparse.ArgumentParser(prog="review_row_vocab.py check-labels")
+    parser.add_argument("--finding", nargs=4, action="append", required=True,
+                        metavar=("SEVERITY", "LEVEL", "RULE_ID", "CLASS"),
+                        help="one per finding; CLASS: " + ", ".join(FINDING_CLASSES))
+    args = parser.parse_args(words)
+    findings = []
+    try:
+        for index, (severity, level, rule_id, category) in enumerate(args.finding):
+            raw = {"severity": severity, "level": level, "rule_id": rule_id, "class": category}
+            graded_fields(index, raw)
+            findings.append({"reviewer": "reviewer", **raw})
+        validate_routes(findings)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return CHECK_FAILED
+    return 0
+
+
 def main(argv=None):
     words = sys.argv[1:] if argv is None else argv
+    if words and words[0] == "check-labels":
+        return check_labels(words[1:])
     if not words or words[0] != "check" or len(words) < 2:
         print("usage: review_row_vocab.py check KEY=VALUE ...", file=sys.stderr)
         return 2

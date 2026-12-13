@@ -15,14 +15,12 @@ import verifier_rows
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 REAL_CLAUDE = REPO_ROOT / "claude" / ".claude"
-VERIFIER_ROWS_SCRIPT = toolkit_paths.LIB_DIR / "verifier_rows.py"
 RESOLVER = pathlib.Path(
     os.environ.get("RESOLVE_TASK_DIR_SCRIPT") or REAL_CLAUDE / "scripts" / "tools" / "resolve-task-dir.sh"
 )
 FINDER = pathlib.Path(
     os.environ.get("LOG_REVIEW_FINDING_SCRIPT") or REAL_CLAUDE / "skills" / "review" / "log-review-finding"
 )
-ESCAPER = pathlib.Path(os.environ.get("LOG_ESCAPE_SCRIPT") or REAL_CLAUDE / "scripts" / "telemetry" / "log-escape")
 REPO_NAMER = pathlib.Path(os.environ.get("REPO_NAME_SCRIPT") or REAL_CLAUDE / "scripts" / "tools" / "repo-name")
 
 GIT_ENV = {
@@ -103,12 +101,10 @@ class RowsBase(unittest.TestCase):
         self.repo = self.temp_root / "myrepo"
         self.repo.mkdir()
         self.row_env = row_files.install(self.temp_root)
-        self.escapes_file = self.temp_root / "escapes.jsonl"
         self.env = {
             **os.environ, **GIT_ENV, **self.row_env, "HOME": str(self.temp_root / "home"),
             "CLAUDE_TOOLKIT_TELEMETRY": "1", "TOOLKIT_STATE_DIR": str(self.temp_root / "state"),
-            "REVIEW_ESCAPES_FILE": str(self.escapes_file), "RESOLVE_TASK_DIR_SCRIPT": str(RESOLVER),
-            "LOG_REVIEW_FINDING_SCRIPT": str(FINDER), "LOG_ESCAPE_SCRIPT": str(ESCAPER),
+            "RESOLVE_TASK_DIR_SCRIPT": str(RESOLVER), "LOG_REVIEW_FINDING_SCRIPT": str(FINDER),
             "REPO_NAME_SCRIPT": str(REPO_NAMER)}
         patcher = mock.patch.dict(os.environ, self.env, clear=True)
         patcher.start()

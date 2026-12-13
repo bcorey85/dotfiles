@@ -116,11 +116,11 @@ class ForkChildrenTest(unittest.TestCase):
         reason = decision["permissionDecisionReason"]
         self.assertTrue(reason.startswith("[fork-children] "), reason)
         self.assertIn(f"fork_children.py {FORK_ID}", reason)
-        self.assertIn(f"code fork {FORK_ID} has live children: ", reason)
-        self.assertIn("TaskStop each agent id it names; for a launch with no agent id yet, rerun it once the launch "
-                      "result names one.", reason)
+        self.assertIn(f"code-fork {FORK_ID} has live children: ", reason)
+        self.assertIn("TaskStop each agent id it names; for a dispatch with no agent id yet, rerun it once the "
+                      "dispatch result names one.", reason)
         self.assertIn("It stops a /code review.", reason)
-        self.assertTrue(reason.endswith("Then TaskStop the fork."), reason)
+        self.assertTrue(reason.endswith("Then TaskStop the code-fork."), reason)
         for name in names:
             self.assertIn(name, reason)
 
@@ -139,7 +139,7 @@ class ForkChildrenTest(unittest.TestCase):
     def test_a_launch_with_no_agent_id_yet_is_named_in_the_deny(self):
         self.write_fork([launch("toolu_x", subagent_type="coder"), unresolved_launch_result("toolu_x")])
 
-        self.assert_denied_naming(self.hook(), "launch toolu_x (no agent id yet)")
+        self.assert_denied_naming(self.hook(), "dispatch toolu_x (no agent id yet)")
 
     def hook_with_non_fork_agent_type(self, session_id):
         self.write_fork([launch("toolu_c", subagent_type="coder"), launch_result("toolu_c")], agent_type="coder")

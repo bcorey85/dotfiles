@@ -106,7 +106,7 @@ if "rulings" in args[args.index("--json-schema") + 1]:
     with open(os.environ["RULER_MARKER"], "w", encoding="utf-8") as handle:
         handle.write("ruler ran")
     ask_ids = re.findall(r"\\[([^\\]]+)\\]", prompt)
-    rulings = [{"id": ask_id, "decision": "reject", "reason": "fine"} for ask_id in ask_ids]
+    rulings = [{"id": ask_id, "ruling": "reject", "reason": "fine"} for ask_id in ask_ids]
     print(json.dumps({"structured_output": {"rulings": rulings}}))
     sys.exit(0)
 print(json.dumps({"structured_output": {"findings": json.loads(os.environ["FAKE_FINDINGS"])}}))

@@ -10,12 +10,10 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
           follows writes it, or reopens the loop when a seeded finding is actionable
   set-notes --state FILE --notes TEXT      replace the saved run notes (a resumed run's new feedback)
   record  --state FILE --in FINDINGS_JSON [--seeded]   seeded findings get no finding or run rows
-  rule   --state FILE --id FINDING_ID --decision accept|reject [--reason TEXT] [--decided-by user|session]
+  rule   --state FILE --id FINDING_ID --ruling accept|reject [--reason TEXT] [--ruled-by user|session]
   verify  --state FILE [--skipped SKIPS_JSON]
   check-final --state FILE
   schema
-
-fix_loop_end.py runs /fix's escape and reply commands over this state.
 """
 
 import argparse
@@ -56,23 +54,23 @@ CHECK_SETUP_FAULT = "check_setup_fault"
 MAX_ROUNDS_REACHED = "max_rounds_reached"
 CHANGE_GUTTED = "fix_gutted_change"
 SKIPPED = "skipped"
-FIX = "fix"
+FIX = review_row_vocab.FIX
 FIXED = "fixed"
-ASK = "ask"
+ASK = review_row_vocab.ASK
 REJECTED = "rejected"
-ADVISORY = "advisory"
+ADVISORY = review_row_vocab.ADVISORY
 EMPTY_DIFF = "empty_diff"
 FIX_REMOVED_CHANGE = "fix_removed_change"
 NO_CODE_CHANGE = "no_code_change"
 MAX_SNAPSHOT_BYTES = 256 * 1024
-VALID_SEVERITIES = (FIX, ASK, ADVISORY)
+VALID_SEVERITIES = review_row_vocab.VALID_SEVERITIES
 ACCEPT = "accept"
 REJECT = "reject"
-VALID_DECISIONS = (ACCEPT, REJECT)
+VALID_RULINGS = (ACCEPT, REJECT)
 SKIPPED_BY_CODER = "coder"
-DECIDED_BY_USER = "user"
-DECIDED_BY_SESSION = "session"
-DECIDERS = (DECIDED_BY_USER, DECIDED_BY_SESSION)
+RULED_BY_USER = "user"
+RULED_BY_SESSION = "session"
+RULERS = (RULED_BY_USER, RULED_BY_SESSION)
 # Two findings make the same claim when their titles are at least this much alike (`text_similarity`).
 SAME_CLAIM_RATIO = 0.6
 # The statuses of an earlier round's finding that a repeat of each status merges into: an advisory already shown, an
@@ -232,7 +230,7 @@ def accepted_targets(state):
 
 
 def round_scope(state, targets):
-    """The files a fix round may change: the review scope and `targets`, the files the accepted findings name."""
+    """The files a fix pass may change: the review scope and `targets`, the files the accepted findings name."""
     return set(state.get("scope_files", [])) | targets
 
 
@@ -256,7 +254,7 @@ def next_action(state):
             "round": state["round"],
             "reviewers": state["reviewers"],
             "lenses": {role: inputs_lens if role.endswith("-inputs") else state_lens for role in lensed},
-            "prior_issues": state.get("prior_issues", []),
+            "prior_findings": state.get("prior_findings", []),
             "fix_diff": state.get("fix_diff_path"),
             "plan": state.get("plan"),
             "phase": state.get("phase_name"),
@@ -350,7 +348,7 @@ def command_start(args):
         "notes": args.notes,
         "plan": args.plan,
         "phase_name": args.phase,
-        "prior_issues": [],
+        "prior_findings": [],
         "protected_files": sorted(set(args.protected_files or ())),
         "max_rounds": args.max_rounds,
         "round": 1,
@@ -374,27 +372,6 @@ def command_start(args):
     return 0
 
 
-def graded_fields(idx, raw):
-    """Return level, rule_id and class; raise ValueError for invalid fields or a level that disagrees with the
-    rule ID."""
-    for key in (review_row_vocab.LEVEL_KEY, review_row_vocab.CLASS_KEY):
-        problem = review_row_vocab.field_problem(key, raw[key])
-        if problem:
-            raise ValueError(f"findings[{idx}].{problem}")
-    rule_id = raw[review_row_vocab.RULE_ID_KEY]
-    rule_level = review_row_vocab.defined_rule_level(rule_id)
-    if rule_level is None:
-        raise ValueError(f"findings[{idx}].rule_id {rule_id!r} is not a defined rule ID")
-    if raw[review_row_vocab.LEVEL_KEY] != rule_level:
-        raise ValueError(f"findings[{idx}].level must be {rule_level!r} for rule_id {rule_id!r}")
-
-    return {
-        "level": raw[review_row_vocab.LEVEL_KEY],
-        "rule_id": rule_id,
-        "class": raw[review_row_vocab.CLASS_KEY],
-    }
-
-
 def validate_one_finding(idx, raw):
     if not isinstance(raw, dict):
         raise ValueError(f"findings[{idx}] is not an object")
@@ -405,8 +382,6 @@ def validate_one_finding(idx, raw):
         raise ValueError(f"findings[{idx}].file must be a non-empty string")
     if type(raw["line"]) is not int or raw["line"] < 1:
         raise ValueError(f"findings[{idx}].line must be an integer >= 1")
-    if raw["severity"] not in VALID_SEVERITIES:
-        raise ValueError(f"findings[{idx}].severity {raw['severity']!r} not in {VALID_SEVERITIES}")
     finding = {
         "file": raw["file"].strip(),
         "line": raw["line"],
@@ -414,7 +389,7 @@ def validate_one_finding(idx, raw):
         "title": str(raw["title"]).strip(),
         "detail": str(raw["detail"]).strip(),
         "reviewer": raw["reviewer"].strip() if isinstance(raw.get("reviewer"), str) else "",
-        **graded_fields(idx, raw),
+        **review_row_vocab.graded_fields(idx, raw),
     }
     if "plan_impact" in raw:
         record = plan_impact.record_from_fields(raw["plan_impact"])
@@ -429,21 +404,7 @@ def validate_finding_payload(payload, reviewer=None):
     if reviewer is not None:
         for finding in findings:
             finding["reviewer"] = reviewer
-    fixes_by = {finding["reviewer"] for finding in findings if finding["severity"] == FIX}
-    nit_counts = {}
-    for finding in findings:
-        author = finding["reviewer"]
-        finding["reviewer"] = author or "reviewer"
-        severity = finding["severity"]
-        is_nit = finding["level"] == review_row_vocab.NIT
-        if severity != ASK and is_nit != (severity == ADVISORY):
-            raise ValueError(f"{finding['reviewer']}: Keep asks as ask; for other findings, "
-                             "use advisory for nits and fix for must-fix or should-fix.")
-        if severity != ADVISORY or not author:
-            continue
-        nit_counts[author] = nit_counts.get(author, 0) + 1
-        if author in fixes_by or nit_counts[author] > 2:
-            raise ValueError(f"{author}: return at most two nits, and none alongside a fix")
+    review_row_vocab.validate_routes(findings)
     return findings
 
 
@@ -466,7 +427,7 @@ def standing_reword_ruling(state):
 
 
 def apply_standing_ruling(entry, ruling):
-    """Settles an ask whose plan_impact record only rewords a criterion as a fix when a standing ruling covers
+    """Settles an ask whose plan_impact record only rewords an AC as a fix when a standing ruling covers
     rewords. An ask with no plan_impact record stays an ask."""
     if entry["status"] != ASK or ruling is None or not entry.get("plan_impact"):
         return
@@ -476,7 +437,7 @@ def apply_standing_ruling(entry, ruling):
     entry["status"] = FIX
     entry["ask_outcome"] = ask_outcome_words.ACCEPTED
     ruled_by = f"Standing ruling by {ruling['who']}"
-    entry["decided_by"] = DECIDED_BY_SESSION if signoff_lines.is_session_ruled(ruled_by) else DECIDED_BY_USER
+    entry["ruled_by"] = RULED_BY_SESSION if signoff_lines.is_session_ruled(ruled_by) else RULED_BY_USER
     label = standing_rulings.ruling_label(ruling)
     entry["ruling_reason"] = f"covered by the standing ruling by {label}: {ruling['summary']}"
 
@@ -533,10 +494,10 @@ def command_rule(args):
     if matched is None:
         print(f"unknown finding id: {args.id}", file=sys.stderr)
         return 1
-    state["rulings"][args.id] = args.decision
-    matched["status"] = FIX if args.decision == ACCEPT else REJECTED
-    matched["ask_outcome"] = ask_outcome_words.ACCEPTED if args.decision == ACCEPT else ask_outcome_words.REJECTED
-    matched["decided_by"] = args.decided_by
+    state["rulings"][args.id] = args.ruling
+    matched["status"] = FIX if args.ruling == ACCEPT else REJECTED
+    matched["ask_outcome"] = ask_outcome_words.ACCEPTED if args.ruling == ACCEPT else ask_outcome_words.REJECTED
+    matched["ruled_by"] = args.ruled_by
     if args.reason:
         matched["ruling_reason"] = args.reason
     if matched["status"] == FIX and ruled_change_text.is_no_code_ruling(args.reason or ""):
@@ -556,7 +517,7 @@ def command_rule(args):
         state["final_check_due"] = final_check_needed(state)
         state["rejected_pending_resume"] = True
     save_and_log(args.state, state)
-    print(json.dumps({"ruled": args.id, "decision": args.decision, "next": next_action(state)}, indent=2))
+    print(json.dumps({"ruled": args.id, "ruling": args.ruling, "next": next_action(state)}, indent=2))
     return 0
 
 
@@ -607,7 +568,7 @@ def check_final_tree(state):
 
 
 def unrunnable_check_result(repo, run_id_before):
-    """The result line of a full_check.py run this verify started when it hit a setup fault, else None. A failure the
+    """The result line of a full_check.py run this verify started when it hit a setup-fault, else None. A failure the
     fixer can act on, a check that is not full_check.py and a receipt left by an earlier run give None."""
     import full_check
 
@@ -637,14 +598,14 @@ def record_check_failure(state, check_result):
     return next_action(state)
 
 
-def round_prior_issues(findings, round_num):
-    """The round's findings as the next reviewers' prior issues, in live /review's form: fixed, or skipped with the
+def round_prior_findings(findings, round_num):
+    """The round's findings as the next reviewers' prior findings, in live /review's form: fixed, or skipped with the
     ruling's reason."""
     entries = []
     for item in findings:
         if item["round"] != round_num or item["status"] not in (FIXED, REJECTED, SKIPPED):
             continue
-        entry = {"issue": f"{item['title']}: {item['detail']}", "status": FIXED, "file": item["file"]}
+        entry = {"finding": f"{item['title']}: {item['detail']}", "status": FIXED, "file": item["file"]}
         if item["status"] == REJECTED:
             entry["status"] = SKIPPED
             entry["reason"] = item.get("ruling_reason") or "ruled reject"
@@ -721,7 +682,7 @@ def accept_changed_pass(state, state_path, summary, grown, new_fp):
     settle_fixes(state, state["pending_skips"])
     state["scope_files"] = sorted(set(state.get("scope_files", [])) | grown)
     state["accepted_tree"] = worktree_snapshot.work_tree_tree(state["repo"])
-    state["prior_issues"] = round_prior_issues(state["findings"], state["round"])
+    state["prior_findings"] = round_prior_findings(state["findings"], state["round"])
     state["last_fingerprint"] = new_fp
     state["diff"] = summary
     resume_reason = state.pop("resume_reason", None)
@@ -847,9 +808,9 @@ def main(argv=None):
     p_rule = sub.add_parser("rule", help="record accept/reject ruling on an ask finding")
     p_rule.add_argument("--state", required=True)
     p_rule.add_argument("--id", required=True)
-    p_rule.add_argument("--decision", required=True, choices=VALID_DECISIONS)
+    p_rule.add_argument("--ruling", required=True, choices=VALID_RULINGS)
     p_rule.add_argument("--reason", default=None)
-    p_rule.add_argument("--decided-by", default=DECIDED_BY_USER, choices=DECIDERS)
+    p_rule.add_argument("--ruled-by", default=RULED_BY_USER, choices=RULERS)
     p_rule.set_defaults(func=command_rule)
 
     p_verify = sub.add_parser("verify", help="verify fix pass, run check command, advance round")

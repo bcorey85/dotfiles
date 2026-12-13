@@ -19,6 +19,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import changed_lines
+import python_calls
 import script_utils
 import sequence_similarity
 import shape_rust_sql
@@ -28,6 +29,7 @@ import tree_sitter_xml
 MIN_BODY_TOKENS = 16
 # A near match is within one token edit per this many tokens, and at least one edit.
 TOKENS_PER_EDIT = 20
+MAX_CALCULATION_EDITS = 4
 MAX_SHAPE_PAIRS = 30
 MAX_CATALOG_FUNCTIONS = 12
 BRANCH_CATALOG_HEADING = "Nearest other functions for each function this branch added:"
@@ -64,6 +66,7 @@ class FunctionShape(NamedTuple):
     first_line: int
     last_line: int
     tokens: tuple
+    operations: frozenset = frozenset()
 
 
 class ShapePair(NamedTuple):
@@ -145,7 +148,10 @@ def python_functions(path, source_bytes):
             continue
         signature = f"{node.name}({ast.unparse(node.args)})"
         shapes.append(FunctionShape(path, node.name, signature, node.lineno, node.end_lineno,
-                                    python_body_tokens(node)))
+                                    python_body_tokens(node), frozenset(
+                                        name for statement in node.body for call in ast.walk(statement)
+                                        if isinstance(call, ast.Call) and (name := python_calls.called_name(call))
+                                    )))
     return shapes
 
 
@@ -201,6 +207,15 @@ def ts_signature(name, element, lines):
     return f"{name}{text}"
 
 
+def ts_calls(element):
+    for call in element.iter("call_expression"):
+        callee = tree_sitter_xml.field_child(call, "function")
+        if callee is not None and callee.tag == "member_expression":
+            callee = tree_sitter_xml.field_child(callee, "property")
+        if callee is not None and callee.tag in ("identifier", "property_identifier") and callee.text:
+            yield callee.text
+
+
 def ts_functions(path, source_element, lines):
     """The FunctionShape of every named function, method and arrow function in one `<source>` element."""
     shapes = []
@@ -216,7 +231,8 @@ def ts_functions(path, source_element, lines):
         signature = ts_signature(name, element, lines)
         first_line = int(element.get("srow")) + 1
         last_line = int(element.get("erow")) + 1
-        shapes.append(FunctionShape(path, name, signature, first_line, last_line, ts_body_tokens(element)))
+        shapes.append(FunctionShape(path, name, signature, first_line, last_line, ts_body_tokens(element),
+                                    frozenset(ts_calls(element))))
     return shapes
 
 
@@ -319,6 +335,48 @@ def same_place(first, second):
     return first.first_line <= second.last_line and second.first_line <= first.last_line
 
 
+# Short accessors have little left after normalization. Compound calculations
+# retain operators even when every local name changes.
+OPERATORS = {"Add", "Sub", "Mult", "Div", "FloorDiv", "Mod", "Lt", "LtE", "Gt", "GtE", "Eq", "NotEq", "And", "Or",
+             "+", "-", "*", "/", "%", "<", "<=", ">", ">=", "==", "!=", "===", "!==", "&&", "||", "??"}
+
+
+def calculation_operators(tokens):
+    """Number of operators in a short calculation, or zero for wrappers, JSX and other shapes."""
+    if not 10 <= len(tokens) <= 64 or "</" in tokens or "/>" in tokens or "</>" in tokens:
+        return 0
+    operators = sum(token in OPERATORS for token in tokens)
+    literal_call = ("Call" in tokens and "Constant" in tokens and "Assign" not in tokens) or (
+        "ATTR" in tokens and "LIT" in tokens
+    )
+    if operators >= 2 or (operators == 1 and literal_call):
+        return operators
+    return 0
+
+
+def calculation_distance(first, second, operators, other_operators):
+    """One substitution, or an extra operation or conditional guard around an unchanged calculation."""
+    delta = abs(len(first) - len(second))
+    if not operators or not other_operators or delta > MAX_CALCULATION_EDITS:
+        return None
+    if delta <= 1:
+        return sequence_similarity.edit_distance_within(first, second, 1)
+    shorter, longer = (first, second) if len(first) < len(second) else (second, first)
+    # '- 1' adds BinOp, Sub and Constant in Python, two tokens in TS. A ternary adds up to four.
+    guard = "IfExp" if longer[0] == "arguments" else "?"
+    operation = operators != other_operators and delta <= (3 if guard == "IfExp" else 2)
+    if not operation and longer.count(guard) == shorter.count(guard):
+        return None
+    remaining = iter(longer)
+    return delta if all(token in remaining for token in shorter) else None
+
+
+def _calculation_operators(function):
+    if function.path.endswith((".py", ".ts", ".tsx")):
+        return calculation_operators(function.tokens)
+    return 0
+
+
 def is_comparable(function):
     return len(function.tokens) >= MIN_BODY_TOKENS
 
@@ -340,13 +398,19 @@ def _is_pairable(changed, other, seen):
 def _pairs_of(changed, by_length, seen):
     """The ShapePairs of one changed function; adds each pair's key to `seen`."""
     length = len(changed.tokens)
-    limit = max(1, length // TOKENS_PER_EDIT)
+    limit = max(1, length // TOKENS_PER_EDIT) if is_comparable(changed) else 0
+    operators = _calculation_operators(changed)
+    radius = max(limit, MAX_CALCULATION_EDITS) if operators else limit
     pairs = []
-    for other_length in range(length - limit, length + limit + 1):
-        for other in by_length.get(other_length, ()):
+    for other_length in range(length - radius, length + radius + 1):
+        for other, other_operators in by_length.get(other_length, ()):
             if not _is_pairable(changed, other, seen):
                 continue
-            distance = sequence_similarity.edit_distance_within(changed.tokens, other.tokens, limit)
+            distance = None
+            if limit and is_comparable(other) and abs(length - other_length) <= limit:
+                distance = sequence_similarity.edit_distance_within(changed.tokens, other.tokens, limit)
+            elif operators and other_operators:
+                distance = calculation_distance(changed.tokens, other.tokens, operators, other_operators)
             if distance is None:
                 continue
             seen.add(pair_key(changed, other))
@@ -356,48 +420,72 @@ def _pairs_of(changed, by_length, seen):
 
 def find_pairs(changed_functions, functions):
     """ShapePairs of each changed function against the repo's functions: same tokens, or within one token edit per
-    TOKENS_PER_EDIT tokens. Two test files pair with nothing: parallel test setup is incidental similarity."""
+    TOKENS_PER_EDIT tokens, or one small calculation edit. Two test files never pair."""
     by_length = {}
     for function in functions:
-        if is_comparable(function):
-            by_length.setdefault(len(function.tokens), []).append(function)
+        operators = _calculation_operators(function)
+        if is_comparable(function) or operators:
+            by_length.setdefault(len(function.tokens), []).append((function, operators))
 
     pairs = []
     seen = set()
     for changed in changed_functions:
-        if is_comparable(changed):
+        if is_comparable(changed) or _calculation_operators(changed):
             pairs.extend(_pairs_of(changed, by_length, seen))
     return sorted(pairs, key=lambda pair: (pair.distance, pair.changed.path, pair.changed.first_line,
                                            pair.other.path, pair.other.first_line))
 
 
-def nearest_helpers(added, counts_by_function):
-    """(FunctionShape, similarity) of the closest catalog entries to `added`, closest first."""
-    added_counts = sequence_similarity.ngram_counts(added.tokens, NGRAM_SIZE)
+def neighbour_priority(added, neighbour):
+    """Keep the shape score for display and admission. Rank stronger evidence of shared work first."""
+    other, score = neighbour
+    shared = len(added.operations & other.operations)
+    if shared < 2:
+        return score
+    # Discount tiny sets: two shared calls in a wrapper are weaker than six in a calculation.
+    return score + 2 * shared / (len(added.operations) + len(other.operations) + 6)
+
+
+def nearest_helpers(added, catalog, postings):
+    """Accumulate the multiset intersection only where a bigram occurs, not by scanning every other body."""
+    counts = sequence_similarity.ngram_counts(added.tokens, NGRAM_SIZE)
+    shared = [0] * len(catalog)
+    for gram, count in counts.items():
+        for index, occurrences in postings.get(gram, ()):
+            shared[index] += min(count, occurrences)
+
+    total = sum(counts.values())
     scored = []
-    for other, other_counts in counts_by_function:
-        if same_place(added, other):
-            continue
-        score = sequence_similarity.multiset_similarity(added_counts, other_counts)
-        if score >= NEIGHBOUR_FLOOR:
+    for overlap, (other, size) in zip(shared, catalog, strict=True):
+        score = 2 * overlap / (total + size)
+        if score >= NEIGHBOUR_FLOOR and not same_place(added, other):
             scored.append((other, score))
-    scored.sort(key=lambda entry: (-entry[1], entry[0].path, entry[0].first_line))
+    scored.sort(key=lambda entry: (-neighbour_priority(added, entry), function_key(entry[0])))
     return scored[:MAX_NEIGHBOURS]
 
 
 def catalog_listings(added_functions, functions, branch_added_keys):
-    """A CatalogListing for each added function (all comparable) that has a neighbour among the non-test
-    functions of the repo that the branch did not add (`branch_added_keys` holds the (path, first line)
-    of each function it added, every line of it)."""
-    catalog = [(function, sequence_similarity.ngram_counts(function.tokens, NGRAM_SIZE)) for function in functions
-               if is_comparable(function) and not source_paths.is_test_path(function.path)
-               and function_key(function) not in branch_added_keys]
+    """Rank every eligible addition against pre-existing helpers before limiting the report."""
+    if not added_functions:
+        return []
+    catalog = []
+    postings = {}
+    for function in functions:
+        if (not is_comparable(function) or source_paths.is_test_path(function.path)
+                or function_key(function) in branch_added_keys):
+            continue
+        counts = sequence_similarity.ngram_counts(function.tokens, NGRAM_SIZE)
+        for gram, count in counts.items():
+            postings.setdefault(gram, []).append((len(catalog), count))
+        catalog.append((function, sum(counts.values())))
+
     listings = []
     for added in added_functions:
-        neighbours = nearest_helpers(added, catalog)
+        neighbours = nearest_helpers(added, catalog, postings)
         if neighbours:
             listings.append(CatalogListing(added, neighbours))
-    return listings
+    return sorted(listings, key=lambda row: (-neighbour_priority(row.added, row.neighbours[0]),
+                                             function_key(row.added)))
 
 
 class ChangeRead(NamedTuple):
@@ -431,14 +519,11 @@ def unlisted_result(root_dir):
 def result_of(change, pairs):
     """The ShapeResult of a ChangeRead: `pairs`, and the catalog neighbours of each added function."""
     added_keys = {function_key(function) for function in change.added}
-    # A function under the token floor can never get a listing, so it takes no place under the cap.
-    # A test function is never in the catalog's neighbours, so it takes no place either.
-    listable = sorted((function for function in change.added
-                       if is_comparable(function) and not source_paths.is_test_path(function.path)),
-                      key=function_key)
-    listings = catalog_listings(listable[:MAX_CATALOG_FUNCTIONS], change.functions, added_keys)
-    uncataloged = max(0, len(listable) - MAX_CATALOG_FUNCTIONS)
-    return ShapeResult(pairs, listings, change.notes, uncataloged=uncataloged)
+    listable = [function for function in change.added
+                if is_comparable(function) and not source_paths.is_test_path(function.path)]
+    listings = catalog_listings(listable, change.functions, added_keys)
+    uncataloged = max(0, len(listings) - MAX_CATALOG_FUNCTIONS)
+    return ShapeResult(pairs, listings[:MAX_CATALOG_FUNCTIONS], change.notes, uncataloged=uncataloged)
 
 
 def catalog_shapes(diff_files, untracked, root_dir):
@@ -473,7 +558,8 @@ def site_text(function):
 
 
 def uncataloged_text(count):
-    return f"{count} added function(s) past the first {MAX_CATALOG_FUNCTIONS} not cataloged"
+    return (f"{count} added function(s) past the first {MAX_CATALOG_FUNCTIONS} not cataloged "
+            "(ranked by best match; all eligible functions searched)")
 
 
 def shape_summary_line(result):
@@ -506,6 +592,7 @@ def catalog_lines(result, heading):
     lines = []
     if result.listings:
         lines.append(heading)
+        lines.append("Ranked by shape similarity and shared operations; scores show shape similarity only.")
     for listing in result.listings:
         lines.append(f"- {site_text(listing.added)} shape: {shape_text(listing.added)}")
         for neighbour, score in listing.neighbours:
@@ -523,6 +610,7 @@ def print_candidates(result):
     renamed = [pair for pair in listed if pair.distance == 0]
     near = [pair for pair in listed if pair.distance > 0]
     lines = ["Candidate shape clones (function bodies compared with names, attribute names and literals stripped):"]
+    lines.append("Compare boundaries, defaults and guards before reuse; matching shapes can behave differently.")
     if renamed:
         lines += pair_section(renamed, "Renamed copy (same normalized body):", lambda pair: "")
     if near:

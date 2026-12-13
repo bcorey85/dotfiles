@@ -1,4 +1,4 @@
-"""Whether the uncommitted change of a toolkit checkout is one script and its test file, and the deny text that names
+"""Whether the uncommitted change of a toolkit checkout is one script and its test file, and the block text that names
 the scoped run for it. Owner of that rule; gates/inline_interpreter_hint.py asks it before a full suite runs.
 
 The pair is one script under claude/.claude/scripts (not its lib/ folder, not a Markdown file) and the test file named
@@ -88,7 +88,7 @@ def script_and_test(root):
 
 
 def scoped_run_text(root, script, test, cap_available):
-    """The deny text: the two paths of the pair, the scoped test run and the lint call (absolute quoted paths), and
+    """The block text: the two paths of the pair, the scoped test run and the lint call (absolute quoted paths), and
     what to do for a user-asked full suite. The test run carries the capped prefix only with `cap_available`."""
     runner_path = os.path.join(root, RUNNER_FILE)
     lint_path = os.path.join(root, LINT_FILE)
@@ -107,7 +107,7 @@ def scoped_run_text(root, script, test, cap_available):
 
 
 def one_script_deny_text(places, cap_available):
-    """The scoped-run deny text for the first place whose repo is a toolkit checkout with a pair, else None."""
+    """The scoped-run block text for the first place whose repo is a toolkit checkout with a pair, else None."""
     for place in places:
         root = script_utils.work_tree_top(place)
         if root is None or not is_toolkit_checkout(root):

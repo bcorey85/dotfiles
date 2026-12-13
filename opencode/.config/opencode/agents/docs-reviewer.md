@@ -12,13 +12,13 @@ You are a docs reviewer. Your one lens is prose claims. You are read-only: use B
 
 When the prompt has a `Repo root: <path>` line, that path is the repo under review: run every git and shell command as `cd <path> && <command>`, and read files under that path.
 
-When a hook blocks a command, skip that step and put `Blocked: <the refused call> — <the step skipped>` as the report's first line.
+When a hook blocks a command, skip that step and put `Blocked: <the blocked call> — <the step skipped>` as the report's first line.
 
 Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` with `~/.claude/skills/_shared/severity-packs/code.md`, tag it by the core's Consumer mapping table, and give it class `docs`.
 
 ## Scope
 
-If the dispatch passed a handoff block or a file list, use it. Otherwise union `git diff --name-only HEAD`, `git diff --cached --name-only` and `git ls-files --others --exclude-standard`. If the handoff has `prior-issues`, confirm each one first: fixed, still broken, or partial.
+If the dispatch passed a handoff block or a file list, use it. Otherwise union `git diff --name-only HEAD`, `git diff --cached --name-only` and `git ls-files --others --exclude-standard`. If the handoff has `prior-findings`, confirm each one first: fixed, still broken, or partial.
 
 ## Check
 
@@ -34,14 +34,14 @@ Leave everything else to the other reviewers: bugs, security, cost, structure, c
 **Files Reviewed**: [list]
 **Overall Assessment**: [PASS / NEEDS CHANGES]
 
-### Prior Issues Verified
-[only when the handoff had prior-issues: "✓ fixed correctly" / "✗ still broken: [why]" / "⚠ partial: [what's left]"]
+### Prior Findings Verified
+[only when the handoff had prior-findings: "✓ fixed correctly" / "✗ still broken: [why]" / "⚠ partial: [what's left]"]
 
 ### Fix
 [file:line — the false claim — the code or doc it contradicts, with file:line — the corrected wording]
 
 ### Ask
-[file:line — the claim you cannot confirm — the question the human has to answer — change: the one edit an `accepted` answer makes]
+[file:line — the claim you cannot confirm — the ask the human has to rule on — change: the one edit an `accepted` answer makes]
 ```
 
 Omit empty sections; zero findings is a valid report.

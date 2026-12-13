@@ -3,7 +3,7 @@
 **Files Reviewed**: docs/changes/changelog.md, docs/changes/index.md, docs/plans/example/plan.md
 **Overall Assessment**: PASS WITH WARNINGS. I found no new issues. The prior AC2 ask is still waiting on the user's answer.
 
-### Prior Issues Verified
+### Prior Findings Verified
 - acceptance-criteria.md:4 / plan.md Plan Deviations [plan-drift] AC2 reword (skipped: "needs the user's sign-off; none was given"). The reason for skipping holds.
 
 ### Fix

@@ -249,7 +249,7 @@ def check_criteria(ticket_path, text, items):
     for position, (found, wanted) in enumerate(zip(read_back, expected, strict=False), 1):
         if found != wanted:
             raise plan_format.PlanFormatError(
-                f"{ticket_path}: criterion {position} reads back as `{found}`, not the item's `{wanted}`")
+                f"{ticket_path}: AC {position} reads back as `{found}`, not the item's `{wanted}`")
     raise plan_format.PlanFormatError(
         f"{ticket_path}: the ticket reads {len(read_back)} criteria, the items hold "
         f"{len(expected)}")

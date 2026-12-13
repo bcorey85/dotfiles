@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Make one-line plan edits without dispatching a coder agent: append one `## Plan Deviations` line or tick one
-`## Phase Status` line, and refuse any other edit.
+"""Append a plan deviation, tick a phase, or look up the saved base of a committed phase.
 
     plan_edit.py deviation <plan> "<line>"
     plan_edit.py tick <plan> <phase>
+    plan_edit.py review-base <plan> <phase>
 """
 
 import argparse
+import json
 import pathlib
 import re
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+import code_wait
+import iso_time
 import plan_format
+import review_credit
+import reviewed_tree
 import script_utils
+from review_scope_names import SCOPE_PHASE
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
@@ -46,6 +52,37 @@ def _find_phase_status_line(lines, phase_id):
     return matches
 
 
+def _require_phase_run(repo, plan, phase_id):
+    folder = code_wait.phase_dir_or_none(repo) if repo else None
+    if folder is None:
+        raise ValueError(f"{plan}: no /code run; start the phase in the plan's checkout")
+    phase_file = folder / "phase.json"
+    phase = script_utils.read_json_object(phase_file)
+    base = phase.get("base")
+    saved = phase.get("plan")
+    if not (phase.get("phase") == phase_id and isinstance(saved, str) and saved
+            and plan_format.plan_file_of(repo / saved).resolve() == plan
+            and isinstance(base, str) and review_credit.compute_merge_base(repo, base) == base):
+        raise ValueError(f"{phase_file}: no matching run; start phase_start.py --phase {plan} {phase_id} before coding")
+    return base, phase_file
+
+
+def _require_review(plan, phase_id):
+    repo = script_utils.repo_root(plan.parent)
+    base, phase_file = _require_phase_run(repo, plan, phase_id)
+
+    # Check the live work tree, not HEAD or a previous loop's result. A branch review can cover a narrower phase.
+    if reviewed_tree.tree_fingerprint(repo, base=base) == reviewed_tree.NO_CHANGE_FINGERPRINT:
+        return
+    credit = review_credit.check_credit(repo, target=None).record
+    if credit and isinstance(credit.get("at"), str) and isinstance(credit.get("merge_base"), str):
+        reviewed_at = iso_time.parse_zoned_iso_timestamp(credit["at"])
+        if (reviewed_at.timestamp() >= phase_file.stat().st_mtime
+                and script_utils.is_ancestor(repo, credit["merge_base"], base)):
+            return
+    raise ValueError(f"Phase {phase_id} lacks current review credit; run the review loop against {base} before tick")
+
+
 def _edit_tick(plan_path, phase_id):
     resolved = plan_format.plan_file_of(plan_path)
     text = resolved.read_text()
@@ -58,9 +95,46 @@ def _edit_tick(plan_path, phase_id):
     line_index, mark = matches[0]
     if mark != " ":
         raise ValueError(f"Phase {phase_id} in {resolved} is already marked [{mark}], not [ ]")
+    _require_review(resolved.resolve(), phase_id)
     lines[line_index] = lines[line_index].replace("[ ]", "[x]", 1)
     script_utils.write_text_atomically(resolved, "".join(lines))
     print(f"plan_edit: ticked Phase {phase_id} in {resolved}")
+
+
+def _require_review_section(plan, phase_id):
+    parsed = plan_format.parse_plan_with_closing_phases(plan.read_text().splitlines())
+    if parsed["failures"]:
+        failure = parsed["failures"][0]
+        raise ValueError(f"{plan}:{failure['line']}: {failure['detail']}")
+    phase = next((entry for entry in parsed["entries"] if entry["number"] == phase_id), None)
+    if not phase or not phase["done"]:
+        raise ValueError(f"{plan}: Phase {phase_id} is not ticked")
+    if phase["closing"] or plan_format.closing_skill(parsed["sections"][phase_id]["title"]):
+        raise ValueError(f"{plan}: Phase {phase_id} is a closing phase")
+
+
+def _require_committed_phase(repo, base):
+    status = script_utils.git_output(repo, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all",
+                                     "--ignore-submodules=none", timeout=reviewed_tree.GIT_TIMEOUT_SECONDS)
+    if status is None:
+        raise ValueError(f"{repo}: git status failed; cannot verify a clean worktree")
+    if status:
+        raise ValueError(f"{repo}: phase re-review requires a clean worktree")
+    parents = script_utils.git_output(repo, "--no-replace-objects", "show", "-s", "--format=%P", "HEAD",
+                                      timeout=reviewed_tree.GIT_TIMEOUT_SECONDS)
+    if parents != base:
+        raise ValueError(f"{repo}: HEAD must have the saved phase base {base} as its only parent")
+
+
+def _review_base(plan_path, phase_id):
+    plan = plan_format.plan_file_of(plan_path).resolve()
+    repo = pathlib.Path.cwd()
+    if script_utils.repo_root(plan.parent) != repo:
+        raise ValueError(f"{plan}: run review-base from the root of the plan's checkout")
+    _require_review_section(plan, phase_id)
+    base, _ = _require_phase_run(repo, plan, phase_id)
+    _require_committed_phase(repo, base)
+    print(json.dumps({"base": base, "plan": str(plan.relative_to(repo)), "phase": phase_id, "scope": SCOPE_PHASE}))
 
 
 def _plan_edit_parser():
@@ -74,6 +148,10 @@ def _plan_edit_parser():
     tick = sub.add_parser("tick", help="tick one `- [ ] Phase <id>:` line under `## Phase Status`")
     tick.add_argument("plan", help="path to the plan file or task folder")
     tick.add_argument("phase", help="phase id (e.g. 1, 2, 5b)")
+
+    review_base = sub.add_parser("review-base", help="print the committed phase's review inputs as JSON")
+    review_base.add_argument("plan", help="path to the plan file or task folder")
+    review_base.add_argument("phase", help="phase id (e.g. 1, 2, 5b)")
     return parser
 
 
@@ -84,7 +162,9 @@ def main(argv=None):
             _edit_deviation(args.plan, args.line)
         elif args.verb == "tick":
             _edit_tick(args.plan, args.phase)
-    except (plan_format.PlanFormatError, ValueError, OSError) as error:
+        elif args.verb == "review-base":
+            _review_base(args.plan, args.phase)
+    except (plan_format.PlanFormatError, reviewed_tree.TreeFingerprintError, ValueError, OSError) as error:
         print(f"plan_edit: {error}", file=sys.stderr)
         return 2
     return 0

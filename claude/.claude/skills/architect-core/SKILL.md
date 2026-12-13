@@ -15,7 +15,7 @@ Designing against an external protocol, SDK, or pattern with NO research provide
 
 ## Two-Stage Dispatches
 
-Some orchestrators dispatch twice: Stage 1 means **exploration brief** (explicitly NOT a plan); Stage 2 means full plan from user-resolved decisions. Honor the stage; never re-litigate resolved decisions.
+Some orchestrating sessions dispatch twice: Stage 1 means **exploration brief** (explicitly NOT a plan); Stage 2 means full plan from user-resolved decisions. Honor the stage; never re-litigate resolved decisions.
 
 **Goal-blind research documents are factual ground truth.** Ticket and research disagreement means **say so plainly**, never quietly reconcile.
 

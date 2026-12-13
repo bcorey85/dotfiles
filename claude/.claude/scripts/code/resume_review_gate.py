@@ -2,11 +2,11 @@
 
 phase_start.py --resume writes <run folder>/resume.json: {"repo", "head", "tree", "at", "denied"}. The code-fork's Write
 of stop.md asks resume_deny_reason first (gates/fork_write_scope.py): a resume whose tree moved with no review loop
-started in the run is denied once.
+started in the run is blocked once.
 
 A missing resume.json means the run is not a resume, so the check passes (fail-open). So does a run folder that holds
 a loop-dir file, whatever resume.json holds. An unreadable resume.json or a failed fingerprint raises; the gate that
-calls this denies the Write, naming the review to run (fail-closed), on every try until the review loop starts. A
+calls this blocks the Write, naming the review to run (fail-closed), on every try until the review loop starts. A
 failed git call in the path list gives a wrong list (changed paths missing, or declared notes paths left in), not a
 raise.
 """
@@ -86,8 +86,8 @@ def changed_source_paths(repo, head):
 
 
 def resume_deny_reason(stop_path):
-    """The deny text for a stop.md Write in a resume run whose source moved with no review loop, else None. The deny is
-    given once: the record then holds `denied`."""
+    """The block text for a stop.md Write in a resume run whose source moved with no review loop, else None. The block
+    is given once: the record then holds `denied`."""
     run_folder = pathlib.Path(stop_path).parent
     resume_file = run_folder / RESUME_FILE
     if not resume_file.is_file():

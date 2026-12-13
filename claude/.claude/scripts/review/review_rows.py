@@ -76,8 +76,8 @@ def finding_row_fields(rows, entry):
         fields["source"] = ROUND_SOURCE
     if entry.get("ask_outcome"):
         fields["ask_outcome"] = entry["ask_outcome"]
-    if entry.get("decided_by"):
-        fields["ask_decided_by"] = entry["decided_by"]
+    if entry.get("ruled_by"):
+        fields["ask_decided_by"] = entry["ruled_by"]
     return fields
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic orchestrator for eng-spec Phase 2 (goal-blind research).
+"""Deterministic driver for eng-spec Phase 2 (goal-blind research).
 
 Replaces the `goal-blind-researcher` LLM wrapper (which busy-waited 186-261 Glob calls per dispatch)
 with a synchronous 4-step CLI:

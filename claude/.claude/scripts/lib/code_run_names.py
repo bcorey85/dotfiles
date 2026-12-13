@@ -20,6 +20,9 @@ AFTER_CODER_VERB = "after-coder"
 # Printed by an `after-coder` call once the review driver started: the hand-back gate counts only such a call.
 REVIEW_RUNS_LINE = "Review driver started for this phase."
 WAIT_AGENT_VERB = "agent"
+# The first words of a `code_wait.py agent` result that holds no report: the agent still runs, or left none.
+STILL_WORKING = "Still working. Run the same command again."
+NO_REPORT = "The agent finished with no report."
 WAIT_REVIEW_VERB = "review"
 # In a `code_wait.py review` call, the word before the review_driver.py flags; a call with none only waits.
 DRIVER_FLAGS_MARK = "--"

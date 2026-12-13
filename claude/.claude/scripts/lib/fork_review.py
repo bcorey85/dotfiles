@@ -25,6 +25,7 @@ from agent_names import FORK_AGENT_TYPE, TEST_REVIEWER_AGENT_TYPE
 from code_run_names import (
     AFTER_CODER_VERB,
     FULL_CHECK_SCRIPT,
+    NO_REPORT,
     PHASE_CHANGE_FILE_SCRIPT,
     PHASE_SCRIPT,
     PHASE_START_SCRIPT,
@@ -33,8 +34,10 @@ from code_run_names import (
     REVIEW_DRIVER_SCRIPT,
     REVIEW_RUNS_LINE,
     RUN_FOLDER_NAME,
+    STILL_WORKING,
     TARGETED_FLAG,
     TICK_VERB,
+    WAIT_AGENT_VERB,
     WAIT_REVIEW_VERB,
     WAIT_SCRIPT,
     review_start_flags,
@@ -210,6 +213,8 @@ class ForkReader:
     def __init__(self):
         self.segments = [Segment()]
         self.pending = {}
+        self.pending_ends = {}
+        self.waited_agents = {}
         self.awaited_test_reports = {}
         self.ran_close_branch = False
 
@@ -268,16 +273,26 @@ class ForkReader:
 
     def read_loop_end_calls(self, segment, line_number, cwd, call_id, command):
         """The prose loop's end of a phase: its targeted check, the change-file check and the tick."""
+        ends = []
         for call, folder in placed_script_calls(command, cwd, PLAN_EDIT_SCRIPT):
             if call[:1] == [TICK_VERB] and len(call) >= 2:
                 plan = os.path.join(folder or segment.repo or "", os.path.expanduser(call[1]))
-                segment.ticks.append(Tick(line_number, plan, call[2] if len(call) >= 3 else None))
+                ends.append(Tick(line_number, plan, call[2] if len(call) >= 3 else None))
         for call, folder in placed_script_calls(command, cwd, FULL_CHECK_SCRIPT):
             if TARGETED_FLAG in call:
-                segment.checks.append(TargetedCheck(line_number, option_value(call, "--base")))
+                ends.append(TargetedCheck(line_number, option_value(call, "--base")))
                 segment.repo = segment.repo or folder
+        if ends:
+            self.pending_ends[call_id] = (segment, tuple(ends))
         if any("--branch" not in call for call in script_call_arguments(command, PHASE_CHANGE_FILE_SCRIPT)):
             self.pending[call_id] = Pending(segment, "change_file")
+        self.read_agent_wait(call_id, command)
+
+    def read_agent_wait(self, call_id, command):
+        """A `code_wait.py agent <id>` call: its result is the agent's report."""
+        for call in script_call_arguments(command, WAIT_SCRIPT):
+            if call[:1] == [WAIT_AGENT_VERB] and len(call) >= 2:
+                self.waited_agents[call_id] = call[1]
 
     def read_agent_call(self, line_number, call_id, tool_input):
         segment = self.segments[-1]
@@ -290,11 +305,15 @@ class ForkReader:
             segment.coder_line = line_number
 
     def read_result(self, line_number, record, block):
-        pending = self.pending.get(block.get("tool_use_id"))
+        call_id = block.get("tool_use_id")
+        is_error = bool(block.get("is_error"))
+        self.read_end_result(call_id, is_error)
+        if not is_error:
+            self.read_agent_wait_result(call_id, line_number, loop_transcript.text_of(block.get("content")).strip())
+        pending = self.pending.get(call_id)
         if pending is None:
             return
         segment = pending.segment
-        is_error = bool(block.get("is_error"))
         if pending.kind == "after_coder":
             preview = loop_transcript.text_of(block.get("content"))
             self.take_after_coder_output(segment, line_number, full_output(record, preview))
@@ -304,6 +323,28 @@ class ForkReader:
             segment.stop_lines.append(line_number)
         elif pending.kind == "test_reviewer" and not is_error:
             self.take_test_reviewer_result(segment, line_number, loop_transcript.text_of(block.get("content")))
+
+    def read_end_result(self, call_id, is_error):
+        """A tick or targeted check counts only when its call returned no error."""
+        ended = self.pending_ends.get(call_id)
+        if ended is None or is_error:
+            return
+        segment, ends = ended
+        for end in ends:
+            if isinstance(end, Tick):
+                segment.ticks.append(end)
+            else:
+                segment.checks.append(end)
+
+    def read_agent_wait_result(self, call_id, line_number, text):
+        """A `code_wait.py agent` call exits 0 also when the agent still runs or left no report; only a printed report
+        counts."""
+        if text.startswith((STILL_WORKING, NO_REPORT)):
+            return
+        agent_id = self.waited_agents.get(call_id)
+        segment = self.awaited_test_reports.get(agent_id)
+        if segment is not None:
+            segment.test_report_lines.append(line_number)
 
     @staticmethod
     def take_after_coder_output(segment, line_number, output):
@@ -335,9 +376,19 @@ class ForkReader:
                 continue
             self.take_after_coder_output(pending.segment, line_number, output)
         for agent_id, _report in loop_transcript.AGENT_MESSAGE.findall(carrier):
-            segment = self.awaited_test_reports.get(agent_id)
-            if segment is not None:
-                segment.test_report_lines.append(line_number)
+            self.take_test_report_of(agent_id, line_number)
+        for agent_id, result in loop_transcript.NOTIFIED_TASK_RESULT.findall(carrier):
+            if result.strip():
+                self.take_test_report_of(agent_id, line_number)
+        for call_id, report in loop_transcript.NOTIFICATION.findall(carrier):
+            pending = self.pending.get(call_id)
+            if pending is not None and pending.kind == "test_reviewer" and report:
+                pending.segment.test_report_lines.append(line_number)
+
+    def take_test_report_of(self, agent_id, line_number):
+        segment = self.awaited_test_reports.get(agent_id)
+        if segment is not None:
+            segment.test_report_lines.append(line_number)
 
 
 def read_fork_review(transcript_path):

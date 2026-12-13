@@ -4,7 +4,7 @@ counted criteria box still open.
 A tick is the code-fork's own `plan_edit.py tick <plan> <N>` call (read by lib/fork_review), or a coder's Edit, in a
 transcript whose meta file names this code-fork as parent, whose old_string holds `[ ] Phase N` and whose new_string
 holds `[x] Phase N`; either counts only on a file that is a plan now whose phase N is a close pass
-(lib/close_pass_boxes) and is ticked now. A plan that is gone or a phase that is open now is no tick. The fork
+(lib/close_pass_boxes) and is ticked now. A plan that is gone or a phase that is open now is no tick. The code-fork
 review's record of the code-fork's own Skill calls decides whether /close-branch ran. A tick made by an earlier run is
 in no child of this code-fork, so it is not judged. Keeps no state file.
 
@@ -106,8 +106,8 @@ def open_boxes_of_ticked_phase(tick):
     """The (1-based line, text) of each counted open box of the plan's phase when the file is a plan whose phase is a
     close pass that is ticked now; None when it is not (no tick). Raises OSError for a plan that cannot be read and
     PlanFormatError for one that does not parse."""
-    with open(tick.plan, encoding="utf-8", errors="replace") as plan_file:
-        plan_lines = plan_file.read().splitlines()
+    plan_file = plan_format.plan_file_of(tick.plan)
+    plan_lines = plan_file.read_text(encoding="utf-8", errors="replace").splitlines()
     for entry in close_pass_boxes.close_pass_phases(plan_lines, name=tick.plan):
         if entry["number"] == tick.number and entry["done"]:
             return close_pass_boxes.open_criteria_boxes(plan_lines, entry)

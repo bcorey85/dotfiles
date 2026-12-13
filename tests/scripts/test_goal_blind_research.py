@@ -124,12 +124,12 @@ class TestGoalBlindResearch(unittest.TestCase):
         self.assertEqual([c["agent"] for c in calls], ["spec-questions", "spec-leak-check"])
         self.assertIn("not run (leak unresolved)", proc.stdout)
 
-
     def test_a_research_reply_that_stopped_at_its_turn_cap_is_not_reported_written(self):
         proc, calls = self._run(mode="research_turn_cap")
         self.assertNotEqual(proc.returncode, 0, msg=proc.stdout)
         self.assertEqual(calls[-1]["agent"], "spec-research")
         self.assertIn("error_max_turns", proc.stdout + proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

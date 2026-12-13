@@ -78,6 +78,7 @@ from full_check_base import (
     is_environment_gap_result,
     is_setup_fault_result,
     not_run_wrong_part_result,
+    pyproject_names,  # noqa: F401
     resolved_check,
 )
 from full_check_targeted import targeted_setup_failed  # noqa: F401

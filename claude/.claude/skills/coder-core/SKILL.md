@@ -76,12 +76,6 @@ Write a test only for a ticket AC, a plan/test-strategy test, the two async test
 
 After independent search, before checks or hand-back, run once from repo root: `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py helpers -- <added/edited .py/.ts/.tsx/.rs/.sql paths>`. Skip if none. Follow `NEXT:`. On failure report `HELPER TRIAL: incomplete — <reason>` and continue.
 
-Trace an existing test failure to the intended behavior before editing the test; new output is not authority. Preserve planned coverage and stricter repo rules.
-
-- Fix production regressions in production code. Adapt fixtures and interface setup without weakening checks.
-- Update an expectation only if the ticket or an approved decision supersedes it. Never weaken assertions, blindly refresh snapshots or mock away failures.
-- Leave disputed changes unapplied. Use `OPEN QUESTIONS` for unresolved behavior or needed approval.
-
 Packet delegates checks to `SubagentHandback`? Skip those checks, fix returned failures and retry hand-back. Otherwise:
 
 - Run typecheck, lint and tests on changed files only: phase command (replace whole-suite with scoped repo runner), else documented runner (`CLAUDE.md`, `Makefile`, package scripts), else `pytest`.
@@ -111,7 +105,7 @@ PLAN-IMPACT:
 
 - `BEHAVIOR: <what changed>`, 1–3 lines, no paths, or `BEHAVIOR: none`.
 - `WHY: <path> <startLine>-<endLine> — <why>`, one line per non-obvious choice (new-file lines), or `WHY: none`.
-  For material expectation changes, include old and new guarantees, reason and authority; omit routine setup.
+  For existing tests, report only changes to what they guarantee. Give each changed assertion a `WHY:` at its final lines: old expectation → new expectation, why, and the ticket criterion or approval. If only the setup changed, give it no `WHY:`.
 - `OPEN QUESTIONS: <JSON list of strings>`, only items the user or plan must settle, or `OPEN QUESTIONS: []`.
 - End with `PLAN-IMPACT: yes` when your report holds a `PLAN-IMPACT:` block, else `PLAN-IMPACT: none`.
 - End with `RECOMMEND: eng-spec` only to escalate an architectural task.

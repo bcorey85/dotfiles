@@ -147,7 +147,6 @@
       "Bash(sudo *)",
       "Bash(rm -rf /)",
       "Bash(chmod 777 *)",
-      "Bash(gh pr create:*)",
       "Bash(gh pr merge:*)",
       "SendFeedback",
       "AskUserQuestion",

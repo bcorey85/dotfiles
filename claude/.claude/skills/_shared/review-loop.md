@@ -87,6 +87,16 @@ Repo root: <repo>
 Inspect git diff <base> and read any untracked new files in: <the round's files, comma-joined>.
 ```
 
+In the first round that sends code reviewers, give **one** reviewer the helper lookup below: the smell-reviewer if
+present, otherwise the code-reviewer (inputs lens on a split). Skip it in `/close-branch` (the finder already has
+`branch-prep` results) and when no Python, TypeScript/TSX, Rust or SQL source files were added or edited.
+
+```
+After your independent pass, from the repo root run:
+python3 ~/.claude/skills/refactor/scripts/refactor_flow.py helpers --base <base> -- <those repo-relative files>
+Follow NEXT:. On failure report HELPER TRIAL: incomplete with the reason and continue.
+```
+
 Then, for the code-reviewer only: the churn of the round's files (`git -C <repo> log --since=30.days --oneline --
 <files>`, the lines whose subject says fix), as `Churn:` lines.
 
@@ -296,6 +306,8 @@ Use the space-separated reviewer names sent across all rounds from `<state>` (on
 or `none` if no reviewer ran. Add `--criteria-run` in `branch-exit` scope with criteria. It checks the full-check receipt and CI for the final tree and records the credit.
 `credit` is the value of the `credit` key it prints. Any other ending: `credit` is why the loop stopped.
 
+Keep any `HELPER TRIAL:` lines from reviewers and fix coders in `<state>` and return them outside findings, never as finding rows.
+
 End with one block the caller routes on:
 
 ```
@@ -310,6 +322,7 @@ open: <any fix still open>
 blocker: <the guard or setup text, or none>
 failed_check: <the last failing check line, or none>
 credit: <recorded, or why not>
+HELPER TRIAL: <each reported line; omit when absent>
 strays: <one line each: file, and the diff path; none when no pass left one>
 asks: <action ask only: id, file:line, title, detail>
 criteria: <branch-exit with criteria only: result, gaps, deferred, checklist>

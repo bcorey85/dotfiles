@@ -5,8 +5,10 @@ of stop.md asks resume_deny_reason first (gates/fork_write_scope.py): a resume w
 started in the run is blocked once.
 
 A missing resume.json means the run is not a resume, so the check passes (fail-open). So does a run folder that holds
-a loop-dir file, whatever resume.json holds. An unreadable resume.json or a failed fingerprint raises; the gate that
-calls this blocks the Write, naming the review to run (fail-closed), on every try until the review loop starts. A
+a loop-dir file, whatever resume.json holds, or a review state file newer than the record (its `at`, or for a record
+that cannot be read, the file's own time). An unreadable resume.json or a failed fingerprint raises; the gate that
+calls this blocks the Write, naming the review to run (fail-closed), on every try until the review loop writes its
+state. A
 failed git call in the path list gives a wrong list (changed paths missing, or declared notes paths left in), not a
 raise.
 """
@@ -85,6 +87,15 @@ def changed_source_paths(repo, head):
     return [path for path in changed if not notes_paths.is_notes_path(path, entries)]
 
 
+def review_state_since(run_folder, since):
+    """Whether a review loop wrote its state file in the run folder at or after `since` (epoch seconds)."""
+    for name in REVIEW_STATE_FILES:
+        state_file = run_folder / name
+        if state_file.is_file() and state_file.stat().st_mtime >= since:
+            return True
+    return False
+
+
 def resume_deny_reason(stop_path):
     """The block text for a stop.md Write in a resume run whose source moved with no review loop, else None. The block
     is given once: the record then holds `denied`."""
@@ -97,11 +108,14 @@ def resume_deny_reason(stop_path):
     if (run_folder / stop_file_names.LOOP_DIR_FILE).exists():
         return None
 
-    record = read_resume(resume_file)
-    for name in REVIEW_STATE_FILES:
-        state_file = run_folder / name
-        if state_file.is_file() and state_file.stat().st_mtime >= record["at"]:
+    try:
+        record = read_resume(resume_file)
+    except ResumeRecordError:
+        if review_state_since(run_folder, resume_file.stat().st_mtime):
             return None
+        raise
+    if review_state_since(run_folder, record["at"]):
+        return None
     if record["denied"]:
         return None
 

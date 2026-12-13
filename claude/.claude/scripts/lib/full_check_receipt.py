@@ -410,6 +410,14 @@ def targeted_tested_tree(repo, run_id_before):
                 and row["tree"] == current_tree(repo, row["log"]))
 
 
+def targeted_check_covers_tree(repo, base):
+    """Whether the latest targeted check against `base` finished on the work tree and HEAD as they stand now."""
+    row = latest_targeted_evidence(repo)
+    if not row.get("tree") or row.get("base") != base:
+        return False
+    return row.get("head") == current_head(repo) and row["tree"] == current_tree(repo, row["log"])
+
+
 def check_run_ids(repo):
     """Capture both evidence streams before a review check runs."""
     return latest_run_id(repo), latest_targeted_evidence(repo).get("run_id")

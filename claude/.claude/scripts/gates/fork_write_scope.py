@@ -9,7 +9,7 @@ this check immediately.
 
 Its stop.md Write is blocked when the run is a /code resume whose source changed with no review loop started
 (code/resume_review_gate.py). A changed tree is blocked once; an unreadable resume record or an unfingerprintable tree
-is blocked on every try until the review loop starts.
+is blocked on every try until the review loop writes its state file.
 
 Fail-closed: a crash in the gate's own imports exits 2 and names the gate, for every Write. Any crash while judging a
 code-fork call exits 2 too. hook_input loads only for a code-fork call: its imports triple the hook's time, and every
@@ -33,9 +33,9 @@ DENY_TEXT = (f"[{GATE_NAME}] code-fork writes only files in its run folder, the 
              "--path-format=absolute --git-path code-phase` prints. {file_path} is outside it. Send any other edit "
              "to a coder.")
 UNREADABLE_RESUME_TEXT = (f"[{GATE_NAME}] the resume record {{resume_file}} cannot be checked ({{error}}), so stop.md "
-                          "cannot be written. Run step 5 (review_driver.py ... --base <phase base>, the sha "
-                          "phase_start.py printed) on the resume diff; stop.md can be written once that review "
-                          "loop has started - blocked.")
+                          "cannot be written. Run step 4's review loop (~/.claude/skills/_shared/review-loop.md, "
+                          "--base <phase base>, the sha phase_start.py printed) on the resume diff; stop.md can be "
+                          "written once the loop has written its state file, <run folder>/review-loop.md - blocked.")
 
 
 def git_dir_folder(file_path, folder_name):

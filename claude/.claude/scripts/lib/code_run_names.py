@@ -3,6 +3,12 @@ the review step), and which review wait call starts the driver.
 Imports nothing. Owner of these names. Import them; never write a second copy."""
 
 PHASE_START_SCRIPT = "phase_start.py"
+# The prose loop's end of a phase: its targeted check, the change-file check and the plan tick.
+FULL_CHECK_SCRIPT = "full_check.py"
+TARGETED_FLAG = "--targeted"
+PHASE_CHANGE_FILE_SCRIPT = "phase_change_file.py"
+PLAN_EDIT_SCRIPT = "plan_edit.py"
+TICK_VERB = "tick"
 REVIEW_DRIVER_SCRIPT = "review_driver.py"
 WAIT_SCRIPT = "code_wait.py"
 # code_phase.py runs a phase's handoff steps: `start` runs phase_start.py, `after-coder` starts and waits on the review.

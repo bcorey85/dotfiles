@@ -7,6 +7,7 @@ generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T21:40:35-06:00"}
 seq: 62
 origin: "session-report"
 kind: "structured"
+asked: "2026-12-13: Publish the counts for the existing wording despite the single-fixture HOLD. This authorizes documentation only, not a reviewer change."
 components: ["agent/test-reviewer"]
 evidence: ["rule meter"]
 watches: []

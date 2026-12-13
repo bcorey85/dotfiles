@@ -305,6 +305,34 @@ class BranchFactsTest(unittest.TestCase):
         turns = self.facts("main", "turn")
         self.assertEqual([turn["usage"] for turn in turns], [self.usage(5)])
 
+    def test_subagent_stop_with_unwritten_transcript_logs_no_failure_while_pending_loss_still_fails(self):
+        unwritten = self.root / "never-written-subagent.jsonl"
+        subagent_stop = {
+            "hook_event_name": "SubagentStop",
+            "session_id": "s1",
+            "agent_type": "code-reviewer",
+            "agent_transcript_path": str(unwritten),
+            "cwd": str(self.repo),
+        }
+        self.hook("turn", subagent_stop)
+        failed_log = self.repo / ".git" / "branch-facts" / branch_facts.FAILED_NAME
+        self.assertFalse(failed_log.exists())
+
+        offsets_path = self.home / ".claude" / "state" / "branch-facts-offsets" / "s1.json"
+        offsets_path.parent.mkdir(parents=True, exist_ok=True)
+        offsets_path.write_text(json.dumps({str(unwritten): {"offset": 0, "pending": 120, "directories": {}}}))
+        finished = subprocess.run(
+            [sys.executable, str(SCRIPT), "turn"],
+            input=json.dumps(subagent_stop),
+            text=True,
+            capture_output=True,
+            env=self.environment(),
+            cwd=self.repo,
+        )
+        self.assertEqual(finished.returncode, 0)
+        self.assertTrue(failed_log.exists())
+        self.assertIn("turn", failed_log.read_text())
+
     def test_read_gives_each_branch_only_its_own_facts_and_nothing_for_an_unwritten_branch(self):
         branch_facts.append_fact(self.repo, "main", {"kind": "ask", "at": "1", "session": "s1"})
         branch_facts.append_fact(self.repo, "feat/x", {"kind": "commit", "at": "2", "session": "s1"})

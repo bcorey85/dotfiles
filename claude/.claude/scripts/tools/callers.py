@@ -46,8 +46,11 @@ EXIT_ERROR = 2
 LIVE = "live"
 REMOVABLE = "removable-with-it"
 DEFAULT_ROOTS = ("~/agent-evals", "~/dotfiles")
-EXCLUDE_GLOBS = ("!.git", "!*.jsonl", "!/archive/", "!/*-sealed/", "!/ledger/", "!/findings/", "!/proposals/",
-                 "!/docs/research/", "!/docs/changes/notes/", "!/docs/plans/")
+EXCLUDE_GLOBS = (
+    "!.git", "!*.jsonl", "!pins.json", "!/archive/", "!/data-ingest/", "!/gate_pilot/baseline/",
+    "!/*-sealed/", "!/ledger/", "!/findings/", "!/proposals/",
+    "!/docs/research/", "!/docs/changes/notes/", "!/docs/plans/",
+)
 SCRIPT_SUFFIXES = (".py", ".sh")
 SCRIPT_DIR_RE = re.compile(r"^claude/\.claude/(scripts|skills/[^/]+/scripts)/|(^|/)bin/")
 SNIPPET_CHARS = 160

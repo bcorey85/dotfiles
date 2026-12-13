@@ -449,7 +449,7 @@ class DirectoryEmptyingGateTest(GateCaseBase):
 
     def setUp(self):
         super().setUp()
-        self.root = pathlib.Path(tempfile.mkdtemp(dir=str(self.tmp)))
+        self.root = pathlib.Path(tempfile.mkdtemp(dir=str(self.tmp))).resolve()
         # The gate never reports a folder under a temp root, and the fixture is under one, so the test empties the
         # temp roots and the fixture reads as an ordinary folder.
         no_temp_roots = unittest.mock.patch.object(git_discipline_gate.hook_input, "temp_roots", return_value=[])

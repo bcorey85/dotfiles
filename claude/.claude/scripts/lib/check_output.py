@@ -7,7 +7,7 @@ import re
 import hook_input
 import script_utils
 from ansi_text import strip_ansi
-from check_scope import prints_own_runner_summary, runs_tests
+from check_scope import is_readable, prints_own_runner_summary, runs_tests
 from test_run_output import UNITTEST_SUMMARY, matches_no_test, runner_summaries
 
 # What check_verdict returns.
@@ -122,7 +122,7 @@ MISSING_PATH_LINES = (
     re.compile(r"^\S*sh: (?:line \d+: )?(?:cd: )?(?P<path>\S+): No such file or directory"),
     re.compile(r"^\S*sh: \d+: cd: can't cd to (?P<path>\S+)"),
     re.compile(r"^ERROR: file or directory not found: (?P<path>\S+)"),
-    re.compile(r"^\S*python[\d.]*: can't open file '(?P<path>[^']+)': \[Errno 2\] No such file or directory"),
+    re.compile(r"^\S*[Pp]ython[\d.]*: can't open file '(?P<path>[^']+)': \[Errno 2\] No such file or directory"),
 )
 # A lint or type check that stopped on a path it was given that does not exist: ruff's E902 (with the path on the
 # same line or on the `-->` line after it) and mypy's `can't read file`.
@@ -414,9 +414,9 @@ def check_verdict(command, code, output):
     while a runner summary reports failures, whatever the command: a wrapper swallowed the runner's exit code, or the
     command printed a log), NO_TESTS_RAN (exit 0 from a test command whose output says no test ran: a filter that
     matched nothing, judged only for a command with a step that can print its own summary
-    (`prints_own_runner_summary`), `Ran 0 tests`, or jest finding none) or NOT_RUN (`code` None: the command
-    timed out). It judges the exit code and the output only; whether a failure is a setup-fault or a defect is for the
-    caller."""
+    (`prints_own_runner_summary`), `Ran 0 tests`, or jest finding none; unreadable command text counts as a test
+    command here) or NOT_RUN (`code` None: the command timed out). It judges the exit code and the output only;
+    whether a failure is a setup-fault or a defect is for the caller."""
     if code is None:
         return NOT_RUN
     if code != 0:
@@ -428,6 +428,7 @@ def check_verdict(command, code, output):
         return FAILED_EXIT_ZERO
     if prints_own_runner_summary(command) and matches_no_test(command, code, plain):
         return NO_TESTS_RAN
-    if runs_tests(command) and (NO_TESTS_RAN_OUTPUT.search(plain) or NO_TESTS_EXIT_ZERO.search(plain)):
+    may_run_tests = runs_tests(command) or not is_readable(command)
+    if may_run_tests and (NO_TESTS_RAN_OUTPUT.search(plain) or NO_TESTS_EXIT_ZERO.search(plain)):
         return NO_TESTS_RAN
     return PASSED

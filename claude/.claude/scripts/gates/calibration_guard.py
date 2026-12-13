@@ -23,6 +23,10 @@ import time
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
 import calibration_lock
 
+GRAMMAR_WARNING = (
+    "bash grammar missing: run install/tree-sitter-bash — git-discipline-gate rules are off until it is installed."
+)
+
 
 def print_deny_rule_report():
     """Print the deny rule report. Fails open: the seed guard must run even when the deny rule check cannot load."""
@@ -32,6 +36,25 @@ def print_deny_rule_report():
         print(f"calibration_guard: deny_rule_check did not load ({type(import_error).__name__})", file=sys.stderr)
         return
     print_report()
+
+
+def print_grammar_warning():
+    """Warn once at SessionStart when no bash grammar is installed.
+
+    Fails open: a failed import or parse prints one stderr line and no warning.
+    """
+    try:
+        import bash_ast
+    except Exception as import_error:
+        print(f"calibration_guard: bash_ast did not load ({type(import_error).__name__})", file=sys.stderr)
+        return
+    try:
+        grammar_missing = bash_ast.parse_bash("true") is None
+    except Exception as parse_error:
+        print(f"calibration_guard: bash_ast parse failed ({type(parse_error).__name__})", file=sys.stderr)
+        return
+    if grammar_missing:
+        print(GRAMMAR_WARNING)
 
 
 def session_pid_argument(arguments):
@@ -49,6 +72,7 @@ def main():
     session_pid = session_pid_argument(sys.argv[1:])
     if not live_only:
         print_deny_rule_report()
+        print_grammar_warning()
     lock = calibration_lock.find_lock()
     if lock is None:
         return 1 if live_only else 0

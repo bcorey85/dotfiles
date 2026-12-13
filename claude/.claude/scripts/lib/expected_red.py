@@ -9,9 +9,9 @@ steps fails the plan check.
 import re
 from typing import NamedTuple
 
+import bash_ast
 import plan_format
 import script_utils
-import shell_command
 
 EXPECTED_RED_START = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?expected red\b", re.I)
 EXPECTED_RED_LINE = re.compile(rf"^\s*(?:[-*]\s+)?Expected red:\s*`([^`]+)`\s+until Phase\s+({plan_format.PHASE_ID})"
@@ -19,6 +19,18 @@ EXPECTED_RED_LINE = re.compile(rf"^\s*(?:[-*]\s+)?Expected red:\s*`([^`]+)`\s+un
 EXPECTED_FORM = "Expected red: `<command>` until Phase <id>"
 NOT_RUN_PREFIX = "not run (expected red until Phase "
 STEP_SEPARATOR = " && "
+
+
+def and_steps(command):
+    """The text of each step of a command joined only by `&&`, or None when it joins its steps another way or cannot be
+    read. A subshell is one step."""
+    parsed = bash_ast.read_command(command)
+    return bash_ast.and_step_texts(parsed)
+
+
+def and_steps_or_whole(command):
+    """The `&&` steps of the command, or the stripped command as the one step when it joins its steps another way."""
+    return and_steps(command) or [command.strip()]
 
 
 def declared(plan_lines):
@@ -56,7 +68,7 @@ def plan_failures(plan_lines, quality_check):
     `Quality check:` command, None when it has none) or one of its `&&` steps."""
     entries, failures = declared(plan_lines)
     order = [entry["number"] for entry in plan_format.parse_plan_with_closing_phases(plan_lines)["entries"]]
-    steps = shell_command.and_steps(quality_check) if quality_check else None
+    steps = and_steps(quality_check) if quality_check else None
 
     for entry in entries:
         if entry["until"] not in order:
@@ -107,7 +119,7 @@ def check_for_phase(check_command, plan_lines, phase_id):
     if check_command.strip() in commands:
         return None, [entry for entry in entries if entry["command"] == check_command.strip()]
 
-    steps = shell_command.and_steps_or_whole(check_command)
+    steps = and_steps_or_whole(check_command)
     kept = [step for step in steps if step not in commands]
     left_out = [entry for entry in entries if entry["command"] in steps]
     if not kept:

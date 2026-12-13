@@ -3,22 +3,17 @@ which subcommands commit and which flags stop them, and of the placement of each
 lands in (git_commit_dirs)."""
 from typing import NamedTuple
 
+import bash_ast
+import launched_command
 import script_utils
-import shell_statements
-from shell_command import (
-    command_after_wrappers,
+from command_words import (
     flags_before_value,
-    git_c_directory,
-    git_c_settings,
-    git_options,
-    is_git_word,
     options_before_separator,
-    runs_through_launcher,
     value_letter_ends_cluster,
     without_flag_values,
-    wrapper_moves_directory,
 )
-from shell_steps import placed_commands
+from git_subcommand_options import git_c_directory, git_c_settings, git_options, is_git_word
+from launched_command import command_after_wrappers, runs_through_launcher, wrapper_moves_directory
 
 # Subcommands that make a commit when they run; `rebase` does so only with `--continue` or `--skip`.
 COMMITTING_SUBCOMMANDS = ("commit", "merge", "cherry-pick", "revert", "am")
@@ -190,6 +185,22 @@ def place_commit_call(git_words, simple_command, current_dir, start_dir, commit_
     return PlacedCall(bool(commit_answer), commit_directory)
 
 
+def _merge_nested_heredocs(statement, base_dir, commit_call, commit_dirs, unplaced, first_call_words):
+    simple_command = list(statement.all_words)
+    if not statement.heredocs or launched_command.reads_heredoc_as_data(simple_command, statement.redirect_pairs):
+        return first_call_words
+    for heredoc in statement.heredocs:
+        nested = git_commit_dirs(heredoc.body, base_dir, commit_call)
+        if nested is None or nested is bash_ast.UNREADABLE:
+            continue
+        first_call_words = first_call_words or nested.first_call_words
+        for directory in nested.commit_dirs:
+            if directory not in commit_dirs:
+                commit_dirs.append(directory)
+        unplaced.extend(nested.unplaced)
+    return first_call_words
+
+
 def git_commit_dirs(command, start_dir, commit_call):
     """The directory of each `git commit` (or other call that makes a commit:
     `commit_call(words, directory)` says which, answering True,
@@ -200,23 +211,25 @@ def git_commit_dirs(command, start_dir, commit_call):
     git_c_directory does not follow (`--git-dir`, `--work-tree`, a `-c` that is neither an alias nor an editor
     setting), and one commit_call answers UNPLACED_COMMIT for; the words of each go in `unplaced`. Returns a
     CommitDirs, with both lists [] when the command holds no such commit; None when the command cannot be read (the
-    caller uses `start_dir`). The command is read as shell_statements.strip_stored_heredocs gives it: a heredoc body
-    that cat or tee writes to a file, or that a script run reads, is not read, so a commit named in one is no
-    commit, except inside a `$(...)` or backtick span of an unquoted body, which the shell runs."""
+    caller uses `start_dir`). Heredoc bodies read as data (cat/tee writing a file or a script run) are skipped; shell
+    heredoc bodies are read in the statement's directory."""
     commit_dirs = []
     unplaced = []
     first_call_words = None
-    try:
-        stored_cut = shell_statements.strip_stored_heredocs(command)
-        placed_calls = list(placed_commands(stored_cut, start_dir))
-    except ValueError:
-        return None
-    for placed_call in placed_calls:
-        for git_words, placed in committing_calls(placed_call.words, placed_call.simple_command,
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return bash_ast.UNREADABLE
+    for placed_call in launched_command.placed_statements(parsed, start_dir):
+        statement = placed_call.statement
+        simple_command = list(statement.all_words)
+        for git_words, placed in committing_calls(placed_call.words, simple_command,
                                                   placed_call.directory, start_dir, commit_call):
             first_call_words = first_call_words or git_words
             if placed.directory is None:
                 unplaced.append(git_words)
             elif placed.directory not in commit_dirs:
                 commit_dirs.append(placed.directory)
+        first_call_words = _merge_nested_heredocs(
+            statement, placed_call.directory or start_dir, commit_call, commit_dirs, unplaced, first_call_words,
+        )
     return CommitDirs(commit_dirs, unplaced, first_call_words)

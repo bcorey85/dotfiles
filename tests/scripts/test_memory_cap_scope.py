@@ -6,6 +6,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -170,8 +171,6 @@ NOT_REWRITABLE = {
     "backticks": "python3 -m unittest `ls t.py`",
     "subshell": "(python3 -m unittest t.py)",
     "heredoc": "python3 -m unittest t.py <<EOF\nx\nEOF",
-    "stray_close_paren": "pytest x )",
-    "stray_close_brace": "pytest x }",
     "brace_group": "{ pytest; }",
     "sudo": "sudo pytest",
     "doas": "doas pytest",
@@ -291,7 +290,7 @@ class RewritableTest(unittest.TestCase):
         command = 'FOO="a b" python3 -m unittest t.py'
         self.assertEqual(memory_cap_scope.capped_command(command), f'FOO="a b" {prefix} python3 -m unittest t.py')
         self.assertEqual(memory_cap_scope.capped_command("  " + command),
-                         f'FOO="a b" {prefix} python3 -m unittest t.py')
+                         f'  FOO="a b" {prefix} python3 -m unittest t.py')
 
 
 class HookTest(unittest.TestCase):
@@ -489,8 +488,16 @@ class BackgroundDenyTextTest(unittest.TestCase):
 
     def test_the_hook_names_run_in_background_alone_on_a_host_with_no_scope(self):
         payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "bash tests/run.sh"}})
-        result = subprocess.run(["/usr/bin/env", "-i", "PATH=/nonexistent", sys.executable, str(HOOK)], input=payload,
-                                capture_output=True, text=True, timeout=30)
+        with tempfile.TemporaryDirectory() as tools_dir:
+            for name in ("grep", "tree-sitter"):
+                found = shutil.which(name)
+                if found:
+                    os.symlink(found, os.path.join(tools_dir, name))
+            result = subprocess.run(
+                ["/usr/bin/env", "-i", f"PATH={tools_dir}", f"HOME={os.environ.get('HOME', '/')}",
+                 sys.executable, str(HOOK)],
+                input=payload, capture_output=True, text=True, timeout=30,
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
         reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("run_in_background", reason)

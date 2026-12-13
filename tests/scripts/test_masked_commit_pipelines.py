@@ -10,6 +10,7 @@ import toolkit_paths
 LIB_DIR = os.environ.get("MASKED_COMMIT_LIB_DIR") or toolkit_paths.LIB_DIR
 sys.path.insert(0, str(LIB_DIR))
 
+import bash_ast
 import masked_commit_pipelines
 
 COMMIT = "git commit -m x"
@@ -157,6 +158,14 @@ NESTED_REFUSED = (
     "a | tail && ssh h 'cd x && git commit' 2>&1",
     "zsh --pipefail -c 'a | tail && git commit'",
     "x |& bash -c 'a | tail && git commit'",
+)
+UNREADABLE_NESTED_PASSED = (
+    "make | tail && bash -c 'echo git commit; echo \"oops'",
+    "make | tail && bash -c 'cat >! f <<< \"git commit\"'",
+)
+UNREADABLE_NESTED_REFUSED = (
+    "a | tail && bash -c 'git commit; echo \"oops'",
+    "a | tail && bash -c 'cat >! f; git commit'",
 )
 PIPEFAIL_OFF_PREFIXES = (
     "set -o pipefail; set +o pipefail; ",
@@ -307,7 +316,8 @@ class MaskedCommitPipelinesTest(unittest.TestCase):
     def assert_all(self, cases, expected):
         for command in cases:
             with self.subTest(command=command):
-                self.assertIs(masked_commit_pipelines.has_masked_commit(command), expected)
+                want = bash_ast.UNREADABLE if not bash_ast.read_command(command).readable else expected
+                self.assertIs(masked_commit_pipelines.has_masked_commit(command), want)
 
     def test_a_commit_that_hangs_on_a_pipeline_into_tail_or_head_is_refused(self):
         groups = (PLAIN_REFUSED, GROUPS_REFUSED, COMMIT_SPELLINGS_REFUSED, BODY_REFUSED, COMPOUND_REFUSED,
@@ -358,6 +368,10 @@ class MaskedCommitPipelinesTest(unittest.TestCase):
                 self.assertTrue(masked_commit_pipelines.has_masked_commit("a | tail && " + commit))
         too_deep = "bash -c " + shlex.quote(commit)
         self.assertFalse(masked_commit_pipelines.has_masked_commit("a | tail && " + too_deep))
+
+    def test_unreadable_nested_text_names_a_commit_only_when_a_command_runs_it(self):
+        self.assert_all(UNREADABLE_NESTED_PASSED, False)
+        self.assert_all(UNREADABLE_NESTED_REFUSED, True)
 
     def test_the_caller_can_start_with_pipefail_on(self):
         command = "a | tail && " + COMMIT

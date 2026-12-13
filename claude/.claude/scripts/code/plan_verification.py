@@ -9,8 +9,9 @@ import sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
 import plan_format
 import script_utils
-import shell_command
+from command_words import words_with_operators
 from criteria_verdict import without_leading_cd_and_env, without_negation
+from launched_command import shell_code_argument
 
 # `env` may lead the assignments (`env CI=1 cargo test`) or stand alone (`env cargo test`).
 COMMAND_START = re.compile(r"^(?:env\s+)?(?:" + script_utils.ENV_PREFIX.pattern + r")?"
@@ -97,8 +98,8 @@ def hands_a_shell_its_code(span):
     # True when the span runs a shell on a code string, as `sh -c '...'`, `bash -euo pipefail -c '...'` or
     # `timeout 60 bash -c '...'`.
     command = without_leading_cd_and_env(span)
-    words = shell_command.segment_words(command)
-    code = shell_command.shell_code_argument(words)
+    words = words_with_operators(command) or []
+    code = shell_code_argument(words)
 
     return code is not None
 

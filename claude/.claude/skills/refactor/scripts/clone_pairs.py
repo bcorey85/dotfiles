@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "lib"))
-import shell_command
 from changed_lines import changed_line_sets, range_touched
+from command_words import words_with_operators
 
 MAX_CLONE_PAIRS = 40
 AUDIT_MIN_TOKENS = 70
@@ -85,7 +85,9 @@ def run_jscpd(target, timeout, min_tokens=AUDIT_MIN_TOKENS, cwd=None):
     """Returns (clone_pairs, note). Never raises: detector failure is a note, not a stop."""
     override = os.environ.get("REFACTOR_JSCPD_CMD")
     if override:
-        command = shell_command.segment_words(override)
+        command = words_with_operators(override)
+        if not command:
+            return [], NO_DETECTION_NOTE
     elif shutil.which("npx"):
         command = ["npx", "--yes", JSCPD_PACKAGE]
     else:

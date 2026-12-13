@@ -129,6 +129,19 @@ class FullCheckTest(unittest.TestCase):
         self.assertEqual(full_check.PASSED, result)
         wait.assert_called_once_with()
 
+    def test_a_targeted_run_of_unreadable_command_text_is_unverified_not_check_only(self):
+        unreadable = "npm test; ls *(.)"
+
+        def fake_check_command(_repo, _command, log, _timeout, _env, _on_start):
+            pathlib.Path(log).write_text("ok\n")
+            return 0
+
+        with mock.patch.object(full_check, "run_check_command", fake_check_command):
+            result, _tail, _details = full_check.run(self.repo, unreadable, self.log, 60, receipt=False,
+                                                     targeted=True)
+
+        self.assertEqual(full_check.UNVERIFIED, result)
+
     def test_a_second_collision_is_a_setup_fault_naming_the_collision_and_the_fix_not_a_failure(self):
         with mock.patch.object(full_check.collision_retry, "wait_out_collision") as wait:
             result, _tail, _details = full_check.run(self.repo, self.collide_times(5), self.log, 120, receipt=False)

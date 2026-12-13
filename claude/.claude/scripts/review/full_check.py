@@ -85,6 +85,7 @@ import time
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(SCRIPT_DIR.parent / folder) for folder in (".", "review", "code", "lib", "telemetry")]
 
+import bash_ast
 import check_output
 import check_parts
 import check_scope
@@ -94,10 +95,10 @@ import format_files
 import full_check_receipt
 import gate_env
 import github_run
+import launched_command
 import memory_cap_scope
 import reviewed_tree
 import script_utils
-import shell_command
 import suites_on_github
 import unittest_scope
 from ansi_text import strip_ansi
@@ -404,6 +405,7 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         # that passed keeps the receipt. No summary at all leaves the verdict to the exit code.
         ran_no_test = verdict == check_output.NO_TESTS_RAN and passed_test_count(output) == 0
         allows_check_only = not check_scope.runs_tests(check_command) if targeted else in_ci
+        allows_check_only = allows_check_only and check_scope.is_readable(check_command)
         result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), allows_check_only,
                                                 ran_no_test)
         satisfied = result != FAILED_EXIT_ZERO and not ran_no_test
@@ -664,8 +666,15 @@ def targeted_exit(result):
 def targeted_setup_failed(check):
     if check["exit_code"] != 2:
         return False
-    return any(pathlib.Path(word).name == "full_check.py" and "--targeted" in words
-               for words in shell_command.resolved_command_words(check["cmd"]) for word in words[:2])
+    parsed = bash_ast.read_command(check["cmd"])
+    if not parsed.readable:
+        return False
+    return any(
+        pathlib.Path(word).name == "full_check.py" and "--targeted" in words
+        for statement in parsed.statements
+        for words in (launched_command.command_after_wrappers(list(statement.all_words)),)
+        for word in words[:2]
+    )
 
 
 def local_targeted_commands(repo, commands, source):
@@ -737,9 +746,11 @@ def run_targeted(args, parser, source):
         full_check_receipt.write_targeted_evidence(repo, run_id, args.log, tree, base, args.plan, args.phase, False)
         return 0
     for command in commands:
-        if any(operator not in {"", "&&"} for operator, _ in shell_command.split_command_steps(command)):
+        parsed = bash_ast.read_command(command)
+        if not parsed.readable or any(statement.operator not in {"", "&&"} for statement in parsed.statements):
             parser.error(f"targeted check steps must propagate failure with &&: {command}")
-        if sum(check_scope.step_runs_tests(words) for words in shell_command.resolved_command_words(command)) > 1:
+        step_words = [launched_command.command_after_wrappers(list(s.all_words)) for s in parsed.statements]
+        if sum(check_scope.step_runs_tests(words) for words in step_words) > 1:
             parser.error(f"list each targeted test command separately: {command}")
     return run_targeted_steps(repo, commands, args, base, env, left_out, run_id)
 

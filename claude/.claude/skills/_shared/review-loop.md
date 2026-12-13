@@ -182,6 +182,8 @@ Keep the reviewer, `file:line` and checked labels with each finding.
 - `ask` → status `ask`. Nit → `advisory`: never sent to a coder.
 - A seeded finding is marked `seeded` in `<state>`.
 - A finding with a `PLAN-IMPACT:` block goes to the caller's plan-impact rules with the block whole.
+- Apply **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md` before dispatching fixes. Keep a finding that
+  needs that user decision as an `ask`, not a `fix`; send only independent fixes.
 
 ## Step 5: fix, then verify
 
@@ -233,6 +235,13 @@ Files in scope: <the round's files plus the files the findings name>
 When a finding says a code comment is wrong, stale or misleading, fix it by editing or deleting the comment. Never change code behavior to make a comment true. When a finding says the code is wrong and the comment is right, the finding is about the code: fix the code.
 ```
 
+After each coder reply, including a check repair, read `OPEN QUESTIONS` and any `PLAN-IMPACT` blocks before
+dispatching dependent work. Apply **Tradeoff decisions** with the code, ticket criteria, notes and any plan.
+If evidence settles a held fix, give the answer and source to a fresh coder once. For each tradeoff still held,
+make the finding an `ask` in `<state>`, not skipped or fixed. For a check repair without a finding, add a seeded
+ask at the affected file:line. Put the discovery, practical impact, decision needed and independent work in its
+detail.
+
 Then verify, in this order:
 
 1. **Format.** Run the repo's formatter on the changed files when it has one (`npx prettier --write <files>` when
@@ -247,7 +256,8 @@ Then verify, in this order:
    and the passes together removed half or more of them, end the loop: reason `fix_gutted_change`.
 4. **Targeted check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log'
    --targeted --base <base>`, plus `--plan '<plan>' --phase <N>` when both exist. Exit 2 ends the loop:
-   reason `check_setup_fault`. On any other nonzero exit, dispatch the coder with `The check command fails. Fix
+   reason `check_setup_fault`. If a failure needs a repair held by an ask, record it and go to Step 6 before dispatching.
+   On any other nonzero exit, dispatch the coder with `The check command fails. Fix
    the cause. Its whole output is in <log>.` and the result lines, then verify again. After two failing targeted
    checks in a row, end the loop: reason `check_still_failing`.
    After each fix pass check the final files against each affected `Ticket criteria` item in `<state>`.
@@ -255,7 +265,8 @@ Then verify, in this order:
    For an absence criterion, search its full scope, including tests and new files in scope. Record the criterion
    and file:line or search result in `<state>`. A contradiction or an unverified affected criterion ends the loop
    without credit: reason `ticket_check_failed`. Report the criterion and evidence as a blocker.
-5. **Round.** Mark each fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When the pass changed
+5. **Round.** Mark each remaining fix `fixed`, or `skipped: <reason>` from the coder's `SKIPPED` lines. When a
+   tradeoff is held, go to Step 6 before another round. Otherwise, when the pass changed
    nothing, end the loop: `all_fixes_skipped` when it skipped every fix, else `no_code_change`. When this was round
    `<round budget>`, end the loop: reason `max_rounds_reached` (its fix is checked, never reviewed again). Else start
    round 2 at Step 1.
@@ -273,10 +284,12 @@ blocker, or name the missing snapshot or failed command. Leave the work tree and
 
 Rule each open ask yourself, read-only, on its own merits from the code, the diff and the plan: `accept` (fix it),
 `reject` (leave it), or `user` only for a product, scope or acceptance-criteria choice the code and the plan do not
-answer. An ask on a protected file (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `settings.json`) is always `user`.
+answer, or a held choice under **Tradeoff decisions**. An ask on a protected file (`CLAUDE.md`, `CLAUDE.local.md`,
+`AGENTS.md`, `settings.json`) is always `user`. A resume without an answer to a held choice leaves it held.
 Write each ruling with its reason to `<state>`. Accepted asks become fixes: run one more fix pass and verify (Step 5)
-even past round 2, then end. Before returning `action: ask` with the remaining user asks, run Step 5's three tree
-commands and save the id as `ask_tree` in `<state>`. If the snapshot fails, end with the failed command as a blocker.
+even past round 2, then end unless that pass raises another ask. If a targeted failure was held and the ruling leaves
+it unfixed, keep the failure open without credit. Before returning `action: ask` with the remaining user asks,
+run Step 5's three tree commands and save the id as `ask_tree` in `<state>`. If the snapshot fails, end with the failed command as a blocker.
 All asks rejected ends the loop: reason `all_asks_rejected`.
 
 ## Step 7 (close check only): full suite

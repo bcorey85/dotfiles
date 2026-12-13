@@ -5,7 +5,7 @@ description: Core directives for coder subagents. Preloaded into coder; not for 
 
 # Coder Core Directives
 
-Implement the plan; make no architectural decisions. If the plan and codebase leave a design question open, report it and stop.
+Implement the plan; report unresolved architectural decisions without making them. Before dependent edits, apply **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md`.
 
 ## Readability comes first
 
@@ -98,7 +98,7 @@ PLAN-IMPACT:
 ```
 
 - The header alone on its line, unmarked; each key on one line, indented two spaces; one block per impact.
-- `acceptance_criteria: none`: build to the code without asking. Any other value asks the user — build only what the finding does not touch.
+- `acceptance_criteria: none`: build to the code unless **Tradeoff decisions** holds it. For any other value, ask the user; build only unaffected work.
 - `cause`: `toolkit` when a toolkit gate/hook/script is wrong; else `plan`.
 
 ## Review handoff (last lines of your report)

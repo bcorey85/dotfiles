@@ -1,4 +1,5 @@
 """The interpreter a script's first line names."""
+
 import pathlib
 
 SHEBANG_PREFIX = "#!"
@@ -13,7 +14,7 @@ def shebang_interpreter(first_line):
     text = first_line.strip()
     if not text.startswith(SHEBANG_PREFIX):
         return None
-    words = text[len(SHEBANG_PREFIX):].split()
+    words = text[len(SHEBANG_PREFIX) :].split()
     if not words:
         return None
     program = pathlib.PurePosixPath(words[0]).name

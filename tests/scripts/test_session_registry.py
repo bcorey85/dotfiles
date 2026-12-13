@@ -1,4 +1,5 @@
 """lib/session_registry.py: the config folders and the live-session rows."""
+
 import json
 import os
 import pathlib
@@ -104,7 +105,8 @@ class SessionRegistryTest(unittest.TestCase):
             self.register_in("elsewhere", str(repo.parent), "1.json")
             self.register_in("dead", str(repo), "2.json", pid=10**30)
             (self.home / "sessions" / "3.json").write_text(
-                json.dumps({"pid": os.getpid(), "sessionId": "no-cwd", "name": "x"}))
+                json.dumps({"pid": os.getpid(), "sessionId": "no-cwd", "name": "x"})
+            )
             self.assertEqual([], session_registry.other_live_sessions_in(repo, "own"))
 
     def test_a_row_is_found_by_name_only_while_its_pid_is_alive(self):
@@ -186,11 +188,13 @@ class SessionRegistryTest(unittest.TestCase):
                 row["startedAt"] = started_at
             (self.home / "sessions" / "1.json").write_text(json.dumps(row))
 
-        cases = (("ms value", 1700000000000, os.getpid(), 1700000000.0),
-                 ("dead pid", 1700000000000, 2 ** 22 + 12345, None),
-                 ("missing", None, os.getpid(), None),
-                 ("string", "1700000000000", os.getpid(), None),
-                 ("bool", True, os.getpid(), None))
+        cases = (
+            ("ms value", 1700000000000, os.getpid(), 1700000000.0),
+            ("dead pid", 1700000000000, 2**22 + 12345, None),
+            ("missing", None, os.getpid(), None),
+            ("string", "1700000000000", os.getpid(), None),
+            ("bool", True, os.getpid(), None),
+        )
         for label, started_at, pid, expected in cases:
             with self.subTest(label):
                 row_with(started_at, pid)

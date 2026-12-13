@@ -24,8 +24,12 @@ FINDER = pathlib.Path(
 REPO_NAMER = pathlib.Path(os.environ.get("REPO_NAME_SCRIPT") or REAL_CLAUDE / "scripts" / "tools" / "repo-name")
 
 GIT_ENV = {
-    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
 }
 
 TICKET = """# LED-9: Thing
@@ -76,7 +80,9 @@ CRITERIA = """# Acceptance Criteria
 - **AC3** — needs a real machine.
 """
 
-COMMENTED_TICKET = TICKET + """
+COMMENTED_TICKET = (
+    TICKET
+    + """
 ## Comments
 
 ### Ann — 2026-11-01
@@ -87,6 +93,8 @@ Also: the export must keep the header row.
 
 Looks good.
 """
+)
+
 
 def done_row(label, text="item", file="src/f.py"):
     return {"item": f"{label}: {text}", "verdict": "done", "file": file, "line": 1, "evidence": "e"}
@@ -102,10 +110,16 @@ class RowsBase(unittest.TestCase):
         self.repo.mkdir()
         self.row_env = row_files.install(self.temp_root)
         self.env = {
-            **os.environ, **GIT_ENV, **self.row_env, "HOME": str(self.temp_root / "home"),
-            "CLAUDE_TOOLKIT_TELEMETRY": "1", "TOOLKIT_STATE_DIR": str(self.temp_root / "state"),
-            "RESOLVE_TASK_DIR_SCRIPT": str(RESOLVER), "LOG_REVIEW_FINDING_SCRIPT": str(FINDER),
-            "REPO_NAME_SCRIPT": str(REPO_NAMER)}
+            **os.environ,
+            **GIT_ENV,
+            **self.row_env,
+            "HOME": str(self.temp_root / "home"),
+            "CLAUDE_TOOLKIT_TELEMETRY": "1",
+            "TOOLKIT_STATE_DIR": str(self.temp_root / "state"),
+            "RESOLVE_TASK_DIR_SCRIPT": str(RESOLVER),
+            "LOG_REVIEW_FINDING_SCRIPT": str(FINDER),
+            "REPO_NAME_SCRIPT": str(REPO_NAMER),
+        }
         patcher = mock.patch.dict(os.environ, self.env, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -118,8 +132,9 @@ class RowsBase(unittest.TestCase):
         self.commit_all("work")
 
     def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True,
-                              text=True).stdout
+        return subprocess.run(
+            ["git", *args], cwd=self.repo, env=self.env, check=True, capture_output=True, text=True
+        ).stdout
 
     def commit_all(self, message="more"):
         self.git("add", ".")
@@ -146,9 +161,11 @@ class RowsBase(unittest.TestCase):
     def failing_write_logger(self, real_logger, failing_arg):
         """Delegate checks to the real logger; inject a failure on writes whose arguments contain `failing_arg`."""
         stub = self.temp_root / "failing-logger"
-        stub.write_text('case "$*" in\n'
-                        f'  *--check*) ;;\n  *"{failing_arg}"*) echo boom >&2; exit 1 ;;\nesac\n'
-                        f'exec bash "{real_logger}" "$@"\n')
+        stub.write_text(
+            'case "$*" in\n'
+            f'  *--check*) ;;\n  *"{failing_arg}"*) echo boom >&2; exit 1 ;;\nesac\n'
+            f'exec bash "{real_logger}" "$@"\n'
+        )
         return str(stub)
 
     def reply(self, rows):

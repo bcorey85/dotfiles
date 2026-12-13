@@ -42,8 +42,15 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         first = json.loads(self.run_driver(root, repo, env).stdout)
         self.assertEqual(first["reason"], "empty_diff")
         self.commit_file(repo, "third.py", "VALUE = 3\n", "third")
-        seeded = graded({"file": "app.py", "line": 1, "severity": "fix", "title": "Seeded resume finding",
-                         "detail": "Carried in by the resume."})
+        seeded = graded(
+            {
+                "file": "app.py",
+                "line": 1,
+                "severity": "fix",
+                "title": "Seeded resume finding",
+                "detail": "Carried in by the resume.",
+            }
+        )
 
         findings_file = os.path.join(root, "resume-findings.json")
         write_text(findings_file, json.dumps({"findings": [seeded]}))
@@ -68,8 +75,11 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         self.assertNotEqual(paused.get("credit"), "recorded")
         ask_id = paused["asks"][0]["id"]
         state_path = os.path.join(root, "state.json")
-        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", ask_id,
-                        "--ruling", "reject"], check=True, capture_output=True)
+        subprocess.run(
+            [sys.executable, str(CORE), "rule", "--state", state_path, "--id", ask_id, "--ruling", "reject"],
+            check=True,
+            capture_output=True,
+        )
 
         resumed = json.loads(self.run_driver(root, repo, env, "--resume").stdout)
 
@@ -85,8 +95,21 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         check = self.fake_full_check(root, repo)
         paused = json.loads(self.run_driver(root, repo, env, "--check", check).stdout)
         state_path = os.path.join(root, "state.json")
-        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
-                        "--ruling", "reject"], check=True, capture_output=True)
+        subprocess.run(
+            [
+                sys.executable,
+                str(CORE),
+                "rule",
+                "--state",
+                state_path,
+                "--id",
+                paused["asks"][0]["id"],
+                "--ruling",
+                "reject",
+            ],
+            check=True,
+            capture_output=True,
+        )
 
         self.assertIsNotNone(full_check_receipt.receipt_problem(repo, accepts_skipped=True))
         resumed = json.loads(self.run_driver(root, repo, env, "--check", check, "--resume").stdout)
@@ -102,19 +125,40 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         write_text(findings_file, json.dumps({"findings": [ask]}))
         paused = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file).stdout)
         state_path = os.path.join(root, "state.json")
-        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
-                        "--ruling", "reject"], check=True, capture_output=True)
+        subprocess.run(
+            [
+                sys.executable,
+                str(CORE),
+                "rule",
+                "--state",
+                state_path,
+                "--id",
+                paused["asks"][0]["id"],
+                "--ruling",
+                "reject",
+            ],
+            check=True,
+            capture_output=True,
+        )
 
-        resumed = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file,
-                                             "--resume").stdout)
+        resumed = json.loads(
+            self.run_driver(root, repo, env, "--check", check, "--findings", findings_file, "--resume").stdout
+        )
 
         self.assertEqual(resumed["reason"], "all_asks_rejected")
         self.assertEqual(resumed["credit"], "recorded")
 
     def test_resume_with_findings_over_a_credited_unmoved_done_run_starts_a_new_run_that_takes_them(self):
         root, repo, env = self.credited_subtract_run()
-        seeded = graded({"file": "app.py", "line": 1, "severity": "fix", "title": "Seeded credited finding",
-                         "detail": "Carried in by the resume."})
+        seeded = graded(
+            {
+                "file": "app.py",
+                "line": 1,
+                "severity": "fix",
+                "title": "Seeded credited finding",
+                "detail": "Carried in by the resume.",
+            }
+        )
         findings_file = os.path.join(root, "resume-findings.json")
         write_text(findings_file, json.dumps({"findings": [seeded]}))
 
@@ -155,10 +199,24 @@ class ReviewDriverResumeTest(ReviewDriverHelpers, unittest.TestCase):
         write_text(findings_file, json.dumps({"findings": [ask]}))
         paused = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file).stdout)
         state_path = os.path.join(root, "state.json")
-        subprocess.run([sys.executable, str(CORE), "rule", "--state", state_path, "--id", paused["asks"][0]["id"],
-                        "--ruling", "reject"], check=True, capture_output=True)
-        first = json.loads(self.run_driver(root, repo, env, "--check", check, "--findings", findings_file,
-                                           "--resume").stdout)
+        subprocess.run(
+            [
+                sys.executable,
+                str(CORE),
+                "rule",
+                "--state",
+                state_path,
+                "--id",
+                paused["asks"][0]["id"],
+                "--ruling",
+                "reject",
+            ],
+            check=True,
+            capture_output=True,
+        )
+        first = json.loads(
+            self.run_driver(root, repo, env, "--check", check, "--findings", findings_file, "--resume").stdout
+        )
         self.assertEqual(first["credit"], "recorded")
         newer = graded({"file": "app.py", "line": 2, "severity": "ask", "title": "Overflow?", "detail": "?"})
         write_text(findings_file, json.dumps({"findings": [newer]}))

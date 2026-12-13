@@ -10,15 +10,15 @@ text or an eval runs such a command. Text that watch or parallel joins and hands
 word that only mentions it (an echo or grep argument, a `cat` or `rg` of the file, a heredoc body, a test file named
 after it) runs nothing.
 """
+
 import os
 import re
 import typing
 
+import bash_ast
+import command_words
 import launched_command
 import memory_cap_scope
-import shell_command
-import shell_command_words
-import shell_statements
 
 SCRIPT_NAME = "land_lane.py"
 GATE_SCRIPT_NAME = "merge_gate.py"
@@ -32,15 +32,15 @@ PLAIN_CHARACTERS = re.compile(r"[\w./~=@%+,:&; \n-]+", re.ASCII)
 
 def is_python_launcher(word):
     """True when the word is a toolkit launcher that runs `python3` on its arguments (hook-python)."""
-    return os.path.basename(word) in shell_statements.INTERPRETER_LAUNCHER_SCRIPTS
+    return os.path.basename(word) in launched_command.INTERPRETER_LAUNCHER_SCRIPTS
 
 
 def shell_runs_launched_script(program, script_name):
     """True when the program is a shell given a launcher file (`sh .../hook-python .../land_lane.py`) and the
     launcher runs the script."""
-    if os.path.basename(program[0]) not in shell_command.SHELL_INTERPRETERS:
+    if os.path.basename(program[0]) not in launched_command.SHELL_INTERPRETERS:
         return False
-    file_index = shell_command.skip_options(program, 1, {"-o", "+o"})
+    file_index = command_words.skip_options(program, 1, {"-o", "+o"})
     if file_index >= len(program):
         return False
     if not is_python_launcher(program[file_index]):
@@ -51,20 +51,20 @@ def shell_runs_launched_script(program, script_name):
 def program_runs_script(program, script_name):
     """True when the program is the script, or a Python interpreter (or the launcher of one, also run through a
     shell) whose first non-option word is that script or is its module name after `-m`."""
-    if shell_command_words.word_names_command(program[0], script_name):
+    if command_words.word_names_command(program[0], script_name):
         return True
     if shell_runs_launched_script(program, script_name):
         return True
-    family = shell_command.interpreter_family(program[0])
+    family = launched_command.interpreter_family(program[0])
     if is_python_launcher(program[0]):
         family = "python"
     if family != "python":
         return False
-    value_options = shell_command.INTERPRETER_FAMILIES[family]["value_options"]
-    script_index = shell_command.skip_options(program, 1, value_options)
+    value_options = launched_command.INTERPRETER_FAMILIES[family]["value_options"]
+    script_index = command_words.skip_options(program, 1, value_options)
     if script_index >= len(program):
         return False
-    if shell_command_words.word_names_command(program[script_index], script_name):
+    if command_words.word_names_command(program[script_index], script_name):
         return True
     return program[script_index - 1] == "-m" and program[script_index] == MODULE_NAMES[script_name]
 
@@ -74,15 +74,15 @@ def launched_command_starts(program):
     word that is no option, and the word after each `-exec` or `-execdir`. Empty when the program is no launcher.
     This scan reads the script only at these, so in `xargs rg land_lane.py` it sees an argument; launched_runs_script
     also judges the launcher reader's entries."""
-    if not shell_command.runs_through_launcher(program):
+    if not launched_command.runs_through_launcher(program):
         return []
-    first_plain_index = shell_command.skip_options(program, 1, set())
+    first_plain_index = command_words.skip_options(program, 1, set())
     starts = []
     for index in range(1, len(program)):
         word = program[index]
         follows_exec = program[index - 1] in launched_command.EXEC_WORDS
         first_plain = index == first_plain_index
-        is_python = shell_command.interpreter_family(word) == "python"
+        is_python = launched_command.interpreter_family(word) == "python"
         if follows_exec or first_plain or is_python:
             starts.append(index)
     return starts
@@ -90,8 +90,8 @@ def launched_command_starts(program):
 
 def nested_code_runs_script(words, script_name):
     """True when the shell text nested in the words (a shell `-c`, an eval, an ssh command text) runs the script."""
-    nested_code = shell_command.nested_code_text(words)
-    return nested_code is not None and runs_script(nested_code, script_name)
+    nested_code = launched_command.nested_code_text(words)
+    return nested_code is not None and runs_script(nested_code, script_name) is True
 
 
 def scanned_start_runs_script(program, script_name):
@@ -110,7 +110,7 @@ def launched_entry_runs_script(launched, script_name):
     own. Text a shell reads is read as shell text, then the shell text nested in its words."""
     if launched.text is None:
         return step_runs_script(launched.words, script_name)
-    if runs_script(launched.text, script_name):
+    if runs_script(launched.text, script_name) is True:
         return True
     return nested_code_runs_script(launched.words, script_name)
 
@@ -137,11 +137,19 @@ def step_runs_script(words, script_name):
     return nested_code_runs_script(program, script_name)
 
 
+def _command_step_words(command):
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return []
+    return [list(statement.all_words) for statement in parsed.statements]
+
+
 def runs_script(command, script_name):
-    """True when a step of the command runs the script. Text shlex cannot read is cut on its operators and split on
-    blanks, so a step is still read."""
-    code = shell_statements.shell_code(command)
-    return any(step_runs_script(words, script_name) for words in shell_command.all_step_words(code))
+    """True when a step of the command runs the script. Unreadable text returns `bash_ast.UNREADABLE`."""
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return bash_ast.UNREADABLE
+    return any(step_runs_script(list(statement.all_words), script_name) for statement in parsed.statements)
 
 
 class GateStep(typing.NamedTuple):
@@ -153,9 +161,11 @@ def gate_steps(command, script_name=GATE_SCRIPT_NAME):
     """The steps of the command that run the script, each with whether it is the command's plain step
     (plain_gate_words)."""
     plain_words = plain_gate_words(command, script_name)
-    code = shell_statements.shell_code(command)
-    return [GateStep(words, words == plain_words) for words in shell_command.all_step_words(code)
-            if step_runs_script(words, script_name)]
+    return [
+        GateStep(words, words == plain_words)
+        for words in _command_step_words(command)
+        if step_runs_script(words, script_name)
+    ]
 
 
 def plain_gate_words(command, script_name=GATE_SCRIPT_NAME):
@@ -164,18 +174,16 @@ def plain_gate_words(command, script_name=GATE_SCRIPT_NAME):
     other command."""
     if not PLAIN_CHARACTERS.fullmatch(command):
         return None
-    try:
-        steps = shell_command.split_simple_commands(command)
-    except ValueError:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable or not parsed.statements:
         return None
-    if not steps:
-        return None
+    steps = [list(statement.words) for statement in parsed.statements]
     if any(len(words) != 2 or words[0] != "cd" for words in steps[:-1]):
         return None
     gate_words = steps[-1]
     if len(gate_words) < 2 or gate_words[0] != "python3":
         return None
-    if not shell_command_words.word_names_command(gate_words[1], script_name):
+    if not command_words.word_names_command(gate_words[1], script_name):
         return None
     return gate_words
 

@@ -1,5 +1,6 @@
 """Checks for spec_budget_gate.py, the PreToolUse hook that denies edits growing the eng-spec planning tree past its
 word budget."""
+
 import json
 import os
 import pathlib
@@ -35,15 +36,17 @@ class SpecBudgetGateTest(unittest.TestCase):
         environment = {"PATH": os.environ["PATH"], "HOME": self.tmp.name, "TMPDIR": self.tmp.name}
         environment.update(env or {})
         stdin = payload if isinstance(payload, str) else json.dumps(payload)
-        return subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True,
-                              env=environment)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True, env=environment
+        )
 
     def write(self, path, content, env=None):
         return self.run_hook({"tool_name": "Write", "tool_input": {"file_path": path, "content": content}}, env)
 
     def edit(self, path, old, new, env=None):
-        return self.run_hook({"tool_name": "Edit", "tool_input": {"file_path": path, "old_string": old,
-                                                                  "new_string": new}}, env)
+        return self.run_hook(
+            {"tool_name": "Edit", "tool_input": {"file_path": path, "old_string": old, "new_string": new}}, env
+        )
 
     def assert_allowed(self, finished):
         self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
@@ -78,13 +81,15 @@ class SpecBudgetGateTest(unittest.TestCase):
         path = self.put("skills/eng-spec/SKILL.md", words(800))
         self.put("skills/eng-spec/phases/a.md", words(600))
         reason = self.denial(self.write(path, words(901)))
-        self.assertEqual(reason,
-                         "[spec-budget-gate] this edit puts eng-spec's resident load at ~1501 words (ceiling 1500) — "
-                         "SKILL.md (901) plus its largest phase file (600). That is what is actually in context "
-                         "during a run and what has to survive compaction. Cut words from the spine or from that "
-                         "phase file in the same change, or move a rule into the agent that is the only one who "
-                         "applies it. Splitting a phase file only helps if it is a real phase boundary. Ask the "
-                         "user to raise RESIDENT_CEILING; never raise it yourself.")
+        self.assertEqual(
+            reason,
+            "[spec-budget-gate] this edit puts eng-spec's resident load at ~1501 words (ceiling 1500) — "
+            "SKILL.md (901) plus its largest phase file (600). That is what is actually in context "
+            "during a run and what has to survive compaction. Cut words from the spine or from that "
+            "phase file in the same change, or move a rule into the agent that is the only one who "
+            "applies it. Splitting a phase file only helps if it is a real phase boundary. Ask the "
+            "user to raise RESIDENT_CEILING; never raise it yourself.",
+        )
 
     def test_resident_ceiling_at_limit_passes(self):
         path = self.put("skills/eng-spec/SKILL.md", words(800))
@@ -127,8 +132,9 @@ class SpecBudgetGateTest(unittest.TestCase):
             self.run_hook({"tool_name": "MultiEdit", "tool_input": {"file_path": path, "edits": edits}})
         )
         edits.append({"old_string": "", "new_string": "w w"})
-        reason = self.denial(self.run_hook({"tool_name": "MultiEdit",
-                                            "tool_input": {"file_path": path, "edits": edits}}))
+        reason = self.denial(
+            self.run_hook({"tool_name": "MultiEdit", "tool_input": {"file_path": path, "edits": edits}})
+        )
         self.assertIn("SKILL.md (1006)", reason)
 
     def test_total_ceiling_denies_growth(self):
@@ -137,16 +143,24 @@ class SpecBudgetGateTest(unittest.TestCase):
         self.put("agents/spec-research.md", words(550))
         self.assert_allowed(self.write(path, words(150)))
         reason = self.denial(self.write(path, words(151)))
-        self.assertEqual(reason,
-                         "[spec-budget-gate] this edit grows the planning tree to ~8701 words (ceiling 8700, "
-                         "currently 8650). The planning system grows only by displacement — delete words elsewhere "
-                         "in the guarded set (eng-spec, spec-* agents, its _shared files) in the same change, or "
-                         "ask the user to raise TOTAL_CEILING in spec_budget_gate.py. Never raise it yourself.")
+        self.assertEqual(
+            reason,
+            "[spec-budget-gate] this edit grows the planning tree to ~8701 words (ceiling 8700, "
+            "currently 8650). The planning system grows only by displacement — delete words elsewhere "
+            "in the guarded set (eng-spec, spec-* agents, its _shared files) in the same change, or "
+            "ask the user to raise TOTAL_CEILING in spec_budget_gate.py. Never raise it yourself.",
+        )
 
     def test_total_covers_every_guarded_agent_and_shared_file(self):
-        names = ["agents/spec-questions.md", "agents/spec-leak-check.md", "agents/spec-research.md",
-                 "agents/spec-criteria.md", "agents/goal-blind-researcher.md",
-                 "skills/_shared/plan-format.md", "skills/_shared/closing-phases.md"]
+        names = [
+            "agents/spec-questions.md",
+            "agents/spec-leak-check.md",
+            "agents/spec-research.md",
+            "agents/spec-criteria.md",
+            "agents/goal-blind-researcher.md",
+            "skills/_shared/plan-format.md",
+            "skills/_shared/closing-phases.md",
+        ]
         for name in names:
             self.put(name, words(1000))
         path = self.put("skills/eng-spec/SKILL.md", words(100))

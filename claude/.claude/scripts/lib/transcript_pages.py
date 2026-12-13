@@ -8,6 +8,7 @@ print as one gap line per run, nothing a model saw or wrote is cut: a repeat of 
 prints as a pointer that `Rendering.blocks` can print whole. `check_quote` is the one test of a reader's quote against
 a page body. Standard library, `api_error_stop`, `script_utils`, `steering_files`, `stored_result` and
 `transcript_lines`. It owns `escape_text`, `text_hash` and `utf8_size`."""
+
 import bisect
 import dataclasses
 import hashlib
@@ -34,11 +35,29 @@ FIRST_LINE_CAP = 200
 REF_LENGTH = 12
 
 TEXT_FIELD_KINDS = ("system", "queue-operation")
-PRINTING_TRANSPORT_KINDS = ("api-request", "last-prompt", "ai-title", "custom-title", "file-history-snapshot",
-                            "file-history-delta")
-LEFT_OUT_TRANSPORT_KINDS = ("data-flow-records", "data-flow-incomplete", "session-owner", "atis-latch", "mode",
-                            "permission-mode", "agent-name", "agent-setting", "cost-state", "derived-from",
-                            "tools-used", "api-request-blob", "api-request-shape")
+PRINTING_TRANSPORT_KINDS = (
+    "api-request",
+    "last-prompt",
+    "ai-title",
+    "custom-title",
+    "file-history-snapshot",
+    "file-history-delta",
+)
+LEFT_OUT_TRANSPORT_KINDS = (
+    "data-flow-records",
+    "data-flow-incomplete",
+    "session-owner",
+    "atis-latch",
+    "mode",
+    "permission-mode",
+    "agent-name",
+    "agent-setting",
+    "cost-state",
+    "derived-from",
+    "tools-used",
+    "api-request-blob",
+    "api-request-shape",
+)
 LEFT_OUT_ATTACHMENTS = ("prompt_snapshot", "deferred_tools_record")
 SILENT_HOOK_KIND = "silent hook_success"
 SILENT_HOOK_STDOUTS = ("", "{}")
@@ -221,6 +240,7 @@ def _first_line(text):
 @dataclasses.dataclass(frozen=True)
 class Window:
     """The `--since` and `--until` epoch seconds of a run; None is open."""
+
     since: float | None = None
     until: float | None = None
 
@@ -247,6 +267,7 @@ class Rendering:
     kind to [rows, bytes]; `blocks` maps a ref to the whole text a pointer names (a row's text has its own pointers
     written out); `named_stored` holds the stored files its rows name, in the window or out of it; `steering_named`
     holds the steering file names its rows load, rows after the window's `until` left out."""
+
     text: str
     spans: list
     row_starts: list
@@ -303,8 +324,17 @@ def render_transcript(raw, window=OPEN_WINDOW, stored_text=no_stored_files, show
     spans = page_spans(text)
     blocks = {ref: text[start:end] for ref, (start, end) in renderer.spans.items()}
     blocks.update(renderer.row_texts)
-    return Rendering(text, spans, renderer.row_starts, renderer.left_out, blocks, renderer.named_stored,
-                     renderer.steering_named, renderer.first_time, renderer.last_time)
+    return Rendering(
+        text,
+        spans,
+        renderer.row_starts,
+        renderer.left_out,
+        blocks,
+        renderer.named_stored,
+        renderer.steering_named,
+        renderer.first_time,
+        renderer.last_time,
+    )
 
 
 class _PageSlot:
@@ -319,6 +349,7 @@ class _PageSlot:
 class TranscriptRow:
     """One line of a transcript: its 1-based number, bytes, parsed record (None when malformed or unfinished), time
     text and epoch, and whether it is the unfinished last line."""
+
     number: int
     line: bytes
     record: object
@@ -456,8 +487,10 @@ class _Renderer:
 
     def _row_pointer(self, row_hash):
         first_number, first_kind, first_line, size, body_start = self.seen_rows[row_hash]
-        self._emit(f"[repeat row: same bytes as #{first_number} · {first_kind} · first line: {first_line!r} · "
-                   f"{size} characters · ref {ref_of(row_hash)} · first printed on page ")
+        self._emit(
+            f"[repeat row: same bytes as #{first_number} · {first_kind} · first line: {first_line!r} · "
+            f"{size} characters · ref {ref_of(row_hash)} · first printed on page "
+        )
         self._emit_page_slot(body_start)
         self._emit("]\n")
 
@@ -679,8 +712,9 @@ class _Renderer:
         names, missing = self._print_stored_files(record)
         if "toolUseResult" not in record:
             return
-        has_plain_text = any(text.strip() and not stored_result.is_stored_text(text)
-                             for text in stored_result.result_texts(record))
+        has_plain_text = any(
+            text.strip() and not stored_result.is_stored_text(text) for text in stored_result.result_texts(record)
+        )
         if not missing and (names or has_plain_text):
             copy_size = utf8_size(_json(record["toolUseResult"]))
             self._count_left_out("toolUseResult copy", copy_size)

@@ -25,6 +25,7 @@ a removable-with-it hit in a file the commit does not delete, refuses the commit
 Exit: 0 no live caller (--staged: and no removable-with-it file left behind), 1 a refusal, 2 a usage error or a
 failed search.
 """
+
 import argparse
 import ast
 import dataclasses
@@ -46,8 +47,21 @@ EXIT_ERROR = 2
 LIVE = "live"
 REMOVABLE = "removable-with-it"
 DEFAULT_ROOTS = ("~/agent-evals", "~/dotfiles")
-EXCLUDE_GLOBS = ("!.git", "!*.jsonl", "!/archive/", "!/*-sealed/", "!/ledger/", "!/findings/", "!/proposals/",
-                 "!/docs/research/", "!/docs/changes/notes/", "!/docs/plans/")
+EXCLUDE_GLOBS = (
+    "!.git",
+    "!*.jsonl",
+    "!pins.json",
+    "!/archive/",
+    "!/data-ingest/",
+    "!/gate_pilot/baseline/",
+    "!/*-sealed/",
+    "!/ledger/",
+    "!/findings/",
+    "!/proposals/",
+    "!/docs/research/",
+    "!/docs/changes/notes/",
+    "!/docs/plans/",
+)
 SCRIPT_SUFFIXES = (".py", ".sh")
 SCRIPT_DIR_RE = re.compile(r"^claude/\.claude/(scripts|skills/[^/]+/scripts)/|(^|/)bin/")
 SNIPPET_CHARS = 160
@@ -134,8 +148,11 @@ def search_roots(roots, repo):
     if repo is None:
         return existing
     repo_commits = first_commits(repo)
-    kept = [root for root in existing if root.resolve() != repo.resolve()
-            and not (repo_commits and first_commits(root) & repo_commits)]
+    kept = [
+        root
+        for root in existing
+        if root.resolve() != repo.resolve() and not (repo_commits and first_commits(root) & repo_commits)
+    ]
     return [repo, *kept]
 
 
@@ -206,8 +223,17 @@ def mark_of(path, targets):
 
 
 def rg_lines(pattern, root):
-    command = ["rg", "--no-config", "--hidden", "--no-heading", "--with-filename", "--line-number", "--color=never",
-               "-e", pattern]
+    command = [
+        "rg",
+        "--no-config",
+        "--hidden",
+        "--no-heading",
+        "--with-filename",
+        "--line-number",
+        "--color=never",
+        "-e",
+        pattern,
+    ]
     for glob in EXCLUDE_GLOBS:
         command += ["--glob", glob]
     finished = run_search_command(command, root)
@@ -235,8 +261,21 @@ def pathspec_excludes():
 
 def index_lines(pattern, repo):
     """The `path:line:text` lines of the staged files that match, read from the index."""
-    command = ["git", "-c", "core.quotepath=false", "grep", "--cached", "-n", "-I", "-E", "-e", pattern, "--", ".",
-               *pathspec_excludes()]
+    command = [
+        "git",
+        "-c",
+        "core.quotepath=false",
+        "grep",
+        "--cached",
+        "-n",
+        "-I",
+        "-E",
+        "-e",
+        pattern,
+        "--",
+        ".",
+        *pathspec_excludes(),
+    ]
     finished = run_search_command(command, repo)
     if finished.returncode == 1:
         return []
@@ -306,11 +345,13 @@ def staged_change(repo):
         entries = raw_entries(raw)
     except RawDiffError as error:
         raise SearchError(str(error)) from error
-    added_names = {entry.path.rsplit("/", 1)[-1] for entry in entries
-                   if entry.status == "A" and is_gated_script_path(entry.path)}
+    added_names = {
+        entry.path.rsplit("/", 1)[-1] for entry in entries if entry.status == "A" and is_gated_script_path(entry.path)
+    }
     deleted = [entry.path for entry in entries if entry.status == "D"]
-    scripts = [repo / path for path in deleted
-               if is_gated_script_path(path) and path.rsplit("/", 1)[-1] not in added_names]
+    scripts = [
+        repo / path for path in deleted if is_gated_script_path(path) and path.rsplit("/", 1)[-1] not in added_names
+    ]
     return StagedChange({repo / path for path in deleted}, scripts)
 
 
@@ -324,11 +365,17 @@ def check_staged(roots):
     live = [hit for hit in hits if hit.mark == LIVE]
     left_behind = [hit for hit in hits if hit.mark == REMOVABLE and hit.path not in change.deleted_files]
     if live:
-        print("callers: refused: this commit deletes a script that a live caller above still names. Remove or update "
-              "each live caller in this commit, or keep the script.", file=sys.stderr)
+        print(
+            "callers: refused: this commit deletes a script that a live caller above still names. Remove or update "
+            "each live caller in this commit, or keep the script.",
+            file=sys.stderr,
+        )
     if left_behind:
-        print("callers: refused: a removable-with-it file above stays in the tree and still names a deleted script. "
-              "Delete those files in this commit, or update their callers.", file=sys.stderr)
+        print(
+            "callers: refused: a removable-with-it file above stays in the tree and still names a deleted script. "
+            "Delete those files in this commit, or update their callers.",
+            file=sys.stderr,
+        )
     return EXIT_LIVE_CALLER if live or left_behind else EXIT_NO_LIVE_CALLER
 
 

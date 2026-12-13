@@ -1,6 +1,7 @@
 """Checks that every toolkit Python file parses at the oldest Python ruff.toml targets. Hooks run on whatever python3
 hook-python finds, and a hook that hits a SyntaxError fails open: the harness prints the error and lets the call
 through."""
+
 import ast
 import json
 import re

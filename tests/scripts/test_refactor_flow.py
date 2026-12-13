@@ -66,8 +66,9 @@ class RefactorFlowTest(unittest.TestCase):
 
     def git(self, *args, cwd=None):
         env = {**os.environ, **GIT_ENV}
-        return subprocess.run(["git", *args], cwd=cwd or self.repo, env=env, check=True, capture_output=True,
-                              text=True).stdout
+        return subprocess.run(
+            ["git", *args], cwd=cwd or self.repo, env=env, check=True, capture_output=True, text=True
+        ).stdout
 
     def write(self, rel, body):
         path = self.repo / rel
@@ -149,13 +150,14 @@ class RefactorFlowTest(unittest.TestCase):
     def test_branch_prep_hands_the_plan_structure_and_deviations_to_the_smell_reviewer(self):
         # The shape of real /code plans: Changes Required entries with **File**: lines, and a Plan Deviations
         # section that records a re-export the plan kept on purpose.
-        plan = ("# Plan\n\n## Phase Status\n\n- [x] Phase 1: package\n\n## Phase 1: package\n\n"
-                "### Changes Required:\n\n#### 1. Re-exports\n\n**File**: `pkg/__init__.py`\n\n"
-                "Re-export `parse` and `render` from the package root.\n\n"
-                "## Plan Deviations\n\n- 2026-10-30, Phase 1: keep the `render` re-export though one caller "
-                "uses it. Owner: the user.\n")
-        self.branch_with({"pkg/__init__.py": "from .core import parse, render\n",
-                          "docs/plans/T-1-pkg/spec.md": plan})
+        plan = (
+            "# Plan\n\n## Phase Status\n\n- [x] Phase 1: package\n\n## Phase 1: package\n\n"
+            "### Changes Required:\n\n#### 1. Re-exports\n\n**File**: `pkg/__init__.py`\n\n"
+            "Re-export `parse` and `render` from the package root.\n\n"
+            "## Plan Deviations\n\n- 2026-10-30, Phase 1: keep the `render` re-export though one caller "
+            "uses it. Owner: the user.\n"
+        )
+        self.branch_with({"pkg/__init__.py": "from .core import parse, render\n", "docs/plans/T-1-pkg/spec.md": plan})
         done = self.flow("branch-prep")
         self.assertEqual(done.returncode, 0, done.stderr)
         prompt = done.stdout.split("## smell-reviewer dispatch prompt", 1)[1].split("\nNEXT:", 1)[0]
@@ -186,11 +188,19 @@ class RefactorFlowTest(unittest.TestCase):
 
     def test_every_prep_run_row_is_accepted_by_the_writer(self):
         self.branch_with({"mod/a.py": "x = 1\n"})
-        env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1",
-               "REVIEW_ESCAPES_FILE": str(self.escapes), **self.row_env}
-        cases = ((("branch-prep",), "branch-exit", "smell-reviewer"),
-                 (("audit-prep", "mod", "--jscpd-timeout", "1"), "standalone", "smell-reviewer"),
-                 (("simplify-prep", "mod"), "standalone", "complexity-reviewer"))
+        env = {
+            **os.environ,
+            **GIT_ENV,
+            "HOME": str(self.home),
+            "CLAUDE_TOOLKIT_TELEMETRY": "1",
+            "REVIEW_ESCAPES_FILE": str(self.escapes),
+            **self.row_env,
+        }
+        cases = (
+            (("branch-prep",), "branch-exit", "smell-reviewer"),
+            (("audit-prep", "mod", "--jscpd-timeout", "1"), "standalone", "smell-reviewer"),
+            (("simplify-prep", "mod"), "standalone", "complexity-reviewer"),
+        )
         for verb, scope, gate in cases:
             with self.subTest(verb=verb[0]):
                 row = self.run_row(self.flow(*verb))
@@ -198,8 +208,15 @@ class RefactorFlowTest(unittest.TestCase):
                 row_pairs = row.split()[3:]
                 self.assertIn(f"scope={scope}", row_pairs)
                 self.assertIn(f"gate={gate}", row_pairs)
-                command = ["bash", str(LOG_REVIEW_FINDING), "--check", *row_pairs,
-                           "lane=code", "n_findings=0", "result=PASS"]
+                command = [
+                    "bash",
+                    str(LOG_REVIEW_FINDING),
+                    "--check",
+                    *row_pairs,
+                    "lane=code",
+                    "n_findings=0",
+                    "result=PASS",
+                ]
                 checked = subprocess.run(command, cwd=self.repo, env=env, capture_output=True, text=True)
                 self.assertEqual(checked.returncode, 0, checked.stderr)
 
@@ -304,8 +321,14 @@ class RefactorFlowTest(unittest.TestCase):
         self.write("pkg/mod/a.py", "a\nb\nc\nd\n")
         self.write("top/b.py", "x\ny\n")
         self.git("add", "-A")
-        done = self.flow("audit-prep", "../top", "--jscpd-timeout", "1", cwd=self.repo / "pkg",
-                         extra_env={"GIT_CONFIG_GLOBAL": str(config)})
+        done = self.flow(
+            "audit-prep",
+            "../top",
+            "--jscpd-timeout",
+            "1",
+            cwd=self.repo / "pkg",
+            extra_env={"GIT_CONFIG_GLOBAL": str(config)},
+        )
         self.assertEqual(self.diff_loc(done), "2")
 
     def test_audit_prep_run_row_counts_untracked_files_outside_the_cwd(self):
@@ -335,13 +358,13 @@ class RefactorFlowTest(unittest.TestCase):
 
     def test_binary_paths_lists_only_binary_files_and_a_renamed_one_under_its_new_path(self):
         module = load_script_module()
-        numstat_text = "-\t-\tlogo.png\0" "-\t-\t\0old.bin\0new.bin\0" "3\t0\ttext.py\0" "2\t1\t\0a.py\0b.py\0"
+        numstat_text = "-\t-\tlogo.png\x00-\t-\t\x00old.bin\x00new.bin\x003\t0\ttext.py\x002\t1\t\x00a.py\x00b.py\x00"
 
         self.assertEqual({"logo.png", "new.bin"}, module.binary_paths(numstat_text))
 
     def test_binary_paths_skips_a_malformed_row_without_raising(self):
         module = load_script_module()
-        numstat_text = "garbage\0" "-\t-\tlogo.png\0" "1\t2\t\0old.py"
+        numstat_text = "garbage\x00-\t-\tlogo.png\x001\t2\t\x00old.py"
 
         self.assertEqual({"logo.png"}, module.binary_paths(numstat_text))
 
@@ -383,8 +406,10 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertNotIn("main...HEAD", done.stdout)
 
     def test_branch_prep_reads_an_untracked_plan_from_the_work_tree(self):
-        plan = ("# Plan\n\n## Phase 1: package\n\n### Changes Required:\n\n#### 1. Re-exports\n\n"
-                "**File**: `pkg/__init__.py`\n\nRe-export `parse`.\n")
+        plan = (
+            "# Plan\n\n## Phase 1: package\n\n### Changes Required:\n\n#### 1. Re-exports\n\n"
+            "**File**: `pkg/__init__.py`\n\nRe-export `parse`.\n"
+        )
         self.branch_with({"pkg/__init__.py": "from .core import parse\n"})
         self.write("docs/plans/T-1-pkg/spec.md", plan)
         done = self.flow("branch-prep")
@@ -544,11 +569,15 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertEqual(self.last_line(done)[:5], "NEXT:")
 
     # ----------------------------------------------- branch-prep shape clones
-    SHAPE_FIND = ("def find_by_key(items, wanted):\n    if not items:\n        return None\n"
-                  "    for item in items:\n        if item.id == wanted:\n            return item\n    return None\n")
-    SHAPE_COPY = ("def get_node_from_plan(plan_nodes, node_id):\n    if not plan_nodes:\n        return None\n"
-                  "    for node in plan_nodes:\n        if node.key == node_id:\n            return node\n"
-                  "    return None\n")
+    SHAPE_FIND = (
+        "def find_by_key(items, wanted):\n    if not items:\n        return None\n"
+        "    for item in items:\n        if item.id == wanted:\n            return item\n    return None\n"
+    )
+    SHAPE_COPY = (
+        "def get_node_from_plan(plan_nodes, node_id):\n    if not plan_nodes:\n        return None\n"
+        "    for node in plan_nodes:\n        if node.key == node_id:\n            return node\n"
+        "    return None\n"
+    )
 
     def test_branch_prep_lists_a_renamed_copy_of_an_existing_function(self):
         self.write("lib/finders.py", self.SHAPE_FIND)
@@ -558,8 +587,10 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("- 1 renamed-copy and 0 near-match pair(s) on changed functions", done.stdout)
         prompt = done.stdout.split("dispatch prompt", 1)[1]
-        self.assertIn("plan/nodes.py:1-7 get_node_from_plan(plan_nodes, node_id) ~ "
-                      "lib/finders.py:1-7 find_by_key(items, wanted)", prompt)
+        self.assertIn(
+            "plan/nodes.py:1-7 get_node_from_plan(plan_nodes, node_id) ~ lib/finders.py:1-7 find_by_key(items, wanted)",
+            prompt,
+        )
         self.assertLess(prompt.index("Candidate shape clones"), prompt.index("NEXT:"))
 
     def test_branch_prep_with_head_skips_shape_clones_and_says_so(self):
@@ -601,8 +632,10 @@ class RefactorFlowTest(unittest.TestCase):
 
     def test_branch_prep_drops_prose_format_pairs(self):
         self.branch_with_old_sibling()
-        duplicates = [fake_jscpd.duplicate(("old_a.py", 4, 6), ("old_b.py", 4, 6), clone_format)
-                      for clone_format in ("markdown", "text", "txt")]
+        duplicates = [
+            fake_jscpd.duplicate(("old_a.py", 4, 6), ("old_b.py", 4, 6), clone_format)
+            for clone_format in ("markdown", "text", "txt")
+        ]
         command = fake_jscpd.stub_command(self.temp_root, duplicates)
         done = self.flow("branch-prep", extra_env={"REFACTOR_JSCPD_CMD": command})
         self.assertIn("- jscpd found no clone pair on changed lines", done.stdout)
@@ -616,10 +649,13 @@ class RefactorFlowTest(unittest.TestCase):
                 self.assertIn("- 1 clone pair(s) on changed lines", done.stdout)
 
     def test_branch_prep_reads_a_second_hunk_and_ignores_deleted_lines(self):
-        self.branch_with_old_sibling(line_count=20,
-                                     edit=lambda body: body.replace("line 2\n", "").replace("line 18", "edited 18"))
-        cases = [("on the second hunk", (17, 19), "- 1 clone pair(s)"),
-                 ("on a deletion only", (1, 1), "found no clone pair")]
+        self.branch_with_old_sibling(
+            line_count=20, edit=lambda body: body.replace("line 2\n", "").replace("line 18", "edited 18")
+        )
+        cases = [
+            ("on the second hunk", (17, 19), "- 1 clone pair(s)"),
+            ("on a deletion only", (1, 1), "found no clone pair"),
+        ]
         for label, (first, last), expected in cases:
             with self.subTest(label):
                 env = self.clone_stub([(("old_a.py", first, last), ("old_b.py", first, last))])
@@ -687,8 +723,14 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertIn("a b.py:1 [marker]", done.stdout)
 
     def test_branch_prep_sweeps_paths_git_c_quotes_even_with_quote_path_off(self):
-        self.branch_with({'q"uote.py': "# TODO quote\n", "back\\slash.py": "# TODO slash\n",
-                         "tab\tname.py": "# TODO tab\n", "plain.py": "# TODO plain\n"})
+        self.branch_with(
+            {
+                'q"uote.py': "# TODO quote\n",
+                "back\\slash.py": "# TODO slash\n",
+                "tab\tname.py": "# TODO tab\n",
+                "plain.py": "# TODO plain\n",
+            }
+        )
         done = self.flow("branch-prep")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('q"uote.py:1 [marker]', done.stdout)
@@ -697,12 +739,35 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertIn("(4 match(es))", done.stdout)
 
     def test_branch_prep_sweep_flags_a_marker_word_and_never_an_identifier_that_holds_one(self):
-        flagged = ["print(x)", "pprint(x)", "pprint.pprint(x)", "# TODO fix", "# FIXME", "# XXX", "# HACK: no",
-                   "# TODOs",
-                   "console.log(x)", "console.debug(x)", "debugger;", "binding.pry"]
-        unflagged = ["tree_fingerprint(x)", "context_fingerprint(x)", "self.print(x)", "TODOS_DIR = 1",
-                     "MY_TODO = 1", "FIXMES = 1", "XXXL = 1", "HACKATHON = 1", "myconsole.log(x)",
-                     "console.logger(x)", "mydebugger = 1", "debuggers = 1", "binding.pryer = 1"]
+        flagged = [
+            "print(x)",
+            "pprint(x)",
+            "pprint.pprint(x)",
+            "# TODO fix",
+            "# FIXME",
+            "# XXX",
+            "# HACK: no",
+            "# TODOs",
+            "console.log(x)",
+            "console.debug(x)",
+            "debugger;",
+            "binding.pry",
+        ]
+        unflagged = [
+            "tree_fingerprint(x)",
+            "context_fingerprint(x)",
+            "self.print(x)",
+            "TODOS_DIR = 1",
+            "MY_TODO = 1",
+            "FIXMES = 1",
+            "XXXL = 1",
+            "HACKATHON = 1",
+            "myconsole.log(x)",
+            "console.logger(x)",
+            "mydebugger = 1",
+            "debuggers = 1",
+            "binding.pryer = 1",
+        ]
         lines = [f"v{number} = 0  {text}" for number, text in enumerate([*flagged, *unflagged], 1)]
         self.branch_with({"a.py": "\n".join(lines) + "\n"})
         done = self.flow("branch-prep")
@@ -711,11 +776,13 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertEqual(marked, {str(number) for number in range(1, len(flagged) + 1)})
 
     def test_branch_prep_sweep_ignores_a_marker_inside_a_string_and_keeps_a_bare_statement(self):
-        body = ('message = "call print(x) later"\n'
-                'other = "TODO in a string"\n'
-                'doc = """\nprint(x)\nTODO inside\n"""\n'
-                'print(value)\n'
-                'name = "ok"  # TODO real\n')
+        body = (
+            'message = "call print(x) later"\n'
+            'other = "TODO in a string"\n'
+            'doc = """\nprint(x)\nTODO inside\n"""\n'
+            "print(value)\n"
+            'name = "ok"  # TODO real\n'
+        )
         self.branch_with({"a.py": body})
         done = self.flow("branch-prep")
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -723,8 +790,10 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertEqual(marked, {"7", "8"})
 
     def test_branch_prep_sweep_skips_print_in_a_cli_script_but_keeps_todo_and_library_prints(self):
-        cli = ("import argparse\n\ndef main():\n    print('report')\n    # TODO tidy\n\n"
-               "if __name__ == '__main__':\n    main()\n")
+        cli = (
+            "import argparse\n\ndef main():\n    print('report')\n    # TODO tidy\n\n"
+            "if __name__ == '__main__':\n    main()\n"
+        )
         self.branch_with({"cli.py": cli, "lib.py": "def f():\n    print('debug')\n"})
         done = self.flow("branch-prep")
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -734,10 +803,13 @@ class RefactorFlowTest(unittest.TestCase):
 
     def test_branch_prep_sweep_silences_print_for_each_cli_trigger_alone_and_not_for_lookalikes(self):
         cases = [
-            ("import argparse\n", True), ("from argparse import ArgumentParser\n", True),
-            ("def main():\n    pass\n", True), ("async def main():\n    pass\n", True),
+            ("import argparse\n", True),
+            ("from argparse import ArgumentParser\n", True),
+            ("def main():\n    pass\n", True),
+            ("async def main():\n    pass\n", True),
             ("if __name__ == '__main__':\n    pass\n", True),
-            ("def main_helper():\n    pass\n", False), ("class A:\n    def main(self):\n        pass\n", False),
+            ("def main_helper():\n    pass\n", False),
+            ("class A:\n    def main(self):\n        pass\n", False),
             ("def f():\n    import argparse\n", False),
             ("if True:\n    if __name__ == '__main__':\n        pass\n", False),
         ]
@@ -756,7 +828,7 @@ class RefactorFlowTest(unittest.TestCase):
         self.assertIn("a.js:2 [marker]", done.stdout)
 
     def test_branch_prep_sweep_ignores_a_cli_fixture_string_and_string_data_comments(self):
-        body = ('FIXTURE = """\nif __name__ == "__main__":\n# import os\n"""\nprint("debug")\n')
+        body = 'FIXTURE = """\nif __name__ == "__main__":\n# import os\n"""\nprint("debug")\n'
         self.branch_with({"t.py": body})
         done = self.flow("branch-prep")
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -847,8 +919,10 @@ class RefactorFlowTest(unittest.TestCase):
 
     def test_branch_prep_survives_user_git_config(self):
         config = self.temp_root / "gitconfig"
-        config.write_text("[diff]\n\tnoprefix = true\n\texternal = /bin/false\n[core]\n\tquotePath = true\n"
-                          "[color]\n\tui = always\n[diff \"one\"]\n\ttextconv = /bin/echo\n")
+        config.write_text(
+            "[diff]\n\tnoprefix = true\n\texternal = /bin/false\n[core]\n\tquotePath = true\n"
+            '[color]\n\tui = always\n[diff "one"]\n\ttextconv = /bin/echo\n'
+        )
         self.branch_with({"café.py": "# TODO accent\n", "a.py": "# TODO plain\n", ".gitattributes": "*.py diff=one\n"})
         done = self.flow("branch-prep", extra_env={"GIT_CONFIG_GLOBAL": str(config)})
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -1469,10 +1543,12 @@ class RefactorFlowTest(unittest.TestCase):
             self.write("lone.py", "z = 1\n")
             self.commit_all("lone")
 
-        cases = [("clean main", None),
-                 ("feature branch", lambda: self.branch_with({"feature.py": "x = 1\n"})),
-                 ("pushed feature branch", push_feature),
-                 ("orphan branch", checkout_orphan)]
+        cases = [
+            ("clean main", None),
+            ("feature branch", lambda: self.branch_with({"feature.py": "x = 1\n"})),
+            ("pushed feature branch", push_feature),
+            ("orphan branch", checkout_orphan),
+        ]
         for state, setup in cases:
             if setup:
                 setup()

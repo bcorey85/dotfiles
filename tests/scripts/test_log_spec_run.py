@@ -62,12 +62,14 @@ class LogSpecRunRepoTest(unittest.TestCase):
 
     def logged_spec_run_row(self, *args):
         out_file = self.root / "never-written.jsonl"
-        env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1",
-               **self.row_env}
+        env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1", **self.row_env}
 
         spec_run = subprocess.run(
             [str(self.script), f"out={out_file}", "slug=my-plan", "verdict=finalized", "criteria=3", *args],
-            env=env, cwd=self.worktree, capture_output=True, text=True,
+            env=env,
+            cwd=self.worktree,
+            capture_output=True,
+            text=True,
         )
         self.assertEqual(spec_run.returncode, 0, spec_run.stderr)
 
@@ -93,8 +95,9 @@ class LogSpecRunRepoTest(unittest.TestCase):
         env = {**os.environ, **GIT_ENV, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1", **self.row_env}
         for flag in ("--help", "-h"):
             with self.subTest(flag=flag):
-                done = subprocess.run([str(self.script), flag], env=env, cwd=self.worktree,
-                                      capture_output=True, text=True)
+                done = subprocess.run(
+                    [str(self.script), flag], env=env, cwd=self.worktree, capture_output=True, text=True
+                )
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 self.assertIn("usage: log-spec-run key=value", done.stdout)
                 self.assertEqual(row_files.file_rows(self.row_env, "SPEC_RUNS_FILE"), [])

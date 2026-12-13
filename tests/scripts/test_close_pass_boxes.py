@@ -1,4 +1,5 @@
 """lib/close_pass_boxes.py: a plan's close-pass phases, their open criteria boxes and the row that names the pass."""
+
 import sys
 import unittest
 
@@ -87,8 +88,9 @@ class ClosePassPhasesTest(unittest.TestCase):
         self.assertEqual([entry["number"] for entry in self.phases(text)], ["2"])
 
     def test_a_moved_close_pass_does_not_count(self):
-        text = CLOSE_PASS_PLAN.replace("- [x] Phase 2: Close pass (risk: high)",
-                                       "- [-] Phase 2: Close pass (risk: high) — moved to LED-16")
+        text = CLOSE_PASS_PLAN.replace(
+            "- [x] Phase 2: Close pass (risk: high)", "- [-] Phase 2: Close pass (risk: high) — moved to LED-16"
+        )
         text += "\n## Plan Deviations\n\n- Phase 2 moved to LED-16, per the user.\n"
         self.assertEqual(self.phases(text), [])
 
@@ -106,32 +108,41 @@ class OpenCriteriaBoxesTest(unittest.TestCase):
 
     def test_each_top_level_open_box_that_counts_is_listed_with_its_file_line(self):
         lines = CLOSE_PASS_PLAN.splitlines()
-        expected_texts = ["a change line the section also holds, outside Success Criteria",
-                          "direct box under Success Criteria", "`pytest` passes",
-                          "numbered open box", "box under a heading with no colon"]
+        expected_texts = [
+            "a change line the section also holds, outside Success Criteria",
+            "direct box under Success Criteria",
+            "`pytest` passes",
+            "numbered open box",
+            "box under a heading with no colon",
+        ]
         found = self.open_boxes()
         self.assertEqual([text for _, text in found], expected_texts)
         for line_number, text in found:
             self.assertIn(text, lines[line_number - 1])
 
     def test_a_plan_whose_boxes_are_all_ticked_or_exempt_lists_none(self):
-        text = (CLOSE_PASS_PLAN.replace("- [ ] a change line the section also holds, outside Success Criteria", "")
-                .replace("- [ ] direct box", "- [x] direct box").replace("- [ ] `pytest`", "- [x] `pytest`")
-                .replace("- [ ] box under", "- [x] box under")
-                .replace("1. [ ] numbered", "1. [x] numbered"))
+        text = (
+            CLOSE_PASS_PLAN.replace("- [ ] a change line the section also holds, outside Success Criteria", "")
+            .replace("- [ ] direct box", "- [x] direct box")
+            .replace("- [ ] `pytest`", "- [x] `pytest`")
+            .replace("- [ ] box under", "- [x] box under")
+            .replace("1. [ ] numbered", "1. [x] numbered")
+        )
         self.assertEqual(self.open_boxes(text), [])
 
     def test_a_deeper_heading_stays_inside_manual_verification_and_a_peer_heading_leaves_it(self):
         text = CLOSE_PASS_PLAN.replace(
             "- [ ] another manual box\n",
-            "- [ ] another manual box\n\n##### Detail\n\n- [ ] still manual\n\n#### Cleanup\n\n- [ ] after manual\n")
+            "- [ ] another manual box\n\n##### Detail\n\n- [ ] still manual\n\n#### Cleanup\n\n- [ ] after manual\n",
+        )
         texts = [box_text for _, box_text in self.open_boxes(text)]
         self.assertNotIn("still manual", texts)
         self.assertIn("after manual", texts)
 
     def test_a_box_after_a_rule_ends_manual_verification_and_is_listed(self):
-        text = CLOSE_PASS_PLAN.replace("- [ ] another manual box\n",
-                                       "- [ ] another manual box\n\n---\n\n- [ ] after rule\n")
+        text = CLOSE_PASS_PLAN.replace(
+            "- [ ] another manual box\n", "- [ ] another manual box\n\n---\n\n- [ ] after rule\n"
+        )
         texts = [box_text for _, box_text in self.open_boxes(text)]
         self.assertIn("after rule", texts)
         self.assertNotIn("manual box", texts)
@@ -154,8 +165,14 @@ class ClosePassRowNumberTest(unittest.TestCase):
                 self.assertEqual(close_pass_boxes.close_pass_row_number(item), expected)
 
     def test_a_row_that_only_mentions_a_close_pass_gives_none(self):
-        cases = ["Phase 2: the fix-diff gate passed", "Close pass: a test that ...", "AC2: ... close pass",
-                 "Phase 2", "the close pass of Phase 2", "Phase 2: later close"]
+        cases = [
+            "Phase 2: the fix-diff gate passed",
+            "Close pass: a test that ...",
+            "AC2: ... close pass",
+            "Phase 2",
+            "the close pass of Phase 2",
+            "Phase 2: later close",
+        ]
         for item in cases:
             with self.subTest(item=item):
                 self.assertIsNone(close_pass_boxes.close_pass_row_number(item))

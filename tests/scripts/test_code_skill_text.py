@@ -1,4 +1,5 @@
 """Safety check on the /code skill and the code-fork agent: neither hands the user a git command."""
+
 import re
 import unittest
 

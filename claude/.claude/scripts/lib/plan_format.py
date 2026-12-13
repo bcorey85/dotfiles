@@ -266,7 +266,7 @@ def cited_phases(plan_lines, phase_id, phase_text):
     while pending:
         for cited_id, section in _unseen_cited_sections(plan_lines, pending.pop(), seen):
             cited.append((cited_id, section["start"] + 1, section["end"]))
-            pending.append("\n".join(plan_lines[section["start"]:section["end"]]))
+            pending.append("\n".join(plan_lines[section["start"] : section["end"]]))
     return cited
 
 
@@ -301,7 +301,7 @@ def phase_text(plan_lines, number):
     section = phase_section(plan_lines, number)
     if section is None:
         return None
-    return "\n".join(plan_lines[section["start"]:section["end"]])
+    return "\n".join(plan_lines[section["start"] : section["end"]])
 
 
 def phase_line_range(plan_lines, number):
@@ -385,8 +385,13 @@ def ruling_deviation(phase, decision, owner, ruled_at, ruling_words, disagreemen
     ruled_on = ruled_at.split()[0]
     dated = f"- {ruled_on} (Phase {phase})" if phase is not None else f"- {ruled_on}"
     ruling_line = " ".join(ruling_words.split())
-    entry = [f"{dated}: {decision}. Ruled by {owner} at {ruled_at}.", "", f"{DEVIATION_RULING_PREFIX}{ruling_line}",
-             "", "  The disagreement:"]
+    entry = [
+        f"{dated}: {decision}. Ruled by {owner} at {ruled_at}.",
+        "",
+        f"{DEVIATION_RULING_PREFIX}{ruling_line}",
+        "",
+        "  The disagreement:",
+    ]
     entry += ["  " + line for line in disagreement.splitlines()]
     return entry
 
@@ -396,8 +401,10 @@ def plan_failure_rows(plan, plan_name):
 
 
 def manual_format_message(error, resume_line=""):
-    message = ("The plan's Manual Verification section does not parse. Do not mark the phase done. Report to the "
-               f"user and stop:\n{error}")
+    message = (
+        "The plan's Manual Verification section does not parse. Do not mark the phase done. Report to the "
+        f"user and stop:\n{error}"
+    )
     return message + ("\n" + resume_line if resume_line else "")
 
 
@@ -415,8 +422,6 @@ def manual_format_failure(plan_lines, plan_name, resume_line=""):
 # AC n of the criteria file (the spec line shares at least two content words with it); a reference to the
 # ticket's number is written "ticket AC<n>". `AC` is upper case and stands alone: `ac3-evidence.md` and
 # `test_ac1_x` are names, not references.
-
-
 
 
 def ac_quotes(text, backticks=True):
@@ -484,8 +489,10 @@ def missing_criteria_failure(spec_path):
     criteria_text = plan_folder.criteria_text
     if criteria_text and criteria_text.strip():
         return criteria_file_failure(criteria_text, str(criteria_path))
-    return (f"{criteria_path}: missing or empty, and the spec has an Acceptance Criteria section. The spec-criteria "
-            "step never ran: dispatch spec-criteria (eng-spec Phase 6, step 17), never write the file yourself.")
+    return (
+        f"{criteria_path}: missing or empty, and the spec has an Acceptance Criteria section. The spec-criteria "
+        "step never ran: dispatch spec-criteria (eng-spec Phase 6, step 17), never write the file yourself."
+    )
 
 
 def spec_ac_failures(spec_path, rewords_ruled=False):
@@ -506,8 +513,15 @@ def spec_ac_failures(spec_path, rewords_ruled=False):
         failures += ac_reference_failures(spec_text, criteria_text, str(spec_path), str(criteria_path))
         if criteria_text is not None and ticket_path is not None:
             owner = plan_folder.owner()["owner"]
-            failures += ac_drift_failures(plan_folder.ticket_text, criteria_text, spec_text, str(ticket_path),
-                                          str(criteria_path), owner, rewords_ruled)
+            failures += ac_drift_failures(
+                plan_folder.ticket_text,
+                criteria_text,
+                spec_text,
+                str(ticket_path),
+                str(criteria_path),
+                owner,
+                rewords_ruled,
+            )
     except PlanFormatError as error:
         failures.append(str(error))
     return failures
@@ -523,7 +537,7 @@ def ac_reference_failures(spec_text, criteria_text, spec_name=SPEC_FILE_NAME, cr
     fenced = script_utils.fenced_line_indexes(lines)
     failures = []
     for index, criterion_id in _bare_references(lines, fenced):
-        window = " ".join(lines[index:index + 2])
+        window = " ".join(lines[index : index + 2])
         nearby = content_words(window)
         where = f"{spec_name}:{index + 1}:"
         failure = _ac_reference_failure(criterion_id, where, criteria, criteria_name, nearby)
@@ -540,9 +554,6 @@ def _bare_references(lines, fenced):
             continue
         references += [(index, criterion_id) for criterion_id in criterion_ids_in(line)]
     return references
-
-
-
 
 
 __all__ = [

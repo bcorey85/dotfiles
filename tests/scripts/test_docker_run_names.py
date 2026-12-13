@@ -1,4 +1,5 @@
 """Checks for docker_run_names.py: which docker run steps carry no container name, and the fixed form of each."""
+
 import pathlib
 import shutil
 import subprocess
@@ -25,12 +26,12 @@ class UnnamedDockerRunsTest(unittest.TestCase):
         return docker_run_names.unnamed_docker_runs(command, str(self.folder))
 
     def test_an_unnamed_run_gets_the_fixed_form(self):
-        self.assertEqual(self.unnamed("docker run image cmd"),
-                         ["docker run --rm --name <ticket>-<purpose> image cmd"])
+        self.assertEqual(self.unnamed("docker run image cmd"), ["docker run --rm --name <ticket>-<purpose> image cmd"])
 
     def test_a_run_that_has_rm_gets_one_rm(self):
-        self.assertEqual(self.unnamed("docker run --rm -v /a:/b image"),
-                         ["docker run --name <ticket>-<purpose> --rm -v /a:/b image"])
+        self.assertEqual(
+            self.unnamed("docker run --rm -v /a:/b image"), ["docker run --name <ticket>-<purpose> --rm -v /a:/b image"]
+        )
 
     def test_a_named_run_gives_nothing(self):
         for command in ("docker run --name x image", "docker run --name=x image", "docker run -v /a:/b --name x image"):
@@ -38,15 +39,18 @@ class UnnamedDockerRunsTest(unittest.TestCase):
                 self.assertEqual(self.unnamed(command), [])
 
     def test_a_name_flag_after_the_image_belongs_to_the_container_command(self):
-        self.assertEqual(self.unnamed("docker run image prog --name x"),
-                         ["docker run --rm --name <ticket>-<purpose> image prog --name x"])
+        self.assertEqual(
+            self.unnamed("docker run image prog --name x"),
+            ["docker run --rm --name <ticket>-<purpose> image prog --name x"],
+        )
 
     def test_a_value_that_looks_like_the_image_does_not_end_the_options(self):
         self.assertEqual(self.unnamed("docker run -e A=b --name x image"), [])
 
     def test_the_container_run_form_and_podman_are_read(self):
-        self.assertEqual(self.unnamed("docker container run image"),
-                         ["docker container run --rm --name <ticket>-<purpose> image"])
+        self.assertEqual(
+            self.unnamed("docker container run image"), ["docker container run --rm --name <ticket>-<purpose> image"]
+        )
         self.assertEqual(self.unnamed("podman run image"), ["podman run --rm --name <ticket>-<purpose> image"])
 
     def test_other_docker_calls_give_nothing(self):
@@ -55,36 +59,62 @@ class UnnamedDockerRunsTest(unittest.TestCase):
                 self.assertEqual(self.unnamed(command), [])
 
     def test_a_run_behind_a_wrapper_is_read(self):
-        self.assertEqual(self.unnamed("timeout 60 docker run image"),
-                         ["timeout 60 docker run --rm --name <ticket>-<purpose> image"])
-        self.assertEqual(self.unnamed("FOO=1 docker run image"),
-                         ["FOO=1 docker run --rm --name <ticket>-<purpose> image"])
+        self.assertEqual(
+            self.unnamed("timeout 60 docker run image"), ["timeout 60 docker run --rm --name <ticket>-<purpose> image"]
+        )
+        self.assertEqual(
+            self.unnamed("FOO=1 docker run image"), ["FOO=1 docker run --rm --name <ticket>-<purpose> image"]
+        )
 
     def test_quoted_words_stay_as_written(self):
-        self.assertEqual(self.unnamed('docker run -v "$PWD/w" -v $PWD:/a image'),
-                         ['docker run --rm --name <ticket>-<purpose> -v "$PWD/w" -v $PWD:/a image'])
+        self.assertEqual(
+            self.unnamed('docker run -v "$PWD/w" -v $PWD:/a image'),
+            ['docker run --rm --name <ticket>-<purpose> -v "$PWD/w" -v $PWD:/a image'],
+        )
 
     def test_a_value_option_outside_the_old_table_does_not_hide_the_name(self):
-        for command in ("docker run --net mynet --name x image", "docker run --ipc host --name x image",
-                        "podman run --pod p --name x image", "docker run -it -p80:80 --name x image",
-                        "podman run --replace --name x image"):
+        for command in (
+            "docker run --net mynet --name x image",
+            "docker run --ipc host --name x image",
+            "podman run --pod p --name x image",
+            "docker run -it -p80:80 --name x image",
+            "podman run --replace --name x image",
+        ):
             with self.subTest(command=command):
                 self.assertEqual(self.unnamed(command), [])
 
     def test_a_boolean_option_does_not_swallow_the_name(self):
-        options = ("-d", "-i", "-t", "-P", "-q", "--rm", "--init", "--privileged", "--read-only", "--detach",
-                   "--interactive", "--tty", "--publish-all", "--quiet", "--sig-proxy", "--no-healthcheck",
-                   "--oom-kill-disable")
+        options = (
+            "-d",
+            "-i",
+            "-t",
+            "-P",
+            "-q",
+            "--rm",
+            "--init",
+            "--privileged",
+            "--read-only",
+            "--detach",
+            "--interactive",
+            "--tty",
+            "--publish-all",
+            "--quiet",
+            "--sig-proxy",
+            "--no-healthcheck",
+            "--oom-kill-disable",
+        )
         for option in options:
             with self.subTest(option=option):
                 self.assertEqual(self.unnamed(f"docker run {option} --name x image"), [])
 
     def test_the_fixed_form_keeps_the_step_text(self):
         cases = {
-            'docker run -v "$PWD":/app img > out.log':
-                'docker run --rm --name <ticket>-<purpose> -v "$PWD":/app img > out.log',
-            'docker run -e TOKEN="$TOKEN x" img > out.log':
-                'docker run --rm --name <ticket>-<purpose> -e TOKEN="$TOKEN x" img > out.log',
+            'docker run -v "$PWD":/app img > out.log': (
+                'docker run --rm --name <ticket>-<purpose> -v "$PWD":/app img > out.log'
+            ),
+            'docker run -e TOKEN="$TOKEN x" img > out.log': (
+                'docker run --rm --name <ticket>-<purpose> -e TOKEN="$TOKEN x" img > out.log'
+            ),
             'docker run -v "$(pwd)":/w image': 'docker run --rm --name <ticket>-<purpose> -v "$(pwd)":/w image',
             "docker run image > out.log 2>&1": "docker run --rm --name <ticket>-<purpose> image > out.log 2>&1",
             "docker run img$(echo x)": "docker run --rm --name <ticket>-<purpose> img$(echo x)",
@@ -109,8 +139,10 @@ class UnnamedDockerRunsTest(unittest.TestCase):
         sub.mkdir()
         elsewhere = pathlib.Path(tempfile.mkdtemp(prefix="docker-names-plain-"))
         self.addCleanup(shutil.rmtree, elsewhere, ignore_errors=True)
-        self.assertEqual(docker_run_names.unnamed_docker_runs(f"cd {sub} && docker run image", str(elsewhere)),
-                         ["docker run --rm --name ABC-12-<purpose> image"])
+        self.assertEqual(
+            docker_run_names.unnamed_docker_runs(f"cd {sub} && docker run image", str(elsewhere)),
+            ["docker run --rm --name ABC-12-<purpose> image"],
+        )
 
     def test_quoted_text_is_no_call(self):
         self.assertEqual(self.unnamed('echo "docker run image"'), [])
@@ -124,9 +156,10 @@ class UnnamedDockerRunsTest(unittest.TestCase):
         self.assertEqual(self.unnamed("docker run image"), ["docker run --rm --name <ticket>-<purpose> image"])
 
     def test_each_unnamed_run_of_a_command_is_listed(self):
-        self.assertEqual(self.unnamed("docker run a && docker run --name x b; docker run c"),
-                         ["docker run --rm --name <ticket>-<purpose> a",
-                          "docker run --rm --name <ticket>-<purpose> c"])
+        self.assertEqual(
+            self.unnamed("docker run a && docker run --name x b; docker run c"),
+            ["docker run --rm --name <ticket>-<purpose> a", "docker run --rm --name <ticket>-<purpose> c"],
+        )
 
     def test_a_run_inside_a_named_run_gets_a_form_for_the_inner_run(self):
         forms = self.unnamed("docker run --name x img1 $(docker run img2)")
@@ -134,18 +167,33 @@ class UnnamedDockerRunsTest(unittest.TestCase):
 
     def test_an_unnamed_run_with_a_run_nested_in_it_gets_a_form_for_each(self):
         forms = self.unnamed("docker run img1 $(docker run img2) > out.txt")
-        self.assertEqual(forms, ["docker run --rm --name <ticket>-<purpose> img1 $(docker run img2) > out.txt",
-                                 "docker run --rm --name <ticket>-<purpose> img2"])
+        self.assertEqual(
+            forms,
+            [
+                "docker run --rm --name <ticket>-<purpose> img1 $(docker run img2) > out.txt",
+                "docker run --rm --name <ticket>-<purpose> img2",
+            ],
+        )
 
     def test_an_outer_image_that_prefixes_the_inner_image_keeps_its_own_form(self):
         forms = self.unnamed("docker run ubuntu $(docker run ubuntu:22.04)")
-        self.assertEqual(forms, ["docker run --rm --name <ticket>-<purpose> ubuntu $(docker run ubuntu:22.04)",
-                                 "docker run --rm --name <ticket>-<purpose> ubuntu:22.04"])
+        self.assertEqual(
+            forms,
+            [
+                "docker run --rm --name <ticket>-<purpose> ubuntu $(docker run ubuntu:22.04)",
+                "docker run --rm --name <ticket>-<purpose> ubuntu:22.04",
+            ],
+        )
 
     def test_an_inner_image_ending_in_a_variable_does_not_hide_the_outer_form(self):
         forms = self.unnamed("docker run app $(docker run app$TAG)")
-        self.assertEqual(forms, ["docker run --rm --name <ticket>-<purpose> app $(docker run app$TAG)",
-                                 "docker run --rm --name <ticket>-<purpose> app$TAG"])
+        self.assertEqual(
+            forms,
+            [
+                "docker run --rm --name <ticket>-<purpose> app $(docker run app$TAG)",
+                "docker run --rm --name <ticket>-<purpose> app$TAG",
+            ],
+        )
 
     def test_a_nested_run_with_the_outer_image_is_built_from_its_words(self):
         forms = self.unnamed("docker run img $(docker run img)")
@@ -171,9 +219,9 @@ class UnnamedDockerRunsTest(unittest.TestCase):
         forms = self.unnamed("docker run img --help")
         self.assertEqual(forms, ["docker run --rm --name <ticket>-<purpose> img --help"])
 
-    def test_a_run_whose_quotes_the_raw_reader_cannot_close_is_built_from_its_words(self):
+    def test_a_run_whose_quotes_are_glued_keeps_its_original_quoting(self):
         forms = self.unnamed('docker run -e A=" x " img')
-        self.assertEqual(forms, ["docker run --rm --name <ticket>-<purpose> -e 'A= x ' img"])
+        self.assertEqual(forms, ['docker run --rm --name <ticket>-<purpose> -e A=" x " img'])
 
     def test_a_step_with_an_unknown_folder_gets_no_branch_ticket(self):
         self.on_branch("ABC-12-x")
@@ -197,19 +245,6 @@ class UnnamedDockerRunsTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.unnamed(command), [expected])
 
-    def test_a_run_whose_text_cannot_be_matched_is_built_from_its_words(self):
-        step = "docker run --rm=false -v a img"
-        raw_words = ["docker", "run", "--rm=false", "-v", "a", "img"]
-        span = docker_run_names.RunSpan(first=0, run_end=2, image_end=5)
-        form = docker_run_names.fixed_form(step.replace(" -v", "\\\n -v"), raw_words, span, str(self.folder))
-        self.assertEqual(form, "docker run --rm --name <ticket>-<purpose> -v a img")
-
-    def test_a_rebuilt_form_drops_the_closer_of_its_subshell(self):
-        raw_words = ["docker", "run", "--rm=false", "-v", "a", "img)"]
-        span = docker_run_names.RunSpan(first=0, run_end=2, image_end=5)
-        form = docker_run_names.fixed_form("no match", raw_words, span, str(self.folder))
-        self.assertEqual(form, "docker run --rm --name <ticket>-<purpose> -v a img")
-
     def test_an_empty_name_counts_as_no_name(self):
         for command in ("docker run --name= img", 'docker run --name "" img'):
             with self.subTest(command=command):
@@ -220,8 +255,9 @@ class UnnamedDockerRunsTest(unittest.TestCase):
 
     def test_the_last_name_option_is_the_one_docker_keeps(self):
         self.assertEqual(self.unnamed("docker run --name= --name x img"), [])
-        self.assertEqual(self.unnamed("docker run --name=x --name= img"),
-                         ["docker run --rm --name <ticket>-<purpose> img"])
+        self.assertEqual(
+            self.unnamed("docker run --name=x --name= img"), ["docker run --rm --name <ticket>-<purpose> img"]
+        )
 
     def test_the_value_skip_rule_reads_the_word_after_name_as_its_value(self):
         # Docker rejects this command; the test pins how the reader walks options, not intended use.
@@ -235,19 +271,21 @@ class UnnamedDockerRunsTest(unittest.TestCase):
             ["docker -H tcp://x run --rm --name <ticket>-<purpose> img"],
         )
         self.assertEqual(self.unnamed("docker run -dp 80:80 --name n img"), [])
-        self.assertEqual(self.unnamed("docker run --log-driver json img"),
-                         ["docker run --rm --name <ticket>-<purpose> --log-driver json img"])
+        self.assertEqual(
+            self.unnamed("docker run --log-driver json img"),
+            ["docker run --rm --name <ticket>-<purpose> --log-driver json img"],
+        )
 
     def test_a_program_path_is_read_as_the_program(self):
-        self.assertEqual(self.unnamed("/usr/bin/docker run img"),
-                         ["/usr/bin/docker run --rm --name <ticket>-<purpose> img"])
+        self.assertEqual(
+            self.unnamed("/usr/bin/docker run img"), ["/usr/bin/docker run --rm --name <ticket>-<purpose> img"]
+        )
 
     def test_an_unreadable_step_alone_gives_nothing(self):
         self.assertEqual(self.unnamed("echo 'unterminated; docker run img"), [])
 
-    def test_a_readable_run_is_listed_beside_an_unreadable_step(self):
-        self.assertEqual(self.unnamed("docker run img; echo $("),
-                         ["docker run --rm --name <ticket>-<purpose> img"])
+    def test_a_syntax_error_anywhere_in_the_command_gives_nothing(self):
+        self.assertEqual(self.unnamed("docker run img; echo $("), [])
 
 
 if __name__ == "__main__":

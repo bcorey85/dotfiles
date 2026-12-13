@@ -1,4 +1,5 @@
 """yaml_block_scalar.py: the text of a YAML block scalar (`|` literal or `>` folded) read from lines."""
+
 import re
 
 # The header of a block scalar: literal `|` or folded `>`, then `-` when the last line break is cut, or `+`, which
@@ -14,7 +15,7 @@ def block_scalar_text(lines, index, key_column, header):
     the body. "" when the body holds no line."""
     body = []
     block_indent = None
-    for line in lines[index + 1:]:
+    for line in lines[index + 1 :]:
         line_indent = len(line) - len(line.lstrip(" "))
         if not line.strip():
             body.append("")

@@ -10,6 +10,7 @@ additionalContext only, so every other gate still decides the edit. A missing fo
 output; any error is named on stderr and exits 0 (fail open). Each component is shown once per session; state lives in
 ~/.claude/state/settled-lessons/<session>/.
 """
+
 import json
 import os
 import re

@@ -1,6 +1,7 @@
 """Checks for log_agent_usage.py, the per-dispatch Agent token telemetry hook.
 
 Set HOOK_SCRIPTS_DIR to run against another directory of scripts."""
+
 import json
 import os
 import pathlib
@@ -16,22 +17,42 @@ os.environ.pop("CLAUDE_TOOLKIT_TELEMETRY", None)  # the switch file alone decide
 
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or toolkit_paths.TELEMETRY_DIR) / "log_agent_usage.py"
 TIMESTAMP = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
-KEYS = ["ts", "repo", "agent", "model", "desc", "tokens", "toolUses", "durationMs", "reportChars", "noResult",
-        "respKeys"]
+KEYS = [
+    "ts",
+    "repo",
+    "agent",
+    "model",
+    "desc",
+    "tokens",
+    "toolUses",
+    "durationMs",
+    "reportChars",
+    "noResult",
+    "respKeys",
+]
 
 
 def post(tool_input=None, tool_response="absent", event="PostToolUse"):
-    document = {"hook_event_name": event, "tool_name": "Agent",
-                "tool_input": {"subagent_type": "coder", "model": "sonnet", "description": "Fix it"}
-                if tool_input is None else tool_input}
+    document = {
+        "hook_event_name": event,
+        "tool_name": "Agent",
+        "tool_input": {"subagent_type": "coder", "model": "sonnet", "description": "Fix it"}
+        if tool_input is None
+        else tool_input,
+    }
     if tool_response != "absent":
         document["tool_response"] = tool_response
     return json.dumps(document)
 
 
 def sync_response(**extra):
-    response = {"status": "completed", "content": [{"type": "text", "text": "All done, 3 files changed."}],
-                "totalTokens": 1234, "totalToolUseCount": 7, "totalDurationMs": 4567}
+    response = {
+        "status": "completed",
+        "content": [{"type": "text", "text": "All done, 3 files changed."}],
+        "totalTokens": 1234,
+        "totalToolUseCount": 7,
+        "totalDurationMs": 4567,
+    }
     response.update(extra)
     return response
 
@@ -42,14 +63,21 @@ def run_hook(stdin, env=None, project=None):
         (home / ".claude").mkdir(parents=True)
         working = pathlib.Path(scratch) / "work" / "myrepo"
         working.mkdir(parents=True)
-        environment = {key: value for key, value in os.environ.items()
-                       if key not in ("CLAUDE_PROJECT_DIR", "AGENT_USAGE_FILE")}
+        environment = {
+            key: value for key, value in os.environ.items() if key not in ("CLAUDE_PROJECT_DIR", "AGENT_USAGE_FILE")
+        }
         environment.update(HOME=str(home), TMPDIR=scratch, PWD=str(working), CLAUDE_TOOLKIT_TELEMETRY="1")
         if project:
             environment["CLAUDE_PROJECT_DIR"] = project
         environment.update({key: value.replace("{ROOT}", scratch) for key, value in (env or {}).items()})
-        finished = subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True,
-                                  env=environment, cwd=str(working))
+        finished = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env=environment,
+            cwd=str(working),
+        )
         log = home / ".claude" / "agent-usage.jsonl"
         text = log.read_text() if log.exists() else None
         rows = [json.loads(line) for line in text.splitlines()] if text else ([] if text == "" else None)
@@ -69,10 +97,21 @@ class LogAgentUsageTest(unittest.TestCase):
         row = rows[0]
         self.assertEqual(list(row), KEYS)
         self.assertRegex(row["ts"], TIMESTAMP)
-        self.assertEqual({key: row[key] for key in KEYS[1:]}, {
-            "repo": "myrepo", "agent": "coder", "model": "sonnet", "desc": "Fix it", "tokens": 1234, "toolUses": 7,
-            "durationMs": 4567, "reportChars": 26, "noResult": False,
-            "respKeys": ["content", "status", "totalDurationMs", "totalTokens", "totalToolUseCount"]})
+        self.assertEqual(
+            {key: row[key] for key in KEYS[1:]},
+            {
+                "repo": "myrepo",
+                "agent": "coder",
+                "model": "sonnet",
+                "desc": "Fix it",
+                "tokens": 1234,
+                "toolUses": 7,
+                "durationMs": 4567,
+                "reportChars": 26,
+                "noResult": False,
+                "respKeys": ["content", "status", "totalDurationMs", "totalTokens", "totalToolUseCount"],
+            },
+        )
         self.assertTrue(text.endswith("}\n"))
         self.assertNotIn(": ", text)
 
@@ -87,11 +126,20 @@ class LogAgentUsageTest(unittest.TestCase):
             self.assertEqual(self.one_row(stdin)["agent"], "general-purpose")
 
     def test_respkeys_for_each_response_shape(self):
-        shapes = {"x": "string", "5": "number", "true": "boolean", "null": "null", "[7,8,9]": [0, 1, 2], "[]": [],
-                  "{}": [], '{"b":1,"a":2}': ["a", "b"]}
+        shapes = {
+            "x": "string",
+            "5": "number",
+            "true": "boolean",
+            "null": "null",
+            "[7,8,9]": [0, 1, 2],
+            "[]": [],
+            "{}": [],
+            '{"b":1,"a":2}': ["a", "b"],
+        }
         for text, expected in shapes.items():
             stdin = '{"hook_event_name":"PostToolUse","tool_input":{},"tool_response":%s}' % (
-                json.dumps(text) if text == "x" else text)
+                json.dumps(text) if text == "x" else text
+            )
             self.assertEqual(self.one_row(stdin)["respKeys"], expected, text)
 
     def test_async_response_has_null_report_fields(self):
@@ -159,8 +207,9 @@ class LogAgentUsageTest(unittest.TestCase):
     def test_tool_use_and_duration_fallbacks(self):
         row = self.one_row(post(tool_response={"tool_uses": 3, "duration_ms": 12}))
         self.assertEqual((row["toolUses"], row["durationMs"]), (3, 12))
-        row = self.one_row(post(tool_response={"totalToolUseCount": 1, "tool_uses": 3, "totalDurationMs": 5,
-                                               "duration_ms": 12}))
+        row = self.one_row(
+            post(tool_response={"totalToolUseCount": 1, "tool_uses": 3, "totalDurationMs": 5, "duration_ms": 12})
+        )
         self.assertEqual((row["toolUses"], row["durationMs"]), (1, 5))
 
     def test_non_object_usage_without_earlier_tokens_writes_no_row(self):
@@ -171,8 +220,9 @@ class LogAgentUsageTest(unittest.TestCase):
 
     def test_description_is_cut_to_80_code_points(self):
         self.assertEqual(self.one_row(post({"description": "x" * 200}))["desc"], "x" * 80)
-        self.assertEqual(self.one_row(post({"description": "\u00e9" * 79 + "\U0001f600" * 5}))["desc"],
-                         "\u00e9" * 79 + "\U0001f600")
+        self.assertEqual(
+            self.one_row(post({"description": "\u00e9" * 79 + "\U0001f600" * 5}))["desc"], "\u00e9" * 79 + "\U0001f600"
+        )
 
     def test_agent_and_model_keep_their_json_types(self):
         row = self.one_row(post({"subagent_type": 5, "model": ["a"]}))
@@ -198,8 +248,9 @@ class LogAgentUsageTest(unittest.TestCase):
             subprocess.run([sys.executable, str(SCRIPT)], input=post(), text=True, env=environment)
             self.assertEqual(len(target.read_text().splitlines()), 2)
             environment["AGENT_USAGE_FILE"] = str(pathlib.Path(scratch) / "nope" / "x.jsonl")
-            finished = subprocess.run([sys.executable, str(SCRIPT)], input=post(), text=True, env=environment,
-                                      capture_output=True)
+            finished = subprocess.run(
+                [sys.executable, str(SCRIPT)], input=post(), text=True, env=environment, capture_output=True
+            )
             self.assertEqual(finished.returncode, 0)
             self.assertEqual(
                 finished.stderr,

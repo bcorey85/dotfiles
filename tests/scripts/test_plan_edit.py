@@ -90,14 +90,35 @@ class PlanEditAndRelayCountsTests(unittest.TestCase):
         (tests / "scripts").mkdir(parents=True)
         (tests / "scripts/test_app.py").touch()
         (tests / "parallel_tests.py").write_text("print('1 tests in 1 files, 0 failed')\n")
-        checked = self._run(CODE_DIR.parent / "review/full_check.py", str(self.root), "--targeted",
-                            "--base", base, "--plan", str(plan), "--phase", "1",
-                            "--log", str(self.root / ".git/targeted.log"))
+        checked = self._run(
+            CODE_DIR.parent / "review/full_check.py",
+            str(self.root),
+            "--targeted",
+            "--base",
+            base,
+            "--plan",
+            str(plan),
+            "--phase",
+            "1",
+            "--log",
+            str(self.root / ".git/targeted.log"),
+        )
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         before_review = self._run(PLAN_EDIT, "tick", str(plan), "1")
         self.assertNotEqual(before_review.returncode, 0)
-        marked = self._run(CODE_DIR.parent / "review/loop_credit.py", "record-phase", str(self.root),
-                           "--base", base, "--plan", str(plan), "--phase", "1", "--reason", "no_actionable_findings")
+        marked = self._run(
+            CODE_DIR.parent / "review/loop_credit.py",
+            "record-phase",
+            str(self.root),
+            "--base",
+            base,
+            "--plan",
+            str(plan),
+            "--phase",
+            "1",
+            "--reason",
+            "no_actionable_findings",
+        )
         self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
         source = self.root / "app.py"
         source.write_text("value = 2\n")
@@ -154,9 +175,7 @@ class PlanEditAndRelayCountsTests(unittest.TestCase):
         )
         phase_dir = git_dir / "code-phase"
         phase_dir.mkdir(parents=True)
-        (phase_dir / "stop.md").write_text(
-            "Phase 1 complete. All 7 findings handled.\n\nTo go on: /code resume\n"
-        )
+        (phase_dir / "stop.md").write_text("Phase 1 complete. All 7 findings handled.\n\nTo go on: /code resume\n")
         result = {
             "action": "done",
             "reason": "no_actionable_findings",

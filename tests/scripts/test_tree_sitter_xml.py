@@ -1,4 +1,5 @@
 """Tests for tree_sitter_xml: finding the tree-sitter CLI and grammar folder, and reading `parse --xml` output."""
+
 import importlib.util
 import os
 import stat
@@ -46,7 +47,7 @@ class TreeSitterXmlTest(unittest.TestCase):
             self.assertEqual(Path("/data/nvim/site/parser"), tree_sitter_xml.parser_dir())
 
     def test_xml_after_a_noisy_prefix_gives_the_sources_root(self):
-        xml_line = "<?xml version=\"1.0\"?><sources><source name=\"/a.ts\"/></sources>"
+        xml_line = '<?xml version="1.0"?><sources><source name="/a.ts"/></sources>'
 
         root, note = self.run_stub(f"echo noise; echo '{xml_line}'")
 

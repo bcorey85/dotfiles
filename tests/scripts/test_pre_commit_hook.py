@@ -135,8 +135,14 @@ class PreCommitHookTests(unittest.TestCase):
         return subprocess.run([HOOK], cwd=self.repo, env=env, capture_output=True, text=True)
 
     def test_deleting_a_script_another_file_still_imports_or_runs_is_refused_naming_each_caller(self):
-        forms = ("import demo_tool", "import os, demo_tool", "from demo_tool import run",
-                 'importlib.import_module("demo_tool")', "python3 -m demo_tool", "bin/demo_tool")
+        forms = (
+            "import demo_tool",
+            "import os, demo_tool",
+            "from demo_tool import run",
+            'importlib.import_module("demo_tool")',
+            "python3 -m demo_tool",
+            "bin/demo_tool",
+        )
         result = self.run_hook_after_deleting_demo_tool("".join(f"{form}\n" for form in forms))
         self.assertEqual(result.returncode, 1, result.stderr)
         for number, form in enumerate(forms, start=1):

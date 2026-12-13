@@ -7,6 +7,7 @@ Workers are the review loop's headless sessions: a subprocess child (its `derive
 `custom-title` starts `child of `. A subprocess child with no such title is a bench run and is counted, not read.
 Standard library, `api_error_stop`, `loop_transcript`, `script_utils`, `session_registry` and
 `transcript_lines`."""
+
 import dataclasses
 import pathlib
 import re
@@ -34,6 +35,7 @@ TITLE_BRACKET = re.compile(r"\(([^()]*)\)\s*$")
 class Transcript(NamedTuple):
     """One transcript file of a run: its path, the session that owns it, its agent type, and whether it is the
     top-level file of a session (a worker's file is top-level)."""
+
     path: pathlib.Path
     session_id: str
     agent_type: str
@@ -43,6 +45,7 @@ class Transcript(NamedTuple):
 class StoredResult(NamedTuple):
     """One file of a session's `tool-results` folder: its path, the session, the project folder it sits in, and its
     name (the path below `tool-results`, as posix)."""
+
     path: pathlib.Path
     session_id: str
     project: str
@@ -51,6 +54,7 @@ class StoredResult(NamedTuple):
 
 class Child(NamedTuple):
     """A subprocess child of a session, from the head of its file. `title` and `setting` are None when it has none."""
+
     session_id: str
     path: pathlib.Path
     parents: tuple
@@ -62,6 +66,7 @@ class Child(NamedTuple):
 class RunFiles:
     """Everything a set of sessions holds: its transcripts, stored results and other files (name, bytes), and the
     number and bytes of the bench children that were not read."""
+
     transcripts: list
     stored: list
     other_files: list
@@ -219,8 +224,11 @@ def derived_parents(row, via):
     sessions = row.get("sessions") if row.get("type") == DERIVED_FROM else None
     if not isinstance(sessions, list):
         return []
-    return [entry["id"] for entry in sessions
-            if isinstance(entry, dict) and entry.get("via") == via and isinstance(entry.get("id"), str)]
+    return [
+        entry["id"]
+        for entry in sessions
+        if isinstance(entry, dict) and entry.get("via") == via and isinstance(entry.get("id"), str)
+    ]
 
 
 def fork_parents(rows):
@@ -256,7 +264,7 @@ def agent_name(agent_type):
     type is returned as it is."""
     if not agent_type.startswith(WORKER_TYPE_START):
         return agent_type
-    return agent_type[len(WORKER_TYPE_START):].rsplit(" ", 1)[-1]
+    return agent_type[len(WORKER_TYPE_START) :].rsplit(" ", 1)[-1]
 
 
 def is_worker(child):
@@ -353,8 +361,11 @@ def workers_and_bench(session_ids, heads, since_epoch=None):
             workers.append(child)
             known.add(child.session_id)
             reached = True
-    bench = [child for child in children
-             if not is_worker(child) and known.intersection(child.parents) and child.session_id not in known]
+    bench = [
+        child
+        for child in children
+        if not is_worker(child) and known.intersection(child.parents) and child.session_id not in known
+    ]
     return workers, bench
 
 

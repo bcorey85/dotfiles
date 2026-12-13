@@ -1,4 +1,5 @@
 """Tests for lib/check_parts.py: the joined multi-part check command and the readers of what it prints."""
+
 import subprocess
 import sys
 import unittest
@@ -24,8 +25,9 @@ class JoinPartsTest(unittest.TestCase):
 
                 self.assertEqual(3, completed.returncode)
                 names = " ".join(f"part{code}" for code in exit_codes if code != 0)
-                self.assertEqual(f"{check_parts.FAILED_PARTS_MARKER} {names}",
-                                 completed.stdout.strip().splitlines()[-1])
+                self.assertEqual(
+                    f"{check_parts.FAILED_PARTS_MARKER} {names}", completed.stdout.strip().splitlines()[-1]
+                )
 
     def test_each_part_prints_its_own_name_and_exit_code_after_its_output(self):
         completed = self.run_joined([3, 0])
@@ -91,6 +93,21 @@ class ReadPartsTest(unittest.TestCase):
 
         self.assertEqual([("first", 2), ("second", 0)], [(part.name, part.code) for part in results])
         self.assertIn("one", results[0].text)
+
+
+class CommandPartFoldersTest(unittest.TestCase):
+    def folders(self, command):
+        return check_parts.command_part_folders(command, "/repo")
+
+    def test_a_check_that_stays_in_a_subfolder_names_it(self):
+        for command in ("cd web && npm test", "npm --prefix web test"):
+            with self.subTest(command=command):
+                self.assertEqual(("web",), self.folders(command))
+
+    def test_a_check_that_may_run_at_the_repo_root_or_cannot_be_read_names_none(self):
+        for command in ("npm test", "(cd web && npm test); pytest", "cd web && npm test 'x"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.folders(command))
 
 
 if __name__ == "__main__":

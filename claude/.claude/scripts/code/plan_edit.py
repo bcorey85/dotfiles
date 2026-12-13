@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Append a plan deviation, tick a phase, or look up the saved base of a committed phase.
 
-    plan_edit.py deviation <plan> "<line>"
-    plan_edit.py tick <plan> <phase>
-    plan_edit.py review-base <plan> <phase>
+plan_edit.py deviation <plan> "<line>"
+plan_edit.py tick <plan> <phase>
+plan_edit.py review-base <plan> <phase>
 """
 
 import argparse
@@ -61,9 +61,14 @@ def _require_phase_run(repo, plan, phase_id):
     phase = script_utils.read_json_object(phase_file)
     base = phase.get("base")
     saved = phase.get("plan")
-    if not (phase.get("phase") == phase_id and isinstance(saved, str) and saved
-            and plan_format.plan_file_of(repo / saved).resolve() == plan
-            and isinstance(base, str) and review_credit.compute_merge_base(repo, base) == base):
+    if not (
+        phase.get("phase") == phase_id
+        and isinstance(saved, str)
+        and saved
+        and plan_format.plan_file_of(repo / saved).resolve() == plan
+        and isinstance(base, str)
+        and review_credit.compute_merge_base(repo, base) == base
+    ):
         raise ValueError(f"{phase_file}: no matching run; start phase_start.py --phase {plan} {phase_id} before coding")
     return base, phase_file
 
@@ -82,8 +87,9 @@ def _require_review(plan, phase_id):
     credit = review_credit.check_credit(repo, target=None).record
     if credit and isinstance(credit.get("at"), str) and isinstance(credit.get("merge_base"), str):
         reviewed_at = iso_time.parse_zoned_iso_timestamp(credit["at"])
-        if (reviewed_at.timestamp() >= phase_file.stat().st_mtime
-                and script_utils.is_ancestor(repo, credit["merge_base"], base)):
+        if reviewed_at.timestamp() >= phase_file.stat().st_mtime and script_utils.is_ancestor(
+            repo, credit["merge_base"], base
+        ):
             return
     raise ValueError(f"Phase {phase_id} lacks current review credit; run the review loop against {base} before tick")
 
@@ -119,14 +125,22 @@ def _require_review_section(plan, phase_id):
 
 
 def _require_committed_phase(repo, base):
-    status = script_utils.git_output(repo, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all",
-                                     "--ignore-submodules=none", timeout=reviewed_tree.GIT_TIMEOUT_SECONDS)
+    status = script_utils.git_output(
+        repo,
+        "--no-optional-locks",
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+        "--ignore-submodules=none",
+        timeout=reviewed_tree.GIT_TIMEOUT_SECONDS,
+    )
     if status is None:
         raise ValueError(f"{repo}: git status failed; cannot verify a clean worktree")
     if status:
         raise ValueError(f"{repo}: phase re-review requires a clean worktree")
-    parents = script_utils.git_output(repo, "--no-replace-objects", "show", "-s", "--format=%P", "HEAD",
-                                      timeout=reviewed_tree.GIT_TIMEOUT_SECONDS)
+    parents = script_utils.git_output(
+        repo, "--no-replace-objects", "show", "-s", "--format=%P", "HEAD", timeout=reviewed_tree.GIT_TIMEOUT_SECONDS
+    )
     if parents != base:
         raise ValueError(f"{repo}: HEAD must have the saved phase base {base} as its only parent")
 

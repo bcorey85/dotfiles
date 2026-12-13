@@ -6,6 +6,7 @@ config folder, the one user settings file that applies in every project. `settin
 project and is not read. Read only: it prints rule strings and file paths, never another key or value of a settings
 file. calibration_guard.py runs `print_report`.
 """
+
 import json
 import os
 import pathlib
@@ -44,15 +45,15 @@ def denied_rules(settings_text):
 def tracked_rules(clone_folder):
     """The deny rules of the tracked `settings.json` at HEAD and at the merge base with `origin/master`, HEAD's
     first, with no repeats. A text that git does not give adds nothing."""
-    merge_base = script_utils.git_output(clone_folder, "merge-base", "HEAD", "origin/master",
-                                         timeout=GIT_TIMEOUT_SECONDS)
+    merge_base = script_utils.git_output(
+        clone_folder, "merge-base", "HEAD", "origin/master", timeout=GIT_TIMEOUT_SECONDS
+    )
     revisions = ["HEAD"]
     if merge_base:
         revisions.append(merge_base)
     rules = []
     for revision in revisions:
-        text = script_utils.git_output(clone_folder, "show", f"{revision}:./settings.json",
-                                       timeout=GIT_TIMEOUT_SECONDS)
+        text = script_utils.git_output(clone_folder, "show", f"{revision}:./settings.json", timeout=GIT_TIMEOUT_SECONDS)
         if text is None:
             continue
         for rule in denied_rules(text):
@@ -87,8 +88,10 @@ def missing_rules_report(live_folder, clone_folder):
         return ""
     tracked_from = f"for settings.json in {clone_folder} (HEAD, or its merge base with origin/master)"
     if live is None:
-        heading = (f"This check could not read {settings_file} as settings, so it counted none of its rules and "
-                   f"cannot confirm that these deny rules, which git tracks {tracked_from}, are in force:")
+        heading = (
+            f"This check could not read {settings_file} as settings, so it counted none of its rules and "
+            f"cannot confirm that these deny rules, which git tracks {tracked_from}, are in force:"
+        )
     else:
         heading = f"Git tracks these deny rules {tracked_from}, and the live {settings_file} lacks them:"
     lines = [heading]

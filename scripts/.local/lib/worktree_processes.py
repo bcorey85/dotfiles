@@ -3,6 +3,7 @@
 A Claude Code bg-spare (its command line carries `--bg-spare`) is an idle spare no session writes from;
 it is marked `bg_spare` and never holds its tree.
 """
+
 from __future__ import annotations
 
 import dataclasses

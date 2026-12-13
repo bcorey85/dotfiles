@@ -370,7 +370,7 @@ entryless_close() {
     if ! is_worktree_top "$wt"; then
         fail "$wt is not the top of a linked worktree; nothing changed"
     fi
-    main_checkout=$(main_checkout_of "$wt") || exit 1
+    main_checkout=$(worktree_repo_root_of "$wt") || exit 1
 
     name=$(basename "$wt")
     workspace_ids=$(workspaces_on "$wt" "$name") || exit 1

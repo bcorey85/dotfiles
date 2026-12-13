@@ -1,5 +1,6 @@
 """Test helper: a suites-on-GitHub setting file in a temp folder, as a Source the toolkit reads in place of
 /etc/claude-toolkit/suites-on-github."""
+
 import os
 import pathlib
 import sys

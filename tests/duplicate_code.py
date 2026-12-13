@@ -7,6 +7,7 @@ token clone between two places.
   --root DIR                   the repo to check (default: the tree this file sits in)
 
 jscpd runs through npx at a pinned version. Without npx the clone check is skipped with a note, as run.sh skips ruff."""
+
 import argparse
 import ast
 import os
@@ -113,9 +114,22 @@ def jscpd_clones(root, selected=None):
 
     with tempfile.TemporaryDirectory() as report_dir:
         # --absolute: jscpd 5 writes names relative to a scan-dependent base, so ask for paths that need no base.
-        command = ["npx", "--yes", clone_pairs.JSCPD_PACKAGE, "--format", "python,bash", "--reporters", "json",
-                   "--output", report_dir, "--ignore", ",".join(GENERATED_HOOKS), "--silent", "--absolute",
-                   *scan_dirs(root)]
+        command = [
+            "npx",
+            "--yes",
+            clone_pairs.JSCPD_PACKAGE,
+            "--format",
+            "python,bash",
+            "--reporters",
+            "json",
+            "--output",
+            report_dir,
+            "--ignore",
+            ",".join(GENERATED_HOOKS),
+            "--silent",
+            "--absolute",
+            *scan_dirs(root),
+        ]
         subprocess.run(command, cwd=root, check=True, stdout=subprocess.DEVNULL)
         report_path = pathlib.Path(report_dir) / clone_pairs.REPORT_NAME
         pairs, note = clone_pairs.read_pairs(report_path)
@@ -144,8 +158,11 @@ def main():
     root = arguments.root.resolve()
     selected = {os.path.relpath(path.resolve(), root) for path in arguments.files}
 
-    repeats = [f"def {name} is defined in {', '.join(paths)}" for name, paths in same_name_functions(root).items()
-               if not selected or not selected.isdisjoint(paths)]
+    repeats = [
+        f"def {name} is defined in {', '.join(paths)}"
+        for name, paths in same_name_functions(root).items()
+        if not selected or not selected.isdisjoint(paths)
+    ]
 
     clones = jscpd_clones(root, selected)
     if clones is None:

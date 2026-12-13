@@ -9,8 +9,9 @@ import unittest
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
-module_spec = importlib.util.spec_from_file_location("change_added_ranges",
-                                                     toolkit_paths.LIB_DIR / "change_added_ranges.py")
+module_spec = importlib.util.spec_from_file_location(
+    "change_added_ranges", toolkit_paths.LIB_DIR / "change_added_ranges.py"
+)
 change_added_ranges = importlib.util.module_from_spec(module_spec)
 module_spec.loader.exec_module(change_added_ranges)
 

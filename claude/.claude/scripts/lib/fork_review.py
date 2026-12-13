@@ -3,9 +3,11 @@ before the phase ended with an explicit incomplete stop.
 
 `missing_review_reason` returns REASON with what is missing, or None; `review_gaps` returns the list of what is
 missing. A phase counts as reviewed on a finished review or an incomplete stop, read from the code-fork's own
-transcript; the last phase's work tree is read too. It fails open: a transcript that is missing, unreadable or
-another agent's is never judged. gates/turn_end_gate.py (SubagentStop) and code/coder_gate.py `hook` (SubagentHandback)
-call it, and neither checks the event name here."""
+transcript; the last phase's work tree is read too. It fails open on the transcript: one that is missing, unreadable
+or another agent's is never judged. It fails closed on a call of phase_start.py, plan_edit.py or full_check.py that
+cannot be read as bash: the phase is not reviewed. gates/turn_end_gate.py (SubagentStop) and code/coder_gate.py
+`hook` (SubagentHandback) call it, and neither checks the event name here."""
+
 import dataclasses
 import os
 import pathlib
@@ -18,10 +20,10 @@ import loop_transcript
 import plan_format
 import reviewed_tree
 import script_utils
-import shell_steps
 import source_paths
 import stored_result
 from agent_names import FORK_AGENT_TYPE, TEST_REVIEWER_AGENT_TYPE
+from bash_ast import read_command
 from code_run_names import (
     AFTER_CODER_VERB,
     FULL_CHECK_SCRIPT,
@@ -42,7 +44,8 @@ from code_run_names import (
     WAIT_SCRIPT,
     review_start_flags,
 )
-from shell_command_words import expand_assigned, script_call_arguments, variable_assignments, word_names_command
+from command_words import expand_assigned, variable_assignments, word_names_command
+from launched_command import placed_statements, script_call_arguments
 from stop_file_names import STOP_FILE
 
 # The first record of a code-fork is the skill text, which opens with the skill's base directory.
@@ -54,11 +57,13 @@ CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
 PHASE_COMPLETE = re.compile(r"\A\s*(Phase \S+ complete\b|All phases complete\b)")
 RESUME_LINE = re.compile(r"^To go on:\s*\S", re.M)
 
-REASON = ("This /code run dispatched a coder for a phase and shows neither a finished review of it nor an incomplete "
-          "stop. Finish step 4 of the /code skill: the review loop in `~/.claude/skills/_shared/review-loop.md`, then "
-          "step e's change-file check and tick. If the run must stop before the phase ends, write an incomplete stop "
-          f"to `<run folder>/{STOP_FILE}` with the Write tool: what stopped and why, then its `To go on:` line. A "
-          "phase-complete stop does not count without that review.")
+REASON = (
+    "This /code run dispatched a coder for a phase and shows neither a finished review of it nor an incomplete "
+    "stop. Finish step 4 of the /code skill: the review loop in `~/.claude/skills/_shared/review-loop.md`, then "
+    "step e's change-file check and tick. If the run must stop before the phase ends, write an incomplete stop "
+    f"to `<run folder>/{STOP_FILE}` with the Write tool: what stopped and why, then its `To go on:` line. A "
+    "phase-complete stop does not count without that review."
+)
 
 
 class Tick(NamedTuple):
@@ -77,6 +82,7 @@ class Segment:
     """One phase of the run. coder_line is the line of the first coder dispatch, None when the phase dispatched none.
     Every *_lines field holds transcript line numbers, oldest first. phase is the <N> of a `phase_start.py --phase`
     call, and repo the folder the phase's calls ran in."""
+
     coder_line: int | None = None
     review_start_lines: list = dataclasses.field(default_factory=list)
     review_wait_lines: list = dataclasses.field(default_factory=list)
@@ -87,10 +93,12 @@ class Segment:
     checks: list = dataclasses.field(default_factory=list)
     change_file_lines: list = dataclasses.field(default_factory=list)
     test_report_lines: list = dataclasses.field(default_factory=list)
+    unread_call_lines: list = dataclasses.field(default_factory=list)
 
 
 class Pending(NamedTuple):
     """A call whose result decides evidence: its segment and its kind."""
+
     segment: Segment
     kind: str
 
@@ -161,7 +169,7 @@ def option_value(words, option):
     for index in range(len(words) - 1, -1, -1):
         word = words[index]
         if word.startswith(joined_prefix):
-            return word[len(joined_prefix):]
+            return word[len(joined_prefix) :]
         if word == option:
             return words[index + 1] if index + 1 < len(words) else None
     return None
@@ -181,7 +189,8 @@ def placed_script_calls(command, cwd, script_name):
     expanded. The folder is None where the shell's folder is unknown."""
     assigned = variable_assignments(command)
     calls = []
-    placed = shell_steps.placed_commands(command, cwd or "/", skip_unread=True, on_unread=lambda _step: None)
+    parsed = read_command(command)
+    placed = placed_statements(parsed, cwd or "/", on_unread=lambda _reason: None)
     for placed_command in placed:
         folder = placed_command.directory
         known = {**assigned, "HOME": os.environ.get("HOME", "")}
@@ -190,9 +199,18 @@ def placed_script_calls(command, cwd, script_name):
         words = [expand_assigned(word, known) for word in placed_command.words]
         for index, word in enumerate(words):
             if word_names_command(word, script_name):
-                calls.append((words[index + 1:], folder))
+                calls.append((words[index + 1 :], folder))
                 break
     return calls
+
+
+def names_unread_script_call(command):
+    """Whether the command text cannot be read as bash and names a script whose calls place the phase (its start, its
+    tick, its targeted check). Such a call gives `placed_script_calls` nothing, so the phase's end is unknown."""
+    if read_command(command).readable:
+        return False
+    placing_scripts = (PHASE_START_SCRIPT, PLAN_EDIT_SCRIPT, FULL_CHECK_SCRIPT)
+    return any(script in command for script in placing_scripts)
 
 
 def full_output(record, preview):
@@ -258,6 +276,8 @@ class ForkReader:
         if starts_phase and segment_reviewed(self.segments[-1]):
             self.segments.append(Segment())
         segment = self.segments[-1]
+        if names_unread_script_call(command):
+            segment.unread_call_lines.append(line_number)
         for words, folder in placed_script_calls(command, cwd, PHASE_START_SCRIPT):
             segment.phase = phase_start_number(words) or segment.phase
             segment.repo = folder or segment.repo
@@ -428,8 +448,11 @@ def driver_reviewed(segment):
 
 def phase_ticks(segment):
     """The tick calls of the segment's phase after its first coder dispatch."""
-    return [tick for tick in segment.ticks
-            if tick.line > segment.coder_line and tick.phase is not None and tick.phase == segment.phase]
+    return [
+        tick
+        for tick in segment.ticks
+        if tick.line > segment.coder_line and tick.phase is not None and tick.phase == segment.phase
+    ]
 
 
 def phase_checks(segment):
@@ -450,6 +473,8 @@ def segment_reviewed(segment):
     """Whether a phase needs no review or got one, read from the transcript alone."""
     if segment.coder_line is None:
         return True
+    if after(segment.unread_call_lines, segment.coder_line):
+        return False
     if after(segment.stop_lines, segment.coder_line) or driver_reviewed(segment):
         return True
     return loop_finished(segment)
@@ -501,6 +526,11 @@ def last_segment_gaps(segment):
     """What keeps the last phase from counting as reviewed; empty when it is reviewed."""
     if segment.coder_line is None:
         return []
+    if after(segment.unread_call_lines, segment.coder_line):
+        return [
+            "a call of phase_start.py, plan_edit.py or full_check.py after the coder cannot be read as bash, so "
+            "the phase's end is unknown"
+        ]
     if after(segment.stop_lines, segment.coder_line) or driver_reviewed(segment):
         return []
     repo = script_utils.repo_root(segment.repo) if segment.repo else None

@@ -3,6 +3,7 @@
 A leading --resume resumes the session itself; the positional form still forks it. --headless leaves out the hunk
 pane and the console tab; without it the layout splits the claude pane and starts hunk-review-pane.
 """
+
 import os
 import pathlib
 import re
@@ -46,21 +47,23 @@ class HerdrDevTest(unittest.TestCase):
         env = {key: value for key, value in os.environ.items() if key != "TUIOS_SOCKET"}
         env.update(extra_env or {})
         if "TUIOS_SOCKET" in env:
-            write_stub(self.bin_dir / "tuios", """case "$1" in
+            write_stub(
+                self.bin_dir / "tuios",
+                """case "$1" in
     ls) echo '[]' ;;
     split-window) echo '{"window_id":"win2"}' ;;
-esac""")
+esac""",
+            )
         env["HOME"] = str(self.root)
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
         env["HERDR_API_LOG"] = str(self.root / "api-log")
-        return subprocess.run(["bash", str(HERDR_DEV), *args], env=env, capture_output=True, text=True,
-                              timeout=60)
+        return subprocess.run(["bash", str(HERDR_DEV), *args], env=env, capture_output=True, text=True, timeout=60)
 
     def typed_into_claude_pane(self):
         """The commands sent to pane p1, the claude pane."""
         lines = (self.root / "api-log").read_text().splitlines()
         prefix = CLAUDE_PANE_PREFIX
-        return [line[len(prefix):] for line in lines if line.startswith(prefix)]
+        return [line[len(prefix) :] for line in lines if line.startswith(prefix)]
 
     def test_resume_types_resume_without_fork(self):
         result = self.run_dev("--resume", str(self.worktree), "w1", "s1")
@@ -161,8 +164,9 @@ esac""")
         result = self.run_dev(str(self.worktree), "w1", "s1")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"tab create --workspace w1 --label console --cwd {self.worktree} --no-focus",
-                      self.layout_calls())
+        self.assertIn(
+            f"tab create --workspace w1 --label console --cwd {self.worktree} --no-focus", self.layout_calls()
+        )
 
     def test_headless_builds_no_console_tab(self):
         result = self.run_dev("--headless", str(self.worktree), "w1", "s1")

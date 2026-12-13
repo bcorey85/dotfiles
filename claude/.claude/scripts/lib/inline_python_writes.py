@@ -2,11 +2,12 @@
 from its syntax tree: `open(PATH, MODE)` with a writing mode, and `Path(PATH).write_text`, `.write_bytes` or
 `.open(MODE)`. PATH is a string literal, a name every assignment of which is one, or a function parameter every call
 of that function passes one for. Anything else names no path."""
+
 import ast
 import os
 
+import launched_command
 import python_calls
-import shell_command
 
 WRITING_MODE_LETTERS = "wax+"
 PATH_WRITE_METHODS = ("write_text", "write_bytes")
@@ -16,16 +17,16 @@ PATH_CONSTRUCTORS = ("Path", "PurePath", "PosixPath")
 def inline_code(operands, stdin_text):
     """The program text a `python` run with the words `operands` after its name executes inline: the `-c` code, or
     `stdin_text` when no script file or module is named. None when it runs a script file, a module or no code."""
-    rules = shell_command.INTERPRETER_FAMILIES["python"]
+    rules = launched_command.INTERPRETER_FAMILIES["python"]
     position = 0
     while position < len(operands):
         word = operands[position]
-        if word in shell_command.STDIN_PROGRAM_FILES:
+        if word in launched_command.STDIN_PROGRAM_FILES:
             return stdin_text
         if not word.startswith("-") or word in rules["no_stdin_code_flags"] or word.startswith("-m"):
             return None
-        if shell_command.is_inline_code_option(word, rules):
-            attached = shell_command.attached_inline_code(word, rules)
+        if launched_command.is_inline_code_option(word, rules):
+            attached = launched_command.attached_inline_code(word, rules)
             if attached:
                 return attached
             return operands[position + 1] if position + 1 < len(operands) else None
@@ -58,8 +59,11 @@ def _parameter_literals(tree, function, names):
     # {parameter: [the literal each call of `function` passes for it]}; a parameter some call passes anything else
     # for, or leaves out, is left out.
     parameters = [argument.arg for argument in function.args.args]
-    calls = [node for node in ast.walk(tree)
-             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == function.name]
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == function.name
+    ]
     literals = {}
     for position, parameter in enumerate(parameters):
         passed = []

@@ -22,9 +22,16 @@ TEMPLATE = pathlib.Path(os.environ.get("ADR_TEMPLATE") or CLAUDE_DIR / "skills" 
 # adr_flow reads the ticket-key grammar from plan_format, which imports these.
 LIB_DIR = SCRIPT_UTILS.parent
 PLAN_FORMAT_FILES = (
-    "plan_format.py", "plan_sections.py", "plan_criteria.py",
-    "script_core.py", "script_state_io.py", "source_text.py", "ask_outcome_words.py", "message_text.py",
-    "session_registry.py", "process_group.py",
+    "plan_format.py",
+    "plan_sections.py",
+    "plan_criteria.py",
+    "script_core.py",
+    "script_state_io.py",
+    "source_text.py",
+    "ask_outcome_words.py",
+    "message_text.py",
+    "session_registry.py",
+    "process_group.py",
 )
 PLANS = "docs/plans"
 DECISIONS = "docs/decisions"
@@ -43,6 +50,7 @@ def install_into_home(home):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source, target)
     return installed
+
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -929,8 +937,15 @@ class AdrFlowTest(unittest.TestCase):
                 self.assertIn("unfilled placeholder", result.stdout)
 
     def test_check_accepts_real_links_checkboxes_and_tokens_in_code(self):
-        for line in ("[doc](https://x.example)", "[a](docs/a.md)", "[b](file.md)", "[c](#anchor)", "- [x] done",
-                     "- [ ] todo", "write `ABC-XXX` as the key"):
+        for line in (
+            "[doc](https://x.example)",
+            "[a](docs/a.md)",
+            "[b](file.md)",
+            "[c](#anchor)",
+            "- [x] done",
+            "- [ ] todo",
+            "write `ABC-XXX` as the key",
+        ):
             with self.subTest(line=line):
                 body = GOOD_ADR.replace("## Decision\n\nLine one.", f"## Decision\n\nLine one.\n\n{line}")
 
@@ -1171,10 +1186,22 @@ class AdrFlowTest(unittest.TestCase):
     def test_finish_deletes_dir_with_eng_spec_shard_files(self):
         task_dir = self.make_task_dir()
         shapes = (
-            "review-shard-A.md", "review-shard-B.md", "review-shard-seam.md", "spec-review-shard-a.md",
-            "spec-review-shard-b.md", "plan-review-shard-a.md", "plan-review-shard-b.md", "plan-review-round1.md",
-            "01-leak-check.md", "04-exploration.md", "05-plan-review-r1.md", "05-plan-review-r12.md",
-            "acceptance-criteria.md", "06-backend-plan.md", "07-frontend-plan.md", "review-round1-shard-a.md",
+            "review-shard-A.md",
+            "review-shard-B.md",
+            "review-shard-seam.md",
+            "spec-review-shard-a.md",
+            "spec-review-shard-b.md",
+            "plan-review-shard-a.md",
+            "plan-review-shard-b.md",
+            "plan-review-round1.md",
+            "01-leak-check.md",
+            "04-exploration.md",
+            "05-plan-review-r1.md",
+            "05-plan-review-r12.md",
+            "acceptance-criteria.md",
+            "06-backend-plan.md",
+            "07-frontend-plan.md",
+            "review-round1-shard-a.md",
             "review-round12-shard-seam.md",
         )
         for name in shapes:
@@ -1187,8 +1214,17 @@ class AdrFlowTest(unittest.TestCase):
         self.assertFalse((self.repo / task_dir).exists())
 
     def test_refuses_hand_written_names_that_only_look_like_plan_files(self):
-        for name in ("plan.md", "slices.md", "04-acceptance-criteria.md", "plan-review-shard-.md", "review-shard-1.md",
-                     "backend-plan.md", "06-api-plan.md", "review-round-shard-a.md", "review-round1-shard-.md"):
+        for name in (
+            "plan.md",
+            "slices.md",
+            "04-acceptance-criteria.md",
+            "plan-review-shard-.md",
+            "review-shard-1.md",
+            "backend-plan.md",
+            "06-api-plan.md",
+            "review-round-shard-a.md",
+            "review-round1-shard-.md",
+        ):
             with self.subTest(name=name):
                 task_dir = self.make_task_dir(f"LED-5-{name.split('.')[0]}")
                 self.write(f"{task_dir}/{name}", "mine\n")
@@ -1536,8 +1572,15 @@ class AdrFlowTest(unittest.TestCase):
         self.make_task_dir()
         self.write(f"{DECISIONS}/keep.md", "keep\n")
 
-        paths = (DECISIONS, f"{PLANS}/LED-5-yield-view/sub", PLANS, ".", "docs", f"{PLANS}/../decisions",
-                 f"{PLANS}/LED-5-yield-view/..")
+        paths = (
+            DECISIONS,
+            f"{PLANS}/LED-5-yield-view/sub",
+            PLANS,
+            ".",
+            "docs",
+            f"{PLANS}/../decisions",
+            f"{PLANS}/LED-5-yield-view/..",
+        )
         for path in paths:
             with self.subTest(path=path):
                 self.assert_refused(path, "not exactly one slug")

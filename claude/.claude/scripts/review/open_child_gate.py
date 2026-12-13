@@ -20,6 +20,7 @@ Hook JSON on stdin; a deny decision JSON on stdout; exit 0. Any parse failure pa
 stderr: this gate adds a check, it must never stop an agent on its own error. A child dispatched in the foreground has
 no dispatch notice, so it is never counted.
 """
+
 import json
 import os
 import pathlib

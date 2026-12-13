@@ -7,8 +7,12 @@ include = [
     "scripts/.local/lib/*.py",
     "tests/scripts/**/*.py",
     "tests/duplicate_code.py",
+    "tests/test_quality.py",
+    "tests/toolkit_lint.py",
 ]
 extend-exclude = ["claude/.claude/skills/synced", "claude/.claude/skills/herdr", "claude/.claude/skills/tuios"]
+
+[format]
 
 [lint]
 select = ["E", "W", "F", "I", "N", "B", "UP", "SIM", "C4", "RUF"]
@@ -37,7 +41,6 @@ max-complexity = 10
 # The lib folder comes from an environment variable that can point at another copy, so sys.path is set after the
 # assignment that reads it and the import that follows cannot sit at the top.
 "tests/scripts/test_masked_commit_pipelines.py" = ["E402"]
-"tests/scripts/test_shell_pipelines.py" = ["E402"]
 # The scripts folders go on sys.path first, so the review_loop_plan import that follows cannot sit at the top.
 "tests/scripts/test_change_size_bar.py" = ["E402"]
 # The scripts folders go on sys.path first, so the merge_gate_paths and script_utils imports that follow
@@ -46,10 +49,6 @@ max-complexity = 10
 "tests/scripts/merge_gate_test_support.py" = ["E402"]
 "tests/scripts/test_merge_gate.py" = ["E402"]
 "tests/scripts/test_merge_gate_revert.py" = ["E402"]
-"tests/scripts/test_shell_command.py" = ["E402"]
-"tests/scripts/test_shell_expansion.py" = ["E402"]
-"tests/scripts/test_shell_command_words.py" = ["E402"]
-"tests/scripts/test_shell_quoting.py" = ["E402"]
 "tests/scripts/test_git_alias_commits.py" = ["E402"]
 # script_utils re-exports script_core and script_state_io names for its callers; its import list is that surface, and
 # F401's fix would delete it.

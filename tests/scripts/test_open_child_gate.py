@@ -13,8 +13,12 @@ ASYNC_RESULT = "Async agent launched successfully.\nagentId: a7bf12f9c51bc4875 (
 
 
 def launch(tool_use_id, subagent_type="spec-research"):
-    block = {"type": "tool_use", "id": tool_use_id, "name": "Agent",
-             "input": {"subagent_type": subagent_type, "prompt": "go", "run_in_background": True}}
+    block = {
+        "type": "tool_use",
+        "id": tool_use_id,
+        "name": "Agent",
+        "input": {"subagent_type": subagent_type, "prompt": "go", "run_in_background": True},
+    }
     return {"type": "assistant", "message": {"role": "assistant", "content": [block]}}
 
 
@@ -39,12 +43,24 @@ class OpenChildGateTest(unittest.TestCase):
         with open(self.transcript, "w", encoding="utf-8") as fh:
             for record in records:
                 fh.write(json.dumps(record) + "\n")
-        hook = {"hook_event_name": "PreToolUse", "tool_name": "SubagentHandback", "agent_type": agent_type,
-                "agent_transcript_path": self.transcript, "session_id": "s1", "agent_id": "researcher-1",
-                "tool_input": {"message": "done"}}
+        hook = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "SubagentHandback",
+            "agent_type": agent_type,
+            "agent_transcript_path": self.transcript,
+            "session_id": "s1",
+            "agent_id": "researcher-1",
+            "tool_input": {"message": "done"},
+        }
         hook.update(extra)
-        proc = subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(hook), capture_output=True,
-                              text=True, check=True, env=self.env)
+        proc = subprocess.run(
+            [sys.executable, "-B", SCRIPT],
+            input=json.dumps(hook),
+            capture_output=True,
+            text=True,
+            check=True,
+            env=self.env,
+        )
         return proc
 
     def assert_denied(self, proc):
@@ -132,22 +148,42 @@ class OpenChildGateTest(unittest.TestCase):
         self.assert_fork_denied(self.fork_hand_back(records), "a7bf12f9c51bc4875")
         self.assertEqual(self.fork_hand_back(records).stdout, "")
 
-        second_result = {"type": "user", "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": "toolu_d",
-             "content": [{"type": "text", "text": "Async agent launched successfully.\nagentId: a0000000000000002"}]}]}}
+        second_result = {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": "toolu_d",
+                        "content": [
+                            {"type": "text", "text": "Async agent launched successfully.\nagentId: a0000000000000002"}
+                        ],
+                    }
+                ],
+            },
+        }
         records += [launch("toolu_d", subagent_type="coder"), second_result]
 
         self.assert_fork_denied(self.fork_hand_back(records), "a0000000000000002")
 
     def skill_records(self, forked=True):
         call = {"type": "tool_use", "id": "toolu_s", "name": "Skill", "input": {"skill": "review"}}
-        text = ('Skill "review" launched (forked execution, running in the background)...' if forked
-                else "Launching skill: review")
+        text = (
+            'Skill "review" launched (forked execution, running in the background)...'
+            if forked
+            else "Launching skill: review"
+        )
         result = {"type": "tool_result", "tool_use_id": "toolu_s", "content": [{"type": "text", "text": text}]}
         record = {"type": "user", "message": {"role": "user", "content": [result]}}
         if forked:
-            record["toolUseResult"] = {"success": True, "commandName": "review", "status": "forked",
-                                       "background": True, "agentId": "a5c0de0000000000f"}
+            record["toolUseResult"] = {
+                "success": True,
+                "commandName": "review",
+                "status": "forked",
+                "background": True,
+                "agentId": "a5c0de0000000000f",
+            }
         return [{"type": "assistant", "message": {"role": "assistant", "content": [call]}}, record]
 
     def test_code_fork_hand_back_while_its_skill_fork_runs_is_denied(self):
@@ -225,10 +261,20 @@ class OpenChildGateTest(unittest.TestCase):
         with open(child_log, "w", encoding="utf-8") as fh:
             for record in (launch("toolu_r"), launch_result("toolu_r")):
                 fh.write(json.dumps(record) + "\n")
-        hook = {"agent_type": "goal-blind-researcher", "agent_id": "abc", "session_id": "s1",
-                "transcript_path": session + ".jsonl"}
-        proc = subprocess.run([sys.executable, "-B", SCRIPT], input=json.dumps(hook), capture_output=True,
-                              text=True, check=True, env=self.env)
+        hook = {
+            "agent_type": "goal-blind-researcher",
+            "agent_id": "abc",
+            "session_id": "s1",
+            "transcript_path": session + ".jsonl",
+        }
+        proc = subprocess.run(
+            [sys.executable, "-B", SCRIPT],
+            input=json.dumps(hook),
+            capture_output=True,
+            text=True,
+            check=True,
+            env=self.env,
+        )
         self.assert_denied(proc)
 
     def test_unreadable_transcript_passes_and_says_why(self):

@@ -1,6 +1,7 @@
 """Checks for lib/calibration_lock.py, the owner of the calibration and mutation lock format.
 
 Set CALIBRATION_LOCK_MODULE to run against another copy of the module."""
+
 import importlib.util
 import os
 import pathlib
@@ -89,14 +90,26 @@ class LockIsLiveTest(unittest.TestCase):
             ("exactly at the timeout", (at_timeout, ""), {}, True),
             ("a second past the timeout", (past_timeout, ""), {}, False),
             ("unparseable stamp", ("not a time", ""), {}, False),
-            ("calibrate lock of the caller's session", (young, mine), {"writer": "calibrate", "session_pid": mine},
-             False),
+            (
+                "calibrate lock of the caller's session",
+                (young, mine),
+                {"writer": "calibrate", "session_pid": mine},
+                False,
+            ),
             ("calibrate lock with no session pid", (young, mine), {"writer": "calibrate", "session_pid": ""}, True),
-            ("calibrate lock with no owner and no session pid", (young, ""),
-             {"writer": "calibrate", "session_pid": ""}, True),
+            (
+                "calibrate lock with no owner and no session pid",
+                (young, ""),
+                {"writer": "calibrate", "session_pid": ""},
+                True,
+            ),
             ("calibrate lock of another session", (young, mine), {"writer": "calibrate", "session_pid": "1"}, True),
-            ("mutation-tester lock of the caller's session", (young, mine),
-             {"writer": "mutation-tester", "session_pid": mine}, True),
+            (
+                "mutation-tester lock of the caller's session",
+                (young, mine),
+                {"writer": "mutation-tester", "session_pid": mine},
+                True,
+            ),
         ]
         for name, positional, keywords, expected in cases:
             with self.subTest(name):

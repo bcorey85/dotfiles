@@ -30,8 +30,9 @@ class QuestionsCheckTest(unittest.TestCase):
 
     def check(self, text):
         self.questions_file.write_text(text)
-        return subprocess.run([sys.executable, str(SCRIPT), "check", str(self.questions_file)],
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "check", str(self.questions_file)], capture_output=True, text=True
+        )
 
     def assert_fails_with(self, text, expected):
         finished = self.check(text)

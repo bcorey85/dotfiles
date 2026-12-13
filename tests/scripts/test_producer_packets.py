@@ -6,6 +6,7 @@ its format breaks a test here, where a hand-written input would still pass.
 
 run: python3 tests/scripts/test_producer_packets.py
 """
+
 import pathlib
 import sys
 import unittest
@@ -52,14 +53,19 @@ class CoderReportTest(unittest.TestCase):
 
     def test_the_behavior_line_is_read_and_none_is_dropped(self):
         behavior = coder_report.behavior_lines(captured("coder-behavior"))
-        self.assertEqual(behavior, ["Finalizing an invoice returns its detail without a second database read of the "
-                                    "lines inside the transaction."])
+        self.assertEqual(
+            behavior,
+            [
+                "Finalizing an invoice returns its detail without a second database read of the "
+                "lines inside the transaction."
+            ],
+        )
         self.assertEqual(coder_report.behavior_lines(captured("coder-plan-impact")), [])
 
     def test_the_why_line_is_grouped_by_file_with_its_line_range(self):
         grouped = coder_report.why_by_file(captured("coder-why"))
         self.assertEqual(len(grouped), 1)
-        (path, notes), = grouped.items()
+        ((path, notes),) = grouped.items()
         self.assertTrue(path.endswith("spec.md"), path)
         self.assertEqual(notes[0]["lines"], "2497-2519")
         self.assertTrue(notes[0]["note"])

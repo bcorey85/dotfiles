@@ -1,6 +1,7 @@
 """Checks for deferred_push_check.py, the PreToolUse hook that lists a branch's unchanged deferred bug findings.
 
 Set DEFERRED_PUSH_CHECK_SCRIPT to run against another copy, such as a staged one."""
+
 import json
 import os
 import pathlib
@@ -11,8 +12,9 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("DEFERRED_PUSH_CHECK_SCRIPT")
-                      or toolkit_paths.REVIEW_DIR / "deferred_push_check.py")
+SCRIPT = pathlib.Path(
+    os.environ.get("DEFERRED_PUSH_CHECK_SCRIPT") or toolkit_paths.REVIEW_DIR / "deferred_push_check.py"
+)
 REPO = "shop-api"
 BRANCH = "feat"
 FILE = "app.py"
@@ -62,9 +64,20 @@ class DeferredPushCheckTest(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def finding(self, **overrides):
-        row = {"date": FINDING_DATE, "kind": "finding", "repo": REPO, "branch": BRANCH, "dirty": "0",
-               "gate": "code-reviewer", "class": "bug", "file": FILE, "line": 30, "actioned": "deferred",
-               "desc": "off by one in the total", "finding_id": "f1"}
+        row = {
+            "date": FINDING_DATE,
+            "kind": "finding",
+            "repo": REPO,
+            "branch": BRANCH,
+            "dirty": "0",
+            "gate": "code-reviewer",
+            "class": "bug",
+            "file": FILE,
+            "line": 30,
+            "actioned": "deferred",
+            "desc": "off by one in the total",
+            "finding_id": "f1",
+        }
         row.update(overrides)
         return row
 
@@ -129,29 +142,41 @@ class DeferredPushCheckTest(unittest.TestCase):
         fix = {"head": head, "session": "s1", "finding_id": "f2", "actioned": "fixed", "date": later}
         hidden = {
             "fixed later at the same place": (
-                self.finding(head=head, session="s1", finding_id="f1"), self.finding(**{**fix, "file": "./app.py"})),
-            "fixed in a later iter": (
-                self.finding(head=head, session="s1", iter=1), self.finding(**fix, iter=2)),
+                self.finding(head=head, session="s1", finding_id="f1"),
+                self.finding(**{**fix, "file": "./app.py"}),
+            ),
+            "fixed in a later iter": (self.finding(head=head, session="s1", iter=1), self.finding(**fix, iter=2)),
             "fixed in a later review run with a smaller iter": (
-                self.finding(head=head, session="s1", iter=3), self.finding(**fix, iter=1)),
+                self.finding(head=head, session="s1", iter=3),
+                self.finding(**fix, iter=1),
+            ),
         }
         kept = {
             "a different finding fixed in the same pass": (
                 self.finding(head=head, session="s1", iter=1),
-                self.finding(**{**fix, "iter": 1, "date": "2026-01-02T00:00:30Z"})),
+                self.finding(**{**fix, "iter": 1, "date": "2026-01-02T00:00:30Z"}),
+            ),
             "a different finding fixed with the same date": (
                 self.finding(head=head, session="s1", iter=1),
-                self.finding(**{**fix, "finding_id": "f3", "date": FINDING_DATE})),
+                self.finding(**{**fix, "finding_id": "f3", "date": FINDING_DATE}),
+            ),
             "rows without a session never match": (
-                self.finding(head=head), self.finding(head=head, finding_id="f2", actioned="fixed", date=later)),
+                self.finding(head=head),
+                self.finding(head=head, finding_id="f2", actioned="fixed", date=later),
+            ),
             "a fixed row from another session": (
-                self.finding(head=head, session="s1"), self.finding(**{**fix, "session": "s2"})),
-            "a fixed row on another line": (
-                self.finding(head=head, session="s1"), self.finding(**fix, line=31)),
+                self.finding(head=head, session="s1"),
+                self.finding(**{**fix, "session": "s2"}),
+            ),
+            "a fixed row on another line": (self.finding(head=head, session="s1"), self.finding(**fix, line=31)),
             "a fixed row in another file": (
-                self.finding(head=head, session="s1"), self.finding(**fix, file="other.py")),
+                self.finding(head=head, session="s1"),
+                self.finding(**fix, file="other.py"),
+            ),
             "a fixed row dated before the deferral": (
-                self.finding(head=head, session="s1"), self.finding(**{**fix, "date": "2026-01-01T23:00:00Z"})),
+                self.finding(head=head, session="s1"),
+                self.finding(**{**fix, "date": "2026-01-01T23:00:00Z"}),
+            ),
         }
 
         for name, (deferred, fixed) in hidden.items():

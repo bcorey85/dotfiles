@@ -2,6 +2,7 @@
 its only writer; every other module reads it through `load_moments`. It is the one state file of a run that holds
 transcript text (the moments' quotes, and the call targets in mechanical lines). Standard library, `read_run_store`
 and `script_utils`."""
+
 import collections
 import os
 from typing import NamedTuple
@@ -16,8 +17,10 @@ MECHANICAL_RECORD = "mechanical"
 FILE_MODE = 0o600
 INPUT_KEYS = ("kind", "file", "page", "row", "times", "target", "what", "quote")
 TEXT_KEYS = tuple(key for key in INPUT_KEYS if key not in ("page", "row"))
-INPUT_FORM = (f"one JSON object per line with exactly the keys {', '.join(INPUT_KEYS)} "
-              "(page an integer of 1 or more, or null; row an integer or null; the rest non-empty text)")
+INPUT_FORM = (
+    f"one JSON object per line with exactly the keys {', '.join(INPUT_KEYS)} "
+    "(page an integer of 1 or more, or null; row an integer or null; the rest non-empty text)"
+)
 ROW_FORM = "a `moment`, `done` or `mechanical` record with exactly its keys"
 RECORD_KEYS = {
     MOMENT_RECORD: {"record", "group", *INPUT_KEYS},
@@ -32,6 +35,7 @@ class MomentsError(read_run_store.RunStoreError):
 
 class SaveResult(NamedTuple):
     """What `save_group` did: moments written, moments already saved, and the group's moment count after the save."""
+
     saved: int
     already_saved: int
     group_total: int

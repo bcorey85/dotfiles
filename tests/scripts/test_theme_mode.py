@@ -1,4 +1,5 @@
 """Tests for theme-mode, hunk-notes, hunk-untracked-flag, and hunk-theme-leaks."""
+
 import json
 import os
 import pathlib

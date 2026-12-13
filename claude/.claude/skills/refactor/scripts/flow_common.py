@@ -1,6 +1,7 @@
 """What the refactor flow's modes share: RefactorFlowError and the base-error types, git calls, the base and merge
 base, the target file listing, the line count of what a finder reads and the `Run row:` line each prep verb prints.
 `refactor_flow` and `simplify_flow` import from here, so neither imports the other."""
+
 import functools
 import os
 import re

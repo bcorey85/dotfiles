@@ -16,7 +16,8 @@ PRE_COMMIT_CONFIG = ".pre-commit-config.yaml"
 PRE_COMMIT_REPO_LINE = re.compile(r"^[ \t]*-[ \t]+repo:[ \t]*(.*)$")
 _RUFF_HOOK_ID_ALTERNATION = "|".join(re.escape(hook_id) for hook_id in RUFF_HOOK_IDS)
 PRE_COMMIT_RUFF_HOOK = re.compile(
-    rf"""^[ \t]*-?[ \t]*id:[ \t]*['"]?({_RUFF_HOOK_ID_ALTERNATION})['"]?(?:[ \t]+#.*)?[ \t\r]*$""")
+    rf"""^[ \t]*-?[ \t]*id:[ \t]*['"]?({_RUFF_HOOK_ID_ALTERNATION})['"]?(?:[ \t]+#.*)?[ \t\r]*$"""
+)
 # A line that ends the entry of the ruff hook above it: a list item that starts with a key (`- name:`, `- repo:`),
 # any `id:` line, or a key at column 0.
 PRE_COMMIT_ENTRY_START = re.compile(r"^(?:[ \t]*-[ \t]+[\w-]+:|[ \t]*id:|[^\s#])")
@@ -151,8 +152,11 @@ def exclude_value(lines, index):
 def note_unread_exclude(index):
     """Says on stderr that the `exclude:` value on line `index` (from 0) of the pre-commit config was not read, so
     it excludes no file."""
-    print(f"format_files: {PRE_COMMIT_CONFIG}:{index + 1}: exclude value not read "
-          "(expected a one-line regex or a | or > block)", file=sys.stderr)
+    print(
+        f"format_files: {PRE_COMMIT_CONFIG}:{index + 1}: exclude value not read "
+        "(expected a one-line regex or a | or > block)",
+        file=sys.stderr,
+    )
 
 
 def top_level_exclude(config_text):

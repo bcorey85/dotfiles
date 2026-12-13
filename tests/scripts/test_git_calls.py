@@ -1,4 +1,5 @@
 """Checks for git_calls.py: which `cd` of a command the gate does not follow."""
+
 import sys
 import unittest
 
@@ -12,13 +13,32 @@ from git_calls import git_calls, has_conditional_cd, has_unfollowed_directory_mo
 class HasConditionalCdTest(unittest.TestCase):
     def test_a_cd_that_may_not_run_or_runs_in_a_subshell_is_conditional(self):
         cases = (
-            "false || cd /x && git commit", "git status && cd /x", "a || b && cd /x", "cd /x | cat", "ls | cd /x",
-            "cd /x &", "ls & cd /x", "cd /x && git commit &", "ls |& cd /x", "cd /x |& cat",
-            "if cd /x; then git commit; fi", "if x; then cd /x; fi", "for d in a b; do cd $d; done",
-            "while true; do cd /x; done", "case $x in a) cd /x;; esac", "case $x in a) ls;; b) cd /x;; esac",
-            "ls &&\ncd /x", "a ||\ncd /x", "ls && # note\ncd /x", "ls || # note\ncd /x",
-            "for d in a; do echo x cd; done", "ls |& # c\ncd /x", "cd /x & ls",
-            "ls && \\\ncd /x", "ls || \\\ncd /x", "ls &&\n(cd /x && git commit)",
+            "false || cd /x && git commit",
+            "git status && cd /x",
+            "a || b && cd /x",
+            "cd /x | cat",
+            "ls | cd /x",
+            "cd /x &",
+            "ls & cd /x",
+            "cd /x && git commit &",
+            "ls |& cd /x",
+            "cd /x |& cat",
+            "if cd /x; then git commit; fi",
+            "if x; then cd /x; fi",
+            "for d in a b; do cd $d; done",
+            "while true; do cd /x; done",
+            "case $x in a) cd /x;; esac",
+            "case $x in a) ls;; b) cd /x;; esac",
+            "ls &&\ncd /x",
+            "a ||\ncd /x",
+            "ls && # note\ncd /x",
+            "ls || # note\ncd /x",
+            "for d in a; do echo x cd; done",
+            "ls |& # c\ncd /x",
+            "cd /x & ls",
+            "ls && \\\ncd /x",
+            "ls || \\\ncd /x",
+            "ls &&\n(cd /x && git commit)",
         )
         for command in cases:
             with self.subTest(command=command):
@@ -26,9 +46,19 @@ class HasConditionalCdTest(unittest.TestCase):
 
     def test_a_cd_that_always_runs_in_the_shell_is_not_conditional(self):
         cases = (
-            "cd /x && git commit", "cd /x; git commit", "cd /x\ngit commit", "cd /x && cd y && git commit",
-            "ls; cd /x", "ls\ncd /x", "a || b; cd /x", "echo 'a || cd /x'", "echo cd && ls", "cd /x &&\ngit commit",
-            "if x; then ls; fi; cd /x", "for d in a; do ls; done; cd /x", "case $x in a) ls;; esac; cd /x",
+            "cd /x && git commit",
+            "cd /x; git commit",
+            "cd /x\ngit commit",
+            "cd /x && cd y && git commit",
+            "ls; cd /x",
+            "ls\ncd /x",
+            "a || b; cd /x",
+            "echo 'a || cd /x'",
+            "echo cd && ls",
+            "cd /x &&\ngit commit",
+            "if x; then ls; fi; cd /x",
+            "for d in a; do ls; done; cd /x",
+            "case $x in a) ls;; esac; cd /x",
             "git commit -F - <<'EOF'\nfix: x\n\nif the user runs cd here it breaks\nEOF",
             "cd /r && git commit -F - <<'EOF'\nfor every case\nEOF\ncd /r && git push",
             "cat <<EOF > /tmp/x\nwhile true\nEOF\ncd /r && git commit -m x",

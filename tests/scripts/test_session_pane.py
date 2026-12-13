@@ -2,6 +2,7 @@
 
 Checks the name it prints and the exit code for each way the sender is, or is not, found.
 """
+
 import json
 import os
 import pathlib
@@ -114,11 +115,13 @@ class SessionPaneSenderTest(SessionPaneTestCase):
                 self.assertIn("herdr-api pane current", result["reason"])
 
 
-AGENT_LIST = ('{"result":{"agents":['
-              '{"agent":"claude","pane_id":"w1:p1","cwd":"%(wt)s","agent_session":{"value":"s-one"}},'
-              '{"agent":"claude","pane_id":"w1:p2","cwd":"%(wt)s/deeper","agent_session":{"value":"s-two"}},'
-              '{"agent":"claude","pane_id":"w1:p3","cwd":"%(solo)s","agent_session":{"value":"s-three"}},'
-              '{"agent":"shell","pane_id":"w1:p4","cwd":"%(solo)s","agent_session":{"value":"s-four"}}]}}')
+AGENT_LIST = (
+    '{"result":{"agents":['
+    '{"agent":"claude","pane_id":"w1:p1","cwd":"%(wt)s","agent_session":{"value":"s-one"}},'
+    '{"agent":"claude","pane_id":"w1:p2","cwd":"%(wt)s/deeper","agent_session":{"value":"s-two"}},'
+    '{"agent":"claude","pane_id":"w1:p3","cwd":"%(solo)s","agent_session":{"value":"s-three"}},'
+    '{"agent":"shell","pane_id":"w1:p4","cwd":"%(solo)s","agent_session":{"value":"s-four"}}]}}'
+)
 
 
 class SessionPaneResolveTest(SessionPaneTestCase):
@@ -133,8 +136,9 @@ class SessionPaneResolveTest(SessionPaneTestCase):
 
     def run_resolve(self, arg, cwd=None):
         env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.config_dir), PATH=f"{self.bin_dir}:{os.environ['PATH']}")
-        return subprocess.run(["python3", str(SESSION_PANE), "resolve", arg], env=env, capture_output=True,
-                              text=True, cwd=cwd)
+        return subprocess.run(
+            ["python3", str(SESSION_PANE), "resolve", arg], env=env, capture_output=True, text=True, cwd=cwd
+        )
 
     def test_a_bare_name_that_is_also_a_directory_in_the_cwd_resolves_as_a_session_name(self):
         self.register_session("s-three", "lane-three")
@@ -233,8 +237,9 @@ class SessionPaneAgentsInTest(SessionPaneTestCase):
 
     def run_agents_in(self, *words):
         env = dict(os.environ, PATH=f"{self.bin_dir}:{os.environ['PATH']}")
-        return subprocess.run(["python3", str(SESSION_PANE), "agents-in", *words], env=env, capture_output=True,
-                              text=True)
+        return subprocess.run(
+            ["python3", str(SESSION_PANE), "agents-in", *words], env=env, capture_output=True, text=True
+        )
 
     def test_every_agent_inside_the_folder_is_listed_links_followed_and_siblings_and_empty_cwds_left_out(self):
         finished = self.run_agents_in(str(self.folder))

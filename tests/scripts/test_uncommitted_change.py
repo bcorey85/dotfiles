@@ -1,4 +1,5 @@
 """Checks for the uncommitted change of a repo, read from git."""
+
 import importlib.util
 import os
 import pathlib
@@ -16,8 +17,13 @@ module_spec = importlib.util.spec_from_file_location("uncommitted_change", MODUL
 uncommitted_change = importlib.util.module_from_spec(module_spec)
 module_spec.loader.exec_module(uncommitted_change)
 
-GIT_ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@t"}
+GIT_ENV = {
+    **os.environ,
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+}
 
 
 class UncommittedChangeTest(unittest.TestCase):
@@ -48,8 +54,10 @@ class UncommittedChangeTest(unittest.TestCase):
         (self.repo / "a.txt").write_text("1\nTWO\n3\n4\n5\n6\n7\n8\nNINE\nTEN\n")
         (self.repo / "gone.txt").unlink()
         (self.repo / "new.txt").write_text("n\n")
-        self.assertEqual(uncommitted_change.hunk_lines(self.repo),
-                         ["a.txt:2", "a.txt:9-10", "gone.txt (deleted)", "new.txt (untracked)"])
+        self.assertEqual(
+            uncommitted_change.hunk_lines(self.repo),
+            ["a.txt:2", "a.txt:9-10", "gone.txt (deleted)", "new.txt (untracked)"],
+        )
 
     def test_a_binary_rewrite_a_mode_change_and_a_rename_each_get_a_changed_line(self):
         (self.repo / "bin.dat").write_bytes(b"\0\1\2")
@@ -60,8 +68,9 @@ class UncommittedChangeTest(unittest.TestCase):
         (self.repo / "bin.dat").write_bytes(b"\0\3\4\5")
         (self.repo / "s.sh").chmod(0o755)
         self.git("mv", "t.txt", "r.txt")
-        self.assertEqual(uncommitted_change.hunk_lines(self.repo),
-                         ["bin.dat (changed)", "r.txt (changed)", "s.sh (changed)"])
+        self.assertEqual(
+            uncommitted_change.hunk_lines(self.repo), ["bin.dat (changed)", "r.txt (changed)", "s.sh (changed)"]
+        )
 
     def test_a_staged_new_file_gets_a_range_line_and_no_dev_null_line(self):
         (self.repo / "added.txt").write_text("a\nb\n")
@@ -83,9 +92,11 @@ class UncommittedChangeTest(unittest.TestCase):
         self.assertEqual(uncommitted_change.hunk_lines(sub), ["inner.txt:2"])
 
     def test_raw_entries_sort_into_changed_deleted_and_submodule_paths(self):
-        raw = (":160000 160000 aaa bbb M\0sub\0:100644 100644 aaa bbb M\0a.txt\0"
-               ":100644 100644 aaa bbb R100\0old.txt\0new.txt\0:100644 000000 aaa 000 D\0gone.txt\0"
-               ":100644 100644 aaa bbb C75\0src.txt\0copy.txt\0:160000 000000 aaa 000 D\0oldsub\0")
+        raw = (
+            ":160000 160000 aaa bbb M\0sub\0:100644 100644 aaa bbb M\0a.txt\0"
+            ":100644 100644 aaa bbb R100\0old.txt\0new.txt\0:100644 000000 aaa 000 D\0gone.txt\0"
+            ":100644 100644 aaa bbb C75\0src.txt\0copy.txt\0:160000 000000 aaa 000 D\0oldsub\0"
+        )
 
         changes = uncommitted_change.parse_raw_changes(raw)
 
@@ -100,13 +111,13 @@ class UncommittedChangeTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=sub_source, env=GIT_ENV, check=True, capture_output=True)
         (sub_source / "f.txt").write_text("1\n")
         subprocess.run(["git", "add", "."], cwd=sub_source, env=GIT_ENV, check=True, capture_output=True)
-        subprocess.run(["git", "commit", "-q", "-m", "s"], cwd=sub_source, env=GIT_ENV, check=True,
-                       capture_output=True)
+        subprocess.run(["git", "commit", "-q", "-m", "s"], cwd=sub_source, env=GIT_ENV, check=True, capture_output=True)
         self.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub_source), "sub")
         self.git("commit", "-q", "-m", "add sub")
         (self.repo / "sub" / "f.txt").write_text("2\n")
-        subprocess.run(["git", "commit", "-q", "-am", "move"], cwd=self.repo / "sub", env=GIT_ENV, check=True,
-                       capture_output=True)
+        subprocess.run(
+            ["git", "commit", "-q", "-am", "move"], cwd=self.repo / "sub", env=GIT_ENV, check=True, capture_output=True
+        )
 
         self.assertEqual(uncommitted_change.hunk_lines(self.repo), ["sub (changed)"])
 

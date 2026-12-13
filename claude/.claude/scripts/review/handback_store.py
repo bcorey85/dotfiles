@@ -2,6 +2,7 @@
 """handback_store.py: the per-session store of hand-back rows (the open-child and taskstop block records).
 The store is one append-only JSON-lines file per session under $HANDBACK_STORE_DIR
 (default ~/.claude/state/handback)."""
+
 import os
 import pathlib
 import sys
@@ -21,7 +22,7 @@ def store_dir():
 def session_file(session_id):
     suffix = ".jsonl"
     path = script_utils.state_file_path(store_dir(), session_id, suffix)
-    if not path.name[:-len(suffix)].strip("._"):
+    if not path.name[: -len(suffix)].strip("._"):
         raise ValueError("session id is empty")
     return path
 
@@ -32,9 +33,11 @@ ANY_AGENT = object()
 def session_rows(session_id, kind=None, agent_id=ANY_AGENT):
     """The rows of the session's file in append order, only those of `kind` and of `agent_id` when given. Raises
     ValueError for an empty session id. `agent_id=None` selects the rows that name no agent."""
-    return [row for row in script_utils.read_jsonl(session_file(session_id))
-            if (kind is None or row.get("kind") == kind)
-            and (agent_id is ANY_AGENT or row.get("agent_id") == agent_id)]
+    return [
+        row
+        for row in script_utils.read_jsonl(session_file(session_id))
+        if (kind is None or row.get("kind") == kind) and (agent_id is ANY_AGENT or row.get("agent_id") == agent_id)
+    ]
 
 
 def was_recorded(session_id, agent_id, kind):

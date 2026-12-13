@@ -6,6 +6,7 @@ A lane is a worktree started for another Claude session. Its file is `<lanes_dir
 `FIELDS`, plus `base_commit` and `orchestrator` (the session id of the session that owns the lane) when recorded, so a
 lane can be resumed or closed later. Every write holds the
 one lock `lane_lock_path()` names. Standard library, `file_lock` and `script_utils`."""
+
 import contextlib
 import datetime
 import json
@@ -122,6 +123,7 @@ FIELD_RULES = {
 class OwnerChange(NamedTuple):
     """What `set_orchestrator` found and did: whether the file changed, the orchestrating session's id before the call
     (None when the lane had none) and the `reports_to` name recorded before the call."""
+
     changed: bool
     previous: str | None
     previous_reports_to: str
@@ -273,8 +275,9 @@ def _existing_entry(name):
     return lane
 
 
-def add_entry(name, worktree, main_checkout, branch, brief, reports_to, base_commit=None, orchestrator=None,
-              base_branch=None):
+def add_entry(
+    name, worktree, main_checkout, branch, brief, reports_to, base_commit=None, orchestrator=None, base_branch=None
+):
     """Write a new entry with an empty session id and return it. `base_commit`, the commit the branch started from,
     `base_branch`, the branch name it started from, and `orchestrator`, the session id of the owning session, are
     stored only when given. Raises LaneExistsError when an entry of that name

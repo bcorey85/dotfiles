@@ -73,9 +73,21 @@ class IssueTicketTest(unittest.TestCase):
         text = self.build(*(str(number) for number in range(1, len(styles) + 1)))
 
         read_back = [entry["text"] for entry in plan_format.ticket_criteria(text, "ticket")]
-        self.assertEqual(read_back, ["plain one", "plain two", "wrapped one carries on", "wrapped two",
-                                     "nested one detail", "nested two", "box one", "box two",
-                                     "First paragraph continues here.", "Second paragraph."])
+        self.assertEqual(
+            read_back,
+            [
+                "plain one",
+                "plain two",
+                "wrapped one carries on",
+                "wrapped two",
+                "nested one detail",
+                "nested two",
+                "box one",
+                "box two",
+                "First paragraph continues here.",
+                "Second paragraph.",
+            ],
+        )
         self.assertNotIn("- [ ]", text)
         self.assertNotIn("- [x]", text)
 
@@ -111,8 +123,11 @@ class IssueTicketTest(unittest.TestCase):
         done = self.run_tool("1")
 
         self.assertEqual(done.returncode, 2)
-        self.assertIn(f"queue_ticket: {self.target} already exists; keep it as the ticket, or move it away and "
-                      "rerun\nnothing written.", done.stderr)
+        self.assertIn(
+            f"queue_ticket: {self.target} already exists; keep it as the ticket, or move it away and "
+            "rerun\nnothing written.",
+            done.stderr,
+        )
         self.assertEqual(self.target.read_bytes(), b"hand written \xe2\x80\x94 ticket\n")
 
     def test_a_dangling_symlink_at_the_ticket_path_is_refused_and_left_in_place(self):
@@ -317,8 +332,9 @@ class IssueTicketTest(unittest.TestCase):
         self.assertEqual(env_only.returncode, 0, env_only.stderr)
         self.assertIn("Source: https://github.com/acme/widgets/issues/1\n", self.target.read_text())
 
-        flag_wins = self.run_tool("1", target=self.plan_folder / "flag" / "00-ticket.md", repo="acme/widgets",
-                                  env_repo="other/repo")
+        flag_wins = self.run_tool(
+            "1", target=self.plan_folder / "flag" / "00-ticket.md", repo="acme/widgets", env_repo="other/repo"
+        )
         self.assertEqual(flag_wins.returncode, 0, flag_wins.stderr)
         flag_ticket = (self.plan_folder / "flag" / "00-ticket.md").read_text()
         self.assertIn("Source: https://github.com/acme/widgets/issues/1\n", flag_ticket)
@@ -367,8 +383,11 @@ class IssueTicketTest(unittest.TestCase):
 
         text = self.build("1")
 
-        self.assertIn("## Comments\n\n### pat \N{EM DASH} 2026-12-01T10:00:00Z\nLooks good.\n\n"
-                      "### sam \N{EM DASH} 2026-12-02T11:30:00Z\nShip it.\n", text)
+        self.assertIn(
+            "## Comments\n\n### pat \N{EM DASH} 2026-12-01T10:00:00Z\nLooks good.\n\n"
+            "### sam \N{EM DASH} 2026-12-02T11:30:00Z\nShip it.\n",
+            text,
+        )
         self.assertEqual(len(plan_format.ticket_comments(text)), 2)
 
     def test_headings_inside_a_comment_stay_inside_that_comment(self):

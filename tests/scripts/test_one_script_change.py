@@ -1,6 +1,7 @@
 """Checks for the scoped-run deny of gates/inline_interpreter_hint.py: a full-suite Bash call is denied while the
 uncommitted change of a toolkit checkout is one script and its test file, with the scoped run in the text, and every
 doubt leaves the call to the hook's later answers. The real hook runs by subprocess over a real temporary git repo."""
+
 import json
 import os
 import pathlib
@@ -34,9 +35,19 @@ CLASH = f"{SCRIPTS}/tools/clash-one.py"
 CLASH_TEST = "tests/scripts/test_clash_one.py"
 CHECKOUT_PATHS = ("tests/run.sh", "tests/parallel_tests.py", "tests/lint.sh")
 COMMITTED = {
-    "tests/run.sh": "#!/bin/bash\n", "tests/parallel_tests.py": "x = 1\n", "tests/lint.sh": "#!/bin/bash\n",
-    SCRIPT: "x = 1\n", TEST: "x = 1\n", OTHER: "x = 1\n", OTHER_TEST: "x = 1\n", LIB_SCRIPT: "x = 1\n",
-    LIB_TEST: "x = 1\n", ODD: "x = 1\n", ODD_TEST: "x = 1\n", "README.md": "readme\n", "docs/a.md": "notes\n",
+    "tests/run.sh": "#!/bin/bash\n",
+    "tests/parallel_tests.py": "x = 1\n",
+    "tests/lint.sh": "#!/bin/bash\n",
+    SCRIPT: "x = 1\n",
+    TEST: "x = 1\n",
+    OTHER: "x = 1\n",
+    OTHER_TEST: "x = 1\n",
+    LIB_SCRIPT: "x = 1\n",
+    LIB_TEST: "x = 1\n",
+    ODD: "x = 1\n",
+    ODD_TEST: "x = 1\n",
+    "README.md": "readme\n",
+    "docs/a.md": "notes\n",
 }
 # Text only the scoped deny holds.
 SCOPED_MARKER = "a full test suite is not needed"
@@ -95,8 +106,9 @@ def run_hook(payload, env=None, cap_forced=False):
     argv = [sys.executable, str(HOOK)]
     if cap_forced:
         argv = [sys.executable, "-c", RUN_WITH_SCOPE, str(toolkit_paths.LIB_DIR), str(HOOK)]
-    return subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True, timeout=60,
-                          env=env or os.environ)
+    return subprocess.run(
+        argv, input=json.dumps(payload), capture_output=True, text=True, timeout=60, env=env or os.environ
+    )
 
 
 def reason_of(result):
@@ -187,8 +199,10 @@ class OneScriptChangeTest(unittest.TestCase):
         change_pair(self.repo)
         tools = self.folder / "tools"
         tools.mkdir()
-        for name in ("git", "grep"):
-            (tools / name).symlink_to(shutil.which(name))
+        for name in ("git", "grep", "tree-sitter"):
+            found = shutil.which(name)
+            if found:
+                (tools / name).symlink_to(found)
         env = {"PATH": str(tools), "HOME": os.environ.get("HOME", "/")}
         reason = self.assert_denied("bash tests/run.sh", env=env)
         self.assertNotIn("systemd-run", reason)
@@ -228,10 +242,16 @@ class OneScriptChangeTest(unittest.TestCase):
             edit(repo, OTHER)
             edit(repo, OTHER_TEST)
 
-        shapes = {"untracked": untracked_pair, "staged": staged_pair, "docs_beside": with_docs_plan_and_note,
-                  "docs_rename_beside": with_docs_rename, "staged_then_edited": staged_then_edited,
-                  "staged_new_pair_then_edited": staged_new_pair_then_edited,
-                  "stem_without_hyphen": pair_without_hyphen, "intent_to_add": intent_to_add}
+        shapes = {
+            "untracked": untracked_pair,
+            "staged": staged_pair,
+            "docs_beside": with_docs_plan_and_note,
+            "docs_rename_beside": with_docs_rename,
+            "staged_then_edited": staged_then_edited,
+            "staged_new_pair_then_edited": staged_new_pair_then_edited,
+            "stem_without_hyphen": pair_without_hyphen,
+            "intent_to_add": intent_to_add,
+        }
         for name, shape in shapes.items():
             with self.subTest(name):
                 reset_repo(self.repo)
@@ -252,10 +272,12 @@ class OneScriptChangeTest(unittest.TestCase):
                     self.assertEqual((result.returncode, result.stdout), (0, ""), call)
                 test_call = next(call for call in calls if "parallel_tests.py" in call)
                 lint_call = next(call for call in calls if "lint.sh" in call)
-                self.assertEqual(shlex.split(test_call)[-3:],
-                                 ["python3", str(repo / "tests/parallel_tests.py"), "test_foo_bar.py"])
-                self.assertEqual(shlex.split(lint_call),
-                                 ["bash", str(repo / "tests/lint.sh"), str(repo / SCRIPT), str(repo / TEST)])
+                self.assertEqual(
+                    shlex.split(test_call)[-3:], ["python3", str(repo / "tests/parallel_tests.py"), "test_foo_bar.py"]
+                )
+                self.assertEqual(
+                    shlex.split(lint_call), ["bash", str(repo / "tests/lint.sh"), str(repo / SCRIPT), str(repo / TEST)]
+                )
 
     def test_the_reason_tells_each_reader_what_to_do_and_names_no_opt_out(self):
         change_pair(self.repo)
@@ -334,8 +356,11 @@ class OneScriptChangeTest(unittest.TestCase):
             git(repo, "mv", TEST, "tests/scripts/test_renamed.py")
 
         def conflict(repo):
-            subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", "merge",
-                            "side"], capture_output=True, check=False)
+            subprocess.run(
+                ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", "merge", "side"],
+                capture_output=True,
+                check=False,
+            )
             write_file(repo, CLASH_TEST, "x = 1\n")
 
         cases = {
@@ -423,13 +448,19 @@ class OneScriptChangeTest(unittest.TestCase):
         second = make_repo(self.folder / "second")
         change_pair(second)
         commands = {
-            "outside place first": (f"cd {self.outside} && bash tests/run.sh && cd {self.repo} && bash tests/run.sh",
-                                    self.outside),
+            "outside place first": (
+                f"cd {self.outside} && bash tests/run.sh && cd {self.repo} && bash tests/run.sh",
+                self.outside,
+            ),
             "outside cwd first": (f"bash tests/run.sh && bash {self.repo}/tests/run.sh", self.outside),
-            "checkout with no pair first": (f"cd {clean} && bash tests/run.sh && cd {self.repo} && bash tests/run.sh",
-                                            self.outside),
-            "two repos with the pair": (f"cd {self.repo} && bash tests/run.sh && cd {second} && bash tests/run.sh",
-                                        self.outside),
+            "checkout with no pair first": (
+                f"cd {clean} && bash tests/run.sh && cd {self.repo} && bash tests/run.sh",
+                self.outside,
+            ),
+            "two repos with the pair": (
+                f"cd {self.repo} && bash tests/run.sh && cd {second} && bash tests/run.sh",
+                self.outside,
+            ),
         }
         for name, (command, cwd) in commands.items():
             with self.subTest(name):

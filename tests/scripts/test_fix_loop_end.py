@@ -17,8 +17,14 @@ from toolkit_paths import REVIEW_DIR, TELEMETRY_DIR
 SCRIPT = os.environ.get("FIX_LOOP_END_SCRIPT", str(REVIEW_DIR / "fix_loop_end.py"))
 LOG_ESCAPE = os.environ.get("LOG_ESCAPE_SCRIPT", str(TELEMETRY_DIR / "log_escape.py"))
 
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+}
 BRANCH = "planted-branch-zq"
 SESSION = "session-credited"
 CREDIT_AT = "2026-01-01T10:00:20.000Z"
@@ -32,8 +38,17 @@ def write_text(path, text):
 
 
 def finding_item(**overrides):
-    item = {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "planted detail",
-            "level": "must-fix", "rule_id": "core:M3", "class": "bug", "user_reported": True}
+    item = {
+        "file": "app.py",
+        "line": 2,
+        "severity": "fix",
+        "title": "Wrong op",
+        "detail": "planted detail",
+        "level": "must-fix",
+        "rule_id": "core:M3",
+        "class": "bug",
+        "user_reported": True,
+    }
     return {**item, **overrides}
 
 
@@ -74,7 +89,7 @@ class FixFollowUpTest(unittest.TestCase):
         root, state = self.fixed_state()
         calls = os.path.join(root, "gh-calls.txt")
         fake_gh = os.path.join(root, "gh")
-        write_text(fake_gh, f"#!/bin/sh\necho \"$*\" >> {calls}\necho owner/repo\n")
+        write_text(fake_gh, f'#!/bin/sh\necho "$*" >> {calls}\necho owner/repo\n')
         os.chmod(fake_gh, 0o755)
         env = {**os.environ, "REVIEW_CORE_GH": fake_gh}
         for _ in range(2):
@@ -98,7 +113,7 @@ class FixFollowUpTest(unittest.TestCase):
         write_text(state, json.dumps(loop_end))
         calls = os.path.join(root, "gh-calls.txt")
         fake_gh = os.path.join(root, "gh")
-        write_text(fake_gh, f"#!/bin/sh\necho \"$*\" >> {calls}\necho owner/repo\n")
+        write_text(fake_gh, f'#!/bin/sh\necho "$*" >> {calls}\necho owner/repo\n')
         os.chmod(fake_gh, 0o755)
         env = {**os.environ, "REVIEW_CORE_GH": fake_gh}
         args = ["reply", "--state", state, "--pr", "7"]
@@ -138,18 +153,29 @@ class SeedAndEscapeTest(unittest.TestCase):
         self.state_path = self.temp_root / "loop-end-1.json"
 
     def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True,
-                              capture_output=True, text=True).stdout.strip()
+        return subprocess.run(
+            ["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True, capture_output=True, text=True
+        ).stdout.strip()
 
     def environment(self):
-        caller_env = {key: value for key, value in os.environ.items()
-                      if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")}
-        return {**caller_env, **GIT_ENV, **self.row_env, "HOME": str(self.home),
-                "REVIEW_GATE_DIR": str(self.gate_dir), "CLAUDE_TOOLKIT_TELEMETRY": "1"}
+        caller_env = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")
+        }
+        return {
+            **caller_env,
+            **GIT_ENV,
+            **self.row_env,
+            "HOME": str(self.home),
+            "REVIEW_GATE_DIR": str(self.gate_dir),
+            "CLAUDE_TOOLKIT_TELEMETRY": "1",
+        }
 
     def run_script(self, *args):
-        return subprocess.run([sys.executable, SCRIPT, *args], cwd=self.repo, env=self.environment(),
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, SCRIPT, *args], cwd=self.repo, env=self.environment(), capture_output=True, text=True
+        )
 
     def write_findings(self, items):
         self.findings_path.write_text(json.dumps({"findings": items}))
@@ -168,17 +194,27 @@ class SeedAndEscapeTest(unittest.TestCase):
         return row_files.file_rows(self.row_env, "REVIEW_ESCAPES_FILE")
 
     def test_two_defects_in_one_file_log_two_rows_filled_from_the_seeded_findings(self):
-        self.write_findings([finding_item(line=1, title="First defect", rule_id="core:M3"),
-                             finding_item(line=2, title="Second defect", rule_id="core:M4")])
-        self.write_state([{"file": "app.py", "line": 1, "title": "First defect", "status": "fixed"},
-                          {"file": "app.py", "line": 2, "title": "Second defect", "status": "fixed"}])
+        self.write_findings(
+            [
+                finding_item(line=1, title="First defect", rule_id="core:M3"),
+                finding_item(line=2, title="Second defect", rule_id="core:M4"),
+            ]
+        )
+        self.write_state(
+            [
+                {"file": "app.py", "line": 1, "title": "First defect", "status": "fixed"},
+                {"file": "app.py", "line": 2, "title": "Second defect", "status": "fixed"},
+            ]
+        )
         seeded = self.seed()
         self.assertEqual(seeded.returncode, 0, seeded.stderr)
         done = self.escape()
         self.assertEqual(done.returncode, 0, done.stderr)
         rows = sorted(self.escape_rows(), key=lambda row: row["line"])
-        self.assertEqual([(row["file"], row["line"], row["rule_id"], row["class"], row["level"]) for row in rows],
-                         [("app.py", 1, "core:M3", "bug", "must-fix"), ("app.py", 2, "core:M4", "bug", "must-fix")])
+        self.assertEqual(
+            [(row["file"], row["line"], row["rule_id"], row["class"], row["level"]) for row in rows],
+            [("app.py", 1, "core:M3", "bug", "must-fix"), ("app.py", 2, "core:M4", "bug", "must-fix")],
+        )
 
     def test_seed_refuses_a_finding_without_a_line_and_writes_nothing(self):
         item = finding_item()
@@ -192,8 +228,10 @@ class SeedAndEscapeTest(unittest.TestCase):
 
     def test_an_unfixed_or_blocked_user_reported_defect_is_still_logged(self):
         self.write_findings([finding_item()])
-        self.write_state([{"file": "app.py", "line": 2, "title": "Wrong op", "status": "open"}],
-                         blocker="the fixer could not apply a change")
+        self.write_state(
+            [{"file": "app.py", "line": 2, "title": "Wrong op", "status": "open"}],
+            blocker="the fixer could not apply a change",
+        )
         self.assertEqual(self.seed().returncode, 0)
         done = self.escape()
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -239,8 +277,13 @@ class SeedAndEscapeTest(unittest.TestCase):
         comments.write_text(json.dumps({"reviews": [{"id": 123, "commit_id": self.base, "user_type": "Bot"}]}))
         seeded = self.run_script("seed", "--findings", str(self.findings_path), "--pr-comments", str(comments))
         self.assertEqual(seeded.returncode, 0, seeded.stderr)
-        triage = subprocess.run([sys.executable, LOG_ESCAPE, "--findings", str(self.findings_path)],
-                                cwd=self.repo, env=self.environment(), capture_output=True, text=True)
+        triage = subprocess.run(
+            [sys.executable, LOG_ESCAPE, "--findings", str(self.findings_path)],
+            cwd=self.repo,
+            env=self.environment(),
+            capture_output=True,
+            text=True,
+        )
         self.assertEqual(triage.returncode, 0, triage.stderr)
         self.write_state([{"file": "app.py", "line": 2, "title": "Wrong op", "status": "fixed"}])
 

@@ -26,8 +26,9 @@ dotted body
 
 whole body
 """
-GATED_PLAN = PLAN_WITH_A_DOTTED_PHASE_FIRST.replace(f"- [ ] Phase {WHOLE_ID}: Whole\n",
-                                                    f"- [ ] Phase {WHOLE_ID}: Whole — gate: LED-5 merged\n", 1)
+GATED_PLAN = PLAN_WITH_A_DOTTED_PHASE_FIRST.replace(
+    f"- [ ] Phase {WHOLE_ID}: Whole\n", f"- [ ] Phase {WHOLE_ID}: Whole — gate: LED-5 merged\n", 1
+)
 
 
 class CoderPacketTest(unittest.TestCase):
@@ -40,17 +41,27 @@ class CoderPacketTest(unittest.TestCase):
 
     def packet(self, plan_text, phase_number, *flag_words):
         (self.repo / "plan.md").write_text(plan_text)
-        return subprocess.run([sys.executable, str(PACKET), str(self.repo / "plan.md"), phase_number, *flag_words],
-                              cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=60)
+        return subprocess.run(
+            [sys.executable, str(PACKET), str(self.repo / "plan.md"), phase_number, *flag_words],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
 
     def test_uncited_phase_gets_the_agreed_terms_without_the_rest_of_the_decision_log(self):
         (self.repo / "03-decisions.md").write_text(
             "Keep the old layout.\nWord ruling by user at 2026-12-10: use `draftId`\n"
-            "```\nWord ruling by example at 2026-12-10: use `sampleId`\n```\n")
-        plan = ("## Domain Language\n\n| Concept | Use | Retired | Output word | Contract-bound keys |\n"
-                "| --- | --- | --- | --- | --- |\n| Unpublished post | draft | | Draft | post_id |\n\n"
-                + PLAN_WITH_A_DOTTED_PHASE_FIRST + "\n## Plan Deviations\n"
-                "- Word ruling by user at 2026-12-12: use `Publish`, not `Send` in output\n")
+            "```\nWord ruling by example at 2026-12-10: use `sampleId`\n```\n"
+        )
+        plan = (
+            "## Domain Language\n\n| Concept | Use | Retired | Output word | Contract-bound keys |\n"
+            "| --- | --- | --- | --- | --- |\n| Unpublished post | draft | | Draft | post_id |\n\n"
+            + PLAN_WITH_A_DOTTED_PHASE_FIRST
+            + "\n## Plan Deviations\n"
+            "- Word ruling by user at 2026-12-12: use `Publish`, not `Send` in output\n"
+        )
 
         result = self.packet(plan, WHOLE_ID)
 
@@ -74,8 +85,14 @@ class CoderPacketTest(unittest.TestCase):
     def test_help_prints_usage_and_exits_0(self):
         for flag in ("--help", "-h"):
             with self.subTest(flag=flag):
-                result = subprocess.run([sys.executable, str(PACKET), flag], cwd=self.repo, env=self.env,
-                                        capture_output=True, text=True, timeout=60)
+                result = subprocess.run(
+                    [sys.executable, str(PACKET), flag],
+                    cwd=self.repo,
+                    env=self.env,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
 
                 self.assertEqual(0, result.returncode, result.stderr)
                 self.assertIn("usage: coder_packet.py", result.stdout)
@@ -108,8 +125,9 @@ class CoderPacketTest(unittest.TestCase):
         self.assertEqual("", result.stdout)
 
     def test_gate_evidence_is_refused_for_a_closing_phase(self):
-        plan_with_a_gated_closing_phase = GATED_PLAN.replace("Whole — gate: LED-5 merged",
-                                                             "Refactor pass — gate: LED-5 merged")
+        plan_with_a_gated_closing_phase = GATED_PLAN.replace(
+            "Whole — gate: LED-5 merged", "Refactor pass — gate: LED-5 merged"
+        )
 
         result = self.packet(plan_with_a_gated_closing_phase, WHOLE_ID, "--gate-evidence", "the user, today: go")
 
@@ -185,10 +203,24 @@ class CoderPacketTest(unittest.TestCase):
         self.assertIn(f"plan.md lines 8-11 (Phase {DOTTED_ID}, cited by Phase {WHOLE_ID})", result.stdout)
 
     def test_a_phase_gets_the_lines_of_a_phase_that_its_cited_phase_cites(self):
-        plan_with_a_chain = "\n".join([
-            "# Plan", "", "## Phase 2: Base", "", "base body", "",
-            "## Phase 3: Middle", "", "same as Phase 2.", "",
-            "## Phase 4: Last", "", "same as Phase 3.", ""])
+        plan_with_a_chain = "\n".join(
+            [
+                "# Plan",
+                "",
+                "## Phase 2: Base",
+                "",
+                "base body",
+                "",
+                "## Phase 3: Middle",
+                "",
+                "same as Phase 2.",
+                "",
+                "## Phase 4: Last",
+                "",
+                "same as Phase 3.",
+                "",
+            ]
+        )
 
         result = self.packet(plan_with_a_chain, "4")
 
@@ -197,9 +229,20 @@ class CoderPacketTest(unittest.TestCase):
         self.assertIn("(Phase 2, cited by Phase 4)", result.stdout)
 
     def test_two_phases_that_cite_each_other_are_each_included_once(self):
-        plan_with_a_cycle = "\n".join([
-            "# Plan", "", "## Phase 3: First", "", "same as Phase 4.", "",
-            "## Phase 4: Second", "", "same as Phase 3.", ""])
+        plan_with_a_cycle = "\n".join(
+            [
+                "# Plan",
+                "",
+                "## Phase 3: First",
+                "",
+                "same as Phase 4.",
+                "",
+                "## Phase 4: Second",
+                "",
+                "same as Phase 3.",
+                "",
+            ]
+        )
 
         result = self.packet(plan_with_a_cycle, "3")
 
@@ -208,9 +251,20 @@ class CoderPacketTest(unittest.TestCase):
         self.assertNotIn("(Phase 3, cited by Phase 3)", result.stdout)
 
     def test_a_citation_of_a_missing_phase_or_of_itself_is_skipped(self):
-        plan_with_odd_citations = "\n".join([
-            "# Plan", "", "## Phase 2: Base", "", "base body", "",
-            "## Phase 3: Last", "", "same as Phase 9. Also same as Phase 3.", ""])
+        plan_with_odd_citations = "\n".join(
+            [
+                "# Plan",
+                "",
+                "## Phase 2: Base",
+                "",
+                "base body",
+                "",
+                "## Phase 3: Last",
+                "",
+                "same as Phase 9. Also same as Phase 3.",
+                "",
+            ]
+        )
 
         result = self.packet(plan_with_odd_citations, "3")
 
@@ -218,9 +272,24 @@ class CoderPacketTest(unittest.TestCase):
         self.assertNotIn("cited by Phase 3", result.stdout)
 
     def test_the_packet_names_a_level_3_test_strategy_with_its_sub_heading(self):
-        plan_with_a_level_3_strategy = "\n".join([
-            "# Plan", "", "## Phase 1: x", "", "body", "",
-            "### Test Strategy", "", "Cover it.", "#### Sub", "more", "### Next", "out", ""])
+        plan_with_a_level_3_strategy = "\n".join(
+            [
+                "# Plan",
+                "",
+                "## Phase 1: x",
+                "",
+                "body",
+                "",
+                "### Test Strategy",
+                "",
+                "Cover it.",
+                "#### Sub",
+                "more",
+                "### Next",
+                "out",
+                "",
+            ]
+        )
 
         result = self.packet(plan_with_a_level_3_strategy, "1")
 
@@ -228,9 +297,23 @@ class CoderPacketTest(unittest.TestCase):
         self.assertIn("plan.md lines 7-11 (Testing Strategy)", result.stdout)
 
     def test_the_packet_ends_a_test_strategy_at_a_rule(self):
-        plan_with_a_ruled_strategy = "\n".join([
-            "# Plan", "", "## Phase 1: x", "", "body", "",
-            "## Test Strategy", "", "### Sub", "sub body", "---", "after", ""])
+        plan_with_a_ruled_strategy = "\n".join(
+            [
+                "# Plan",
+                "",
+                "## Phase 1: x",
+                "",
+                "body",
+                "",
+                "## Test Strategy",
+                "",
+                "### Sub",
+                "sub body",
+                "---",
+                "after",
+                "",
+            ]
+        )
 
         result = self.packet(plan_with_a_ruled_strategy, "1")
 
@@ -243,8 +326,13 @@ class CoderPacketTest(unittest.TestCase):
         plan = pathlib.Path(outside.name) / "plan.md"
         plan.write_text(PLAN_WITH_A_DOTTED_PHASE_FIRST)
 
-        result = subprocess.run([sys.executable, str(PACKET), str(plan), WHOLE_ID], cwd=outside.name, env=self.env,
-                                capture_output=True, text=True)
+        result = subprocess.run(
+            [sys.executable, str(PACKET), str(plan), WHOLE_ID],
+            cwd=outside.name,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
         self.assertNotEqual(0, result.returncode)
         self.assertIn("is not inside a git repository", result.stderr)
@@ -257,35 +345,61 @@ class CoderPacketTest(unittest.TestCase):
         plain_plan.write_text(PLAN_WITH_A_DOTTED_PHASE_FIRST)
         (plain_plan_dir / "acceptance-criteria.md").write_text("- [ ] AC1\n")
 
-        plain_result = subprocess.run([sys.executable, str(PACKET), str(plain_plan), WHOLE_ID],
-                                      cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=60)
+        plain_result = subprocess.run(
+            [sys.executable, str(PACKET), str(plain_plan), WHOLE_ID],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(0, plain_result.returncode, plain_result.stderr)
         self.assertIn(f"Packet for Phase {WHOLE_ID}. Paths are relative to {self.repo.resolve()}.", plain_result.stdout)
         self.assertIn(".git/claude-plans/feat/plan.md lines 12-14 (Phase 6)", plain_result.stdout)
         self.assertIn(".git/claude-plans/feat/acceptance-criteria.md (the requirements list)", plain_result.stdout)
 
         (self.repo / "README.md").write_text("hi\n")
-        git_env = dict(self.env, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
-                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        git_env = dict(
+            self.env, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t"
+        )
         subprocess.run(["git", "add", "README.md"], cwd=self.repo, env=git_env, check=True, capture_output=True)
-        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=self.repo, env=git_env, check=True,
-                       capture_output=True)
+        subprocess.run(
+            ["git", "commit", "-q", "-m", "init"], cwd=self.repo, env=git_env, check=True, capture_output=True
+        )
         wt_parent = tempfile.TemporaryDirectory()
         self.addCleanup(wt_parent.cleanup)
         wt_dir = pathlib.Path(wt_parent.name) / "linked"
-        subprocess.run(["git", "worktree", "add", "-q", "-b", "wt-branch", str(wt_dir)],
-                       cwd=self.repo, env=git_env, check=True, capture_output=True)
-        wt_git_dir = pathlib.Path(subprocess.run(
-            ["git", "rev-parse", "--path-format=absolute", "--git-dir"],
-            cwd=wt_dir, env=git_env, check=True, capture_output=True, text=True).stdout.strip())
+        subprocess.run(
+            ["git", "worktree", "add", "-q", "-b", "wt-branch", str(wt_dir)],
+            cwd=self.repo,
+            env=git_env,
+            check=True,
+            capture_output=True,
+        )
+        wt_git_dir = pathlib.Path(
+            subprocess.run(
+                ["git", "rev-parse", "--path-format=absolute", "--git-dir"],
+                cwd=wt_dir,
+                env=git_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+        )
         wt_plan_dir = wt_git_dir / "claude-plans" / "wt-feat"
         wt_plan_dir.mkdir(parents=True)
         wt_plan = wt_plan_dir / "plan.md"
         wt_plan.write_text(PLAN_WITH_A_DOTTED_PHASE_FIRST)
         (wt_plan_dir / "acceptance-criteria.md").write_text("- [ ] AC1\n")
 
-        wt_result = subprocess.run([sys.executable, str(PACKET), str(wt_plan), WHOLE_ID],
-                                   cwd=wt_dir, env=self.env, capture_output=True, text=True, timeout=60)
+        wt_result = subprocess.run(
+            [sys.executable, str(PACKET), str(wt_plan), WHOLE_ID],
+            cwd=wt_dir,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(0, wt_result.returncode, wt_result.stderr)
         self.assertIn(f"Packet for Phase {WHOLE_ID}. Paths are relative to {wt_dir.resolve()}.", wt_result.stdout)
         self.assertIn(f"{wt_plan.resolve()} lines 12-14 (Phase 6)", wt_result.stdout)

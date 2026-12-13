@@ -18,6 +18,7 @@ index or a commit since base hashes differently, so the branch review reruns onc
 
 The review credit record itself lives in review_credit.py; `review_gate_dir` names its state folder.
 """
+
 import hashlib
 import os
 import pathlib
@@ -106,8 +107,16 @@ def _link_text(git, top, name, target, blobs):
     return git(["cat-file", "blob", blobs[name]]).stdout
 
 
-def tree_fingerprint(top, base="HEAD", exclude_rel=None, error_type=TreeFingerprintError, timeout=None,
-                     notes_entries=None, target=None, exclude_prefixes=()):
+def tree_fingerprint(
+    top,
+    base="HEAD",
+    exclude_rel=None,
+    error_type=TreeFingerprintError,
+    timeout=None,
+    notes_entries=None,
+    target=None,
+    exclude_prefixes=(),
+):
     """Content fingerprint of the working tree at `top` as it stands: `git diff <base>` without added files, plus the
     hash of each file the tree adds against `base` (committed since `base`, staged as new, or untracked), as
     "sha256:<hex>"; an added submodule stays in the diff, an added symlink is hashed by its link text whether staged,
@@ -122,12 +131,14 @@ def tree_fingerprint(top, base="HEAD", exclude_rel=None, error_type=TreeFingerpr
     the working tree's when the two hold the same content, and untracked files are not read. Each git call may run
     `timeout` seconds (None: no limit). Raises error_type when git fails or runs past it, or an added file name holds
     a newline."""
+
     def git(argv, stdin=None):
-        return script_utils.run_or_raise(["git", *argv], error_type, cwd=top, check=True, stdin=stdin,
-                                         timeout=timeout, as_bytes=True)
+        return script_utils.run_or_raise(
+            ["git", *argv], error_type, cwd=top, check=True, stdin=stdin, timeout=timeout, as_bytes=True
+        )
 
     def is_excluded(name):
-        return is_excluded_path(name,exclude_rel, exclude_prefixes, notes_entries)
+        return is_excluded_path(name, exclude_rel, exclude_prefixes, notes_entries)
 
     digest = hashlib.sha256()
     revisions = [base] if target is None else [base, target]
@@ -135,12 +146,18 @@ def tree_fingerprint(top, base="HEAD", exclude_rel=None, error_type=TreeFingerpr
     # Lowercase `a` leaves added files out of the diff: they are hashed below as whole files, so a staged new file
     # and an untracked one give the same value. --no-renames makes a staged move read as a delete plus an add.
     # diff.mnemonicPrefix would hash c/ and w/ for the work tree but a/ and b/ for the same commit.
-    diff_flags = ["--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
-                  "--src-prefix=a/", "--dst-prefix=b/"]
+    diff_flags = [
+        "--binary",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+    ]
     digest.update(git(["diff", *diff_flags, "--diff-filter=a", *revisions, *pathspecs]).stdout)
 
-    raw = git(["diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=A", *revisions,
-               *pathspecs]).stdout
+    raw = git(["diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--diff-filter=A", *revisions, *pathspecs]).stdout
     added, added_links, in_patch, blobs = added_paths(raw)
     added = [*added, *added_links]
     listing = b"" if target is not None else git(["ls-files", "--others", "--exclude-standard", "-z"]).stdout
@@ -216,8 +233,9 @@ def work_tree_fingerprint(repo, log=None, base=None, notes_entries=None):
         if found is None:
             raise TreeFingerprintError("git could not name the base tree")
         _, base = found
-    return tree_fingerprint(top, base=base, exclude_rel=exclude_rel, timeout=GIT_TIMEOUT_SECONDS,
-                            notes_entries=notes_entries)
+    return tree_fingerprint(
+        top, base=base, exclude_rel=exclude_rel, timeout=GIT_TIMEOUT_SECONDS, notes_entries=notes_entries
+    )
 
 
 def fingerprint(repo_dir):

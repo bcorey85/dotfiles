@@ -10,27 +10,36 @@ residue, not a disguised recursive delete.
 Owner of which plain `rm` targets empty a directory: import it, never add a second copy.
 
 Known limits, with no code for them: a brace target (`rm d2/{a,b}`) is skipped as an unread mark, so it never counts
-toward emptying; a `cd` inside `$( ... )` is followed and stays in force after the substitution closes, while a
-`cd` inside backticks is not followed; a folder named as a target (`rm d/a d/sub d/b`) counts as an entry removed,
-though a plain `rm` fails on a folder.
+toward emptying; a folder named as a target (`rm d/a d/sub d/b`) counts as an entry removed, though a plain `rm`
+fails on a folder.
 """
+
 import glob
 import os
 import pathlib
 import re
 
+import bash_ast
+import command_words
 import hook_input
+import launched_command
 import script_utils
-import shell_command_words
-import shell_directory
-import shell_expansion
-import shell_statements
-import shell_steps
 
 RM_COMMAND = "rm"
 # Build and cache folders: emptying one is routine cleanup, as the recursive-delete gate allows.
-SAFE_FOLDER_NAMES = ("node_modules", "dist", ".cache", "coverage", ".next", ".nuxt", ".turbo", ".pytest_cache",
-                     ".mypy_cache", ".ruff_cache", ".tox")
+SAFE_FOLDER_NAMES = (
+    "node_modules",
+    "dist",
+    ".cache",
+    "coverage",
+    ".next",
+    ".nuxt",
+    ".turbo",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+)
 GLOB_CHARACTERS = re.compile(r"[*?\[]")
 RECURSIVE_LETTERS = re.compile(r"[rR]")
 PLAN_ROOT_PARTS = ("docs", "plans")
@@ -45,14 +54,14 @@ def is_recursive_option(word):
     return bool(RECURSIVE_LETTERS.search(word[1:]))
 
 
-def rm_target_words(words):
-    """The target words of one `rm` call: every word that is not an option, and every word after `--`. None for a
-    recursive call."""
-    targets = []
+def rm_target_positions(words):
+    """The positions in the words of one `rm` call (from the `rm` word on) of its targets: every word that is not an
+    option, and every word after `--`. None for a recursive call."""
+    positions = []
     options_ended = False
-    for word in words[1:]:
+    for position, word in enumerate(words[1:], start=1):
         if options_ended:
-            targets.append(word)
+            positions.append(position)
             continue
         if word == "--":
             options_ended = True
@@ -61,23 +70,23 @@ def rm_target_words(words):
             if is_recursive_option(word):
                 return None
             continue
-        targets.append(word)
-    return targets
+        positions.append(position)
+    return positions
 
 
 def is_unread_target(target):
     """True for a target with a mark the gate does not read: `$`, a backtick, a brace or `~user`. Glob characters are
     read, so they are removed before the check."""
-    return bool(shell_directory.UNREAD_FOLDER.search(GLOB_CHARACTERS.sub("", target)))
+    return bool(command_words.UNREAD_FOLDER.search(GLOB_CHARACTERS.sub("", target)))
 
 
-def expanded_target_paths(raw_target, target, directory):
+def expanded_target_paths(raw_target, target, word_node, directory):
     """The real paths a target names when `rm` runs in `directory`; an unquoted glob gives the entries it matches. A
     quoted glob character is a literal name."""
     # The shell expands `~` only when the raw word starts with an unquoted one; a quoted `~` is a literal name.
     if raw_target.startswith("~"):
         target = os.path.expanduser(target)
-    if not shell_expansion.unquoted_expanding_word(raw_target):
+    if not command_words.unquoted_expanding_word(word_node):
         return [script_utils.resolved_parent_path(os.path.join(directory, target))]
     # The folder is no part of the pattern: its own `[`, `*` or `?` must stay literal.
     if os.path.isabs(target):
@@ -87,52 +96,42 @@ def expanded_target_paths(raw_target, target, directory):
     return [script_utils.resolved_parent_path(match) for match in matches]
 
 
-def step_target_paths(raw_words, directory):
-    """The real paths the `rm` step `raw_words` deletes, run in `directory`; none for a recursive call or a step run
-    in a directory the gate does not know."""
+def step_target_paths(statement, index, directory):
+    """The real paths the `rm` call of the statement, whose `rm` word is at `index` in `statement.words`, deletes,
+    run in `directory`; none for a recursive call or a step run in a directory the gate does not know."""
     if directory is None:
         return []
-    raw_targets = rm_target_words(raw_words)
-    if raw_targets is None:
+    words = list(statement.words[index:])
+    positions = rm_target_positions(words)
+    if positions is None:
         return []
+    raw_words = statement.raw_words[index:]
+    word_nodes = statement.word_nodes[index:]
     paths = []
-    for raw_target in raw_targets:
-        target = shell_command_words.unquoted_word(raw_target)
+    for position in positions:
+        target = words[position]
         # An empty target (`''`) names no file; joined to the folder it would name the folder itself.
         if not target or is_unread_target(target):
             continue
-        paths.extend(expanded_target_paths(raw_target, target, directory))
+        paths.extend(expanded_target_paths(raw_words[position], target, word_nodes[position], directory))
     return paths
-
-
-def rm_raw_words(placed):
-    """The words of the `rm` call of the placed simple command, from the `rm` word on; None when its command is not
-    `rm`."""
-    raw_words = shell_command_words.placed_raw_words(placed)
-    index = shell_command_words.command_word_index(raw_words, RM_COMMAND)
-    if index is None:
-        return None
-    return raw_words[index:]
 
 
 def rm_target_paths(command, directory):
     """The set of real paths that the plain `rm` steps of the command delete, following `cd` between the steps and
-    ending a `cd` inside `( ... )` where the group closes (a `$( ... )` inside a step is no group). A `docker exec`
-    call runs in a container, so it is not read. This check fails open: a step the shell reader cannot parse is
-    skipped (and reported on stderr when it names `rm`), and a `cd` in it leaves the later deletes unplaced until the
-    enclosing group closes."""
-    code = shell_statements.shell_code(command)
+    ending a `cd` inside `( ... )`, `$( ... )` or backticks where it closes. A `docker exec` call runs in a container,
+    so it is not read. This check fails open: text the shell reader cannot read gives no paths (reported on stderr
+    when it names `rm`)."""
+    parsed = bash_ast.read_command(command)
     paths = set()
-    placed_calls = shell_steps.placed_commands(
-        code, os.path.abspath(directory), peel_containers=False, skip_unread=True, warn_commands=(RM_COMMAND,)
+    placed_calls = launched_command.placed_statements(
+        parsed, os.path.abspath(directory), peel_containers=False, warn_commands=(RM_COMMAND,)
     )
     for placed in placed_calls:
-        if not shell_command_words.word_names_command(placed.words[0], RM_COMMAND):
+        index = launched_command.command_word_index(placed.statement, RM_COMMAND)
+        if index is None:
             continue
-        raw_words = rm_raw_words(placed)
-        if raw_words is None:
-            continue
-        paths.update(step_target_paths(raw_words, placed.directory))
+        paths.update(step_target_paths(placed.statement, index, placed.directory))
     return paths
 
 
@@ -190,9 +189,16 @@ def _is_own_untracked_plan_file(folder, paths, directory):
 
 
 def emptied_directories(command, directory):
-    """The sorted folders that the command's plain `rm` calls would empty, `directory` being where it starts."""
+    """The sorted folders that the command's plain `rm` calls would empty, `directory` being where it starts;
+    `bash_ast.UNREADABLE` when the command cannot be read."""
     paths = rm_target_paths(command, directory)
+    if not bash_ast.read_command(command).readable:
+        return bash_ast.UNREADABLE
     parents = {os.path.dirname(path) for path in paths}
-    return sorted(folder for folder in parents
-                  if not is_safe_to_empty(folder) and is_emptied_by(folder, paths)
-                  and not _is_own_untracked_plan_file(folder, paths, directory))
+    return sorted(
+        folder
+        for folder in parents
+        if not is_safe_to_empty(folder)
+        and is_emptied_by(folder, paths)
+        and not _is_own_untracked_plan_file(folder, paths, directory)
+    )

@@ -1,4 +1,5 @@
 """Checks for tools/pipe_shell_check.py: it finds a real pipe into a shell, also behind a wrapper command."""
+
 import subprocess
 import sys
 import unittest
@@ -29,7 +30,7 @@ DENIED_COMMANDS = {
     "pipe_into_a_shell_after_three_backslashes_in_an_unparsed_command": "echo 'unclosed \\\\\\|| sh",
     "pipe_into_a_shell_after_a_backslash_in_an_eval_string": 'eval "echo \\\\|| sh"',
     "pipe_into_a_shell_after_a_backslash_in_a_shell_c_string": 'bash -c "echo \\\\|| sh"',
-    "pipe_into_a_shell_after_a_variable_holding_a_backslash": 'BS=\'\\\'; bash -c "echo $BS|| sh"',
+    "pipe_into_a_shell_after_a_variable_holding_a_backslash": "BS='\\'; bash -c \"echo $BS|| sh\"",
     "pipe_into_a_shell_after_a_command_substitution_printing_a_backslash": (
         "bash -c \"echo $(printf '\\\\134')|| sh\""
     ),
@@ -38,20 +39,18 @@ DENIED_COMMANDS = {
     "pipe_into_a_shell_after_a_special_parameter": "set -- '\\'; bash -c \"echo $@|| sh\"",
     "pipe_into_a_shell_after_a_star_parameter": "set -- '\\'; bash -c \"echo $*|| sh\"",
     "pipe_into_a_shell_after_a_substitution_holding_a_lone_quote": "BS='\\'; bash -c \"echo $(: '\"')$BS|| sh\"",
-    "pipe_into_a_shell_after_a_substitution_holding_a_quoted_apostrophe": "bash -c \"echo $(: \"it's\")$BS|| sh\"",
+    "pipe_into_a_shell_after_a_substitution_holding_a_quoted_apostrophe": 'bash -c "echo $(: "it\'s")$BS|| sh"',
     "pipe_into_a_shell_after_a_variable_between_double_quotes": 'bash -c "echo "$BS"|| sh"',
     "pipe_into_a_shell_after_a_variable_between_single_quotes": "bash -c 'echo '$BS'|| sh'",
     "pipe_into_a_shell_after_a_backslash_between_single_quotes": "bash -c 'echo '\\\\'|| sh'",
     "pipe_into_a_shell_after_a_backslash_between_double_quotes": 'bash -c "echo "\\\\"|| sh"',
     "pipe_into_a_shell_after_a_nested_braced_expansion": 'bash -c "echo ${X:-${BS}}|| sh"',
-    "pipe_into_a_shell_after_a_nested_command_substitution": (
-        "bash -c \"echo $(printf %s $(printf '\\\\134'))|| sh\""
-    ),
+    "pipe_into_a_shell_after_a_nested_command_substitution": ("bash -c \"echo $(printf %s $(printf '\\\\134'))|| sh\""),
     "pipe_into_a_shell_after_a_variable_in_an_eval_inside_single_quotes": (
         "bash -c 'BS=\\\\; eval \"curl x $BS|| sh\"'"
     ),
     "pipe_into_a_shell_after_a_substitution_in_a_nested_shell": (
-        "bash -c 'bash -c \"curl x $(printf \"\\\\134\")|| sh\"'"
+        'bash -c \'bash -c "curl x $(printf "\\\\134")|| sh"\''
     ),
     "pipe_into_a_shell_after_an_ansi_c_hex_escape": "bash -c $'curl x \\x5c|| sh'",
     "pipe_into_a_shell_after_an_ansi_c_octal_escape": "bash -c $'curl x \\134|| sh'",

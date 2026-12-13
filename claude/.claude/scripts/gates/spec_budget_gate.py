@@ -6,6 +6,7 @@ to survive compaction). TOTAL is every guarded file at once (eng-spec, its spec-
 consumes). An edit that grows past a ceiling is blocked; growth only by displacement. Ceiling changes need the
 user's explicit sign-off: never raise one to make an edit fit. CLAUDE_SKIP_HOOKS skips the gate. Any error allows.
 """
+
 import json
 import os
 import sys
@@ -16,8 +17,13 @@ import hook_input
 RESIDENT_CEILING = 1500
 TOTAL_CEILING = 8700
 
-AGENT_FILES = ("spec-questions.md", "spec-leak-check.md", "spec-research.md", "spec-criteria.md",
-               "goal-blind-researcher.md")
+AGENT_FILES = (
+    "spec-questions.md",
+    "spec-leak-check.md",
+    "spec-research.md",
+    "spec-criteria.md",
+    "goal-blind-researcher.md",
+)
 SHARED_FILES = ("plan-format.md", "closing-phases.md")
 SHARED_PREFIX = "/skills/_shared/"
 
@@ -173,7 +179,7 @@ def check(raw):
             "to "
             f"survive compaction. Cut words from the spine or from that phase file in the same change, or move a "
             f"rule into the agent that is the only one who applies it. Splitting a phase file only helps if it is "
-            f"a real phase boundary. Ask the user to raise RESIDENT_CEILING; never raise it yourself."
+            f"a real phase boundary. Ask the user to raise RESIDENT_CEILING; never raise it yourself.",
         )
         return
 
@@ -184,7 +190,7 @@ def check(raw):
             f"currently {total}). The "
             f"planning system grows only by displacement — delete words elsewhere in the guarded set (eng-spec, "
             f"spec-* agents, its _shared files) in the same change, or ask the user to raise TOTAL_CEILING in "
-            f"spec_budget_gate.py. Never raise it yourself."
+            f"spec_budget_gate.py. Never raise it yourself.",
         )
 
 

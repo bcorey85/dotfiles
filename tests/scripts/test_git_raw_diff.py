@@ -1,4 +1,5 @@
 """Checks for the one reader of `git diff --raw -z` output."""
+
 import importlib.util
 import os
 import pathlib

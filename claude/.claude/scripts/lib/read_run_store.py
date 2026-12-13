@@ -7,6 +7,7 @@ shown row ranges and
 the process id and start time of a print's Bash call, and no transcript text. `moments.jsonl`
 (`reader_moments`) holds quotes. `steering.json` and `steering-answers.json` (`steering_answers`) hold file paths and
 line numbers, and no transcript text. Standard library, `file_lock`, `script_utils` and `transcript_pages`."""
+
 import json
 import re
 import uuid
@@ -103,8 +104,10 @@ def load_run(run_id):
         raise RunStoreError(f"no run {run_id}: {run_file} is missing or is not a JSON object")
     problem = _shape_problem(run)
     if problem:
-        raise RunStoreError(f"{run_file} is not a run file: {problem}; expected `items` a list and `groups` a dict "
-                            f"of lists of [item, first page, last page]")
+        raise RunStoreError(
+            f"{run_file} is not a run file: {problem}; expected `items` a list and `groups` a dict "
+            f"of lists of [item, first page, last page]"
+        )
     return run
 
 
@@ -126,16 +129,23 @@ def _shape_problem(run):
 
 def new_print_id():
     """A new random print id, printed in the page header and recorded with the print."""
-    return uuid.uuid4().hex[: PRINT_ID_LENGTH]
+    return uuid.uuid4().hex[:PRINT_ID_LENGTH]
 
 
 def record_print(run_id, item, page, body, print_id, session, call):
     """Append the row that says page `page` (1-based) of `item`, with the text `body`, was printed whole under
     `print_id` and its stdout flushed. `session` is the CLAUDE_CODE_SESSION_ID of the call, None when it had none.
     `call` is the BashCall the print ran in, None when it is not known."""
-    row = {"kind": PRINT_ROW, "item": item, "page": page, "hash": text_hash(body), "print_id": print_id,
-           "session": session, "call_session": call.session if call else None,
-           "call_started": call.started if call else None}
+    row = {
+        "kind": PRINT_ROW,
+        "item": item,
+        "page": page,
+        "hash": text_hash(body),
+        "print_id": print_id,
+        "session": session,
+        "call_session": call.session if call else None,
+        "call_started": call.started if call else None,
+    }
     script_utils.append_jsonl(_reads_file(run_id), row)
 
 
@@ -152,15 +162,26 @@ def printed_in_call(rows, call):
 
 def record_lost(run_id, print_row):
     """Append the row that says the reader of the print `print_row` compacted after it."""
-    row = {"kind": LOST_ROW, "item": print_row.get("item"), "page": print_row.get("page"),
-           "print_id": print_row.get("print_id")}
+    row = {
+        "kind": LOST_ROW,
+        "item": print_row.get("item"),
+        "page": print_row.get("page"),
+        "print_id": print_row.get("print_id"),
+    }
     script_utils.append_jsonl(_reads_file(run_id), row)
 
 
 def record_quote(run_id, item, page, quote, body):
     """Append the row for a quote that is on the page `body`: its offset, length and hash, never its text."""
-    row = {"kind": QUOTE_ROW, "item": item, "page": page, "page_hash": text_hash(body), "offset": body.rfind(quote),
-           "length": len(quote), "hash": text_hash(quote)}
+    row = {
+        "kind": QUOTE_ROW,
+        "item": item,
+        "page": page,
+        "page_hash": text_hash(body),
+        "offset": body.rfind(quote),
+        "length": len(quote),
+        "hash": text_hash(quote),
+    }
     script_utils.append_jsonl(_reads_file(run_id), row)
 
 
@@ -212,8 +233,9 @@ def lost_print_ids(rows):
 def unlost_prints(rows):
     """The print rows of `rows` (a list of rows) that have a print id and no `lost` row, in order."""
     lost_ids = lost_print_ids(rows)
-    return [row for row in rows if row.get("kind") == PRINT_ROW and row.get("print_id")
-            and row["print_id"] not in lost_ids]
+    return [
+        row for row in rows if row.get("kind") == PRINT_ROW and row.get("print_id") and row["print_id"] not in lost_ids
+    ]
 
 
 def live_prints(rows, item, page, body, not_held=frozenset()):
@@ -254,8 +276,7 @@ def unread_reason(rows, item, page, body, not_held=frozenset()):
     if counted_prints(rows, item, page, body, not_held):
         return None
     first_live = live[0][0]
-    quotes = [row for position, row in enumerate(page_rows)
-              if _is_quote_of(row, body_hash) and position > first_live]
+    quotes = [row for position, row in enumerate(page_rows) if _is_quote_of(row, body_hash) and position > first_live]
     if not quotes:
         return NO_QUOTE
     return CHANGED
@@ -266,9 +287,9 @@ def counted_prints(rows, item, page, body, not_held=frozenset()):
     the page as it renders now whose offset, length and hash still match. `rows` is `index_rows`."""
     page_rows = rows.get((item, page), [])
     body_hash = text_hash(body)
-    holding_positions = [position for position, row in enumerate(page_rows)
-                         if _is_quote_of(row, body_hash)
-                         and _quote_holds(row, body)]
+    holding_positions = [
+        position for position, row in enumerate(page_rows) if _is_quote_of(row, body_hash) and _quote_holds(row, body)
+    ]
     if not holding_positions:
         return []
     last_holding = max(holding_positions)
@@ -287,4 +308,4 @@ def _quote_holds(row, body):
     length = row.get("length")
     if not isinstance(offset, int) or not isinstance(length, int) or offset < 0:
         return False
-    return text_hash(body[offset: offset + length]) == row.get("hash")
+    return text_hash(body[offset : offset + length]) == row.get("hash")

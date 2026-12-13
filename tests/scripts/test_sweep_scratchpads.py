@@ -1,5 +1,6 @@
 """Checks for sweep_scratchpads.py, the SessionStart hook that deletes the temp folders of sessions that ended a day
 ago or more."""
+
 import json
 import os
 import pathlib
@@ -35,8 +36,9 @@ class SweepScratchpadsTest(unittest.TestCase):
 
     def dead_pid(self):
         """The pid of a process that has exited."""
-        finished = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True,
-                                  text=True, check=True)
+        finished = subprocess.run(
+            [sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True, check=True
+        )
         return int(finished.stdout)
 
     def session_folder(self, name, age_seconds):
@@ -51,11 +53,13 @@ class SweepScratchpadsTest(unittest.TestCase):
         return folder
 
     def run_hook(self, session_id=CURRENT_SESSION):
-        environment = dict(os.environ, CLAUDE_CODE_TMPDIR=str(self.base),
-                           CLAUDE_CONFIG_DIR=str(self.sessions_dir.parent))
+        environment = dict(
+            os.environ, CLAUDE_CODE_TMPDIR=str(self.base), CLAUDE_CONFIG_DIR=str(self.sessions_dir.parent)
+        )
         event = json.dumps({"hook_event_name": "SessionStart", "session_id": session_id})
-        return subprocess.run([sys.executable, str(SCRIPT)], input=event.encode("utf-8"), capture_output=True,
-                              env=environment)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)], input=event.encode("utf-8"), capture_output=True, env=environment
+        )
 
     def test_a_session_folder_untouched_for_two_days_is_deleted(self):
         old = self.session_folder(OLD_SESSION, TWO_DAYS)
@@ -107,8 +111,9 @@ class SweepScratchpadsTest(unittest.TestCase):
     def test_bad_hook_input_reports_and_exits_zero(self):
         old = self.session_folder(OLD_SESSION, TWO_DAYS)
         environment = dict(os.environ, CLAUDE_CODE_TMPDIR=str(self.base))
-        finished = subprocess.run([sys.executable, str(SCRIPT)], input=b"{not json", capture_output=True,
-                                  env=environment)
+        finished = subprocess.run(
+            [sys.executable, str(SCRIPT)], input=b"{not json", capture_output=True, env=environment
+        )
         self.assertEqual(finished.returncode, 0)
         self.assertIn(b"sweep-scratchpads: sweep stopped", finished.stderr)
         self.assertTrue(old.exists())

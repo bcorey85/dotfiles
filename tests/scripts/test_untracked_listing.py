@@ -1,4 +1,5 @@
 """Tests for the untracked-file listing of a work tree."""
+
 import os
 import subprocess
 import sys
@@ -33,8 +34,10 @@ class UntrackedListingTest(unittest.TestCase):
         self.assertEqual(untracked_listing.change_added_ranges.UNTRACKED_SYMLINK, entries["link.py"].kind)
 
     def test_a_git_failure_raises_the_listing_error(self):
-        with (mock.patch.object(untracked_listing.script_utils, "untracked_paths", return_value=None),
-              self.assertRaises(untracked_listing.UntrackedListError)):
+        with (
+            mock.patch.object(untracked_listing.script_utils, "untracked_paths", return_value=None),
+            self.assertRaises(untracked_listing.UntrackedListError),
+        ):
             untracked_listing.untracked_files(self.root)
 
 

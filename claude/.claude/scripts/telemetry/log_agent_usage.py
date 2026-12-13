@@ -11,6 +11,7 @@ Writes nothing while the metrics switch is off (CLAUDE_TOOLKIT_TELEMETRY=1).
 Never emits hook output. Exits 0, except 5 on a payload that is not valid JSON or not an object, as the
 bash original did through jq.
 """
+
 import json
 import os
 import re
@@ -35,7 +36,8 @@ from hook_input import (
 
 NO_RESULT = re.compile(
     "no results|not found|no matches|could not find|couldn.t find|nothing (found|to report)|no relevant|no such|"
-    "unable to find|found no |no occurrences|does not (exist|appear)")
+    "unable to find|found no |no occurrences|does not (exist|appear)"
+)
 ASCII_LOWER = {ord(c): ord(c) + 32 for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
 
 
@@ -78,11 +80,14 @@ def usage_row(document, repo):
         lambda: index(usage, "total_tokens"),
         lambda: responder.get("total_tokens"),
         lambda: index(usage, "output_tokens"),
-        lambda: None)
-    tool_uses = first_truthy(lambda: responder.get("totalToolUseCount"), lambda: responder.get("tool_uses"),
-                             lambda: None)
-    duration = first_truthy(lambda: responder.get("totalDurationMs"), lambda: responder.get("duration_ms"),
-                            lambda: None)
+        lambda: None,
+    )
+    tool_uses = first_truthy(
+        lambda: responder.get("totalToolUseCount"), lambda: responder.get("tool_uses"), lambda: None
+    )
+    duration = first_truthy(
+        lambda: responder.get("totalDurationMs"), lambda: responder.get("duration_ms"), lambda: None
+    )
 
     if isinstance(response, dict):
         response_keys = sorted(response.keys())
@@ -134,8 +139,7 @@ def main():
 
     project_dir = os.environ.get("CLAUDE_PROJECT_DIR", "")
     repo = bash_basename(project_dir if project_dir else current_directory())
-    out = os.environ.get("AGENT_USAGE_FILE") or os.path.join(os.environ.get("HOME", ""), ".claude",
-                                                             "agent-usage.jsonl")
+    out = os.environ.get("AGENT_USAGE_FILE") or os.path.join(os.environ.get("HOME", ""), ".claude", "agent-usage.jsonl")
     try:
         handle = open(out, "a", encoding="utf-8", errors="replace")
     except OSError as error:

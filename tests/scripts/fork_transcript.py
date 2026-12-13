@@ -1,21 +1,30 @@
 """Builders for a /code fork transcript in tests: records in the shape Claude Code writes, and the captured fork that
 coded a phase and ended with no review."""
+
 import json
 import pathlib
 
 FIXTURE = pathlib.Path(__file__).resolve().parent / "fixtures" / "code_fork_no_review.jsonl"
-REVIEW_START_COMMAND = ("python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo . --base abc123 "
-                        "--state /tmp/run/review-core-state.json")
+REVIEW_START_COMMAND = (
+    "python3 ~/.claude/scripts/review/review_driver.py --harness claude --repo . --base abc123 "
+    "--state /tmp/run/review-core-state.json"
+)
 WAIT_REVIEW_COMMAND = "python3 ~/.claude/scripts/code/code_wait.py review"
 WAIT_AGENT_COMMAND = "python3 ~/.claude/scripts/code/code_wait.py agent a1"
 PHASE_START_NEW_RUN_COMMAND = "python3 ~/.claude/scripts/code/phase_start.py --new-run"
 PHASE_START_COMMAND = "python3 ~/.claude/scripts/code/phase_start.py"
 # What the send-back text must tell the fork: what it missed, and where to find the review step.
-REASON_PHRASES = ("shows neither a finished review of it nor an incomplete stop", "step 4 of the /code skill",
-                  "review-loop.md", "stop.md", "Missing:")
+REASON_PHRASES = (
+    "shows neither a finished review of it nor an incomplete stop",
+    "step 4 of the /code skill",
+    "review-loop.md",
+    "stop.md",
+    "Missing:",
+)
 STOP_FILE_PATH = "/tmp/repo/.git/code-phase/stop.md"
-INCOMPLETE_STOP_TEXT = ("The check failed twice: tests/test_a.py fails.\n\n"
-                        "To go on: /code resume /tmp/repo/spec.md <feedback>\n")
+INCOMPLETE_STOP_TEXT = (
+    "The check failed twice: tests/test_a.py fails.\n\nTo go on: /code resume /tmp/repo/spec.md <feedback>\n"
+)
 
 
 def skill_record(skill="code"):

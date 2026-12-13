@@ -12,7 +12,8 @@ UV_ITEM = "`uv run pytest` passes"
 MISE_NOT_INSTALLED = (
     "mise ERROR Tool not installed for shim: uv\n"
     "Missing tool version: aqua:astral-sh/uv@0.1.0\n"
-    "Install all missing tools with: mise install\n")
+    "Install all missing tools with: mise install\n"
+)
 MISE_INSTALL_FAILED = "mise ERROR Failed to install aqua:astral-sh/uv@0.1.0: error sending request for url\n"
 
 
@@ -64,8 +65,9 @@ class ItemVerdictTest(unittest.TestCase):
         self.assertTrue(verdict.output.endswith(criteria_verdict.SEARCH_BAN_NOTE))
 
     def test_a_filtered_test_run_that_matches_no_test_fails_with_a_note_and_a_flag(self):
-        verdict = criteria_verdict.item_verdict("npx vitest run -t totals", "`npx vitest run -t totals` passes", 0,
-                                                "No test files found")
+        verdict = criteria_verdict.item_verdict(
+            "npx vitest run -t totals", "`npx vitest run -t totals` passes", 0, "No test files found"
+        )
         self.assertEqual((verdict.outcome, verdict.code), ("RED", 1))
         self.assertIn(criteria_verdict.NO_TEST_MATCHED_NOTE, verdict.output)
         self.assertIn("matches no test", verdict.flag)
@@ -118,18 +120,26 @@ class ItemVerdictTest(unittest.TestCase):
                 self.assertEqual((verdict.outcome, verdict.code), ("ENV", 1))
 
     def test_an_unset_variable_or_refused_connection_with_no_runner_summary_reads_env(self):
-        vitest_guard = ("Error: Refusing to run the test suite — the environment does not look disposable:\n"
-                        "  - DATABASE_URL is not set\n\n Test Files  1 failed (1)\n      Tests  no tests\n")
+        vitest_guard = (
+            "Error: Refusing to run the test suite — the environment does not look disposable:\n"
+            "  - DATABASE_URL is not set\n\n Test Files  1 failed (1)\n      Tests  no tests\n"
+        )
         cases = [
             ("vitest env guard", "npx vitest run", vitest_guard, "environment failure: - DATABASE_URL is not set"),
-            ("prisma unset variable", "npx prisma migrate deploy",
-             "error: Environment variable not found: DATABASE_URL.\n",
-             "environment failure: error: Environment variable not found: DATABASE_URL."),
-            ("django refused connection", "python manage.py test",
-             'django.db.utils.OperationalError: connection to server at "127.0.0.1", port 5432 failed: '
-             "Connection refused\n",
-             'environment failure: django.db.utils.OperationalError: connection to server at "127.0.0.1", port '
-             "5432 failed: Connection refused"),
+            (
+                "prisma unset variable",
+                "npx prisma migrate deploy",
+                "error: Environment variable not found: DATABASE_URL.\n",
+                "environment failure: error: Environment variable not found: DATABASE_URL.",
+            ),
+            (
+                "django refused connection",
+                "python manage.py test",
+                'django.db.utils.OperationalError: connection to server at "127.0.0.1", port 5432 failed: '
+                "Connection refused\n",
+                'environment failure: django.db.utils.OperationalError: connection to server at "127.0.0.1", port '
+                "5432 failed: Connection refused",
+            ),
         ]
         for label, command, output, flag in cases:
             with self.subTest(label):
@@ -144,8 +154,9 @@ class ItemVerdictTest(unittest.TestCase):
         self.assertEqual("RED", verdict.outcome)
 
     def test_an_npm_script_whose_binary_is_missing_under_sh_reads_env_naming_the_tool(self):
-        verdict = criteria_verdict.item_verdict("npm run typecheck", "`npm run typecheck` passes", 127,
-                                                "sh: line 1: tsc: command not found\n")
+        verdict = criteria_verdict.item_verdict(
+            "npm run typecheck", "`npm run typecheck` passes", 127, "sh: line 1: tsc: command not found\n"
+        )
 
         self.assertEqual("ENV", verdict.outcome)
         self.assertIn("tsc not found on PATH", verdict.flag)
@@ -189,16 +200,21 @@ class ItemVerdictTest(unittest.TestCase):
             ("qualified exception name", "mypkg.errors.ConfigError: line 3: uv: command not found\n"),
             ("asdf unknown command", "asdf: unknown command: uv\n"),
             ("real-looking line after a failed summary", "1 failed\nzsh: command not found: uv\n"),
-            ("traceback assertion", "Traceback (most recent call last):\n  File \"t.py\", line 1\n"
-                                    "AssertionError: uv: command not found\n"),
-            ("traceback command not found",
-             "Traceback (most recent call last):\n  File \"t.py\", line 1\n"
-             "AssertionError: Command not found: uv\n"),
+            (
+                "traceback assertion",
+                'Traceback (most recent call last):\n  File "t.py", line 1\nAssertionError: uv: command not found\n',
+            ),
+            (
+                "traceback command not found",
+                'Traceback (most recent call last):\n  File "t.py", line 1\nAssertionError: Command not found: uv\n',
+            ),
             ("unittest failure", "FAIL: test_x\nbash: uv: command not found\nFAILED (failures=1)\n"),
             ("failing test line and no runner summary", "FAIL: test_x\nbash: uv: command not found\n"),
             ("unittest spawn line", "FAIL: test_x\nerror: Failed to spawn: `pytest`\nFAILED (failures=1)\n"),
-            ("unittest quoted spawn text",
-             "FAIL: t\nAssertionError: 'Failed to spawn: x' != 'y'\nFAILED (failures=1)\n"),
+            (
+                "unittest quoted spawn text",
+                "FAIL: t\nAssertionError: 'Failed to spawn: x' != 'y'\nFAILED (failures=1)\n",
+            ),
         ]
         for label, output in cases:
             with self.subTest(label):
@@ -210,23 +226,22 @@ class ItemVerdictTest(unittest.TestCase):
         self.assertEqual(verdict.outcome, "GREEN")
 
     def test_a_command_that_exits_127_on_a_named_missing_tool_reads_env_with_the_fix(self):
-        verdict = criteria_verdict.item_verdict(UV_COMMAND, UV_ITEM, 127,
-                                                "zsh: command not found: uv\n")
+        verdict = criteria_verdict.item_verdict(UV_COMMAND, UV_ITEM, 127, "zsh: command not found: uv\n")
         self.assertEqual(verdict.outcome, "ENV")
         self.assertIn("fix: install uv or add the pyenv shims to PATH", verdict.flag)
 
     def test_a_missing_tool_line_with_an_exit_other_than_127_carries_no_install_fix(self):
         verdict = criteria_verdict.item_verdict(UV_COMMAND, UV_ITEM, 1, "zsh: command not found: uv\n")
-        self.assertEqual((verdict.outcome, verdict.flag),
-                         ("ENV", "environment failure: zsh: command not found: uv"))
+        self.assertEqual((verdict.outcome, verdict.flag), ("ENV", "environment failure: zsh: command not found: uv"))
 
     def test_a_command_that_exits_127_with_no_named_tool_reads_broken(self):
         verdict = criteria_verdict.item_verdict(UV_COMMAND, UV_ITEM, 127, "something failed\n")
         self.assertEqual(verdict.outcome, "BROKEN")
 
     def test_a_search_shim_that_cannot_start_reads_env_though_its_exit_1_is_a_no_match(self):
-        verdict = criteria_verdict.item_verdict("rg -n foo src", "`rg -n foo src` finds no match", 1,
-                                                MISE_NOT_INSTALLED)
+        verdict = criteria_verdict.item_verdict(
+            "rg -n foo src", "`rg -n foo src` finds no match", 1, MISE_NOT_INSTALLED
+        )
         self.assertEqual((verdict.outcome, verdict.code), ("ENV", 0))
 
     def test_an_escaped_backticked_ban_is_still_judged_as_a_ban_through_judge_item(self):

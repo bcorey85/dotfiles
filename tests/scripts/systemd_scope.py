@@ -1,4 +1,5 @@
 """Test support: whether this machine can run a capped systemd user scope, for tests that start a real one."""
+
 import subprocess
 import sys
 
@@ -13,5 +14,7 @@ def systemd_scope_works():
         return False
     probe = subprocess.run(
         ["systemd-run", "--user", "--scope", "--quiet", "-p", "MemoryMax=64M", "-p", "MemorySwapMax=0", "true"],
-        capture_output=True, timeout=30)
+        capture_output=True,
+        timeout=30,
+    )
     return probe.returncode == 0

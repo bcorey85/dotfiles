@@ -3,6 +3,7 @@
 Run windows use second precision; credit eligibility compares the stored credit timestamp and escape edge at their
 available precision. The seed saves the chosen run ids and window so credit replacement cannot change attribution.
 """
+
 import datetime
 import pathlib
 import sys
@@ -29,6 +30,7 @@ class StoredCredit(NamedTuple):
 
 class Window(NamedTuple):
     """After start (None: open), up to and including end."""
+
     start: datetime.datetime | None
     end: datetime.datetime
 

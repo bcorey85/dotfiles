@@ -24,6 +24,7 @@ read_lock_view accepts both and `restore` stops on it (STOP_OLD_LAYOUT).
 A lock with no parseable ts is stale. A lock younger than MUTATION_RUN_TIMEOUT_SECONDS whose owner process still
 exists (or that names no owner) is live.
 """
+
 import calendar
 import hashlib
 import os
@@ -32,9 +33,9 @@ import time
 from typing import NamedTuple
 
 import script_utils
+from command_words import shell_word
 from hook_input import parse_documents_partial, raw_text, read_file_text
 from process_group import pid_is_alive
-from shell_quoting import shell_word
 
 STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # A mutation or calibration run longer than this has been abandoned, whatever its owner process says.

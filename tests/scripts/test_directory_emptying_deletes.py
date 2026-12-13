@@ -1,4 +1,5 @@
 """Checks for directory_emptying_deletes.py: which directories a command's plain `rm` calls would empty."""
+
 import os
 import pathlib
 import shutil
@@ -11,6 +12,7 @@ import unittest.mock
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+import bash_ast
 import directory_emptying_deletes
 import hook_input
 
@@ -37,8 +39,17 @@ class EmptiedDirectoriesTest(unittest.TestCase):
         return directory_emptying_deletes.emptied_directories(command, str(directory or self.root))
 
     def test_a_delete_that_names_every_entry_empties_the_folder(self):
-        for command in ("rm d/a d/b", "rm d/*", "rm -f d/a d/b", "rm -- d/a d/b", "rm d/a; rm d/b",
-                        "rm d/a && rm d/b", "timeout 5 rm d/a d/b", "/bin/rm d/a d/b", f"rm {self.folder}/a d/b"):
+        for command in (
+            "rm d/a d/b",
+            "rm d/*",
+            "rm -f d/a d/b",
+            "rm -- d/a d/b",
+            "rm d/a; rm d/b",
+            "rm d/a && rm d/b",
+            "timeout 5 rm d/a d/b",
+            "/bin/rm d/a d/b",
+            f"rm {self.folder}/a d/b",
+        ):
             with self.subTest(command=command):
                 self.assertEqual(self.emptied(command), [str(self.folder)])
 
@@ -104,7 +115,7 @@ class EmptiedDirectoriesTest(unittest.TestCase):
                 self.assertEqual(self.emptied(command), [str(self.folder)])
 
     def test_quotes_are_removed_from_a_target(self):
-        for command in ("rm \"d/a\" 'd/b'", "timeout 5 rm \"d/a\" d/b"):
+        for command in ("rm \"d/a\" 'd/b'", 'timeout 5 rm "d/a" d/b'):
             with self.subTest(command=command):
                 self.assertEqual(self.emptied(command), [str(self.folder)])
 
@@ -114,7 +125,7 @@ class EmptiedDirectoriesTest(unittest.TestCase):
 
     def test_a_command_with_an_unclosed_quote_reports_nothing(self):
         with unittest.mock.patch("sys.stderr"):
-            self.assertEqual(self.emptied('rm d/a d/b "'), [])
+            self.assertEqual(self.emptied('rm d/a d/b "'), bash_ast.UNREADABLE)
 
     def test_two_folders_emptied_by_one_command_are_both_reported_sorted(self):
         other = self.make_folder("c", ("x",))
@@ -156,8 +167,13 @@ class EmptiedDirectoriesTest(unittest.TestCase):
         self.assertEqual(self.emptied("rm d/a d/b 2>/dev/null"), [str(self.folder)])
 
     def test_each_simple_command_of_a_step_is_read_on_its_own(self):
-        for command in ("echo $(rm d/a d/b)", "x=$(rm d/a d/b)", "echo $(rm d/a) && rm d/b", "rm d/a d/b|&cat",
-                        "rm d/a |& rm d/b"):
+        for command in (
+            "echo $(rm d/a d/b)",
+            "x=$(rm d/a d/b)",
+            "echo $(rm d/a) && rm d/b",
+            "rm d/a d/b|&cat",
+            "rm d/a |& rm d/b",
+        ):
             with self.subTest(command=command):
                 self.assertEqual(self.emptied(command), [str(self.folder)])
         self.assertEqual(self.emptied("rm d/a |& wc d/b"), [])
@@ -221,7 +237,7 @@ class EmptiedDirectoriesTest(unittest.TestCase):
 
     def test_an_unread_step_is_reported_on_stderr(self):
         with unittest.mock.patch("sys.stderr") as stderr:
-            self.emptied("rm 1 > x")
+            self.emptied("rm 'unterminated")
         self.assertTrue(stderr.write.called)
 
     def test_a_symlink_target_names_the_link_not_what_it_points_at(self):

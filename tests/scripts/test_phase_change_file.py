@@ -1,4 +1,5 @@
 """Checks for code/phase_change_file.py: the phase-end run of the repo's change-file check."""
+
 import os
 import pathlib
 import shutil
@@ -9,14 +10,12 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("PHASE_CHANGE_FILE_SCRIPT")
-                      or toolkit_paths.CODE_DIR / "phase_change_file.py")
+SCRIPT = pathlib.Path(os.environ.get("PHASE_CHANGE_FILE_SCRIPT") or toolkit_paths.CODE_DIR / "phase_change_file.py")
 START_SCRIPT = SCRIPT.parent / "phase_start.py"
-CHECK_SOURCE =toolkit_paths.REPO_ROOT / ".githooks" / "change-file-check"
+CHECK_SOURCE = toolkit_paths.REPO_ROOT / ".githooks" / "change-file-check"
 TOOLKIT_FILE = "claude/.claude/scripts/lib/util.py"
 CHANGE_NOTE = "docs/changes/notes/2026-11-25-a-change.md"
-NEXT_STEP_LINE = ("Dispatch a coder to file the change file with that command, "
-                  "then run phase_change_file.py again.")
+NEXT_STEP_LINE = "Dispatch a coder to file the change file with that command, then run phase_change_file.py again."
 
 
 class PhaseChangeFileTest(unittest.TestCase):
@@ -120,10 +119,20 @@ class PhaseChangeFileTest(unittest.TestCase):
         """Run phase_start.py in the repo, so start.json records the files dirty now."""
         scratch = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, scratch, True)
-        environment = {**os.environ, "HOME": str(scratch), "CLAUDE_CONFIG_DIR": str(scratch),
-                       "CLAUDE_CODE_SESSION_ID": "test-session"}
-        subprocess.run([sys.executable, str(START_SCRIPT)], cwd=self.repo, env=environment, check=True,
-                       capture_output=True, text=True)
+        environment = {
+            **os.environ,
+            "HOME": str(scratch),
+            "CLAUDE_CONFIG_DIR": str(scratch),
+            "CLAUDE_CODE_SESSION_ID": "test-session",
+        }
+        subprocess.run(
+            [sys.executable, str(START_SCRIPT)],
+            cwd=self.repo,
+            env=environment,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
 
     def test_a_toolkit_file_dirty_before_the_run_and_unchanged_since_does_not_fail_the_phase(self):
         self.install_check()
@@ -209,8 +218,11 @@ class PhaseChangeFileTest(unittest.TestCase):
         self.install_check()
         self.write(TOOLKIT_FILE)
         result = self.run_script()
-        self.assertIn("change-file-check: the change set changes the toolkit but adds or modifies no "
-                      "docs/changes/notes/20*.md file:", result.stderr)
+        self.assertIn(
+            "change-file-check: the change set changes the toolkit but adds or modifies no "
+            "docs/changes/notes/20*.md file:",
+            result.stderr,
+        )
 
     def test_a_check_that_crashes_exits_2_without_the_next_step_line(self):
         self.install_check()

@@ -131,15 +131,19 @@ def plan_impact_lines(agent_id, transcript, report, asked, wait_command=None):
         records = plan_impact.read(report)
     except plan_impact.PlanImpactFormatError as error:
         if asked:
-            stop = (f"{PLAN_IMPACT_STOP} coder {agent_id} was asked once and its report still holds no plan impact "
-                    f"in the fixed form ({error}). Report: {transcript}. No plan impact was recorded. STOP with "
-                    f"this line and dispatch no coder on it.")
+            stop = (
+                f"{PLAN_IMPACT_STOP} coder {agent_id} was asked once and its report still holds no plan impact "
+                f"in the fixed form ({error}). Report: {transcript}. No plan impact was recorded. STOP with "
+                f"this line and dispatch no coder on it."
+            )
             return [stop], True, IMPACT_STOP
         refusal = f"{PLAN_IMPACT_REFUSED} {error}"
         if wait_command is None:
             wait_command = f"python3 {pathlib.Path(__file__).resolve()} agent {agent_id}"
-        send = (f"SendMessage agent {agent_id} the lines above, from `{PLAN_IMPACT_REFUSED}` on, and ask for its "
-                f"plan impact in that form; then run `{wait_command}` again.")
+        send = (
+            f"SendMessage agent {agent_id} the lines above, from `{PLAN_IMPACT_REFUSED}` on, and ask for its "
+            f"plan impact in that form; then run `{wait_command}` again."
+        )
         return [refusal, *plan_impact.FIXED_FORM.splitlines(), plan_impact.FIXED_FORM_RULE, send], True, IMPACT_REFUSED
     return [plan_impact.records_line(records)], False, IMPACT_RECORDS
 
@@ -176,16 +180,22 @@ def printed_report(agent_id):
         record["time"] = str(record["time"])
         record[PLAN_IMPACT_ASKED_KEY] = bool(record.get(PLAN_IMPACT_ASKED_KEY, False))
     except (ValueError, KeyError, TypeError) as error:
-        sys.exit(f"code_wait: {record_file} is not the {{\"agent_id\", \"line\", \"time\", "
-                 f"\"plan_impact_asked\"}} JSON object this wait writes ({error!r}); delete it and run this wait again")
+        sys.exit(
+            f'code_wait: {record_file} is not the {{"agent_id", "line", "time", '
+            f'"plan_impact_asked"}} JSON object this wait writes ({error!r}); delete it and run this wait again'
+        )
     return record
 
 
 def record_printed_report(agent_id, line, plan_impact_asked=False):
     record_file = printed_report_file(agent_id)
     record_file.parent.mkdir(parents=True, exist_ok=True)
-    record = {"agent_id": agent_id, "line": line, "time": datetime.datetime.now().isoformat(timespec="seconds"),
-              PLAN_IMPACT_ASKED_KEY: plan_impact_asked}
+    record = {
+        "agent_id": agent_id,
+        "line": line,
+        "time": datetime.datetime.now().isoformat(timespec="seconds"),
+        PLAN_IMPACT_ASKED_KEY: plan_impact_asked,
+    }
     script_utils.write_text_atomically(record_file, json.dumps(record) + "\n")
 
 
@@ -237,8 +247,10 @@ def start_review(repo, flags):
     state_file = folder / REVIEW_STATE_FILE
     driver_argv = [sys.executable, str(REVIEW_DRIVER), "--repo", repo, "--state", str(state_file), *flags]
     # The driver's output streams, not state writes: each file starts empty and fills while the driver runs.
-    streams = [os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-               for name in (REVIEW_RESULT_FILE, REVIEW_LOG_FILE)]
+    streams = [
+        os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+        for name in (REVIEW_RESULT_FILE, REVIEW_LOG_FILE)
+    ]
     exit_file = folder / REVIEW_EXIT_FILE
     try:
         return process_group.start_detached(driver_argv, repo, streams[0], streams[1], exit_file)
@@ -309,8 +321,10 @@ def print_review_end(repo, started_here):
     try:
         log_lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError as error:
-        raise UsageError(f"no review of {repo} runs and {folder} holds no result or log ({error}); start one with "
-                         f"`{code_run_names.REVIEW_START_ARGS}`") from error
+        raise UsageError(
+            f"no review of {repo} runs and {folder} holds no result or log ({error}); start one with "
+            f"`{code_run_names.REVIEW_START_ARGS}`"
+        ) from error
     print(f"The review driver {driver_end_text(folder)}, and left no result in {result_file}.")
     if not log_lines:
         print(f"{log_file} is empty.")
@@ -345,8 +359,10 @@ def start_or_join_review(repo, flags):
     live_pid = live_driver_pid(repo)
     if live_pid is None:
         return start_review(repo, flags)
-    print(f"A review driver (pid {live_pid}) of {repo} already runs: these flags started nothing, and this "
-          "call waits for that driver.")
+    print(
+        f"A review driver (pid {live_pid}) of {repo} already runs: these flags started nothing, and this "
+        "call waits for that driver."
+    )
     return None
 
 
@@ -369,8 +385,9 @@ def wait_review(repo, flags):
         started = start_or_join_review(repo, flags)
 
     if not wait_for_driver(repo, started, WAIT_SECONDS):
-        wait_command = shlex.join(["python3", str(pathlib.Path(__file__).resolve()),
-                                   code_run_names.WAIT_REVIEW_VERB, repo])
+        wait_command = shlex.join(
+            ["python3", str(pathlib.Path(__file__).resolve()), code_run_names.WAIT_REVIEW_VERB, repo]
+        )
         print(f"Still working. Run `{wait_command}` again.")
         return 0
     return print_review_end(repo, started_here=started is not None)
@@ -390,8 +407,9 @@ def review_arguments(words):
     flags = code_run_names.review_start_flags(words)
     if flags is not None:
         return words[0], checked_driver_flags(flags)
-    raise UsageError(f"expected `{code_run_names.WAIT_REVIEW_VERB} <repo>` or "
-                     f"`{code_run_names.REVIEW_START_ARGS}`, got {words}")
+    raise UsageError(
+        f"expected `{code_run_names.WAIT_REVIEW_VERB} <repo>` or `{code_run_names.REVIEW_START_ARGS}`, got {words}"
+    )
 
 
 def new_finished_transcript(agent_id, printed):
@@ -413,13 +431,16 @@ def print_still_working(agent_id, printed):
     if transcript is None or not printed:
         return
     # The stored line is 0-based; editors and Read offsets count from 1.
-    print(f"The agent's last report (line {printed['line'] + 1}) was printed by an earlier wait at {printed['time']}. "
-          f"This wait prints only a newer report. When the agent was not resumed, read {transcript}.")
+    print(
+        f"The agent's last report (line {printed['line'] + 1}) was printed by an earlier wait at {printed['time']}. "
+        f"This wait prints only a newer report. When the agent was not resumed, read {transcript}."
+    )
 
 
 class AgentReport(NamedTuple):
     """A finished agent's new report: the lines to print, the plan-impact outcome (an IMPACT_* constant, None for
     an agent that is not a coder; IMPACT_NO_REPORT for any agent that left no report), and the report's text."""
+
     lines: list
     impact: str | None
     report: str = ""

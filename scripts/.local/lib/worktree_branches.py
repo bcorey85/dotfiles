@@ -1,4 +1,5 @@
 """Branch deletion and branch mode of herdr-worktree-prune."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -57,8 +58,10 @@ def remove_branch_config(repo, name):
         return None
     if removed.returncode == NO_SUCH_SECTION_EXIT and NO_SUCH_SECTION_TEXT in removed.stderr:
         return None
-    return (f"warning: branch {name} is deleted but its config section stays: git config --remove-section "
-            f"branch.{name} failed: {removed.stderr.strip() or removed.returncode}")
+    return (
+        f"warning: branch {name} is deleted but its config section stays: git config --remove-section "
+        f"branch.{name} failed: {removed.stderr.strip() or removed.returncode}"
+    )
 
 
 def delete_branch(repo, name, linked=()):
@@ -75,12 +78,12 @@ def delete_branch(repo, name, linked=()):
     if verdict.error is not None:
         return BranchDeletion(failure=verdict.error)
     if verdict.target is None:
-        return BranchDeletion(failure=f"its tip {tip[:8]} is not on {not_on_text(repo, name, linked)}",
-                              unmerged=True)
+        return BranchDeletion(failure=f"its tip {tip[:8]} is not on {not_on_text(repo, name, linked)}", unmerged=True)
     deleted = git(repo.main_path, "update-ref", "-d", f"{HEADS_PREFIX}{name}", tip)
     if deleted.returncode != 0:
-        return BranchDeletion(failure="git update-ref -d refused (the tip moved or the ref is locked): "
-                                      f"{deleted.stderr.strip()}")
+        return BranchDeletion(
+            failure=f"git update-ref -d refused (the tip moved or the ref is locked): {deleted.stderr.strip()}"
+        )
     return BranchDeletion(warning=remove_branch_config(repo, name))
 
 
@@ -118,7 +121,7 @@ def branches_in_progress(tree_path):
     for parts in REBASE_HEAD_NAME_FILES:
         head_name = read_git_dir_file(git_dir, parts)
         if head_name and head_name.startswith(HEADS_PREFIX):
-            names.append(head_name[len(HEADS_PREFIX):])
+            names.append(head_name[len(HEADS_PREFIX) :])
     bisect_start = read_git_dir_file(git_dir, (BISECT_START_FILE,))
     if bisect_start:
         names.append(bisect_start)
@@ -145,7 +148,7 @@ def merged_free_branches(repo):
         raise PruneError(f"git for-each-ref failed: {listed.stderr.strip()}")
     worktrees = list_worktrees(repo.main_path)
     taken = checked_out_branches(worktrees)
-    names = [line[len(HEADS_PREFIX):] for line in listed.stdout.splitlines() if line.startswith(HEADS_PREFIX)]
+    names = [line[len(HEADS_PREFIX) :] for line in listed.stdout.splitlines() if line.startswith(HEADS_PREFIX)]
     return sorted(name for name in names if name != repo.default_branch and name not in taken)
 
 

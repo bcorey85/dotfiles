@@ -1,4 +1,5 @@
 """Checks for lib/ci_run.py: whether a CI run a caller names verifies the reviewed tree. A fake gh is the GitHub."""
+
 import json
 import os
 import pathlib
@@ -49,9 +50,11 @@ class RunStateTest(CiRunTestCase):
         self.assertIn("no conclusion", self.reason())
 
     def test_a_commit_that_lands_during_the_gh_call_is_a_reason(self):
-        prefix = (f"echo next > '{self.repo}/seed.txt'\n"
-                  f"GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null "
-                  f"git -C '{self.repo}' -c user.name=t -c user.email=t@example.com commit -q -a -m next\n")
+        prefix = (
+            f"echo next > '{self.repo}/seed.txt'\n"
+            f"GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null "
+            f"git -C '{self.repo}' -c user.name=t -c user.email=t@example.com commit -q -a -m next\n"
+        )
         self.use_gh(stdout=fake_gh.run_json(head_sha=self.head), body_prefix=prefix)
         self.assertIn("work tree differs", self.reason())
         self.assertNotEqual(ci_run.full_check_receipt.current_head(self.repo), self.head)
@@ -80,8 +83,7 @@ class UnreadableRunTest(CiRunTestCase):
             "bad JSON": ({"stdout": "not json"}, "printed no JSON"),
             "not an object": ({"stdout": "[1]"}, "no object"),
             "missing field": ({"stdout": '{"status": "completed"}'}, "no object"),
-            "non-string field": ({"stdout": '{"status": 1, "conclusion": "success", "headSha": "a"}'},
-                                 "no object"),
+            "non-string field": ({"stdout": '{"status": 1, "conclusion": "success", "headSha": "a"}'}, "no object"),
         }
         for name, (options, expected) in cases.items():
             with self.subTest(name):
@@ -128,8 +130,12 @@ class ReadGhJsonTest(CiRunTestCase):
 
 class RunIdTest(CiRunTestCase):
     def test_each_id_form_reaches_gh_with_its_id(self):
-        texts = ("script-tests run 46218310372 on abc: success", "46218310372",
-                 "https://github.com/o/r/actions/runs/46218310372", "  46218310372\n")
+        texts = (
+            "script-tests run 46218310372 on abc: success",
+            "46218310372",
+            "https://github.com/o/r/actions/runs/46218310372",
+            "  46218310372\n",
+        )
         args_file = self.repo.parent / f"{self.repo.name}-gh-args"
         self.use_gh(stdout=fake_gh.run_json(head_sha=self.head), args_file=args_file)
         for text in texts:
@@ -137,16 +143,22 @@ class RunIdTest(CiRunTestCase):
                 args_file.unlink(missing_ok=True)
                 self.assertEqual(ci_run.run_ids(text), ["46218310372"])
                 self.assertEqual(self.reason(text), "")
-                self.assertEqual(args_file.read_text().split(),
-                                 ["run", "view", "46218310372", "--json", "status,conclusion,headSha"])
+                self.assertEqual(
+                    args_file.read_text().split(), ["run", "view", "46218310372", "--json", "status,conclusion,headSha"]
+                )
         args_file.unlink(missing_ok=True)
 
     def test_a_text_with_no_id_or_two_ids_is_a_reason_and_makes_no_gh_call(self):
         fake_gh.patch_path_without_gh(self)
-        cases = {"run-42": "no CI run id", "<run>": "no CI run id",
-                 "script-tests on the pushed hash, not yet run": "no CI run id",
-                 "run 2b911de22": "no CI run id", "run 2026-11-28": "no CI run id", "²": "no CI run id",
-                 "run 1 and run 2": "more than one"}
+        cases = {
+            "run-42": "no CI run id",
+            "<run>": "no CI run id",
+            "script-tests on the pushed hash, not yet run": "no CI run id",
+            "run 2b911de22": "no CI run id",
+            "run 2026-11-28": "no CI run id",
+            "²": "no CI run id",
+            "run 1 and run 2": "more than one",
+        }
         for text, expected in cases.items():
             with self.subTest(text):
                 self.assertIn(expected, self.reason(text))
@@ -178,8 +190,13 @@ class HeadRunTest(CiRunTestCase):
         self.use_gh(stdout=json.dumps(runs), body_prefix=prefix)
 
     def run_entry(self, run_id, event="push", conclusion="success"):
-        return {"databaseId": run_id, "headSha": self.head, "event": event, "status": "completed",
-                "conclusion": conclusion}
+        return {
+            "databaseId": run_id,
+            "headSha": self.head,
+            "event": event,
+            "status": "completed",
+            "conclusion": conclusion,
+        }
 
     def reason(self):
         return ci_run.head_run_reason(self.repo, "script-tests.yml")
@@ -210,8 +227,11 @@ class HeadRunTest(CiRunTestCase):
         (self.repo / "docs").mkdir()
         (self.repo / "docs" / "note.md").write_text("note\n")
         subprocess.run(["git", "-C", str(self.repo), "add", "docs/note.md"], check=True)
-        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "notes only"], check=True,
-                       env={**os.environ, **fake_gh.GIT_ENV})
+        subprocess.run(
+            ["git", "-C", str(self.repo), "commit", "-q", "-m", "notes only"],
+            check=True,
+            env={**os.environ, **fake_gh.GIT_ENV},
+        )
 
     def test_a_newer_failed_run_refuses_a_head_that_differs_only_in_notes_from_its_commit(self):
         self.use_runs([self.run_entry(7), self.run_entry(9, conclusion="failure")])
@@ -226,8 +246,11 @@ class HeadRunTest(CiRunTestCase):
     def test_a_green_run_does_not_cover_a_later_code_commit(self):
         self.use_runs([self.run_entry(9)])
         (self.repo / "seed.txt").write_text("changed\n")
-        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-a", "-m", "code change"], check=True,
-                       env={**os.environ, **fake_gh.GIT_ENV})
+        subprocess.run(
+            ["git", "-C", str(self.repo), "commit", "-q", "-a", "-m", "code change"],
+            check=True,
+            env={**os.environ, **fake_gh.GIT_ENV},
+        )
         self.assertIn("no push/workflow_dispatch", self.reason())
 
     def test_a_green_pull_request_run_alone_is_a_reason(self):
@@ -254,13 +277,18 @@ class HeadTreeRunsTest(CiRunTestCase):
         (self.repo / "docs").mkdir()
         (self.repo / "docs" / "note.md").write_text("note\n")
         subprocess.run(["git", "-C", str(self.repo), "add", "docs/note.md"], check=True)
-        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "notes only"], check=True,
-                       env={**os.environ, **fake_gh.GIT_ENV})
+        subprocess.run(
+            ["git", "-C", str(self.repo), "commit", "-q", "-m", "notes only"],
+            check=True,
+            env={**os.environ, **fake_gh.GIT_ENV},
+        )
         self.assertEqual(ci_run.head_tree_runs_reason(self.repo), "")
 
     def test_a_failed_workflow_beside_a_green_one_is_a_reason(self):
-        self.use_runs(self.green(1001, "lint"),
-                      fake_gh.run_list_entry(1002, workflow="script-tests", conclusion="failure", sha=self.head))
+        self.use_runs(
+            self.green(1001, "lint"),
+            fake_gh.run_list_entry(1002, workflow="script-tests", conclusion="failure", sha=self.head),
+        )
         self.assertIn("GitHub run 1002 is failure", ci_run.head_tree_runs_reason(self.repo))
 
     def test_a_run_still_going_is_a_reason(self):

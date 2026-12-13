@@ -5,6 +5,7 @@ Linux reads /proc (a field the user may not read stays None: an environment of a
 thread's memory is skipped). macOS reads `ps -axo pid=,rss=,comm=` and has no workspace and no working folder. The
 environment variable named by TABLE_FILE_VARIABLE points at a JSON file holding rows
 `{pid, rss_kb, command, workspace, cwd}` that stands in for the real table, for tests. Knows no toolkit rule."""
+
 import json
 import os
 import pathlib
@@ -33,8 +34,12 @@ class ProcessRow(NamedTuple):
 
 def parse_fake_row(row, source):
     """A ProcessRow from one fake-table row. Raises ProcessTableError naming `source` for a row of another shape."""
-    if not isinstance(row, dict) or not script_utils.is_int(row.get("pid")) \
-            or not script_utils.is_int(row.get("rss_kb")) or not isinstance(row.get("command"), str):
+    if (
+        not isinstance(row, dict)
+        or not script_utils.is_int(row.get("pid"))
+        or not script_utils.is_int(row.get("rss_kb"))
+        or not isinstance(row.get("command"), str)
+    ):
         raise ProcessTableError(f"{source}: a row needs an int pid, an int rss_kb and a str command: {row!r}")
     return ProcessRow(row["pid"], row["rss_kb"] * 1024, row["command"], row.get("workspace"), row.get("cwd"))
 
@@ -76,7 +81,7 @@ def workspace_of(process_folder):
     prefix = f"{WORKSPACE_VARIABLE}=".encode()
     for entry in data.split(b"\0"):
         if entry.startswith(prefix):
-            return entry[len(prefix):].decode("utf-8", errors="replace")
+            return entry[len(prefix) :].decode("utf-8", errors="replace")
     return None
 
 
@@ -96,8 +101,11 @@ def read_proc_table():
         if fields is None:
             continue
         name, kilobytes = fields
-        rows.append(ProcessRow(int(process_folder.name), kilobytes * 1024, name, workspace_of(process_folder),
-                               cwd_of(process_folder)))
+        rows.append(
+            ProcessRow(
+                int(process_folder.name), kilobytes * 1024, name, workspace_of(process_folder), cwd_of(process_folder)
+            )
+        )
     return rows
 
 

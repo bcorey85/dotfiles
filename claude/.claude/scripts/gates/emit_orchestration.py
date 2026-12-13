@@ -5,6 +5,7 @@ Main session only; emits nothing when the hook input has `agent_type` (an `--age
 tell it not to code. A readable file is emitted as pretty-printed JSON (two-space indent, as `jq -Rs`
 printed it). A missing or unreadable file emits a compact one-line warning. Always exits 0.
 """
+
 import json
 import os
 import sys
@@ -13,8 +14,10 @@ _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import hook_input
 
-MISSING_WARNING = ("WARNING: ~/.claude/orchestration.md is missing or unreadable. Delegation rules are NOT loaded "
-                   "this session. Tell the user before coding or dispatching any work.")
+MISSING_WARNING = (
+    "WARNING: ~/.claude/orchestration.md is missing or unreadable. Delegation rules are NOT loaded "
+    "this session. Tell the user before coding or dispatching any work."
+)
 
 
 def is_agent_seat():

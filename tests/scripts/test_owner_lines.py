@@ -1,4 +1,5 @@
 """Tests for owner_lines.py: which edits of the scripts CLAUDE.md only add or update owner bullets."""
+
 import sys
 import unittest
 
@@ -62,8 +63,7 @@ class OwnerLinesOnlyTest(unittest.TestCase):
             ),
             "two bullets merged beside an unrelated added bullet": SCRIPTS_MD.replace(
                 "- Plan text: `lib/plan_format.py`.\n- TOML files: `lib/toml_file.py` `read_toml`.\n",
-                "- Plan text: `lib/plan_format.py` `lib/toml_file.py` `read_toml`.\n"
-                "- Hook gates: `gates/x.py`.\n",
+                "- Plan text: `lib/plan_format.py` `lib/toml_file.py` `read_toml`.\n- Hook gates: `gates/x.py`.\n",
             ),
             "two bullets swapped and lightly reworded": "".join(
                 [

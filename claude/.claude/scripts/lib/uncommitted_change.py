@@ -40,8 +40,17 @@ def hunk_lines(repo):
     deleted tracked file, `path (untracked)` per untracked file. One "no uncommitted change" line for a clean tree;
     one "not read" line when a git call fails."""
     # The prefixes and textconv are pinned so the user's git config cannot change the path keys or line numbers.
-    diff_text = script_utils.git_output(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color",
-                                        "--src-prefix=a/", "--dst-prefix=b/", "--relative", "HEAD")
+    diff_text = script_utils.git_output(
+        repo,
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--relative",
+        "HEAD",
+    )
     raw_text = script_utils.git_output(repo, "diff", "--raw", "-z", "--relative", "HEAD")
     untracked = script_utils.untracked_paths(repo)
     if None in (diff_text, raw_text, untracked):

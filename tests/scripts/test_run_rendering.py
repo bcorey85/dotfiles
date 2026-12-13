@@ -1,5 +1,6 @@
 """Tests for lib/run_rendering.py through tools/hillclimb_reads.py: one transcript at a time, stale files not opened,
 the two count lines."""
+
 import contextlib
 import io
 import json
@@ -64,8 +65,9 @@ class RunRenderingCase(unittest.TestCase):
         return file
 
     def run_script(self, *args):
-        return subprocess.run([sys.executable, str(reads.SCRIPT), *args], env=self.env, capture_output=True,
-                              text=True, timeout=60)
+        return subprocess.run(
+            [sys.executable, str(reads.SCRIPT), *args], env=self.env, capture_output=True, text=True, timeout=60
+        )
 
     def listed(self, *args):
         result = self.run_script("list", *args)
@@ -82,16 +84,20 @@ class RunRenderingCase(unittest.TestCase):
         return output.getvalue()
 
     def in_window_rows(self, text=reads.LONG_LINE):
-        return [reads.user_row("hello", "2026-11-29T12:00:00.000Z"),
-                reads.assistant_row(text, "2026-11-29T12:00:01.000Z")]
+        return [
+            reads.user_row("hello", "2026-11-29T12:00:00.000Z"),
+            reads.assistant_row(text, "2026-11-29T12:00:01.000Z"),
+        ]
 
 
 class OneRenderingAtATimeTests(RunRenderingCase):
     def test_no_two_transcript_renderings_are_alive_during_list_and_check(self):
         sessions = [reads.session_id(number) for number in range(1, 7)]
         for number, session in enumerate(sessions, 1):
-            rows = [reads.user_row(f"own {number}", reads.stamp_at(0)),
-                    reads.assistant_row(SHARED_BLOCK, reads.stamp_at(1))]
+            rows = [
+                reads.user_row(f"own {number}", reads.stamp_at(0)),
+                reads.assistant_row(SHARED_BLOCK, reads.stamp_at(1)),
+            ]
             self.write(f"{session}.jsonl", rows)
         spy = RenderSpy()
         module = reads.load_script_module()
@@ -112,8 +118,10 @@ class OneRenderingAtATimeTests(RunRenderingCase):
             self.write(f"{session}.jsonl", self.in_window_rows(f"{reads.LONG_LINE} of transcript {session}"))
         run, _text = self.listed(*sessions)
         spy = RenderSpy()
-        with mock.patch.dict(os.environ, self.env, clear=True), \
-                mock.patch.object(transcript_pages, "render_transcript", spy):
+        with (
+            mock.patch.dict(os.environ, self.env, clear=True),
+            mock.patch.object(transcript_pages, "render_transcript", spy),
+        ):
             printed = self.next_page(run, "t1")
             self.assertIn(reads.LONG_LINE, printed)
             quoted = self.next_page(run, "t1", "--quote", reads.LONG_LINE)
@@ -127,8 +135,10 @@ class SavedShownRowsTests(RunRenderingCase):
         file = self.write(f"{session}.jsonl", self.in_window_rows())
         run, _text = self.listed(session)
         real = transcript_anchors.shown_rows
-        with mock.patch.dict(os.environ, self.env, clear=True), \
-                mock.patch.object(transcript_anchors, "shown_rows", wraps=real) as scan:
+        with (
+            mock.patch.dict(os.environ, self.env, clear=True),
+            mock.patch.object(transcript_anchors, "shown_rows", wraps=real) as scan,
+        ):
             self.next_page(run, "t1")
             self.assertEqual(scan.call_count, 0)
             with file.open("a", encoding="utf-8") as stream:
@@ -177,8 +187,10 @@ class StaleFileTests(RunRenderingCase):
 
     def test_an_old_unnamed_stored_file_is_no_item_and_an_old_named_one_prints_in_its_row(self):
         session = reads.session_id(1)
-        rows = [reads.user_row("hello", "2026-11-29T12:00:00.000Z"),
-                reads.result_row(reads.PERSISTED.format(name=NAMED_STORED), "2026-11-29T12:00:01.000Z")]
+        rows = [
+            reads.user_row("hello", "2026-11-29T12:00:00.000Z"),
+            reads.result_row(reads.PERSISTED.format(name=NAMED_STORED), "2026-11-29T12:00:01.000Z"),
+        ]
         self.write(f"{session}.jsonl", rows)
         folder = self.project / session / "tool-results"
         folder.mkdir(parents=True)

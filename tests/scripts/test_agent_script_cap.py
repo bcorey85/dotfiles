@@ -4,6 +4,7 @@ The fake Bash call is `zsh -c <script>` with ZDOTDIR at the repo's zsh folder, a
 .local/lib, CLAUDECODE=1 and CLAUDE_PID at this test's pid. Stub busctl tests run wherever zsh is; the real-scope
 tests need a systemd user manager that can start a capped scope, so CI skips them.
 """
+
 import contextlib
 import os
 import pathlib
@@ -19,14 +20,16 @@ import stubs
 import systemd_scope
 import toolkit_paths
 
-CAP_ZSH = pathlib.Path(os.environ.get("AGENT_SCRIPT_CAP_ZSH") or
-                       toolkit_paths.REPO_ROOT / "scripts" / ".local" / "lib" / "agent-script-cap.zsh")
+CAP_ZSH = pathlib.Path(
+    os.environ.get("AGENT_SCRIPT_CAP_ZSH")
+    or toolkit_paths.REPO_ROOT / "scripts" / ".local" / "lib" / "agent-script-cap.zsh"
+)
 ZSH = shutil.which("zsh")
 NO_CAP_PREFIX = "agent-script-cap: this command runs with no memory cap: "
-DEFAULT_CAP_BYTES = 6 * 1024 ** 3
+DEFAULT_CAP_BYTES = 6 * 1024**3
 RUN_SECONDS = 60
 # Pages are touched by the repeat, so the bytes count against the cap. Below the 400 MB ceiling for any test.
-ALLOCATE_BYTES = 390 * 10 ** 6
+ALLOCATE_BYTES = 390 * 10**6
 
 
 class CallCase(unittest.TestCase):
@@ -46,16 +49,25 @@ class CallCase(unittest.TestCase):
         (self.bus_dir / "bus").write_text("")
 
     def environment(self, zdotdir, **overrides):
-        env = {key: value for key, value in os.environ.items()
-               if key not in ("CLAUDECODE", "CLAUDE_PID", "AGENT_SCRIPT_MEMORY_MAX", "ZDOTDIR")}
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("CLAUDECODE", "CLAUDE_PID", "AGENT_SCRIPT_MEMORY_MAX", "ZDOTDIR")
+        }
         env.update(HOME=str(self.home), ZDOTDIR=str(zdotdir), CLAUDECODE="1", CLAUDE_PID=str(os.getpid()))
         env.update(overrides)
         return {key: value for key, value in env.items() if value is not None}
 
     def run_zsh(self, zdotdir, script, zsh_args=("-c",), preexec_fn=None, **overrides):
         env = self.environment(zdotdir, **overrides)
-        return subprocess.run([ZSH, *zsh_args, script], env=env, capture_output=True, text=True,
-                              timeout=RUN_SECONDS, preexec_fn=preexec_fn)
+        return subprocess.run(
+            [ZSH, *zsh_args, script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=RUN_SECONDS,
+            preexec_fn=preexec_fn,
+        )
 
     def call(self, script, **overrides):
         """Runs the script as a Bash call would, with the repo's .zshenv."""
@@ -77,9 +89,12 @@ class StubBusctlTest(CallCase):
 
     def install_stub(self, exit_code=0):
         self.stub_dir.mkdir(exist_ok=True)
-        stubs.write_stub(self.stub_dir / "busctl", textwrap.dedent(f"""\
+        stubs.write_stub(
+            self.stub_dir / "busctl",
+            textwrap.dedent(f"""\
             printf '%s\\n' "$@" > {self.args_file}
-            exit {exit_code}"""))
+            exit {exit_code}"""),
+        )
 
     def stub_env(self, **overrides):
         values = {"PATH": f"{self.stub_dir}:{os.environ['PATH']}", "XDG_RUNTIME_DIR": str(self.bus_dir)}
@@ -91,7 +106,7 @@ class StubBusctlTest(CallCase):
 
     def assert_args_hold(self, args, *sequence):
         width = len(sequence)
-        windows = [tuple(args[start:start + width]) for start in range(len(args))]
+        windows = [tuple(args[start : start + width]) for start in range(len(args))]
         self.assertIn(tuple(sequence), windows, f"{sequence} not in {args}")
 
     def assert_plain_zsh_result(self, **overrides):
@@ -100,8 +115,9 @@ class StubBusctlTest(CallCase):
         capped = self.call(self.COMMAND, **env)
         plain = self.plain_call(self.COMMAND, **env)
         self.assertFalse(self.args_file.exists(), "busctl was called")
-        self.assertEqual((capped.stdout, capped.stderr, capped.returncode),
-                         (plain.stdout, plain.stderr, plain.returncode))
+        self.assertEqual(
+            (capped.stdout, capped.stderr, capped.returncode), (plain.stdout, plain.stderr, plain.returncode)
+        )
         self.assertEqual(capped.returncode, 7)
 
     def test_no_claudecode_returns_early(self):
@@ -135,8 +151,9 @@ class StubBusctlTest(CallCase):
         capped = self.run_zsh(zdotdir, self.COMMAND, zsh_args=("-i", "-c"), **env)
         plain = self.plain_call(self.COMMAND, zsh_args=("-i", "-c"), **env)
         self.assertFalse(self.args_file.exists(), "busctl was called")
-        self.assertEqual((capped.stdout, capped.stderr, capped.returncode),
-                         (plain.stdout, plain.stderr, plain.returncode))
+        self.assertEqual(
+            (capped.stdout, capped.stderr, capped.returncode), (plain.stdout, plain.stderr, plain.returncode)
+        )
 
     def test_command_hash_table_is_left_alone(self):
         self.install_stub()
@@ -156,7 +173,7 @@ class StubBusctlTest(CallCase):
         self.assert_args_hold(args, "CollectMode", "s", "inactive-or-failed")
 
     def test_memory_max_variable_sets_the_cap_for_each_suffix(self):
-        cases = {"512K": 512 * 1024, "300M": 300 * 1024 ** 2, "2G": 2 * 1024 ** 3}
+        cases = {"512K": 512 * 1024, "300M": 300 * 1024**2, "2G": 2 * 1024**3}
         self.install_stub()
         for value, expected in cases.items():
             with self.subTest(value=value):
@@ -166,8 +183,15 @@ class StubBusctlTest(CallCase):
 
     def test_bad_memory_max_gives_one_line_and_the_default(self):
         self.install_stub()
-        huge = ("17179869185G", "9000000000G", "17179869184G", "99999999999999999999G",
-                "1000000000G", "1000000000000M", "1000000000000000K")
+        huge = (
+            "17179869185G",
+            "9000000000G",
+            "17179869184G",
+            "99999999999999999999G",
+            "1000000000G",
+            "1000000000000M",
+            "1000000000000000K",
+        )
         for value in ("12X", "0G", "G", "-5M", "1.5G", "10", "000K", *huge):
             with self.subTest(value=value):
                 self.args_file.unlink(missing_ok=True)
@@ -180,8 +204,12 @@ class StubBusctlTest(CallCase):
 
     def test_largest_allowed_digits_and_leading_zeros_keep_the_value(self):
         self.install_stub()
-        cases = {"999999999G": 999999999 * 1024 ** 3, "000000000000000003G": 3 * 1024 ** 3,
-                 "999999999999999K": 999999999999999 * 1024, "999999999999M": 999999999999 * 1048576}
+        cases = {
+            "999999999G": 999999999 * 1024**3,
+            "000000000000000003G": 3 * 1024**3,
+            "999999999999999K": 999999999999999 * 1024,
+            "999999999999M": 999999999999 * 1048576,
+        }
         for value, expected in cases.items():
             with self.subTest(value=value):
                 self.args_file.unlink(missing_ok=True)
@@ -222,8 +250,13 @@ class StubBusctlTest(CallCase):
         shutil.copy(os.path.realpath("/bin/sh"), claude)
         self.install_stub()
         env = self.environment(toolkit_paths.ZSHENV_DIR, **self.stub_env(), CLAUDE_PID="1")
-        subprocess.run([str(claude), "-c", '"$1" -c "$2"; exit $?', "launcher", str(ZSH), self.COMMAND],
-                       env=env, capture_output=True, text=True, timeout=RUN_SECONDS)
+        subprocess.run(
+            [str(claude), "-c", '"$1" -c "$2"; exit $?', "launcher", str(ZSH), self.COMMAND],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=RUN_SECONDS,
+        )
         self.assertTrue(self.args_file.exists(), "busctl was not called for a zsh whose parent is claude")
 
     def test_command_can_assign_the_epoch_variables_and_sees_no_extra_names(self):
@@ -244,7 +277,7 @@ class StubBusctlTest(CallCase):
         self.assertEqual(done.returncode, 7)
 
     def test_module_that_fails_to_load_is_left_unloaded_and_gives_one_no_cap_line(self):
-        names_script = 'print -r -- hello; print -r -- ${(ok)builtins} ${(ok)parameters} >&2; exit 7'
+        names_script = "print -r -- hello; print -r -- ${(ok)builtins} ${(ok)parameters} >&2; exit 7"
         self.install_stub()
         # An inherited EPOCHREALTIME makes zmodload zsh/datetime fail: the parameter already exists.
         env = self.stub_env(EPOCHREALTIME="5")
@@ -352,7 +385,7 @@ class RealScopeTest(CallCase):
             """)
         done = self.capped_call(script)
         shown = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
-        self.assertEqual(shown["MemoryMax"], str(200 * 1024 ** 2), done.stdout + done.stderr)
+        self.assertEqual(shown["MemoryMax"], str(200 * 1024**2), done.stdout + done.stderr)
         self.assertEqual(shown["MemorySwapMax"], "0")
         self.assertEqual(shown["OOMPolicy"], "continue")
         self.assertTrue(shown["unit"].startswith("agent-script-"), shown["unit"])
@@ -368,13 +401,11 @@ class RealScopeTest(CallCase):
         self.fail(f"{unit} is still active after the call ended")
 
     def test_oom_score_adj_is_500_inside_the_call(self):
-        done = self.capped_call("print -r -- $(</proc/$$/oom_score_adj)",
-                                preexec_fn=self.oom_score_writer(100))
+        done = self.capped_call("print -r -- $(</proc/$$/oom_score_adj)", preexec_fn=self.oom_score_writer(100))
         self.assertEqual(done.stdout.strip(), "500", done.stderr)
 
     def test_oom_score_adj_above_500_is_kept(self):
-        done = self.capped_call("print -r -- $(</proc/$$/oom_score_adj)",
-                                preexec_fn=self.oom_score_writer(700))
+        done = self.capped_call("print -r -- $(</proc/$$/oom_score_adj)", preexec_fn=self.oom_score_writer(700))
         self.assertEqual(done.stdout.strip(), "700", done.stderr)
 
     def test_nested_zsh_stays_in_the_calls_scope(self):

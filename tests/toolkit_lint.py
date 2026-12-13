@@ -4,7 +4,7 @@
 Enforces:
   TL001: import fcntl outside claude/.claude/scripts/lib/file_lock.py
   TL002: .fromisoformat() outside claude/.claude/scripts/lib/iso_time.py
-  TL003: shlex.split() outside claude/.claude/scripts/lib/shell_command.py
+  TL003: shlex.split() on a command (read it through lib/bash_ast.py read_command)
   TL004: non-atomic .write_text() or open(..., "w") outside lib/script_core.py
   TL005: silent except Exception / contextlib.suppress(Exception) in hook scripts
   TL006: missing script paths named in claude/.claude/scripts/CLAUDE.md
@@ -13,6 +13,7 @@ Enforces:
 
 Exit 0 when clean, 1 when violations are found.
 """
+
 import ast
 import pathlib
 import re
@@ -21,7 +22,6 @@ import sys
 
 FILE_LOCK_PATH = "claude/.claude/scripts/lib/file_lock.py"
 ISO_TIME_PATH = "claude/.claude/scripts/lib/iso_time.py"
-SHELL_COMMAND_PATH = "claude/.claude/scripts/lib/shell_command.py"
 SCRIPT_CORE_PATH = "claude/.claude/scripts/lib/script_core.py"
 
 HOOK_EXTRA_PATHS = frozenset({"claude/.claude/scripts/review/deferred_push_check.py"})
@@ -81,9 +81,8 @@ def _check_owner_calls(node, rel_path, violations):
             and func.attr == "split"
             and isinstance(func.value, ast.Name)
             and func.value.id == "shlex"
-            and rel_path != SHELL_COMMAND_PATH
         ):
-            msg = f"{rel_path}:{node.lineno}: shlex.split() outside shell_command.py"
+            msg = f"{rel_path}:{node.lineno}: shlex.split() on a command: read it through lib/bash_ast.py read_command"
             violations.append((node.lineno, "TL003", msg))
         if rel_path != SCRIPT_CORE_PATH:
             if isinstance(func, ast.Attribute) and func.attr == "write_text":
@@ -178,7 +177,9 @@ def check_unreferenced_scripts(repo_root):
     scripts_dir = repo_root / "claude" / ".claude" / "scripts"
     tracked = subprocess.run(
         ["git", "-C", str(repo_root), "ls-files"],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if tracked.returncode != 0:
         return []
@@ -202,10 +203,7 @@ def check_unreferenced_scripts(repo_root):
             tokens = {script.name}
             if script.suffix == ".py":
                 tokens.add(script.stem)
-            referenced = any(
-                other_rel != rel and any(tok in text for tok in tokens)
-                for other_rel, text in searchable
-            )
+            referenced = any(other_rel != rel and any(tok in text for tok in tokens) for other_rel, text in searchable)
             if not referenced:
                 violations.append((1, "TL008", f"{rel}: zero references across repo"))
     return violations

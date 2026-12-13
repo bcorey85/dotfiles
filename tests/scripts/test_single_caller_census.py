@@ -1,4 +1,5 @@
 """lib/single_caller_census.py: the three kinds of dead weight a branch adds, found in a real git repo."""
+
 import json
 import os
 import pathlib
@@ -16,12 +17,12 @@ import single_caller_census
 SCRIPT = pathlib.Path(os.environ.get("SINGLE_CALLER_CENSUS_PATH") or toolkit_paths.LIB_DIR / "single_caller_census.py")
 GIT_IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.com")
 
-BASE_SOURCE = '''def existing(value):
+BASE_SOURCE = """def existing(value):
     print(value)
     return value
-'''
+"""
 
-BRANCH_SOURCE = '''from typing import NamedTuple
+BRANCH_SOURCE = """from typing import NamedTuple
 
 from base import existing
 
@@ -47,19 +48,22 @@ def old_helper(value):
 def run(items):
     print(Row("a", 1).name)
     return old_helper(items)
-'''
+"""
 
 # The uncommitted change: a newer helper, and the one caller of old_helper now also calls it with the same argument.
-WORK_SOURCE = BRANCH_SOURCE.replace(
-    "    return old_helper(items)\n",
-    "    print(old_helper(items))\n    return new_helper(items)\n") + '''
+WORK_SOURCE = (
+    BRANCH_SOURCE.replace(
+        "    return old_helper(items)\n", "    print(old_helper(items))\n    return new_helper(items)\n"
+    )
+    + """
 
 def new_helper(value):
     total = value + 2
     return total
-'''
+"""
+)
 
-NEGATIVE_BRANCH_SOURCE = '''from typing import NamedTuple
+NEGATIVE_BRANCH_SOURCE = """from typing import NamedTuple
 
 from base import existing
 
@@ -91,16 +95,18 @@ def other_old(value):
 def caller(value):
     print(other_old(value))
     return value
-'''
+"""
 
 # The caller of other_old calls the newer helper with another argument.
-NEGATIVE_WORK_SOURCE = NEGATIVE_BRANCH_SOURCE.replace(
-    "    return value\n", "    return newer(value + 1)\n") + '''
+NEGATIVE_WORK_SOURCE = (
+    NEGATIVE_BRANCH_SOURCE.replace("    return value\n", "    return newer(value + 1)\n")
+    + """
 
 def newer(value):
     total = value + 2
     return total
-'''
+"""
+)
 
 
 FORWARDER_USE = "\n\ndef use(value):\n    print(lone(value))\n"
@@ -108,12 +114,13 @@ FORWARDER_USE = "\n\ndef use(value):\n    print(lone(value))\n"
 # Each source holds a candidate `lone` that one rule of the forwarder census excludes.
 NOT_A_FORWARDER_SOURCES = {
     "decorated": "@staticmethod\ndef lone(value):\n    return existing(value)\n" + FORWARDER_USE,
-    "dunder name": ("def __lone__(value):\n    return existing(value)\n\n\n"
-                    "def use(value):\n    print(__lone__(value))\n"),
+    "dunder name": (
+        "def __lone__(value):\n    return existing(value)\n\n\ndef use(value):\n    print(__lone__(value))\n"
+    ),
     "two statements": "def lone(value):\n    print(value)\n    return existing(value)\n" + FORWARDER_USE,
     "assignment body": "def lone(value):\n    result = existing(value)\n" + FORWARDER_USE,
     "two callers": "def lone(value):\n    return existing(value)\n" + FORWARDER_USE + "\n\ndef again(value):\n"
-                   "    print(lone(value))\n",
+    "    print(lone(value))\n",
     "no caller": "def lone(value):\n    return existing(value)\n",
     "referenced, not called": "def lone(value):\n    return existing(value)\n\n\ndef use(value):\n    print(lone)\n",
 }
@@ -129,11 +136,12 @@ RECORD_SOURCES = {
     "TypedDict": "from typing import TypedDict\n\n\nclass Row(TypedDict):\n    unused_field: int\n",
     "Protocol": "from typing import Protocol\n\n\nclass Row(Protocol):\n    unused_field: int\n",
     "dataclass": "from dataclasses import dataclass\n\n\n@dataclass\nclass Row:\n    unused_field: int\n",
-    "dataclass call": ("import dataclasses\n\n\n@dataclasses.dataclass(frozen=True)\n"
-                       "class Row:\n    unused_field: int\n"),
+    "dataclass call": (
+        "import dataclasses\n\n\n@dataclasses.dataclass(frozen=True)\nclass Row:\n    unused_field: int\n"
+    ),
 }
 
-CALLERS_SOURCE = '''def old_helper(value):
+CALLERS_SOURCE = """def old_helper(value):
     total = value + 1
     return total
 
@@ -144,12 +152,11 @@ def caller_a(items):
 
 def caller_b(items):
     return old_helper(items)
-'''
+"""
 
 
 def git(repo, *args, env=None):
-    done = subprocess.run(["git", *GIT_IDENTITY, *args], cwd=repo, capture_output=True, text=True, check=True,
-                          env=env)
+    done = subprocess.run(["git", *GIT_IDENTITY, *args], cwd=repo, capture_output=True, text=True, check=True, env=env)
     return done.stdout.strip()
 
 
@@ -193,9 +200,11 @@ class SingleCallerCensusTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         entries = json.loads(done.stdout)["entries"]
         found = [(entry["kind"], entry["path"], entry["line"], entry["name"]) for entry in entries]
-        expected = [("unread-field", "app.py", 8, "Row.unused_field"),
-                    ("single-caller-forwarder", "app.py", 11, "forwarder"),
-                    (single_caller_census.SUPERSEDED_HELPER, "app.py", 19, "old_helper")]
+        expected = [
+            ("unread-field", "app.py", 8, "Row.unused_field"),
+            ("single-caller-forwarder", "app.py", 11, "forwarder"),
+            (single_caller_census.SUPERSEDED_HELPER, "app.py", 19, "old_helper"),
+        ]
         self.assertEqual(found, expected)
 
         git(self.directory.name, "reset", "-q", "--hard", base)
@@ -210,8 +219,12 @@ class SingleCallerCensusTest(unittest.TestCase):
 
     def test_untracked_file_lines_all_count_as_added(self):
         make_repo(self.directory.name, BRANCH_SOURCE, BRANCH_SOURCE)
-        write(self.directory.name, "fresh.py", "def lone(value):\n    return existing(value)\n\n\ndef use(value):\n"
-              "    print(lone(value))\n    return value\n")
+        write(
+            self.directory.name,
+            "fresh.py",
+            "def lone(value):\n    return existing(value)\n\n\ndef use(value):\n"
+            "    print(lone(value))\n    return value\n",
+        )
         result = single_caller_census.census(self.directory.name)
         names = [entry.name for entry in result.entries if entry.path == "fresh.py"]
         self.assertEqual(names, ["lone"])
@@ -302,8 +315,9 @@ class SingleCallerCensusTest(unittest.TestCase):
             "@old_top(1)\ndef later(items):\n    return items\n"
         )
         work_source = (
-            base_source.replace("    return inner\n", "    new_helper(items)\n    return inner\n")
-            .replace("    return items\n", "    return new_helper(items)\n")
+            base_source.replace("    return inner\n", "    new_helper(items)\n    return inner\n").replace(
+                "    return items\n", "    return new_helper(items)\n"
+            )
             + "\n\ndef new_helper(x):\n    return x\n"
         )
         base = make_repo(self.directory.name, base_source, work_source)
@@ -318,8 +332,10 @@ class SingleCallerCensusTest(unittest.TestCase):
         commit_at(directory, "2019-01-01T00:00:00", "base")
         base = git(directory, "rev-parse", "HEAD")
         both_calls = "    print(old_helper(items))\n    return new_helper(items)\n"
-        source = (CALLERS_SOURCE.split("\n\ndef caller_b")[0].replace("    return old_helper(items)\n", both_calls)
-                  + "\n\ndef new_helper(value):\n    return value\n")
+        source = (
+            CALLERS_SOURCE.split("\n\ndef caller_b")[0].replace("    return old_helper(items)\n", both_calls)
+            + "\n\ndef new_helper(value):\n    return value\n"
+        )
         write(directory, "app.py", source)
         commit_at(directory, "2020-01-01T00:00:00", "helper and replacement together")
         result = single_caller_census.census(directory, base)
@@ -361,15 +377,21 @@ class SingleCallerCensusTest(unittest.TestCase):
         self.assertEqual(single_caller_census.census(self.directory.name, base).entries, [])
 
     def test_a_helper_is_superseded_only_when_every_caller_calls_the_newer_helper(self):
-        both = CALLERS_SOURCE.replace("    return old_helper(items)\n", "    print(old_helper(items))\n"
-                                      "    return new_helper(items)\n") + '''
+        both = (
+            CALLERS_SOURCE.replace(
+                "    return old_helper(items)\n", "    print(old_helper(items))\n    return new_helper(items)\n"
+            )
+            + """
 
 def new_helper(value):
     total = value + 2
     return total
-'''
-        only_a = both.replace("def caller_b(items):\n    print(old_helper(items))\n    return new_helper(items)\n",
-                              "def caller_b(items):\n    return old_helper(items)\n")
+"""
+        )
+        only_a = both.replace(
+            "def caller_b(items):\n    print(old_helper(items))\n    return new_helper(items)\n",
+            "def caller_b(items):\n    return old_helper(items)\n",
+        )
         self.assertNotEqual(only_a, both)
         cases = {"every caller": (both, ["old_helper"]), "one caller only": (only_a, [])}
         for label, (work_source, expected) in cases.items():
@@ -386,14 +408,18 @@ def new_helper(value):
 
     def test_a_helper_also_called_at_module_level_is_not_superseded(self):
         both_calls = "    print(old_helper(items))\n    return new_helper(items)\n"
-        work_source = (CALLERS_SOURCE.replace("    return old_helper(items)\n", both_calls)
-                       + "\n\ndef new_helper(value):\n    return value\n\n\nTOP = old_helper(1)\n")
+        work_source = (
+            CALLERS_SOURCE.replace("    return old_helper(items)\n", both_calls)
+            + "\n\ndef new_helper(value):\n    return value\n\n\nTOP = old_helper(1)\n"
+        )
         self.assertEqual(self.superseded(work_source), [])
 
     def test_the_detail_names_every_newer_helper(self):
         both_calls = "    print(old_helper(items))\n    new_a(items)\n    return new_b(items)\n"
-        work_source = (CALLERS_SOURCE.replace("    return old_helper(items)\n", both_calls)
-                       + "\n\ndef new_a(value):\n    return value\n\n\ndef new_b(value):\n    return value\n")
+        work_source = (
+            CALLERS_SOURCE.replace("    return old_helper(items)\n", both_calls)
+            + "\n\ndef new_a(value):\n    return value\n\n\ndef new_b(value):\n    return value\n"
+        )
         found = self.superseded(work_source)
         self.assertEqual([entry.name for entry in found], ["old_helper"])
         self.assertIn("`new_a`", found[0].detail)
@@ -402,14 +428,18 @@ def new_helper(value):
     def test_keyword_arguments_count_and_the_newer_helper_may_take_more(self):
         old_source = CALLERS_SOURCE.replace("old_helper(items)", "old_helper(value=items)")
         both_calls = "    print(old_helper(value=items))\n    return new_helper(value=items, extra=1)\n"
-        work_source = (old_source.replace("    return old_helper(value=items)\n", both_calls)
-                       + "\n\ndef new_helper(value, extra):\n    return value\n")
+        work_source = (
+            old_source.replace("    return old_helper(value=items)\n", both_calls)
+            + "\n\ndef new_helper(value, extra):\n    return value\n"
+        )
         self.assertEqual([entry.name for entry in self.superseded(work_source)], ["old_helper"])
 
     def test_one_helper_call_the_newer_helper_does_not_cover_is_not_superseded(self):
         both_calls = "    print(old_helper(items))\n    print(old_helper(other))\n    return new_helper(items, 1)\n"
-        work_source = (CALLERS_SOURCE.replace("    return old_helper(items)\n", both_calls)
-                       + "\n\ndef new_helper(value, extra):\n    return value\n")
+        work_source = (
+            CALLERS_SOURCE.replace("    return old_helper(items)\n", both_calls)
+            + "\n\ndef new_helper(value, extra):\n    return value\n"
+        )
         self.assertEqual(self.superseded(work_source), [])
 
     def test_a_helper_is_superseded_when_every_commit_is_dated(self):
@@ -421,8 +451,10 @@ def new_helper(value):
         write(directory, "app.py", CALLERS_SOURCE)
         commit_at(directory, "2020-01-01T00:00:00", "old helper and callers")
         both_calls = "    print(old_helper(items))\n    return new_helper(items)\n"
-        newer = (CALLERS_SOURCE.replace("    return old_helper(items)\n", both_calls)
-                 + "\n\ndef new_helper(value):\n    return value\n")
+        newer = (
+            CALLERS_SOURCE.replace("    return old_helper(items)\n", both_calls)
+            + "\n\ndef new_helper(value):\n    return value\n"
+        )
         write(directory, "app.py", newer)
         commit_at(directory, "2021-01-01T00:00:00", "newer helper")
         result = single_caller_census.census(directory, base)
@@ -437,10 +469,14 @@ def new_helper(value):
         base = git(directory, "rev-parse", "HEAD")
         write(directory, "app.py", "def older(value):\n    total = value + 2\n    return total\n")
         commit_at(directory, "2020-01-01T00:00:00", "older helper")
-        write(directory, "app.py", "def older(value):\n    total = value + 2\n    return total\n\n\n"
-              "def old_helper(value):\n    total = value + 1\n    return total\n\n\n"
-              "def caller(items):\n    print(old_helper(items))\n    return older(items)\n\n\n"
-              "def other(items):\n    return older(items)\n")
+        write(
+            directory,
+            "app.py",
+            "def older(value):\n    total = value + 2\n    return total\n\n\n"
+            "def old_helper(value):\n    total = value + 1\n    return total\n\n\n"
+            "def caller(items):\n    print(old_helper(items))\n    return older(items)\n\n\n"
+            "def other(items):\n    return older(items)\n",
+        )
         commit_at(directory, "2021-01-01T00:00:00", "newer helper and caller")
         result = single_caller_census.census(directory, base)
         found = [entry for entry in result.entries if entry.kind == single_caller_census.SUPERSEDED_HELPER]
@@ -573,8 +609,11 @@ def new_helper(value):
         lines = single_caller_census.census_report_lines(self.directory.name, base)
         self.assertEqual(lines[0], single_caller_census.CENSUS_HEADING)
         self.assertEqual(len(lines), 4)
-        self.assertIn("app.py:8 unread-field `Row.unused_field`: field `unused_field` is never read as an "
-                      "attribute or a string key", lines)
+        self.assertIn(
+            "app.py:8 unread-field `Row.unused_field`: field `unused_field` is never read as an "
+            "attribute or a string key",
+            lines,
+        )
         other = single_caller_census.census_report_lines(self.directory.name, base, paths={"other.py"})
         self.assertEqual(other, [single_caller_census.CENSUS_HEADING, f"none (read against {base})"])
 
@@ -582,8 +621,14 @@ def new_helper(value):
         make_repo(self.directory.name, BRANCH_SOURCE, BRANCH_SOURCE)
         write(self.directory.name, "view.ts", "export const a = 1;\n")
         lines = single_caller_census.census_report_lines(self.directory.name, "HEAD", paths={"other.py"})
-        self.assertEqual(lines, [single_caller_census.CENSUS_HEADING, "none (read against HEAD)",
-                                 "note: 1 TypeScript files were not read: view.ts"])
+        self.assertEqual(
+            lines,
+            [
+                single_caller_census.CENSUS_HEADING,
+                "none (read against HEAD)",
+                "note: 1 TypeScript files were not read: view.ts",
+            ],
+        )
 
     def test_a_census_that_cannot_run_is_reported_in_one_line(self):
         lines = single_caller_census.census_report_lines(self.directory.name, "HEAD")
@@ -596,8 +641,10 @@ def new_helper(value):
         write(directory, "base.py", BASE_SOURCE)
         commit_at(directory, "2019-01-01T00:00:00", "base")
         base = git(directory, "rev-parse", "HEAD")
-        source = ("def first(value):\n    return value + 1\n\n\ndef second(value):\n    return value + 2\n\n\n"
-                  "def caller(items):\n    print(first(items))\n    return second(items)\n")
+        source = (
+            "def first(value):\n    return value + 1\n\n\ndef second(value):\n    return value + 2\n\n\n"
+            "def caller(items):\n    print(first(items))\n    return second(items)\n"
+        )
         write(directory, "app.py", source)
         commit_at(directory, "2020-01-01T00:00:00", "two siblings")
         write(directory, "app.py", source.replace("value + 2", "value + 3"))

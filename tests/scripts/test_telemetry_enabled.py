@@ -4,6 +4,7 @@ The switch is the CLAUDE_TOOLKIT_TELEMETRY variable alone. Every case runs the s
 to a temp dir. Script location: TELEMETRY_ENABLED_DIR names the directory that holds both scripts. Unset, the
 files under claude/.claude/scripts in this tree are used.
 """
+
 import os
 import pathlib
 import subprocess
@@ -34,8 +35,11 @@ class SwitchCases:
         (self.home / ".claude").mkdir()
 
     def is_on(self, setting=None, project_folder=None, file_present=False):
-        environment = {key: value for key, value in os.environ.items()
-                       if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_PROJECT_DIR")}
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_PROJECT_DIR")
+        }
         environment["HOME"] = str(self.home)
         if setting is not None:
             environment["CLAUDE_TOOLKIT_TELEMETRY"] = setting
@@ -43,8 +47,9 @@ class SwitchCases:
             environment["CLAUDE_PROJECT_DIR"] = str(project_folder)
         if file_present:
             (self.home / ".claude" / "toolkit-telemetry").touch()
-        finished = subprocess.run(self.switch_command(), env=environment, cwd=str(self.home),
-                                  capture_output=True, text=True)
+        finished = subprocess.run(
+            self.switch_command(), env=environment, cwd=str(self.home), capture_output=True, text=True
+        )
         self.assertEqual(finished.stderr, "")
         self.assertIn(finished.returncode, (0, 1))
         return finished.returncode == 0

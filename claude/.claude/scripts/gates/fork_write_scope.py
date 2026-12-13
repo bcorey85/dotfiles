@@ -15,6 +15,7 @@ Fail-closed: a crash in the gate's own imports exits 2 and names the gate, for e
 code-fork call exits 2 too. hook_input loads only for a code-fork call: its imports triple the hook's time, and every
 Write in every session runs this hook.
 """
+
 import json
 import os
 import pathlib
@@ -29,13 +30,17 @@ import_guard.guard(GATE_NAME, __name__, tool="Write")
 from agent_names import FORK_AGENT_TYPE
 from code_run_names import RUN_FOLDER_NAME
 
-DENY_TEXT = (f"[{GATE_NAME}] code-fork writes only files in its run folder, the path `git rev-parse "
-             "--path-format=absolute --git-path code-phase` prints. {file_path} is outside it. Send any other edit "
-             "to a coder.")
-UNREADABLE_RESUME_TEXT = (f"[{GATE_NAME}] the resume record {{resume_file}} cannot be checked ({{error}}), so stop.md "
-                          "cannot be written. Run step 4's review loop (~/.claude/skills/_shared/review-loop.md, "
-                          "--base <phase base>, the sha phase_start.py printed) on the resume diff; stop.md can be "
-                          "written once the loop has written its state file, <run folder>/review-loop.md - blocked.")
+DENY_TEXT = (
+    f"[{GATE_NAME}] code-fork writes only files in its run folder, the path `git rev-parse "
+    "--path-format=absolute --git-path code-phase` prints. {file_path} is outside it. Send any other edit "
+    "to a coder."
+)
+UNREADABLE_RESUME_TEXT = (
+    f"[{GATE_NAME}] the resume record {{resume_file}} cannot be checked ({{error}}), so stop.md "
+    "cannot be written. Run step 4's review loop (~/.claude/skills/_shared/review-loop.md, "
+    "--base <phase base>, the sha phase_start.py printed) on the resume diff; stop.md can be "
+    "written once the loop has written its state file, <run folder>/review-loop.md - blocked."
+)
 
 
 def git_dir_folder(file_path, folder_name):
@@ -61,12 +66,14 @@ def resume_review_reason(file_path):
     cannot be fingerprinted is fail-closed here: the text names the review to run. Any other crash propagates to main,
     which fails closed and names the gate."""
     import stop_file_names
+
     resolved = pathlib.Path(file_path).expanduser().resolve()
     if resolved.name != stop_file_names.STOP_FILE or resolved.parent.name != RUN_FOLDER_NAME:
         return None
     sys.path.insert(0, os.path.join(os.path.dirname(LIB_DIR), "code"))
     import resume_review_gate
     import script_utils
+
     try:
         return resume_review_gate.resume_deny_reason(resolved)
     except (resume_review_gate.ResumeRecordError, script_utils.GitCallError) as error:
@@ -97,6 +104,7 @@ def main():
 
     try:
         import hook_input
+
         reason = write_deny_reason(payload, hook_input)
         if reason:
             hook_input.emit_decision("deny", reason)

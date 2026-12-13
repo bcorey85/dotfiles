@@ -2,6 +2,7 @@
 
 The lock is an flock on a file of its own, so two processes (or two open descriptions in one process) exclude each
 other, and the operating system frees it when the holder dies."""
+
 import contextlib
 import fcntl
 import time
@@ -25,8 +26,9 @@ def hold_exclusive(lock_path, timeout_seconds):
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise LockTimeoutError(f"{lock_path} is locked by another process (waited {timeout_seconds:g} s)") \
-                        from None
+                    raise LockTimeoutError(
+                        f"{lock_path} is locked by another process (waited {timeout_seconds:g} s)"
+                    ) from None
                 time.sleep(RETRY_SECONDS)
         try:
             yield

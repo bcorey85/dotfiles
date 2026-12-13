@@ -1,4 +1,5 @@
 """Shared fixture for lane_status tests: stub herdr-api/df/du commands, a temp lane folder and scratch root."""
+
 import json
 import os
 import pathlib
@@ -25,16 +26,42 @@ ROOMY_DF = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 99
 TIGHT_DF = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 999999999 1 100 99% /"
 # A Bash call sent to the background, the result that hands back its task id, the notification when it ends, and the
 # closing text of a turn that stops to wait on it.
-BACKGROUND_SHELL_CALL = {"type": "assistant", "message": {"content": [
-    {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "make bench", "run_in_background": True}}]}}
-BACKGROUND_SHELL = {"type": "user", "toolUseResult": {"backgroundTaskId": "b1"}, "message": {"content": [
-    {"type": "tool_result", "tool_use_id": "t1", "content": "Command running in background with ID: b1"}]}}
-SHELL_NOTIFICATION = {"type": "user", "message": {"content": (
-    "<task-notification><task-id>b1</task-id><tool-use-id>t1</tool-use-id><status>completed</status>"
-    "<result>done</result></task-notification>")}}
+BACKGROUND_SHELL_CALL = {
+    "type": "assistant",
+    "message": {
+        "content": [
+            {
+                "type": "tool_use",
+                "id": "t1",
+                "name": "Bash",
+                "input": {"command": "make bench", "run_in_background": True},
+            }
+        ]
+    },
+}
+BACKGROUND_SHELL = {
+    "type": "user",
+    "toolUseResult": {"backgroundTaskId": "b1"},
+    "message": {
+        "content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": "Command running in background with ID: b1"}
+        ]
+    },
+}
+SHELL_NOTIFICATION = {
+    "type": "user",
+    "message": {
+        "content": (
+            "<task-notification><task-id>b1</task-id><tool-use-id>t1</tool-use-id><status>completed</status>"
+            "<result>done</result></task-notification>"
+        )
+    },
+}
 BACKGROUND_RUN = [BACKGROUND_SHELL_CALL, BACKGROUND_SHELL]
-CLOSING_TEXT = {"type": "assistant", "message": {"content": [
-    {"type": "text", "text": "The bench runs in the background; I will report when it ends."}]}}
+CLOSING_TEXT = {
+    "type": "assistant",
+    "message": {"content": [{"type": "text", "text": "The bench runs in the background; I will report when it ends."}]},
+}
 
 
 class LaneStatusFixture(unittest.TestCase):
@@ -135,13 +162,19 @@ class LaneStatusFixture(unittest.TestCase):
             # shutil.which cannot run under a faked win32 platform; this run is about memory only.
             "module.viewer_report = dict\n"
             "sys.platform = 'win32'\n"
-            "sys.exit(module.main(['lane_status.py']))\n")
+            "sys.exit(module.main(['lane_status.py']))\n"
+        )
         env = self.status_env(LANE_STATUS_MIN_MEMORY_GB=memory_threshold)
         return subprocess.run(["python3", str(runner)], env=env, capture_output=True, text=True)
 
     def git(self, folder, *arguments, commit_date=None):
-        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
-               "GIT_COMMITTER_EMAIL": "t@t"}
+        env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+        }
         if commit_date:
             env["GIT_COMMITTER_DATE"] = commit_date
         finished = subprocess.run(["git", "-C", str(folder), *arguments], env=env, capture_output=True, text=True)
@@ -168,8 +201,9 @@ class LaneStatusFixture(unittest.TestCase):
     def git_lane(self, name, reports_to, orchestrator=None):
         worktree = self.root / f"wt-{name}"
         self.git(self.main, "worktree", "add", "-b", f"branch-{name}", str(worktree), "master")
-        lane_entries.add_entry(name, str(worktree), str(self.main), f"branch-{name}", "brief", reports_to,
-                               orchestrator=orchestrator)
+        lane_entries.add_entry(
+            name, str(worktree), str(self.main), f"branch-{name}", "brief", reports_to, orchestrator=orchestrator
+        )
         return worktree
 
     def register_session(self, name, session_id, pid=None):

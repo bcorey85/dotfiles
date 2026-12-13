@@ -1,4 +1,5 @@
 """A git runner that never prompts and never writes optional index files, shared by the lane scripts."""
+
 import os
 import subprocess
 

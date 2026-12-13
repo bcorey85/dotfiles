@@ -53,11 +53,15 @@ FAILED_LINT_SETTING_SKIPPED = "failed (lint of the changed files; the suites-on-
 NOT_RUN_NO_PART = "not run (the change touches no part of the discovered check)"
 NOT_RUN_WRONG_PART_PREFIX = "not run (the check covers "
 NO_CHECK_REMEDY = "Add the line `Quality check (<repo name>): `<command>`` to your machine-local CLAUDE.local.md."
-NO_CHECK_NOTE = ("no full check ran: no local entry, no CLAUDE.md `Quality check:` line and no Makefile or package "
-                 f"check was found. {NO_CHECK_REMEDY}")
-TIMEOUT_NOTE = ("the full check ran past its time limit and did not finish, so no full check result stands. "
-                "Add a faster command as the line `Quality check (<repo name>): `<command>`` "
-                "to your machine-local CLAUDE.local.md.")
+NO_CHECK_NOTE = (
+    "no full check ran: no local entry, no CLAUDE.md `Quality check:` line and no Makefile or package "
+    f"check was found. {NO_CHECK_REMEDY}"
+)
+TIMEOUT_NOTE = (
+    "the full check ran past its time limit and did not finish, so no full check result stands. "
+    "Add a faster command as the line `Quality check (<repo name>): `<command>`` "
+    "to your machine-local CLAUDE.local.md."
+)
 FAULT_NOTES = {NOT_RUN_NO_CHECK: NO_CHECK_NOTE, NOT_RUN_TIMEOUT: TIMEOUT_NOTE}
 
 
@@ -78,10 +82,13 @@ def not_run_wrong_part_result(covered, untouched):
 def fault_note(result):
     """The packet's tool-fault note for a full-check result that left no check standing, else an empty string."""
     if result.startswith(NOT_RUN_WRONG_PART_PREFIX):
-        detail = result[len("not run ("):-1]
-        return (f"no full check ran for the changed code: {detail}. "
-                "Update the Quality check entry or run its tests directly.")
+        detail = result[len("not run (") : -1]
+        return (
+            f"no full check ran for the changed code: {detail}. "
+            "Update the Quality check entry or run its tests directly."
+        )
     return FAULT_NOTES.get(result, "")
+
 
 # Where the command came from, kept in the receipt's started row.
 ResolvedCheck = collections.namedtuple("ResolvedCheck", "command source")
@@ -243,5 +250,3 @@ def setup_cfg_names(repo_path):
         for _, extra in parser.items("options.extras_require"):
             requirements += extra.splitlines()
     return {distribution_name(requirement) for requirement in requirements}
-
-

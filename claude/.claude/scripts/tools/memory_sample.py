@@ -10,6 +10,7 @@ The log is `${XDG_STATE_HOME:-~/.local/state}/memory-sample/samples.jsonl`. A fi
    "by_command": [{"command", "rss_kb", "count"}], "by_workspace": [{"workspace", "rss_kb"}]}
 and a process with no workspace is summed under workspace "". `install/memory-sample` runs it every minute.
 Exit 0, or 1 when the process table cannot be read (the message is on stderr)."""
+
 import datetime
 import operator
 import os
@@ -51,14 +52,20 @@ def by_command(rows):
 
 def by_workspace(rows):
     totals = summed(rows, lambda row: row.workspace or "")
-    return [{"workspace": workspace, "rss_kb": kilobytes}
-            for workspace, (kilobytes, _) in script_utils.largest_entries(totals, TOP_HOLDERS, operator.itemgetter(0))]
+    return [
+        {"workspace": workspace, "rss_kb": kilobytes}
+        for workspace, (kilobytes, _) in script_utils.largest_entries(totals, TOP_HOLDERS, operator.itemgetter(0))
+    ]
 
 
 def sample_line(rows):
     now = datetime.datetime.now(datetime.timezone.utc)
-    return {"time": now.isoformat(timespec="seconds"), "mem_available_gb": system_resources.memory_available_gb(),
-            "by_command": by_command(rows), "by_workspace": by_workspace(rows)}
+    return {
+        "time": now.isoformat(timespec="seconds"),
+        "mem_available_gb": system_resources.memory_available_gb(),
+        "by_command": by_command(rows),
+        "by_workspace": by_workspace(rows),
+    }
 
 
 def rotate_when_big(path):

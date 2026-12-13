@@ -1,4 +1,5 @@
 """Tests for plan_verification.py: which Automated Verification items of a plan can run."""
+
 import importlib.util
 import pathlib
 import sys
@@ -9,8 +10,9 @@ from unittest import mock
 import toolkit_paths
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
-module_spec = importlib.util.spec_from_file_location("plan_verification",
-                                                     toolkit_paths.CODE_DIR / "plan_verification.py")
+module_spec = importlib.util.spec_from_file_location(
+    "plan_verification", toolkit_paths.CODE_DIR / "plan_verification.py"
+)
 plan_verification = importlib.util.module_from_spec(module_spec)
 module_spec.loader.exec_module(plan_verification)
 
@@ -36,8 +38,9 @@ class VerificationItemTest(unittest.TestCase):
         line = "- [ ] `bash -c 'ls'` lists"
 
         self.assertIsNone(plan_verification.verification_command(line, self.repo))
-        self.assertEqual(plan_verification.verification_item_problem(line, self.repo),
-                         plan_verification.SHELL_CODE_PROBLEM)
+        self.assertEqual(
+            plan_verification.verification_item_problem(line, self.repo), plan_verification.SHELL_CODE_PROBLEM
+        )
 
     def test_an_item_whose_span_starts_with_no_program_names_the_first_words(self):
         problem = plan_verification.verification_item_problem("- [ ] `nosuchprogram_xyz --flag` runs", self.repo)
@@ -86,8 +89,13 @@ class VerificationItemTest(unittest.TestCase):
         self.assertEqual("stat -c %s", plan_verification.verification_command(item, self.repo))
 
     def test_a_shell_that_runs_a_script_file_is_still_a_verification_command(self):
-        for command in ("sh scripts/check.sh", "bash -e scripts/check.sh --fast", "bash -o pipefail scripts/check.sh",
-                        "bash -euo pipefail scripts/check.sh", "sh scripts/check.sh -c fast"):
+        for command in (
+            "sh scripts/check.sh",
+            "bash -e scripts/check.sh --fast",
+            "bash -o pipefail scripts/check.sh",
+            "bash -euo pipefail scripts/check.sh",
+            "sh scripts/check.sh -c fast",
+        ):
             with self.subTest(command=command):
                 item = f"- [ ] **Check**: `{command}`"
 

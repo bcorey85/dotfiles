@@ -4,6 +4,7 @@ changed.
 Used by refactor_flow.py (audit-prep and branch-prep) and the duplicate-code gate in
 tests/duplicate_code.py. Plain functions; no repo state beyond the paths passed in.
 """
+
 import json
 import os
 import shutil
@@ -14,8 +15,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "lib"))
-import shell_command
 from changed_lines import changed_line_sets, range_touched
+from command_words import words_with_operators
 
 MAX_CLONE_PAIRS = 40
 AUDIT_MIN_TOKENS = 70
@@ -28,8 +29,10 @@ REPORT_NAME = "jscpd-report.json"
 PROSE_FORMATS = {"markdown", "text", "txt"}
 HEAD_MODE_NOTE = "clone detection reads the work tree only; skipped with --head"
 NO_DETECTION_NOTE = "no mechanical detection — agent prior-art search only"
-EXPECTED_REPORT_FORM = ("a JSON object whose `duplicates` list holds entries with a `format` string and "
-                        "`firstFile`/`secondFile` objects of `name`, `start` and `end`")
+EXPECTED_REPORT_FORM = (
+    "a JSON object whose `duplicates` list holds entries with a `format` string and "
+    "`firstFile`/`secondFile` objects of `name`, `start` and `end`"
+)
 
 
 class CloneSite(NamedTuple):
@@ -85,7 +88,9 @@ def run_jscpd(target, timeout, min_tokens=AUDIT_MIN_TOKENS, cwd=None):
     """Returns (clone_pairs, note). Never raises: detector failure is a note, not a stop."""
     override = os.environ.get("REFACTOR_JSCPD_CMD")
     if override:
-        command = shell_command.segment_words(override)
+        command = words_with_operators(override)
+        if not command:
+            return [], NO_DETECTION_NOTE
     elif shutil.which("npx"):
         command = ["npx", "--yes", JSCPD_PACKAGE]
     else:
@@ -93,9 +98,13 @@ def run_jscpd(target, timeout, min_tokens=AUDIT_MIN_TOKENS, cwd=None):
 
     with tempfile.TemporaryDirectory() as work_dir:
         try:
-            done = subprocess.run([*command, target, "--min-tokens", str(min_tokens), "--reporters", "json",
-                                   "--output", work_dir],
-                                  capture_output=True, text=True, timeout=timeout, cwd=cwd)
+            done = subprocess.run(
+                [*command, target, "--min-tokens", str(min_tokens), "--reporters", "json", "--output", work_dir],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                cwd=cwd,
+            )
         except (subprocess.TimeoutExpired, OSError):
             return [], NO_DETECTION_NOTE
         if done.returncode not in (0, 1):
@@ -109,8 +118,11 @@ def run_jscpd(target, timeout, min_tokens=AUDIT_MIN_TOKENS, cwd=None):
 
 def pairs_on_changed_lines(pairs, changed):
     """The pairs with at least one site on a changed line. A pair whose sites all sit in unchanged lines is old debt."""
-    return [pair for pair in pairs
-            if any(range_touched(changed, site.path, site.first_line, site.last_line) for site in pair.sites)]
+    return [
+        pair
+        for pair in pairs
+        if any(range_touched(changed, site.path, site.first_line, site.last_line) for site in pair.sites)
+    ]
 
 
 def branch_pairs(diff_files, untracked, root, timeout):

@@ -10,6 +10,7 @@ to lib/file_backup.py. Every verb prints its result and ends with a NEXT:, STOP:
 next step; 1: a precondition failed or the request was refused, the lock untouched (restore, when the file is back
 but the lock cannot be removed, prints the rm command); 3: the backup, or the file after the copy back, does not
 match the hash the lock recorded; lock kept; 2: bad usage."""
+
 import argparse
 import os
 import pathlib
@@ -49,22 +50,28 @@ STOP_BAD_ARGUMENT = "STOP: --class must be one non-empty line"
 STOP_NO_LOCK = "STOP: there is no lock; nothing to restore"
 STOP_LEGACY_LOCK = "STOP: the lock sits at the legacy path; restore it by hand with the commands above"
 STOP_OLD_LAYOUT = "STOP: the lock has the old backup layout; restore it by hand with the commands above"
-STOP_NOT_OURS = ("STOP: the lock belongs to another writer, owner or run; "
-                 "hand the recovery line above to the caller")
+STOP_NOT_OURS = "STOP: the lock belongs to another writer, owner or run; hand the recovery line above to the caller"
 STOP_BACKUP_MISSING = "STOP: the backup named by the lock is missing; the lock is kept; hand this to the caller"
 STOP_LOCK_NOT_REMOVED = (
-    "STOP: the file is restored but the lock could not be removed; hand the rm line above to the caller")
+    "STOP: the file is restored but the lock could not be removed; hand the rm line above to the caller"
+)
 STOP_RESTORE_MISMATCH = (
-    "STOP: the restored file does not match its recorded hash; the lock is kept; report this loudly to the caller")
+    "STOP: the restored file does not match its recorded hash; the lock is kept; report this loudly to the caller"
+)
 STOP_BACKUP_MISMATCH = (
     "STOP: the backup does not match its recorded hash; the target was not touched (it may still hold the mutation); "
-    "the lock is kept; report this loudly to the caller")
+    "the lock is kept; report this loudly to the caller"
+)
 STOP_RESTORE_FAILED = "STOP: the file could not be restored; the lock is kept; hand the cp line above to the caller"
 MISMATCH_HEADING = "RESTORE HASH MISMATCH"
-NEXT_LOCK_TEMPLATE = ("NEXT: run the unmutated suite (baseline), then mutation_lock.py lock <target> "
-                      "--class \"...\" --line \"...\" --owner-pid \"$PPID\"")
-NEXT_APPLY = ("NEXT: apply the mutation with Edit (Step 2); restore later with "
-              "mutation_lock.py restore --owner-pid \"$PPID\" --run-id {run_id}")
+NEXT_LOCK_TEMPLATE = (
+    "NEXT: run the unmutated suite (baseline), then mutation_lock.py lock <target> "
+    '--class "..." --line "..." --owner-pid "$PPID"'
+)
+NEXT_APPLY = (
+    "NEXT: apply the mutation with Edit (Step 2); restore later with "
+    'mutation_lock.py restore --owner-pid "$PPID" --run-id {run_id}'
+)
 DONE_RESTORE = "DONE: restore hash-verified ({how}); lock removed"
 
 
@@ -154,8 +161,7 @@ def uncommitted_note(target):
     status = script_utils.git_output(target.worktree, "status", "--porcelain", "--", target.relpath)
     if not status:
         return None
-    return (f"NOTE: {target.relpath} has uncommitted edits ({status}); "
-            "restore brings back the bytes as they are now")
+    return f"NOTE: {target.relpath} has uncommitted edits ({status}); restore brings back the bytes as they are now"
 
 
 def check_verb(args):
@@ -201,7 +207,8 @@ def lock_under_hold(args):
     backup_copy = calibration_lock.backup_path(target.relpath)
     run_id = secrets.token_hex(8)
     recorded_hash = calibration_lock.write_lock(
-        target.relpath, target.worktree, backup_copy, args.seed_class, args.line, args.owner_pid, run_id)
+        target.relpath, target.worktree, backup_copy, args.seed_class, args.line, args.owner_pid, run_id
+    )
     lock = calibration_lock.calibration_lock_path()
     next_line = NEXT_APPLY.format(run_id=run_id)
     lines += [f"lock: {lock}", f"backup: {backup_copy}", f"pre_hash: {recorded_hash}", next_line]
@@ -221,6 +228,7 @@ def manual_lines(view, lock):
 
 class OwnLock(NamedTuple):
     """The state-path lock and its view."""
+
     path: str
     view: calibration_lock.LockView
 
@@ -243,13 +251,18 @@ def refuse_unrestorable(own, args):
     """Stop for an old-layout lock or one that is not this run's. Nothing is written."""
     view = own.view
     expected_backup = calibration_lock.backup_path(view.raw_file)
-    old_layout = (not view.worktree or view.raw_file == "?" or os.path.isabs(view.raw_file)
-                  or view.backup != expected_backup)
+    old_layout = (
+        not view.worktree or view.raw_file == "?" or os.path.isabs(view.raw_file) or view.backup != expected_backup
+    )
     if old_layout:
         raise StopError([f"lock: {own.path}", *manual_lines(view, own.path), STOP_OLD_LAYOUT])
 
-    ours = (view.writer == calibration_lock.MUTATION_WRITER and view.owner_pid == str(args.owner_pid)
-            and view.run_id != "" and view.run_id == args.run_id)
+    ours = (
+        view.writer == calibration_lock.MUTATION_WRITER
+        and view.owner_pid == str(args.owner_pid)
+        and view.run_id != ""
+        and view.run_id == args.run_id
+    )
     if ours:
         return
 
@@ -258,8 +271,7 @@ def refuse_unrestorable(own, args):
 
 
 def mismatch_stop(own, target, stop_line):
-    lines = [MISMATCH_HEADING, f"target: {target}", f"backup: {own.view.backup}", f"lock kept: {own.path}",
-             stop_line]
+    lines = [MISMATCH_HEADING, f"target: {target}", f"backup: {own.view.backup}", f"lock kept: {own.path}", stop_line]
     return StopError(lines, EXIT_RESTORE_MISMATCH)
 
 
@@ -304,9 +316,11 @@ def restore_verb(args):
 
 def mutation_lock_parser():
     epilog = "preconditions, in check order:\n" + "\n".join(
-        f"  {number}. {text}" for number, text in enumerate(PRECONDITIONS, 1))
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], epilog=epilog,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+        f"  {number}. {text}" for number, text in enumerate(PRECONDITIONS, 1)
+    )
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0], epilog=epilog, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     verbs = parser.add_subparsers(dest="verb", required=True)
 
     check = verbs.add_parser("check", help="test the preconditions; write nothing")
@@ -316,12 +330,14 @@ def mutation_lock_parser():
     lock.add_argument("target")
     lock.add_argument("--class", dest="seed_class", required=True, help="the mutation class")
     lock.add_argument("--line", required=True, help="the line the mutation touches")
-    lock.add_argument("--owner-pid", type=script_utils.positive_int, required=True,
-                       help="the process that owns the run")
+    lock.add_argument(
+        "--owner-pid", type=script_utils.positive_int, required=True, help="the process that owns the run"
+    )
 
     restore = verbs.add_parser("restore", help="put the target back from the backup, verify it, remove the lock")
-    restore.add_argument("--owner-pid", type=script_utils.positive_int, required=True,
-                          help="the process that owns the run")
+    restore.add_argument(
+        "--owner-pid", type=script_utils.positive_int, required=True, help="the process that owns the run"
+    )
     restore.add_argument("--run-id", required=True, help="the run id that `lock` printed on its NEXT line")
     return parser
 

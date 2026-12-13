@@ -5,8 +5,8 @@ run inside `systemd-run --user --scope --slice=tests.slice -p MemoryMax=... -p M
 cap, and the shared slice (the unit in the stowed systemd package) caps all test runs together. uncapped_test_run
 names such a command: a step that runs tests (check_scope.step_runs_tests), `tests/run.sh`, or a test program named
 by a path (`./pytest`), with no systemd-run wrapper in front of it, or with a systemd-run wrapper that names no shared
-slice. Heredoc bodies and comments are not read (shell_statements.shell_code). A step that asks for usage (`--help`,
-`-h`, `--version`, `-V`) runs nothing and is not one. A command text that shlex cannot split is not one either.
+slice. Heredoc bodies and comments are not read (`bash_ast.read_command`). A step that asks for usage (`--help`,
+`-h`, `--version`, `-V`) runs nothing and is not one. Text `bash_ast.read_command` cannot read is not one either.
 cap_available says whether this machine can run the scope: Linux, systemd-run on PATH and a user bus.
 
 is_rewritable_test_run names the case the hook fixes itself: each uncapped test step of the command is a plain
@@ -18,6 +18,7 @@ gates/inline_interpreter_hint.py says which block answers first.
 foreground_full_suite names a command with a full-suite step (tests/run.sh, `unittest discover`, a bare runner),
 capped or not: a main session's tool call must run it with run_in_background so the conversation stays open. A run
 of one or a few named test files is not one."""
+
 import os
 import re
 import shlex
@@ -25,14 +26,23 @@ import shutil
 import sys
 import uuid
 
-import shell_command
-import shell_quoting
-from shell_statements import outside_heredoc_bodies, shell_code
+import bash_ast
+import command_words
+import launched_command
 
 MEMORY_MAX = "8G"
 TEST_SLICE = "tests.slice"
-CAPPED_PREFIX_WORDS = ("systemd-run", "--user", "--scope", "--quiet", f"--slice={TEST_SLICE}", "-p",
-                       f"MemoryMax={MEMORY_MAX}", "-p", "MemorySwapMax=0")
+CAPPED_PREFIX_WORDS = (
+    "systemd-run",
+    "--user",
+    "--scope",
+    "--quiet",
+    f"--slice={TEST_SLICE}",
+    "-p",
+    f"MemoryMax={MEMORY_MAX}",
+    "-p",
+    "MemorySwapMax=0",
+)
 CAPPED_PREFIX = " ".join(CAPPED_PREFIX_WORDS)
 # The front of the scope unit name a capped command runs in. systemd-run's own name is built from the pid it runs as,
 # and `--scope` and `sh -c` both exec in place: a command that is a single capped-prefix command (no pipe or list, so
@@ -48,37 +58,71 @@ RUN_SCRIPT = re.compile(r"(^|/)tests/" + re.escape(RUN_SCRIPT_NAME) + "$")
 # A command that holds none of these words runs no test: skip the heavy check_scope import for it.
 TEST_WORDS = re.compile(r"test|jest|mocha|run\.sh", re.I)
 HELP_FLAGS = {"--help", "-h", "--version", "-V"}
-# Reserved words a step may open with, before the command it runs.
-LEADING_LIST_KEYWORDS = re.compile(r"^\s*(?:(?:do|then|else|if|elif|while|until)\s+)*")
 # The log every check block text names; gates import it, never a second copy.
 CHECK_LOG = "/tmp/check.log"
 LOG_REDIRECT = f"> {CHECK_LOG} 2>&1"
 # Each example sends the output to the log with no pipe and no later step, so the call exits with the runner's code.
 # The first names one test module (passes in the foreground); the second is the full suite (needs run_in_background in
 # a main session).
-EXAMPLE_COMMANDS = (f"{CAPPED_PREFIX} python3 -m unittest test_x {LOG_REDIRECT}",
-                    f"{CAPPED_PREFIX} bash tests/run.sh {LOG_REDIRECT}")
-EXIT_CODE_CLAUSE = (f"Send the output to the log with `{LOG_REDIRECT}`, with no pipe and no later step, and read "
-                    f"the log in a later call: a pipe into tail or a later step in the same call can hide a "
-                    f"failing exit. "
-                    f"When another session may be running checks, use a log name of your own in place of the "
-                    f"shared one.")
-DENY_TEXT = (f"A test run outside a memory cap can take all the memory on this machine and end every session on it. "
-             f"Put `{CAPPED_PREFIX}` in front of the test program in each test step: the run must go in the "
-             f"shared slice {TEST_SLICE}, which caps all test runs together. For example "
-             f"`{EXAMPLE_COMMANDS[0]}` or `{EXAMPLE_COMMANDS[1]}` (in a main session the full suite needs "
-             f"run_in_background set to true). "
-             f"A run that goes past {MEMORY_MAX} is then killed alone and your session survives. "
-             f"{EXIT_CODE_CLAUSE}")
+EXAMPLE_COMMANDS = (
+    f"{CAPPED_PREFIX} python3 -m unittest test_x {LOG_REDIRECT}",
+    f"{CAPPED_PREFIX} bash tests/run.sh {LOG_REDIRECT}",
+)
+EXIT_CODE_CLAUSE = (
+    f"Send the output to the log with `{LOG_REDIRECT}`, with no pipe and no later step, and read "
+    f"the log in a later call: a pipe into tail or a later step in the same call can hide a "
+    f"failing exit. "
+    f"When another session may be running checks, use a log name of your own in place of the "
+    f"shared one."
+)
+DENY_TEXT = (
+    f"A test run outside a memory cap can take all the memory on this machine and end every session on it. "
+    f"Put `{CAPPED_PREFIX}` in front of the test program in each test step: the run must go in the "
+    f"shared slice {TEST_SLICE}, which caps all test runs together. For example "
+    f"`{EXAMPLE_COMMANDS[0]}` or `{EXAMPLE_COMMANDS[1]}` (in a main session the full suite needs "
+    f"run_in_background set to true). "
+    f"A run that goes past {MEMORY_MAX} is then killed alone and your session survives. "
+    f"{EXIT_CODE_CLAUSE}"
+)
 # systemd appends `.slice` to a slice name that lacks it.
 SHARED_SLICE_NAMES = {TEST_SLICE, TEST_SLICE.removesuffix(".slice")}
 # Every systemd-run option that takes its value as the next word (`systemd-run --help`); the program starts after them.
-SYSTEMD_RUN_VALUE_OPTIONS = {"-p", "--property", "-u", "--unit", "--slice", "-E", "--setenv", "--description",
-                             "--working-directory", "--root-directory", "--uid", "--gid", "--nice", "-M", "--machine",
-                             "-H", "--host", "-C", "--capsule", "--service-type", "--expand-environment", "--output",
-                             "--json", "--job-mode", "--background", "--path-property", "--socket-property",
-                             "--on-active", "--on-boot", "--on-startup", "--on-unit-active", "--on-unit-inactive",
-                             "--on-calendar", "--timer-property"}
+SYSTEMD_RUN_VALUE_OPTIONS = {
+    "-p",
+    "--property",
+    "-u",
+    "--unit",
+    "--slice",
+    "-E",
+    "--setenv",
+    "--description",
+    "--working-directory",
+    "--root-directory",
+    "--uid",
+    "--gid",
+    "--nice",
+    "-M",
+    "--machine",
+    "-H",
+    "--host",
+    "-C",
+    "--capsule",
+    "--service-type",
+    "--expand-environment",
+    "--output",
+    "--json",
+    "--job-mode",
+    "--background",
+    "--path-property",
+    "--socket-property",
+    "--on-active",
+    "--on-boot",
+    "--on-startup",
+    "--on-unit-active",
+    "--on-unit-inactive",
+    "--on-calendar",
+    "--timer-property",
+}
 
 
 def systemd_run_path():
@@ -100,10 +144,12 @@ def background_deny_text():
     """The block text for a full suite run in the foreground: it names the memory cap only where cap_available."""
     cap_clause = f", inside the cap (`{CAPPED_PREFIX} <test command>`)" if cap_available() else ""
     scoped_cap_clause = " (still inside the cap)" if cap_available() else ""
-    return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "
-            f"with the Bash tool's run_in_background set to true{cap_clause}, "
-            f"then go on with other work or end the turn until the completion notice arrives. "
-            f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground{scoped_cap_clause}.")
+    return (
+        f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "
+        f"with the Bash tool's run_in_background set to true{cap_clause}, "
+        f"then go on with other work or end the turn until the completion notice arrives. "
+        f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground{scoped_cap_clause}."
+    )
 
 
 def capped_shell_argv(program, command):
@@ -154,11 +200,11 @@ def is_systemd_run(words):
 
 
 def step_is_uncapped_test_run(words):
-    words = shell_command.without_assignments(words)
+    words = command_words.without_assignments(words)
     if not words or HELP_FLAGS.intersection(words):
         return False
 
-    wrapped_words = shell_command.command_after_wrappers(words)
+    wrapped_words = launched_command.command_after_wrappers(words)
     if is_systemd_run(wrapped_words) and systemd_run_slice(wrapped_words) in SHARED_SLICE_NAMES:
         return False
     return runs_tests_in(program_words(words))
@@ -166,19 +212,18 @@ def step_is_uncapped_test_run(words):
 
 def program_words(words):
     """The words of the program a step runs, with wrappers and a `systemd-run` front peeled off."""
-    wrapped_words = shell_command.command_after_wrappers(words)
+    wrapped_words = launched_command.command_after_wrappers(words)
     if not wrapped_words:
         return wrapped_words
 
     after_systemd = program_after_systemd_run(wrapped_words)
-    return shell_command.command_after_wrappers(after_systemd)
+    return launched_command.command_after_wrappers(after_systemd)
 
 
 def runs_tests_in(words):
     import check_scope  # pylint: disable=import-outside-toplevel
 
-    return (check_scope.step_runs_tests(words) or runs_test_script(words)
-            or check_scope.path_program_runs_tests(words))
+    return check_scope.step_runs_tests(words) or runs_test_script(words) or check_scope.path_program_runs_tests(words)
 
 
 def is_own_tests_path(word, name):
@@ -186,105 +231,75 @@ def is_own_tests_path(word, name):
     return word in (f"tests/{name}", f"./tests/{name}")
 
 
+def _heredoc_runs_as_shell_code(parsed, index, statement):
+    if not statement.heredocs:
+        return False
+    if launched_command.runs_shell(list(statement.all_words)):
+        return True
+    nxt = bash_ast.next_in_pipeline(parsed, index)
+    return nxt is not None and launched_command.runs_shell(list(nxt.all_words))
+
+
 def uncapped_test_run(command):
-    """True when a step of the command's shell code (shell_statements.shell_code: heredoc bodies and comments cut)
-    is an uncapped test run."""
+    """True when a statement of the command (`bash_ast.read_command`: heredoc bodies and comments excluded)
+    is an uncapped test run. Unreadable text gives False."""
     if not TEST_WORDS.search(command):
         return False
-    try:
-        steps = shell_command.split_simple_commands(shell_code(command))
-    except ValueError:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
         return False
-    return any(step_is_uncapped_test_run(words) for words in steps)
-
-
-def _cap_single_step(command):
-    """One test step with the capped prefix in front of its program, after any leading literal NAME=value words."""
-    import script_utils  # pylint: disable=import-outside-toplevel
-
-    stripped = command.lstrip()
-    assignments = script_utils.ENV_ASSIGNMENTS.match(stripped)
-    if assignments is None:
-        return f"{CAPPED_PREFIX} {command}"
-    return f"{assignments.group(0)}{CAPPED_PREFIX} {stripped[assignments.end():]}"
-
-
-def _capped_step(step_text):
-    """The step text with the capped prefix in front of its test program, after any leading LIST_KEYWORDS and
-    NAME=value words; the text unchanged when it is no uncapped test step; None when it is one that is no plain step
-    (_is_rewritable_step)."""
-    if not TEST_WORDS.search(step_text):
-        return step_text
-    try:
-        simple_commands = shell_command.split_simple_commands(step_text)
-    except ValueError:
-        return None
-    if not any(step_is_uncapped_test_run(words) for words in simple_commands):
-        return step_text
-
-    opening = LEADING_LIST_KEYWORDS.match(step_text).group()
-    test_step = step_text[len(opening):]
-    if not _is_rewritable_step(test_step):
-        return None
-    return opening + _cap_single_step(test_step)
-
-
-def _capped_lines(text):
-    """Lines that hold no heredoc body with each test step capped (_capped_step), or None when one cannot be or the
-    text holds a comment."""
-    if shell_quoting.strip_comments(text) != text:
-        return None
-
-    pieces = []
-    position = 0
-    for _operator, step_text in shell_command.split_command_steps(text):
-        start = text.index(step_text, position)
-        capped_step = _capped_step(step_text)
-        if capped_step is None:
-            return None
-        pieces += [text[position:start], capped_step]
-        position = start + len(step_text)
-    return "".join(pieces) + text[position:]
+    for index, statement in enumerate(parsed.statements):
+        if step_is_uncapped_test_run(list(statement.all_words)):
+            return True
+        if _heredoc_runs_as_shell_code(parsed, index, statement) and any(
+            uncapped_test_run(heredoc.body) for heredoc in statement.heredocs
+        ):
+            return True
+    return False
 
 
 def capped_command(command):
     """The command with the capped prefix in front of the program of each uncapped test step, or None when the hook
-    cannot cap them all in place (see is_rewritable_test_run). Blanks before the first step are dropped."""
-    if not TEST_WORDS.search(command) or shell_command.substitution_spans(command):
+    cannot cap them all in place (see is_rewritable_test_run)."""
+    if not TEST_WORDS.search(command):
+        return None
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return None
+    if any(c.kind in ("command_substitution", "process_substitution") for c in parsed.compounds):
         return None
 
-    command = command.lstrip()
+    insert_at = []
+    for statement in parsed.statements:
+        if not step_is_uncapped_test_run(list(statement.all_words)):
+            continue
+        if statement.name_start < 0 or not _is_rewritable_step(statement):
+            return None
+        insert_at.append(statement.name_start)
+    if not insert_at:
+        return None
 
-    refused = []
-
-    def cap_lines(text):
-        capped_text = _capped_lines(text)
-        if capped_text is None:
-            refused.append(text)
-            return text
-        return capped_text
-
-    capped = outside_heredoc_bodies(command, cap_lines)
-    if refused or capped == command or uncapped_test_run(capped):
+    capped = command
+    for offset in sorted(insert_at, reverse=True):
+        capped = capped[:offset] + CAPPED_PREFIX + " " + capped[offset:]
+    if capped == command or uncapped_test_run(capped):
         return None
     return capped
 
 
-def has_only_literal_assignments(command, assignment_count):
-    """True when the command has no leading NAME=value words, or script_utils.ENV_ASSIGNMENTS reads all
-    assignment_count and none sets PATH or zsh's `path` (the shell would look systemd-run up on it).
-
-    The word-count comparison catches a word ENV_ASSIGNMENTS stops before, such as `1x=y`, which the shell would run
-    as the program."""
-    if assignment_count == 0:
+def has_only_literal_assignments(assignments):
+    """True when every assignment is a literal NAME=value word (script_utils.ENV_ASSIGNMENT) and none sets PATH or
+    zsh's `path` (the shell would look systemd-run up on it)."""
+    if not assignments:
         return True
     import script_utils  # pylint: disable=import-outside-toplevel
 
-    assignments = script_utils.ENV_ASSIGNMENTS.match(command.lstrip())
-    if assignments is None:
-        return False
-    names = [word.group(1) for word in script_utils.ENV_ASSIGNMENT.finditer(assignments.group(0))]
-    return len(names) == assignment_count and not LOOKUP_PATH_NAMES.intersection(names)
+    for assignment in assignments:
+        if assignment.name in LOOKUP_PATH_NAMES:
+            return False
+        if script_utils.ENV_ASSIGNMENT.fullmatch(assignment.raw) is None:
+            return False
+    return True
 
 
 def _has_allowed_rewritable_paths(words):
@@ -306,37 +321,24 @@ def _has_allowed_rewritable_paths(words):
     return not (runs_runner_script and not is_own_tests_path(words[1], check_scope.TEST_RUNNER_SCRIPT))
 
 
-def _has_only_output_redirections(redirections):
-    """True when every redirection is an output or fd-merge redirect (never input, heredoc or here-string)."""
-    return all("<" not in operator for operator, _target in redirections)
-
-
-def _is_rewritable_step(step_text):
-    """True when one step is a plain test runner command (with optional leading literal NAME=value assignments and
+def _is_rewritable_step(statement):
+    """True when one statement is a plain test runner command (with optional leading literal NAME=value assignments and
     plain output/fd redirections)."""
-    try:
-        parsed_commands = shell_command.parse_piped_commands(step_text)
-    except ValueError:
+    if statement.negated:
         return False
-    if len(parsed_commands) != 1:
+    if any("<" in redirect.operator for redirect in statement.redirects):
         return False
-
-    all_words, redirections, _piped = parsed_commands[0]
-    words = shell_command.without_assignments(all_words)
-    if not _has_only_output_redirections(redirections):
+    if not has_only_literal_assignments(statement.assignments):
         return False
-    if not has_only_literal_assignments(step_text, len(all_words) - len(words)):
-        return False
+    words = list(statement.words)
     if not words or HELP_FLAGS.intersection(words):
         return False
     if not _has_allowed_rewritable_paths(words):
         return False
+    if any(kind in ("subshell", "compound_statement") for kind, _part, _index in statement.compound):
+        return False
 
     import check_scope  # pylint: disable=import-outside-toplevel
-    import shell_steps  # pylint: disable=import-outside-toplevel
-
-    if shell_steps.group_closes(step_text)[0] or shell_steps.group_depth_change(step_text) != 0:
-        return False
 
     return check_scope.program_runs_tests(words) or runs_test_script(words)
 
@@ -344,20 +346,20 @@ def _is_rewritable_step(step_text):
 def is_rewritable_test_run(command):
     """True when the hook can cap the command itself: it has an uncapped test step, and each one is a plain step that
     putting the capped prefix in front of its program changes nothing else in. A plain step may open with
-    LEADING_LIST_KEYWORDS (`do pytest` in a loop) and NAME=value words (none setting PATH or zsh's `path`), and carry
+    NAME=value words (none setting PATH or zsh's `path`), and carry
     output and fd-merge redirections (`> log`, `2>&1`); it has no wrapper word (`sudo`, `exec`, `time`, `env`),
     subshell, brace group, input redirection or heredoc, and no usage flag. Steps that run no tests are left as they
     are, in any list, loop or pipe, and so are heredoc bodies. A path is accepted only for the repo's own tests/run.sh
     (`tests/run.sh` or `./tests/run.sh`, alone or after a shell) and tests/parallel_tests.py
     (`tests/parallel_tests.py` or `./tests/parallel_tests.py`, after a python program). A command with a
-    substitution or a comment, or one whose capped form still holds an uncapped test run, is False. The caller sends
+    substitution, or one whose capped form still holds an uncapped test run, is False. The caller sends
     the rewritten command back for the normal permission check, so any doubt is False."""
     return capped_command(command) is not None
 
 
 def systemd_run_options_end(words):
     """The index of the first word after the options of a `systemd-run` step."""
-    _options, index = shell_command.command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)
+    _options, index = command_words.command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)
     return index
 
 
@@ -366,13 +368,13 @@ def program_after_systemd_run(words):
     if not is_systemd_run(words):
         return words
 
-    return words[systemd_run_options_end(words):]
+    return words[systemd_run_options_end(words) :]
 
 
 def systemd_run_slice(words):
     """The slice a `systemd-run` step names (`--slice=X` or `--slice X`), or None when it names none."""
-    options, _index = shell_command.command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)
-    slice_names = list(shell_command.option_values(options, "--slice"))
+    options, _index = command_words.command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)
+    slice_names = list(command_words.option_values(options, "--slice"))
     if not slice_names:
         return None
     return slice_names[-1]
@@ -380,7 +382,7 @@ def systemd_run_slice(words):
 
 def _discover_pattern(words, discover_value_options):
     """The file pattern given to `unittest discover` (`-p`/`--pattern` or 2nd positional), or None."""
-    after = words[words.index("discover") + 1:]
+    after = words[words.index("discover") + 1 :]
     for idx, word in enumerate(after):
         if word in ("-p", "--pattern") and idx + 1 < len(after):
             return after[idx + 1]
@@ -388,7 +390,7 @@ def _discover_pattern(words, discover_value_options):
             return word.split("=", 1)[1]
         if word.startswith("-p") and len(word) > 2:
             return word[2:]
-    positionals = [w for w in shell_command.without_flag_values(after, discover_value_options) if not w.startswith("-")]
+    positionals = [w for w in command_words.without_flag_values(after, discover_value_options) if not w.startswith("-")]
     return positionals[1] if len(positionals) > 1 else None
 
 
@@ -409,7 +411,7 @@ def is_full_unittest_run(words):
 
 
 def step_is_full_suite(words):
-    words = shell_command.without_assignments(words)
+    words = command_words.without_assignments(words)
     if not words or HELP_FLAGS.intersection(words):
         return False
 
@@ -434,11 +436,10 @@ def foreground_full_suite(command):
     """True when the command has a full-suite test step. The caller has checked the call is not in the background."""
     if not TEST_WORDS.search(command):
         return False
-    try:
-        steps = shell_command.split_simple_commands(shell_code(command))
-    except ValueError:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
         return False
-    return any(step_is_full_suite(words) for words in steps)
+    return any(step_is_full_suite(list(statement.all_words)) for statement in parsed.statements)
 
 
 # Wrappers that run the next program in the folder the shell is in.
@@ -453,13 +454,16 @@ def scoped_whole_step(words):
     program = os.path.basename(words[0])
     if program == "go" and check_scope.step_runs_tests(words):
         return check_scope.WHOLE_GO_MODULE in words and not check_scope.runner_names_part_of_suite(words)
-    runs_named_runner = (program in {"rspec", "phpunit", "bats"}
-                         or (program == "dotnet" and words[1:2] == ["test"]))
+    runs_named_runner = program in {"rspec", "phpunit", "bats"} or (program == "dotnet" and words[1:2] == ["test"])
     if program in check_scope.RUNNER_VALUE_FLAGS and (runs_named_runner or check_scope.step_runs_tests(words)):
         return not check_scope.runner_names_part_of_suite(words)
     has_package = any(word in {"-p", "--package"} or word.startswith("--package=") for word in words)
-    return (program == "cargo" and "--all-targets" in words and not has_package
-            and check_scope.runs_cargo_clippy(shlex.join(words)))
+    return (
+        program == "cargo"
+        and "--all-targets" in words
+        and not has_package
+        and check_scope.runs_cargo_clippy(shlex.join(words))
+    )
 
 
 def whole_verification_command(command, start_dir):
@@ -470,8 +474,27 @@ def whole_verification_command(command, start_dir):
     return scan.runs_whole() or scan.scope == "unresolved"
 
 
-STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",
-                              "setsid", "detach", "ionice", "unbuffer", "taskset", "nocorrect", "noglob", "-"})
+STAYING_WRAPPERS = frozenset(
+    {
+        "env",
+        "timeout",
+        "nice",
+        "nohup",
+        "time",
+        "command",
+        "exec",
+        "builtin",
+        "stdbuf",
+        "setsid",
+        "detach",
+        "ionice",
+        "unbuffer",
+        "taskset",
+        "nocorrect",
+        "noglob",
+        "-",
+    }
+)
 # The systemd-run flags (options with no value) a scope may carry and still run the program in the shell's folder.
 SCOPE_FLAG_OPTIONS = {"--user", "--scope", "--quiet"}
 CURRENT_FOLDER = "."
@@ -480,13 +503,13 @@ CURRENT_FOLDER = "."
 def wrappers_stay_in_folder(words):
     """True when every wrapper in front of the command moves nothing: each is in STAYING_WRAPPERS or a group word,
     and no `env` among them is followed by an option (`env -C dir`)."""
-    chain = shell_command.wrapper_chain(words)
-    allowed = STAYING_WRAPPERS | shell_command.GROUP_WORDS
+    chain = launched_command.wrapper_chain(words)
+    allowed = STAYING_WRAPPERS | launched_command.GROUP_WORDS
     if any(name not in allowed for name in chain[:-1]):
         return False
 
-    program = shell_command.command_after_wrappers(words)
-    wrapper_words = words[:len(words) - len(program)]
+    program = launched_command.command_after_wrappers(words)
+    wrapper_words = words[: len(words) - len(program)]
     for index, word in enumerate(wrapper_words):
         if os.path.basename(word) == "env" and words[index + 1].startswith("-"):
             return False
@@ -513,7 +536,7 @@ def scope_option_stays_in_folder(option, value):
 def scope_stays_in_folder(words):
     """True when a `systemd-run` step is a scope with only the options of SCOPE_FLAG_OPTIONS, a slice and a Memory
     property."""
-    options, _end = shell_command.command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)
+    options, _end = command_words.command_options(words, SYSTEMD_RUN_VALUE_OPTIONS)
     if "--scope" not in [option for option, _value in options]:
         return False
     return all(scope_option_stays_in_folder(option, value) for option, value in options)
@@ -521,11 +544,11 @@ def scope_stays_in_folder(words):
 
 def step_stays_in_folder(words):
     """True when nothing in front of the step's program (wrappers, a `systemd-run` scope) can move its folder."""
-    words = shell_command.without_assignments(words)
+    words = command_words.without_assignments(words)
     if not wrappers_stay_in_folder(words):
         return False
 
-    wrapped_words = shell_command.command_after_wrappers(words)
+    wrapped_words = launched_command.command_after_wrappers(words)
     if not is_systemd_run(wrapped_words):
         return True
     if not scope_stays_in_folder(wrapped_words):
@@ -543,7 +566,7 @@ def unittest_start_folder(words):
     import check_scope  # pylint: disable=import-outside-toplevel
 
     value_options = {*check_scope.UNITTEST_START_OPTIONS, *check_scope.UNITTEST_PATTERN_OPTIONS}
-    options, end = shell_command.command_options(["unittest", *words], value_options)
+    options, end = command_words.command_options(["unittest", *words], value_options)
     if end != len(words) + 1:
         return None
 
@@ -583,19 +606,18 @@ def suite_place_word(words):
 
 def suite_step_place(placed):
     """The absolute place of one placed command, or None when it is no full-suite step or its place is in doubt."""
-    import shell_directory  # pylint: disable=import-outside-toplevel
-
-    if placed.directory is None or not step_is_full_suite(placed.simple_command):
+    all_words = list(placed.statement.all_words)
+    if placed.directory is None or not step_is_full_suite(all_words):
         return None
-    if not step_stays_in_folder(placed.simple_command):
+    if not step_stays_in_folder(all_words):
         return None
 
-    words = shell_command.without_assignments(placed.simple_command)
+    words = command_words.without_assignments(all_words)
     word = suite_place_word(program_words(words))
-    if word is None or shell_directory.UNREAD_FOLDER.search(word):
+    if word is None or command_words.UNREAD_FOLDER.search(word):
         return None
 
-    relative_place = shell_directory.path_word(word)
+    relative_place = command_words.path_word(word)
     place = os.path.normpath(os.path.join(placed.directory, relative_place))
     if not os.path.isabs(place):
         return None
@@ -606,17 +628,12 @@ def full_suite_places(command, start_dir):
     """The absolute place of each full-suite step of the command, in order, judged from `start_dir`. A step whose
     place is in doubt has no place and is left out, as is every step of a command that holds a substitution or
     that the parser cannot read."""
-    import shell_steps  # pylint: disable=import-outside-toplevel
-
     if not TEST_WORDS.search(command):
         return []
-    try:
-        code = shell_code(command)
-        if shell_command.substitution_spans(code):
-            return []
-        placed_steps = list(shell_steps.placed_commands(code, start_dir))
-    except ValueError:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable or any(c.kind in ("command_substitution", "process_substitution") for c in parsed.compounds):
         return []
+    placed_steps = list(launched_command.placed_statements(parsed, start_dir, warn_commands=()))
 
     places = [suite_step_place(placed) for placed in placed_steps]
     return [place for place in places if place is not None]

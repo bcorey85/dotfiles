@@ -14,11 +14,14 @@ Any exception that then escapes the module's top level (an import error, a synta
 on stderr naming the gate and the recovery step, and exits 2. That also covers a crash in the module's own top-level
 code. A `SystemExit` is not touched.
 """
+
 import os
 import sys
 
-RECOVERY = ("fix the file the error names with the Edit tool (every {tool} call is blocked while a shared gate "
-            "module is broken), or ask the user to run `git restore <file>`")
+RECOVERY = (
+    "fix the file the error names with the Edit tool (every {tool} call is blocked while a shared gate "
+    "module is broken), or ask the user to run `git restore <file>`"
+)
 
 READ_STEP = "before it could read the call"
 JUDGING_STEP = "while judging the call"
@@ -30,9 +33,11 @@ def crash_line(gate_name, error, before_read=True, tool="Bash"):
     """The stderr line of a gate that crashed, before it read the call (the default) or while it judged it."""
     when = READ_STEP if before_read else JUDGING_STEP
     recovery = RECOVERY.format(tool=tool) if before_read else JUDGING_RECOVERY
-    return (f"[{gate_name}] crashed {when} "
-            f"({type(error).__name__}: {error}) - exit 2 (a call that has not run yet is blocked). "
-            f"Recovery: {recovery}.\n")
+    return (
+        f"[{gate_name}] crashed {when} "
+        f"({type(error).__name__}: {error}) - exit 2 (a call that has not run yet is blocked). "
+        f"Recovery: {recovery}.\n"
+    )
 
 
 def guard(gate_name, module_name="__main__", tool="Bash"):

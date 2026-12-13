@@ -1,4 +1,5 @@
 """Checks for lib/local_check.py: the per-repo quality check in the machine-local CLAUDE.local.md."""
+
 import os
 import pathlib
 import subprocess
@@ -14,8 +15,13 @@ import local_check
 
 
 def git(cwd, *args):
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True,
-                   capture_output=True, stdin=subprocess.DEVNULL)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        stdin=subprocess.DEVNULL,
+    )
 
 
 class LocalCheckTest(unittest.TestCase):

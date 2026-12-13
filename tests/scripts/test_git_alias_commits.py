@@ -1,4 +1,5 @@
 """Checks for git_alias_commits.py: whether a git call makes a commit through an alias."""
+
 import os
 import pathlib
 import subprocess
@@ -10,8 +11,9 @@ import toolkit_paths
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIVE_SCRIPTS_DIR = toolkit_paths.LIB_DIR
-SCRIPTS_DIR = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "git_alias_commits.py").exists()
-                                                                  else LIVE_SCRIPTS_DIR))
+SCRIPTS_DIR = pathlib.Path(
+    os.environ.get("HOOK_SCRIPTS_DIR") or (HERE if (HERE / "git_alias_commits.py").exists() else LIVE_SCRIPTS_DIR)
+)
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from git_alias_commits import git_words_make_commit

@@ -45,7 +45,7 @@ def raw_entries(raw):
             )
         old_mode, new_mode, old_sha, new_sha, status = meta_fields
         path_count = 2 if status[0] in RENAME_OR_COPY else 1
-        paths = tuple(fields[index + 1:index + 1 + path_count])
+        paths = tuple(fields[index + 1 : index + 1 + path_count])
         if len(paths) != path_count:
             raise RawDiffError(f"git raw diff: entry {meta!r} is missing its path")
         entries.append(RawEntry(old_mode, new_mode, old_sha, new_sha, status, paths))

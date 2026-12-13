@@ -1,5 +1,6 @@
 """Tests for lib/gate_env.py: the environment variables a repo's gate commands need, from its plans and the personal
 per-repo file."""
+
 import json
 import os
 import pathlib
@@ -66,8 +67,23 @@ class RepoGateEnvTest(unittest.TestCase):
         main_checkout = self.root / "main-checkout"
         linked = self.root / "linked"
         subprocess.run(["git", "init", "-q", str(main_checkout)], check=True)
-        subprocess.run(["git", "-C", str(main_checkout), "-c", "user.name=t", "-c", "user.email=t@t", "commit",
-                        "-q", "--allow-empty", "-m", "base"], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(main_checkout),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "base",
+            ],
+            check=True,
+        )
         subprocess.run(["git", "-C", str(main_checkout), "worktree", "add", "-q", str(linked)], check=True)
         self.gate_env_file.write_text(json.dumps({"main-checkout": ["PLUGINS=1"], "linked": ["NOPE=1"]}))
 
@@ -184,8 +200,23 @@ class CheckEnvTest(unittest.TestCase):
         self.main_checkout = self.root / "main"
         self.linked = self.root / "linked"
         subprocess.run(["git", "init", "-q", str(self.main_checkout)], check=True)
-        subprocess.run(["git", "-C", str(self.main_checkout), "-c", "user.name=t", "-c", "user.email=t@t", "commit",
-                        "-q", "--allow-empty", "-m", "base"], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.main_checkout),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "base",
+            ],
+            check=True,
+        )
         subprocess.run(["git", "-C", str(self.main_checkout), "worktree", "add", "-q", str(self.linked)], check=True)
         self.shims = self.root / "pyenv" / "shims"
         self.shims.mkdir(parents=True)

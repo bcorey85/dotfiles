@@ -17,8 +17,11 @@ class PlanReviewReportsTest(unittest.TestCase):
         self.task_dir = pathlib.Path(temp.name)
 
     def check(self, review_round):
-        return subprocess.run([sys.executable, str(SCRIPT), "check", str(self.task_dir), str(review_round)],
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "check", str(self.task_dir), str(review_round)],
+            capture_output=True,
+            text=True,
+        )
 
     def test_round_one_needs_no_reports(self):
         self.assertEqual(self.check(1).returncode, 0)

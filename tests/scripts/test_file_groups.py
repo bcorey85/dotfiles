@@ -1,4 +1,5 @@
 """Checks for the review feed order in hunk's shared file-groups table: Contracts first, Generated last."""
+
 import json
 import pathlib
 import shutil

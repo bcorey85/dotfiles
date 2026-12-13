@@ -11,4 +11,3 @@ def runs_in_background(tool_input):
     if value is True:
         return True
     return _flag_is(value, "true")
-

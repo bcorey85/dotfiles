@@ -1,4 +1,5 @@
 """Checks that the lane brief's standing-ruling template matches the standing-ruling parser format."""
+
 import unittest
 
 import toolkit_paths

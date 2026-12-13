@@ -36,11 +36,11 @@ Before shipping, compare avoidable interruptions and silent costly choices in bo
 
 ## Back-out
 
-For the off arm restore the following prompt clauses from `7c895906c`, leaving unrelated changes in place:
+The integrated baseline is `ce37508df3595971db116705d12e26758ef782fb`. Reversing only the original seven-file prompt diff (`7c895906c..64c218f88`) in a scratch index restored exactly its `claude/.claude` tree `44788e024cbb61e4a6c02fde68ec6ea05e377222`, retaining the changed-test handback and close-pass duplication rule. This is a source comparison, not proof of what a meter arm loads. Restore only these clauses:
 
 - `claude/.claude/skills/code/SKILL.md`: restore **Files & stops**, **Resume**, the plan-impact introduction and no-AC bullet, Step 3's packet and no-plan instructions, and Step 4's intro, question and gate handling, review inputs, result routing and parallel note. Remove **Tradeoff decisions**.
 - `claude/.claude/skills/coder-core/SKILL.md`: restore the role line, delegated-check instruction, no-AC/other-AC rule and `OPEN QUESTIONS` line.
 - `claude/.claude/skills/_shared/review-loop.md`: remove the added Step 4 routing and Step 5 post-reply instructions. Restore Step 5's packet, targeted checks and fix dispositions, Step 6's ask handling, and **The result**'s phase-credit condition.
 - `claude/.claude/agents/code-fork.md`: restore the feedback instruction. Restore ask/resume routing in `claude/.claude/skills/{review,review-findings,close-branch}/SKILL.md`.
 
-To abandon the candidate rather than run the off arm, revert both candidate commits, including the note and corresponding anchors.
+To abandon the candidate, remove its changes relative to the integrated baseline, including the note and corresponding anchors. Keep unrelated changes.

@@ -1,4 +1,5 @@
 """Checks for yaml_block_scalar.py, the reader of YAML block scalar text."""
+
 import sys
 import unittest
 

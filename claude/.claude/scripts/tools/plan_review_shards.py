@@ -14,6 +14,7 @@ other extract does. The section adds no phase section to the shard. A phase id w
 exit 1.
 
 `clean` deletes a folder `cut` made, once both hand-backs are written; it refuses any other folder."""
+
 import pathlib
 import shutil
 import sys
@@ -57,9 +58,14 @@ def shard_lines(lines, spans, count):
 
 def other_extract_section(plan, lines, omitted):
     """The lines that end a shard: the plan path and one bullet for each omitted (id, section) phase."""
-    section_lines = ["", OTHER_EXTRACT_HEADING, "",
-                     "These phases are reviewed in the other extract; do not review them here. "
-                     f"Before you raise a gap that spans phases, grep the full plan: {plan.resolve()}", ""]
+    section_lines = [
+        "",
+        OTHER_EXTRACT_HEADING,
+        "",
+        "These phases are reviewed in the other extract; do not review them here. "
+        f"Before you raise a gap that spans phases, grep the full plan: {plan.resolve()}",
+        "",
+    ]
     for phase_id, section in omitted:
         paths = sorted(plan_format.file_entry_paths(lines, section))
         files = ", ".join(f"`{path}`" for path in paths) if paths else "none named"
@@ -94,10 +100,14 @@ def cut_shards(plan):
 
 def clean_shards(shard_dir):
     made_by_cut = shard_dir.parent == pathlib.Path(tempfile.gettempdir()) and shard_dir.name.startswith(
-        SHARD_DIR_PREFIX)
+        SHARD_DIR_PREFIX
+    )
     if not made_by_cut:
-        print(f"{shard_dir}: not a folder plan_review_shards.py cut made; expected "
-              f"{tempfile.gettempdir()}/{SHARD_DIR_PREFIX}<id>.", file=sys.stderr)
+        print(
+            f"{shard_dir}: not a folder plan_review_shards.py cut made; expected "
+            f"{tempfile.gettempdir()}/{SHARD_DIR_PREFIX}<id>.",
+            file=sys.stderr,
+        )
         return 1
     if not shard_dir.is_dir():
         print(f"{shard_dir}: no such folder; nothing to clean.", file=sys.stderr)

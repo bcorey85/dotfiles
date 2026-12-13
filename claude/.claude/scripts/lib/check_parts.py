@@ -6,15 +6,17 @@ A joined command runs each part whatever an earlier part exited with. After each
 <code>` on its own line, and when any part failed it ends with `FAILED PARTS: <names>` and exits with the last failed
 part's code (a 127, tool not found, never replaces an earlier failure's code). The shell code uses only variables that
 zsh also allows to be set (`status` is read-only there)."""
+
 import collections
 import os
 import pathlib
 import re
 
+import bash_ast
+import launched_command
 import notes_paths
-import shell_steps
+from command_words import path_word
 from script_utils import COMMAND_NOT_FOUND_EXIT_CODE
-from shell_directory import path_word
 
 FAILED_PARTS_MARKER = "FAILED PARTS:"
 PART_LINE_WORD = "PART"
@@ -41,11 +43,13 @@ def part_shell_lines(name, commands):
         raise ValueError(f"check part name {name!r} must match {PART_NAME.pattern}")
 
     step_command = " && ".join(commands)
-    record = (f'part_code=$?; printf "\\n{PART_LINE_WORD} {name} exit %s\\n" "$part_code"; '
-              f'[ "$part_code" -eq 0 ] || {{ '
-              f'[ "$part_code" -eq {COMMAND_NOT_FOUND_EXIT_CODE} ] && [ "$parts_exit" -ne 0 ] '
-              f'|| parts_exit=$part_code; '
-              f'failed_parts="$failed_parts {name}"; }}')
+    record = (
+        f'part_code=$?; printf "\\n{PART_LINE_WORD} {name} exit %s\\n" "$part_code"; '
+        f'[ "$part_code" -eq 0 ] || {{ '
+        f'[ "$part_code" -eq {COMMAND_NOT_FOUND_EXIT_CODE} ] && [ "$parts_exit" -ne 0 ] '
+        f"|| parts_exit=$part_code; "
+        f'failed_parts="$failed_parts {name}"; }}'
+    )
     return f"{{ {step_command}\n}}; {record}"
 
 
@@ -69,7 +73,7 @@ def failed_part_names(log_lines):
     names = []
     for line in log_lines:
         if line.startswith(FAILED_PARTS_MARKER):
-            names.extend(line[len(FAILED_PARTS_MARKER):].split())
+            names.extend(line[len(FAILED_PARTS_MARKER) :].split())
     return names
 
 
@@ -113,10 +117,10 @@ def command_part_folders(command, repo):
     """Sorted repo-relative subfolder names that every step of `command` stays inside, or None when any step runs at
     the repo root, outside the repo, in an unknown directory, or when the command cannot be parsed."""
     repo_path = pathlib.Path(repo).resolve()
-    try:
-        placed = list(shell_steps.placed_commands(command, str(repo_path)))
-    except ValueError:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
         return None
+    placed = list(launched_command.placed_statements(parsed, str(repo_path)))
     if not placed:
         return None
 

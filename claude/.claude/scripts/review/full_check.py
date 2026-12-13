@@ -85,6 +85,7 @@ import time
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(SCRIPT_DIR.parent / folder) for folder in (".", "review", "code", "lib", "telemetry")]
 
+import bash_ast
 import check_output
 import check_parts
 import check_scope
@@ -94,10 +95,10 @@ import format_files
 import full_check_receipt
 import gate_env
 import github_run
+import launched_command
 import memory_cap_scope
 import reviewed_tree
 import script_utils
-import shell_command
 import suites_on_github
 import unittest_scope
 from ansi_text import strip_ansi
@@ -186,8 +187,11 @@ def failing_step_lines(log_lines):
     plain_lines = [strip_ansi(line) for line in log_lines]
     picked = []
     for index, line in enumerate(plain_lines):
-        is_lint_error = (LINT_RULE_LINE.match(line) and index + 1 < len(plain_lines)
-                         and LINT_LOCATION_LINE.match(plain_lines[index + 1]))
+        is_lint_error = (
+            LINT_RULE_LINE.match(line)
+            and index + 1 < len(plain_lines)
+            and LINT_LOCATION_LINE.match(plain_lines[index + 1])
+        )
         if is_lint_error:
             picked += [line, plain_lines[index + 1]]
         elif FAILING_TEST_LINE.match(line) or FAILED_STEPS_LINE.match(line):
@@ -202,7 +206,7 @@ def existed_at_base(repo, base, path):
         repo_root = str(pathlib.Path(repo).resolve())
         if not path.startswith(repo_root + "/"):
             return False
-        path = path[len(repo_root) + 1:]
+        path = path[len(repo_root) + 1 :]
     wanted = posixpath.normpath(path).strip("/")
 
     base_listing = script_utils.git_output(repo, "ls-tree", "-r", "--name-only", base)
@@ -224,8 +228,16 @@ def run_check_command(repo, check_command, log, timeout, env, on_start):
     log_path = pathlib.Path(log)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("w") as handle:
-        process = subprocess.Popen(command, shell=use_shell, cwd=repo, stdout=handle, stderr=subprocess.STDOUT,
-                                   stdin=subprocess.DEVNULL, env=env, start_new_session=True)
+        process = subprocess.Popen(
+            command,
+            shell=use_shell,
+            cwd=repo,
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            env=env,
+            start_new_session=True,
+        )
         if on_start:
             on_start(process.pid)
         try:
@@ -248,8 +260,7 @@ def run_check_command_retrying_collision(repo, check_command, log, timeout, env,
 
     first_output = pathlib.Path(log).read_text(errors="replace")
     seconds_left = timeout - (time.monotonic() - started)
-    retry_timeout = collision_retry.collision_retry_seconds(
-        exit_code, first_output, seconds_left)
+    retry_timeout = collision_retry.collision_retry_seconds(exit_code, first_output, seconds_left)
     if retry_timeout is None:
         return exit_code
 
@@ -311,13 +322,28 @@ def standing_gate(repo, ci_run, log, setting_on):
 
     return ci_run, verdict
 
+
 def resolved_run_env(repo, env, targeted):
     return env if targeted else gate_env.repo_check_env(repo, env=env)
 
 
-
-def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, left_out=(), receipt=True,
-        source=None, ci_run="", skipped=False, setting_skipped=False, setting_on=False, targeted=False):
+def run(
+    repo,
+    check_command,
+    log,
+    timeout,
+    env=None,
+    on_start=None,
+    base=None,
+    left_out=(),
+    receipt=True,
+    source=None,
+    ci_run="",
+    skipped=False,
+    setting_skipped=False,
+    setting_on=False,
+    targeted=False,
+):
     """Run the full check once. With `ci_run` (the caller's ruling that this CI run is the test gate) no command runs:
     lib/ci_run.py asks GitHub about the named run, the receipt row is satisfied only when the run is green on the
     reviewed head and the work tree equals HEAD apart from the log and the notes paths, and the result is
@@ -357,22 +383,43 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         eligible = started_command == whole.command and not (in_ci or ci_run or left_out or source)
         start = comparison_start(repo, log, started_command, eligible)
         comparison_tree = start[1] if start else None
-        run_id = full_check_receipt.write_started_row(repo, whole.command, started_command, left_out,
-                                                      source=source or whole.source, comparison_tree=comparison_tree)
+        run_id = full_check_receipt.write_started_row(
+            repo,
+            whole.command,
+            started_command,
+            left_out,
+            source=source or whole.source,
+            comparison_tree=comparison_tree,
+        )
 
     signature = None
 
     def finish(result, tail, exit_code=0, satisfied=False, is_skipped=False, skipped_by=""):
         if run_id:
             details["tree"] = checked_tree_fingerprint(repo, log)
-            full_check_receipt.write_finished_row(repo, run_id, result, exit_code, result == NOT_RUN_TIMEOUT, in_ci,
-                                                  satisfied, details["tree"], log, is_skipped, skipped_by,
-                                                  ci_gate=gate is not None, failure_signature=signature,
-                                                  base_failure=details.get("base_failure"))
+            full_check_receipt.write_finished_row(
+                repo,
+                run_id,
+                result,
+                exit_code,
+                result == NOT_RUN_TIMEOUT,
+                in_ci,
+                satisfied,
+                details["tree"],
+                log,
+                is_skipped,
+                skipped_by,
+                ci_gate=gate is not None,
+                failure_signature=signature,
+                base_failure=details.get("base_failure"),
+            )
         return result, tail, details
 
-    early = None if targeted else pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped,
-                                                  setting_skipped)
+    early = (
+        None
+        if targeted
+        else pre_run_outcome(repo, check_command, base, left_out, in_ci, gate, skipped, setting_skipped)
+    )
     if early is not None:
         early_result, satisfied, is_skipped, skipped_by = early
         lint_output = ""
@@ -404,8 +451,10 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         # that passed keeps the receipt. No summary at all leaves the verdict to the exit code.
         ran_no_test = verdict == check_output.NO_TESTS_RAN and passed_test_count(output) == 0
         allows_check_only = not check_scope.runs_tests(check_command) if targeted else in_ci
-        result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), allows_check_only,
-                                                ran_no_test)
+        allows_check_only = allows_check_only and check_scope.is_readable(check_command)
+        result, result_tail = clean_exit_result(
+            verdict, output, tail, bool(all_summaries), allows_check_only, ran_no_test
+        )
         satisfied = result != FAILED_EXIT_ZERO and not ran_no_test
         return finish(result, result_tail, 0, satisfied=satisfied)
 
@@ -655,8 +704,11 @@ def targeted_phase_steps(repo, commands, plan, phase):
 def targeted_exit(result):
     if result in (PASSED, CHECK_ONLY_PASSED):
         return 0
-    if (is_setup_fault_result(result) or is_environment_gap_result(result)
-            or result.startswith(CHECK_COMMAND_ERROR_PREFIX)):
+    if (
+        is_setup_fault_result(result)
+        or is_environment_gap_result(result)
+        or result.startswith(CHECK_COMMAND_ERROR_PREFIX)
+    ):
         return 2
     return 1
 
@@ -664,8 +716,15 @@ def targeted_exit(result):
 def targeted_setup_failed(check):
     if check["exit_code"] != 2:
         return False
-    return any(pathlib.Path(word).name == "full_check.py" and "--targeted" in words
-               for words in shell_command.resolved_command_words(check["cmd"]) for word in words[:2])
+    parsed = bash_ast.read_command(check["cmd"])
+    if not parsed.readable:
+        return False
+    return any(
+        pathlib.Path(word).name == "full_check.py" and "--targeted" in words
+        for statement in parsed.statements
+        for words in (launched_command.command_after_wrappers(list(statement.all_words)),)
+        for word in words[:2]
+    )
 
 
 def local_targeted_commands(repo, commands, source):
@@ -679,6 +738,7 @@ def local_targeted_commands(repo, commands, source):
         else:
             kept.append(command)
     return kept
+
 
 def run_targeted_steps(repo, commands, args, base, env, left_out, run_id):
     """Judge each command separately under one deadline and keep a single combined log."""
@@ -706,12 +766,17 @@ def run_targeted_steps(repo, commands, args, base, env, left_out, run_id):
                 print(tail)
                 return status
             tested |= result == PASSED and check_scope.runs_tests(command)
-            if (not tree or not head or full_check_receipt.current_tree(repo, log) != tree
-                    or full_check_receipt.current_head(repo) != head):
+            if (
+                not tree
+                or not head
+                or full_check_receipt.current_tree(repo, log) != tree
+                or full_check_receipt.current_head(repo) != head
+            ):
                 print("targeted check: the command changed the checked tree")
                 return 1
     full_check_receipt.write_targeted_evidence(repo, run_id, log, tree, base, args.plan, args.phase, tested)
     return 0
+
 
 def run_targeted(args, parser, source):
     """Run only commands derived for changed paths and never write a full-check receipt."""
@@ -737,9 +802,11 @@ def run_targeted(args, parser, source):
         full_check_receipt.write_targeted_evidence(repo, run_id, args.log, tree, base, args.plan, args.phase, False)
         return 0
     for command in commands:
-        if any(operator not in {"", "&&"} for operator, _ in shell_command.split_command_steps(command)):
+        parsed = bash_ast.read_command(command)
+        if not parsed.readable or any(statement.operator not in {"", "&&"} for statement in parsed.statements):
             parser.error(f"targeted check steps must propagate failure with &&: {command}")
-        if sum(check_scope.step_runs_tests(words) for words in shell_command.resolved_command_words(command)) > 1:
+        step_words = [launched_command.command_after_wrappers(list(s.all_words)) for s in parsed.statements]
+        if sum(check_scope.step_runs_tests(words) for words in step_words) > 1:
             parser.error(f"list each targeted test command separately: {command}")
     return run_targeted_steps(repo, commands, args, base, env, left_out, run_id)
 
@@ -753,8 +820,10 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
     parser.add_argument("--plan")
     parser.add_argument("--phase")
     parser.add_argument("--targeted", action="store_true", help="run changed-path checks without full-check credit")
-    ci_gate_help = ("a CI run the user ruled is the test gate; no command runs while the gate stands (with the "
-                    "suites-on-GitHub setting on, a green run behind the tree runs as with no --ci-gate)")
+    ci_gate_help = (
+        "a CI run the user ruled is the test gate; no command runs while the gate stands (with the "
+        "suites-on-GitHub setting on, a green run behind the tree runs as with no --ci-gate)"
+    )
     parser.add_argument("--ci-gate", default="", help=ci_gate_help)
     separator = argv.index("--") if "--" in argv else len(argv)
     args = parser.parse_args(argv[:separator])
@@ -768,7 +837,7 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
         return run_targeted(args, parser, source)
 
     declared = configured_check_command(args.repo, args.base)
-    command_words = argv[separator + 1:]
+    command_words = argv[separator + 1 :]
     handed_command = shlex.join(command_words) if len(command_words) > 1 else "".join(command_words)
     if handed_command and handed_command != declared:
         note = f"full check: the handed command is not run; the declared check is: {declared or 'none'}"
@@ -781,11 +850,20 @@ def main(argv, source=suites_on_github.DEFAULT_SOURCE):
 
     setting = suites_on_github.read_setting(source)
     workflow = pathlib.Path(args.repo) / github_run.WORKFLOW_DIR / github_run.workflow_for(args.repo)
-    setting_skipped = suites_on_github.skips_check(setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo,
-                                                   workflow.is_file())
-    result, tail, details = run(args.repo, phase_command, args.log, args.timeout, base=args.base, left_out=left_out,
-                                ci_run=args.ci_gate, setting_skipped=setting_skipped,
-                                setting_on=setting.on and workflow.is_file())
+    setting_skipped = suites_on_github.skips_check(
+        setting, full_suite_runs_in_ci(args.repo), phase_command, args.repo, workflow.is_file()
+    )
+    result, tail, details = run(
+        args.repo,
+        phase_command,
+        args.log,
+        args.timeout,
+        base=args.base,
+        left_out=left_out,
+        ci_run=args.ci_gate,
+        setting_skipped=setting_skipped,
+        setting_on=setting.on and workflow.is_file(),
+    )
     printed_command = None if setting_skipped or details.get("ci_gate") else phase_command
     print_result(result, details, left_out, details["tree"], printed_command)
 

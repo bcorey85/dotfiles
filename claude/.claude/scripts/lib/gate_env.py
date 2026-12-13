@@ -7,6 +7,7 @@ The personal file is `~/.claude/gate-env.json` (the file `CLAUDE_GATE_ENV_FILE` 
 {"<repo name>": ["NAME=value", ...]}. It lives in the home folder, so a company repo gets no toolkit file. Plan text is
 read through plan_format; this module reads and checks the personal file and merges it under the plans' assignments.
 """
+
 import json
 import os
 import pathlib

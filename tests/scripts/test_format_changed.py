@@ -531,6 +531,16 @@ class FormatChangedTest(unittest.TestCase):
         self.assertEqual(self.repo.calls(), [])
         self.assertEqual((self.repo.repo / "GUIDE.md").read_text(), after)
 
+    def test_python_files_are_formatted_only_when_ruff_format_is_configured(self):
+        self.repo.tool("ruff")
+        self.repo.put("ruff.toml", "[lint]\n")
+        self.turn({"a.py": "x=1\n"})
+        self.assertEqual(self.repo.calls(), [])
+
+        self.repo.put("ruff.toml", "[format]\n")
+        self.turn({"b.py": "x=1\n"})
+        self.assertEqual(self.repo.calls(), [("ruff", ["format", "--force-exclude", "b.py"])])
+
 
 if __name__ == "__main__":
     unittest.main()

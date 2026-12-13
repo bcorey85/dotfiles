@@ -6,6 +6,7 @@ The question list runs from the `# ... Research Questions` heading to the next h
 line, numbered 1, 2, 3 ... in order, ends its question with `?`, and leaves no clause cut short before a `?`. Blank
 lines are allowed between questions. Exit 0 when the file holds that shape; otherwise print each bad line with the
 expected form and exit 1."""
+
 import pathlib
 import re
 import sys
@@ -47,8 +48,9 @@ def question_problems(text):
             continue
         question = QUESTION.match(line)
         if not question:
-            problems.append(f"line {line_number}: expected `{expected_number}. <question>?` on one line, "
-                            f"got: {line.strip()}")
+            problems.append(
+                f"line {line_number}: expected `{expected_number}. <question>?` on one line, got: {line.strip()}"
+            )
             continue
 
         number, body = int(question.group(1)), question.group(2)

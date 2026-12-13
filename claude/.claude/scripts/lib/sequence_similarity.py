@@ -2,6 +2,7 @@
 
 Plain functions over any two sequences (token lists, words, ids); no module rule, standard library only.
 For two strings compared character by character, use `script_utils.text_similarity`."""
+
 from collections import Counter
 
 

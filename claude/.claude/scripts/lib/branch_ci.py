@@ -8,6 +8,7 @@ A repo with no network origin, and a machine with no gh, give no lines; a failed
 checked-out branch or origin/HEAD, a gh call that fails, or gh calls that run past GH_TOTAL_SECONDS, give one
 `CI state not read` line.
 """
+
 import pathlib
 import re
 import shutil

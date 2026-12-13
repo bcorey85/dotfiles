@@ -5,6 +5,7 @@ catches OSError and gives its empty value (None, False, an empty tuple, 0), so e
 transcript means. A missing file is silent; any other read error prints one stderr line per state. The newest prompt
 and the current turn's hand-offs come from the tail when it holds them, else from one whole-file pass that also fills
 the Bash commands. Needs no environment variable and no harness global; the agent-evals idle check imports it."""
+
 import functools
 import os
 import sys
@@ -114,16 +115,17 @@ class TurnEndState:
             self.report_read_error(error)
             return 0
         except ValueError as error:
-            print(f"turn-end-state: cannot read open work of {self.transcript_path}: "
-                  f"{type(error).__name__}: {error}", file=sys.stderr)
+            print(
+                f"turn-end-state: cannot read open work of {self.transcript_path}: {type(error).__name__}: {error}",
+                file=sys.stderr,
+            )
             return 0
 
     def report_read_error(self, error):
         if self.read_error_reported or not os.path.exists(self.transcript_path):
             return
         self.read_error_reported = True
-        print(f"turn-end-state: cannot read {self.transcript_path}: {type(error).__name__}: {error}",
-              file=sys.stderr)
+        print(f"turn-end-state: cannot read {self.transcript_path}: {type(error).__name__}: {error}", file=sys.stderr)
 
 
 def read_state(transcript_path):

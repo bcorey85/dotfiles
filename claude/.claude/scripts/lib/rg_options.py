@@ -1,5 +1,6 @@
 """The one owner of ripgrep's option facts: which options take a value, which give the pattern, which run another
 program, and the walk that splits an `rg` call's arguments into options and operands."""
+
 from typing import NamedTuple
 
 # rg options that take a value; `--opt=value` is one word and needs no entry.
@@ -79,7 +80,7 @@ def short_cluster_options(word, arguments, index):
         if letter not in VALUE_SHORT_OPTIONS:
             options.append(RgOption(name, None))
             continue
-        attached = word[position + 1:]
+        attached = word[position + 1 :]
         if attached:
             options.append(RgOption(name, attached))
             return options, index

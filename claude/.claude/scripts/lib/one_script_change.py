@@ -4,6 +4,7 @@ the scoped run for it. Owner of that rule; gates/inline_interpreter_hint.py asks
 The pair is one script under claude/.claude/scripts (not its lib/ folder, not a Markdown file) and the test file named
 for it, and nothing else in the change outside docs/. Any doubt reads as no pair, except a failing `git status`,
 which raises GitCallError."""
+
 import os
 import shlex
 
@@ -22,8 +23,10 @@ LINT_FILE = "tests/lint.sh"
 CHECKOUT_FILES = (SUITE_FILE, RUNNER_FILE, LINT_FILE)
 # A path the change may hold: modified, added (staged or not) or untracked.
 PAIR_CODES = {" M", "M ", "MM", "A ", "AM", " A", worktree_snapshot.UNTRACKED}
-MAIN_SESSION_CLAUSE = ("When the user asked for the full suite, a subagent or lane session reports that to its "
-                       "caller and stops; only the main session gives the user a ! line to run it.")
+MAIN_SESSION_CLAUSE = (
+    "When the user asked for the full suite, a subagent or lane session reports that to its "
+    "caller and stops; only the main session gives the user a ! line to run it."
+)
 
 
 def is_toolkit_checkout(root):
@@ -101,9 +104,11 @@ def scoped_run_text(root, script, test, cap_available):
     prefix = f"{memory_cap_scope.CAPPED_PREFIX} " if cap_available else ""
     test_run = f"{prefix}python3 {runner} {os.path.basename(test)}"
     lint_run = f"bash {lint} {script_path} {test_path}"
-    return (f"The uncommitted change is the script {script} and its test {test}: a full test suite is not needed. "
-            f"Run the test file with `{test_run}`, then lint the two files with `{lint_run}`. "
-            f"{MAIN_SESSION_CLAUSE}")
+    return (
+        f"The uncommitted change is the script {script} and its test {test}: a full test suite is not needed. "
+        f"Run the test file with `{test_run}`, then lint the two files with `{lint_run}`. "
+        f"{MAIN_SESSION_CLAUSE}"
+    )
 
 
 def one_script_deny_text(places, cap_available):

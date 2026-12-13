@@ -3,6 +3,7 @@
 The stubs sit beside a copy of the script, so the script finds herdr-dev and herdr-worktree-prune in its own folder.
 Each stub appends what it was called with to one events file, so a test can check the order of the calls.
 """
+
 import json
 import os
 import pathlib
@@ -142,29 +143,42 @@ class HerdrLaneResumeTest(unittest.TestCase):
 
     def env(self, tuios=False):
         env = {key: value for key, value in os.environ.items() if key != "TUIOS_SOCKET"}
-        env.update({
-            "HOME": str(self.root),
-            "PATH": f"{self.bin_dir}:{env['PATH']}",
-            "XDG_STATE_HOME": str(self.state_home),
-            "CLAUDE_CONFIG_DIR": str(self.root / "config"),
-            "HERDR_LANES_CLI": str(LANES_CLI),
-            "REAL_PRUNE": str(REAL_PRUNE),
-            "HERDR_SESSION_PANE": str(SESSION_PANE),
-            "HERDR_LANE_CLOSE_WAIT": "0",
-            "EVENTS": str(self.events),
-            "STATE_DIR": str(self.state_dir),
-        })
+        env.update(
+            {
+                "HOME": str(self.root),
+                "PATH": f"{self.bin_dir}:{env['PATH']}",
+                "XDG_STATE_HOME": str(self.state_home),
+                "CLAUDE_CONFIG_DIR": str(self.root / "config"),
+                "HERDR_LANES_CLI": str(LANES_CLI),
+                "REAL_PRUNE": str(REAL_PRUNE),
+                "HERDR_SESSION_PANE": str(SESSION_PANE),
+                "HERDR_LANE_CLOSE_WAIT": "0",
+                "EVENTS": str(self.events),
+                "STATE_DIR": str(self.state_dir),
+            }
+        )
         if tuios:
             env["TUIOS_SOCKET"] = str(self.root / "tuios.sock")
         return env
 
     def lanes(self, *args, stdin=""):
-        return subprocess.run(["python3", str(LANES_CLI), *args], env=self.env(), input=stdin,
-                              capture_output=True, text=True, check=True)
+        return subprocess.run(
+            ["python3", str(LANES_CLI), *args], env=self.env(), input=stdin, capture_output=True, text=True, check=True
+        )
 
     def add_lane(self, session_id="s1"):
-        self.lanes("add", "--name", NAME, "--worktree", str(self.worktree),
-                   "--main-checkout", str(self.main_checkout), "--branch", "fork", stdin=BRIEF)
+        self.lanes(
+            "add",
+            "--name",
+            NAME,
+            "--worktree",
+            str(self.worktree),
+            "--main-checkout",
+            str(self.main_checkout),
+            "--branch",
+            "fork",
+            stdin=BRIEF,
+        )
         if session_id:
             self.lanes("set-session", NAME, session_id)
 
@@ -173,8 +187,9 @@ class HerdrLaneResumeTest(unittest.TestCase):
 
     def run_script(self, *args, tuios=False, extra_env=None, cwd=None):
         env = {**self.env(tuios), **(extra_env or {})}
-        return subprocess.run(["bash", str(self.script), *args], env=env, capture_output=True,
-                              text=True, timeout=60, cwd=cwd)
+        return subprocess.run(
+            ["bash", str(self.script), *args], env=env, capture_output=True, text=True, timeout=60, cwd=cwd
+        )
 
     def recorded_events(self):
         if not self.events.exists():
@@ -196,10 +211,13 @@ class ResumeTest(HerdrLaneResumeTest):
         result = self.run_script(NAME)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), [
-            f"herdr worktree open --cwd {self.main_checkout} --path {self.worktree} --label {NAME} --focus",
-            f"herdr-dev --headless --resume {self.worktree} wNew s1 {BRIEF}",
-        ])
+        self.assertEqual(
+            self.recorded_events(),
+            [
+                f"herdr worktree open --cwd {self.main_checkout} --path {self.worktree} --label {NAME} --focus",
+                f"herdr-dev --headless --resume {self.worktree} wNew s1 {BRIEF}",
+            ],
+        )
 
     def test_resume_under_tuios_creates_and_focuses_the_workspace(self):
         self.add_lane()
@@ -207,11 +225,14 @@ class ResumeTest(HerdrLaneResumeTest):
         result = self.run_script(NAME, tuios=True)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.recorded_events(), [
-            f"herdr-api workspace create --cwd {self.worktree} --label {NAME} --focus",
-            "herdr-api workspace focus wNew",
-            f"herdr-dev --headless --resume {self.worktree} wNew s1 {BRIEF}",
-        ])
+        self.assertEqual(
+            self.recorded_events(),
+            [
+                f"herdr-api workspace create --cwd {self.worktree} --label {NAME} --focus",
+                "herdr-api workspace focus wNew",
+                f"herdr-dev --headless --resume {self.worktree} wNew s1 {BRIEF}",
+            ],
+        )
 
     def test_each_stop_exits_1_with_its_message_and_starts_nothing(self):
         def worktree_gone():
@@ -529,8 +550,10 @@ class CloseTest(HerdrLaneResumeTest):
     def test_a_failed_agent_list_that_prints_only_to_stdout_gives_that_text_in_the_stop(self):
         self.arrange_open_lane()
         real_python = toolkit_paths.REAL_PYTHON
-        write_stub(self.bin_dir / "python3", f'if [ "$2" = agents-in ]; then echo "list text on stdout"; exit 1; fi\n'
-                                             f'exec {real_python} "$@"')
+        write_stub(
+            self.bin_dir / "python3",
+            f'if [ "$2" = agents-in ]; then echo "list text on stdout"; exit 1; fi\nexec {real_python} "$@"',
+        )
 
         result = self.run_script("--close", NAME)
 
@@ -541,8 +564,11 @@ class CloseTest(HerdrLaneResumeTest):
     def test_stderr_noise_from_a_successful_agent_list_does_not_break_a_close(self):
         self.arrange_open_lane()
         real_python = toolkit_paths.REAL_PYTHON
-        write_stub(self.bin_dir / "python3", f'''if [ "$2" = agents-in ]; then echo 'WARN mise is not reachable' >&2; fi
-exec {real_python} "$@"''')
+        write_stub(
+            self.bin_dir / "python3",
+            f'''if [ "$2" = agents-in ]; then echo 'WARN mise is not reachable' >&2; fi
+exec {real_python} "$@"''',
+        )
 
         result = self.run_script("--close", NAME)
 
@@ -553,10 +579,13 @@ exec {real_python} "$@"''')
     def test_a_failed_agent_list_still_prints_its_stderr_reason(self):
         self.arrange_open_lane()
         real_python = toolkit_paths.REAL_PYTHON
-        write_stub(self.bin_dir / "python3", f'''if [ "$2" = agents-in ]; then
+        write_stub(
+            self.bin_dir / "python3",
+            f'''if [ "$2" = agents-in ]; then
   echo '[]'; echo 'herdr server unreachable' >&2; exit 2
 fi
-exec {real_python} "$@"''')
+exec {real_python} "$@"''',
+        )
 
         result = self.run_script("--close", NAME)
 
@@ -567,8 +596,7 @@ exec {real_python} "$@"''')
 
     def test_workspace_with_a_null_label_is_still_closed(self):
         self.add_lane()
-        self.set_workspaces([{"workspace_id": "wX", "label": None,
-                              "worktree": {"checkout_path": str(self.worktree)}}])
+        self.set_workspaces([{"workspace_id": "wX", "label": None, "worktree": {"checkout_path": str(self.worktree)}}])
 
         result = self.run_script("--close", NAME)
 
@@ -765,8 +793,7 @@ exec {real_python} "$@"''')
         result = self.run_script("--close", NAME)
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn(f"lane {NAME} has a working agent in pane p1; wait for it to finish, then rerun",
-                      result.stderr)
+        self.assertIn(f"lane {NAME} has a working agent in pane p1; wait for it to finish, then rerun", result.stderr)
         self.assertEqual(self.recorded_events(), [])
         self.assertEqual(self.lane_names(), [NAME])
 
@@ -817,11 +844,13 @@ exec {real_python} "$@"''')
     def test_a_failed_entry_removal_after_the_tree_went_exits_nonzero_and_keeps_the_entry(self):
         self.add_lane()
         lanes_stub = self.root / "lanes-remove-fails.py"
-        lanes_stub.write_text("import subprocess, sys\n"
-                              "if sys.argv[1] == 'remove':\n"
-                              "    sys.exit(1)\n"
-                              f"real = [sys.executable, {str(LANES_CLI)!r}, *sys.argv[1:]]\n"
-                              "sys.exit(subprocess.run(real).returncode)\n")
+        lanes_stub.write_text(
+            "import subprocess, sys\n"
+            "if sys.argv[1] == 'remove':\n"
+            "    sys.exit(1)\n"
+            f"real = [sys.executable, {str(LANES_CLI)!r}, *sys.argv[1:]]\n"
+            "sys.exit(subprocess.run(real).returncode)\n"
+        )
 
         result = self.run_script("--close", NAME, extra_env={"HERDR_LANES_CLI": str(lanes_stub)})
 
@@ -893,19 +922,22 @@ class RealRepoCase(HerdrLaneResumeTest):
         return env
 
     def git(self, folder, *args):
-        return subprocess.run(["git", "-C", str(folder), *args], env=self.env(),
-                              capture_output=True, text=True, check=True)
+        return subprocess.run(
+            ["git", "-C", str(folder), *args], env=self.env(), capture_output=True, text=True, check=True
+        )
 
     def merge_fork(self):
         self.git(self.main_checkout, "merge", "--ff-only", "fork")
         self.git(self.main_checkout, "push", "origin", "master")
 
     def workspace_on(self, path, workspace_id="wX", linked=True):
-        self.fake_workspaces.append({
-            "workspace_id": workspace_id,
-            "label": pathlib.Path(path).name,
-            "worktree": {"checkout_path": str(path), "is_linked_worktree": linked},
-        })
+        self.fake_workspaces.append(
+            {
+                "workspace_id": workspace_id,
+                "label": pathlib.Path(path).name,
+                "worktree": {"checkout_path": str(path), "is_linked_worktree": linked},
+            }
+        )
         self.set_workspaces(self.fake_workspaces)
 
     def assert_refused_changing_nothing(self, result, message):
@@ -951,9 +983,22 @@ class EntrylessCloseTest(RealRepoCase):
         plan_folder.mkdir(parents=True)
         (plan_folder / "00-ticket.md").write_text("ticket\n")
         base_commit = self.git(self.main_checkout, "rev-parse", "master").stdout.strip()
-        self.lanes("add", "--name", NAME, "--worktree", str(self.worktree),
-                   "--main-checkout", str(self.main_checkout), "--branch", "fork",
-                   "--base-commit", base_commit, "--base-branch", "integration", stdin=BRIEF)
+        self.lanes(
+            "add",
+            "--name",
+            NAME,
+            "--worktree",
+            str(self.worktree),
+            "--main-checkout",
+            str(self.main_checkout),
+            "--branch",
+            "fork",
+            "--base-commit",
+            base_commit,
+            "--base-branch",
+            "integration",
+            stdin=BRIEF,
+        )
         self.workspace_on(self.worktree)
 
         result = self.run_script("--close", NAME)
@@ -1050,8 +1095,10 @@ class EntrylessCloseTest(RealRepoCase):
         result = self.run_script("--close", "--prune", NAME)
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn(f"the workspaces are closed; rerun herdr-worktree-prune --remove {self.worktree} in "
-                      f"{self.main_checkout}", result.stderr)
+        self.assertIn(
+            f"the workspaces are closed; rerun herdr-worktree-prune --remove {self.worktree} in {self.main_checkout}",
+            result.stderr,
+        )
         self.assertTrue(self.worktree.is_dir())
         self.assertFalse(any("--apply" in event for event in self.recorded_events()))
 
@@ -1070,8 +1117,9 @@ class EntrylessCloseTest(RealRepoCase):
 
     def test_entryless_close_refuses_a_worktree_of_a_separate_git_dir_repo(self):
         separate = self.root / "separate"
-        self.git(self.root, "init", "-b", "master", "--separate-git-dir", str(self.root / "separate.git"),
-                 str(separate))
+        self.git(
+            self.root, "init", "-b", "master", "--separate-git-dir", str(self.root / "separate.git"), str(separate)
+        )
         (separate / "README").write_text("start\n")
         self.git(separate, "add", "README")
         self.git(separate, "commit", "-m", "start")
@@ -1109,8 +1157,18 @@ class EntrylessCloseTest(RealRepoCase):
     def test_entryless_close_by_name_under_tuios_lists_the_known_lanes(self):
         self.merge_fork()
         self.workspace_on(self.worktree)
-        self.lanes("add", "--name", "other-lane", "--worktree", str(self.root / "other-lane"),
-                   "--main-checkout", str(self.main_checkout), "--branch", "other", stdin=BRIEF)
+        self.lanes(
+            "add",
+            "--name",
+            "other-lane",
+            "--worktree",
+            str(self.root / "other-lane"),
+            "--main-checkout",
+            str(self.main_checkout),
+            "--branch",
+            "other",
+            stdin=BRIEF,
+        )
 
         result = self.run_script("--close", NAME, tuios=True)
 
@@ -1118,16 +1176,23 @@ class EntrylessCloseTest(RealRepoCase):
         self.assertIn("known lanes:", result.stderr)
         self.assertIn("other-lane", result.stderr)
 
-    def test_entryless_close_of_a_worktree_of_a_bare_repo_refuses(self):
-        bare = self.root / "repo.git"
+    def test_entryless_close_of_a_worktree_of_a_bare_repo_succeeds(self):
+        project = self.root / "proj"
+        bare = project / ".bare"
+        project.mkdir()
         self.git(self.root, "clone", "--bare", str(self.root / "origin.git"), str(bare))
-        bare_worktree = self.root / "bare-fork"
+        self.git(bare, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        self.git(bare, "fetch", "origin")
+        self.git(bare, "remote", "set-head", "origin", "--auto")
+        (project / ".git").write_text("gitdir: ./.bare\n")
+        bare_worktree = project / "fork2"
         self.git(bare, "worktree", "add", str(bare_worktree), "-b", "fork2")
         self.workspace_on(bare_worktree)
 
         result = self.run_script("--close", str(bare_worktree))
 
-        self.assert_refused_changing_nothing(result, "is bare, missing or not a work tree")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(bare_worktree.exists())
 
     def test_entryless_failed_workspace_close_prunes_nothing(self):
         self.merge_fork()
@@ -1488,13 +1553,24 @@ class CloseRemovalTest(RealRepoCase):
 
     def test_a_second_lane_entry_on_the_path_refuses_before_any_workspace_closes(self):
         self.push_fork()
-        self.lanes("add", "--name", "twin", "--worktree", str(self.worktree),
-                   "--main-checkout", str(self.main_checkout), "--branch", "fork", stdin=BRIEF)
+        self.lanes(
+            "add",
+            "--name",
+            "twin",
+            "--worktree",
+            str(self.worktree),
+            "--main-checkout",
+            str(self.main_checkout),
+            "--branch",
+            "fork",
+            stdin=BRIEF,
+        )
 
         result = self.run_script("--close", NAME)
 
         self.assert_refused_changing_nothing(
-            result, "lane twin also names this worktree; remove its entry (lanes.py remove twin) first")
+            result, "lane twin also names this worktree; remove its entry (lanes.py remove twin) first"
+        )
         self.assertEqual(sorted(self.lane_names()), [NAME, "twin"])
 
     def test_a_stashed_or_locked_lane_refuses_with_its_reason(self):
@@ -1531,14 +1607,26 @@ class CloseRemovalTest(RealRepoCase):
         gone.mkdir()
 
         result = subprocess.run(
-            ["bash", "-c", 'cd "$1" && rmdir "$1" && exec bash "$2" --close "$3"', "bash", str(gone),
-             str(self.script), NAME],
-            env=self.env(), capture_output=True, text=True, timeout=60)
+            [
+                "bash",
+                "-c",
+                'cd "$1" && rmdir "$1" && exec bash "$2" --close "$3"',
+                "bash",
+                str(gone),
+                str(self.script),
+                NAME,
+            ],
+            env=self.env(),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(self.worktree.exists())
-        script_errors = [line for line in result.stderr.splitlines()
-                         if re.search(r"herdr-lane-resume: line [0-9]", line)]
+        script_errors = [
+            line for line in result.stderr.splitlines() if re.search(r"herdr-lane-resume: line [0-9]", line)
+        ]
         self.assertEqual(script_errors, [])
 
 

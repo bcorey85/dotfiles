@@ -1,5 +1,6 @@
 """Reading the output of a check command (a test run, a lint, a full check): whether the environment could not run it,
 and which tests failed."""
+
 import hashlib
 import pathlib
 import re
@@ -7,7 +8,7 @@ import re
 import hook_input
 import script_utils
 from ansi_text import strip_ansi
-from check_scope import prints_own_runner_summary, runs_tests
+from check_scope import is_readable, prints_own_runner_summary, runs_tests
 from test_run_output import UNITTEST_SUMMARY, matches_no_test, runner_summaries
 
 # What check_verdict returns.
@@ -22,16 +23,20 @@ NO_TEST_MATCHED_NOTE = "\nthe run exits 0 but ran no test\n"
 # A runner summary that counts failures, which an exit code of 0 contradicts.
 SUMMARY_FAILURE = re.compile(
     r"\b[1-9]\d* (?:failed|failing|errors?)\b|FAILED \(|^[1-9]\d* fail$|^(?:#|\N{INFORMATION SOURCE}) fail [1-9]\d*$"
-    r"|^FAIL\t", re.MULTILINE)
+    r"|^FAIL\t",
+    re.MULTILINE,
+)
 MAX_FAILING_TEST_LINES = 20
 
 # Exit codes and runner text that mean the check never ran: the shell found no program or could not run it, uv,
 # poetry or pipenv could not start one, or the package manager found no package manifest where it ran.
 COMMAND_NOT_RUN_CODES = {126, 127}
 # The last form is systemd-run failing to start the memory-capped scope the check runs in.
-RUNNER_CANNOT_START = re.compile(r"Failed to spawn: |Command not found: "
-                                 r"|the command \S+ could not be found within PATH"
-                                 r"|Failed to start transient scope unit: ")
+RUNNER_CANNOT_START = re.compile(
+    r"Failed to spawn: |Command not found: "
+    r"|the command \S+ could not be found within PATH"
+    r"|Failed to start transient scope unit: "
+)
 # A shell name, with an optional path.
 SHELL_PROGRAM = r"(?:\S*/)?(?:ba|z|k|da)?sh"
 # A word with no `/` or `:`, which a shell looks up on PATH; a path (`./scripts/foo.sh`) that was not found is a
@@ -55,49 +60,62 @@ NOT_FOUND_BRANCHES = (
 NOT_FOUND_LINE = re.compile("|".join(NOT_FOUND_BRANCHES), re.IGNORECASE | re.MULTILINE)
 # NOT_FOUND_LINE, or a version manager shim (mise, asdf, pyenv) whose pinned version is missing or unset.
 SHELL_OR_SHIM_CANNOT_START = re.compile(
-    "|".join(NOT_FOUND_BRANCHES) + (
+    "|".join(NOT_FOUND_BRANCHES)
+    + (
         r"|^mise ERROR (?:.*\bnot installed\b|.*not currently active|Failed to install )"
         r"|^pyenv: version `[^']*' is not installed"
         r"|^No version is set for (?:command|shim)"
-        r"|^No preset version installed for command"),
-    re.IGNORECASE | re.MULTILINE)
+        r"|^No preset version installed for command"
+    ),
+    re.IGNORECASE | re.MULTILINE,
+)
 # The lines that show the environment, not the code, stopped a run: an unset variable (`DATABASE_URL is not set`,
 # prisma's `Environment variable not found: DATABASE_URL`) and a refused connection (Postgres, Node, prisma).
 ENVIRONMENT_GAP_LINE = re.compile(
     r"(?:-\s+)?[A-Z][A-Z0-9_]* is not set\b|(?:error: )?Environment variable not found: [A-Z][A-Z0-9_]*"
     r"|[\w.]*Error: connection to server at .* failed: Connection refused"
-    r"|(?:\w*Error: )?(?:connect )?ECONNREFUSED\b|(?:Error: (?:P1001: )?)?Can't reach database server")
+    r"|(?:\w*Error: )?(?:connect )?ECONNREFUSED\b|(?:Error: (?:P1001: )?)?Can't reach database server"
+)
 NO_PACKAGE_MANIFEST = re.compile(
     r"ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND|Couldn't find a package\.json"
-    r"|ENOENT[^\n]*package\.json|package\.json[^\n]*ENOENT", re.I)
+    r"|ENOENT[^\n]*package\.json|package\.json[^\n]*ENOENT",
+    re.I,
+)
 # A package manager that refuses to run here: the project asks for another package-manager or engine version.
 PACKAGE_MANAGER_MISMATCH = re.compile(
     r"ERR_PNPM_BAD_PM_VERSION|ERR_PNPM_UNSUPPORTED_ENGINE|npm (?:ERR!|error) code EBADENGINE"
-    r"|This project is configured to use|The engine \"node\" is incompatible")
+    r"|This project is configured to use|The engine \"node\" is incompatible"
+)
 # A test-database collision: two runs of one repo's tests share a test database name, and one run drops or holds the
 # other's. Django's recreate error (its create error is logged whenever a stale test database exists, and Django then
 # recovers and runs the tests), and Postgres's in-use and missing-database errors on a `test_` database (psycopg's
 # InvalidCatalogName carries the same missing-database text).
 TEST_DB_COLLISION = re.compile(
     r"Got an error recreating the test database"
-    r'|database "test_[^"]*" (?:is being accessed by other users|does not exist)')
+    r'|database "test_[^"]*" (?:is being accessed by other users|does not exist)'
+)
 # What a caller reports when the retry collides too: the collision and the fix.
-TEST_DB_COLLISION_FAULT = ("test database collision (set DATABASES TEST NAME from an env var and add it to "
-                           "~/.claude/gate-env.json)")
+TEST_DB_COLLISION_FAULT = (
+    "test database collision (set DATABASES TEST NAME from an env var and add it to ~/.claude/gate-env.json)"
+)
 MISSING_MODULE = re.compile(r"No module named '?([A-Za-z_][\w.]*)")
 TESTS_FAILED = re.compile(r"\b\d+ failed\b")
 # A run that found no test to run: pytest exit 5, vitest and jest exiting non-zero, unittest and Django output.
 PYTEST_NO_TESTS_CODE = 5
-NO_TESTS_RAN_OUTPUT = re.compile(r"No test(?: file)?s found, exiting with code [1-9]|(?i:\bno tests ran\b)"
-                                 r"|(?m:^Ran 0 tests\b)")
+NO_TESTS_RAN_OUTPUT = re.compile(
+    r"No test(?: file)?s found, exiting with code [1-9]|(?i:\bno tests ran\b)"
+    r"|(?m:^Ran 0 tests\b)"
+)
 # A run that found no test and still exited 0: jest's `--passWithNoTests` line and its zero-total summary.
 NO_TESTS_EXIT_ZERO = re.compile(r"No test(?: file)?s found, exiting with code 0|(?m:^Tests:\s+0 total\b)")
 # The line a runner prints for one failed test: pytest `FAILED `/`ERROR ` summary lines, unittest and Django
 # `FAIL: `/`ERROR: ` lines, vitest, jest and nextest `FAIL ` lines, lines that start with the multiplication sign,
 # cargo's `test <name> ... FAILED` lines and a Rust test thread's panic line. unittest's final `FAILED (failures=1)`
 # result line is not a test.
-PANIC_LINE = re.compile(r"^\s*thread '[^']*'(?P<thread_id> \(\d+\))? panicked at "
-                        r"(?P<path>[^\s:]+)(?P<position>:\d+:\d+)?")
+PANIC_LINE = re.compile(
+    r"^\s*thread '[^']*'(?P<thread_id> \(\d+\))? panicked at "
+    r"(?P<path>[^\s:]+)(?P<position>:\d+:\d+)?"
+)
 # Logger lines (`ERROR django.request ...`, `ERROR: some message`) are not failed tests: a pytest `ERROR ` line must
 # name a node id or a path, and a unittest `ERROR: ` line must have the header shape `name (dotted.path)`. A logger
 # never prints `FAILED ` or `FAIL: `, so those need no shape.
@@ -108,7 +126,8 @@ UNITTEST_BLOCK_END = re.compile(r"Ran \d+ tests?\b|FAILED \(")
 FAILING_TEST_LINE = re.compile(
     rf"^(?:FAILED (?!\()|{PYTEST_ERROR_LINE}|{UNITTEST_ERROR_HEADER}|FAIL: |\s*FAIL\s|\s*\xd7"
     r"|\s*test \S+ \.\.\. FAILED$)"
-    rf"|{PANIC_LINE.pattern}")
+    rf"|{PANIC_LINE.pattern}"
+)
 FAILING_TESTS_HEADER = "Failing tests:\n"
 # A Django settings error under pytest, the pytest command that raises it, and the files whose change can raise it
 # themselves: a settings module or an app config.
@@ -122,12 +141,13 @@ MISSING_PATH_LINES = (
     re.compile(r"^\S*sh: (?:line \d+: )?(?:cd: )?(?P<path>\S+): No such file or directory"),
     re.compile(r"^\S*sh: \d+: cd: can't cd to (?P<path>\S+)"),
     re.compile(r"^ERROR: file or directory not found: (?P<path>\S+)"),
-    re.compile(r"^\S*python[\d.]*: can't open file '(?P<path>[^']+)': \[Errno 2\] No such file or directory"),
+    re.compile(r"^\S*[Pp]ython[\d.]*: can't open file '(?P<path>[^']+)': \[Errno 2\] No such file or directory"),
 )
 # A lint or type check that stopped on a path it was given that does not exist: ruff's E902 (with the path on the
 # same line or on the `-->` line after it) and mypy's `can't read file`.
-CHECK_MISSING_PATH = re.compile(r"\bE902 No such file or directory|^mypy: can't read file '[^']*': No such file",
-                                re.MULTILINE)
+CHECK_MISSING_PATH = re.compile(
+    r"\bE902 No such file or directory|^mypy: can't read file '[^']*': No such file", re.MULTILINE
+)
 
 
 # A shell's parse error: the shell stopped before it ran any step. Only zsh `eval` parses the whole string first;
@@ -136,7 +156,8 @@ CHECK_MISSING_PATH = re.compile(r"\bE902 No such file or directory|^mypy: can't 
 # `condition expected` is already a `parse error`.
 SHELL_PARSE_ERROR = re.compile(
     r"(?:\(eval\):\d+|zsh:1|bash: (?:-c: )?line 1): "
-    r"(?:unmatched [\"'`]|parse error|unexpected EOF|syntax error near unexpected token)")
+    r"(?:unmatched [\"'`]|parse error|unexpected EOF|syntax error near unexpected token)"
+)
 
 
 def is_repo_module(module_name, repo_root):
@@ -167,7 +188,7 @@ def failure_signature(repo, command, output):
     if len(summaries) != 1 or summaries[0].end() != len(report):
         return None
     summary = summaries[0]
-    blocks = UNITTEST_FAILURE_BLOCK.split(report[:summary.start()])
+    blocks = UNITTEST_FAILURE_BLOCK.split(report[: summary.start()])
     failures = blocks[1:]
     if not failures or summary[3] != f"FAILED (failures={len(failures)})":
         return None
@@ -193,7 +214,7 @@ def relative_traceback_frames(repo, report):
         elif in_frames:
             match = UNITTEST_TRACEBACK_FILE.match(line)
             if match and match[2].startswith(root):
-                lines[index] = match[1] + "./" + match[2][len(root):] + line[match.start(3):]
+                lines[index] = match[1] + "./" + match[2][len(root) :] + line[match.start(3) :]
     return "\n".join(lines)
 
 
@@ -333,8 +354,9 @@ def is_setup_fault(code, output, repo_root, include_missing_modules=True):
         return False
 
     # A test's own output may quote a cannot-start line: a run that reports a failed test is not one.
-    runner_cannot_start = (not reports_test_failure(plain)
-                           and any(is_runner_cannot_start_line(line.strip()) for line in plain.splitlines()))
+    runner_cannot_start = not reports_test_failure(plain) and any(
+        is_runner_cannot_start_line(line.strip()) for line in plain.splitlines()
+    )
     if runner_cannot_start or NO_PACKAGE_MANIFEST.search(plain):
         return True
 
@@ -343,8 +365,11 @@ def is_setup_fault(code, output, repo_root, include_missing_modules=True):
 
     # The no-test lines a run prints at exit 0 count only at exit 0: beside another step's non-zero exit, that step is
     # the reason.
-    ran_no_test = (code == PYTEST_NO_TESTS_CODE or NO_TESTS_RAN_OUTPUT.search(plain)
-                   or (code == 0 and NO_TESTS_EXIT_ZERO.search(plain)))
+    ran_no_test = (
+        code == PYTEST_NO_TESTS_CODE
+        or NO_TESTS_RAN_OUTPUT.search(plain)
+        or (code == 0 and NO_TESTS_EXIT_ZERO.search(plain))
+    )
     if ran_no_test and not failing_test_lines(plain):
         return True
 
@@ -414,9 +439,9 @@ def check_verdict(command, code, output):
     while a runner summary reports failures, whatever the command: a wrapper swallowed the runner's exit code, or the
     command printed a log), NO_TESTS_RAN (exit 0 from a test command whose output says no test ran: a filter that
     matched nothing, judged only for a command with a step that can print its own summary
-    (`prints_own_runner_summary`), `Ran 0 tests`, or jest finding none) or NOT_RUN (`code` None: the command
-    timed out). It judges the exit code and the output only; whether a failure is a setup-fault or a defect is for the
-    caller."""
+    (`prints_own_runner_summary`), `Ran 0 tests`, or jest finding none; unreadable command text counts as a test
+    command here) or NOT_RUN (`code` None: the command timed out). It judges the exit code and the output only;
+    whether a failure is a setup-fault or a defect is for the caller."""
     if code is None:
         return NOT_RUN
     if code != 0:
@@ -428,6 +453,7 @@ def check_verdict(command, code, output):
         return FAILED_EXIT_ZERO
     if prints_own_runner_summary(command) and matches_no_test(command, code, plain):
         return NO_TESTS_RAN
-    if runs_tests(command) and (NO_TESTS_RAN_OUTPUT.search(plain) or NO_TESTS_EXIT_ZERO.search(plain)):
+    may_run_tests = runs_tests(command) or not is_readable(command)
+    if may_run_tests and (NO_TESTS_RAN_OUTPUT.search(plain) or NO_TESTS_EXIT_ZERO.search(plain)):
         return NO_TESTS_RAN
     return PASSED

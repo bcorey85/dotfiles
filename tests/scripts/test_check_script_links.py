@@ -1,5 +1,6 @@
 """Checks for install/check-script-links, which names every script in scripts/.local/bin that ~/.local/bin does not
 link to the file itself."""
+
 import os
 import pathlib
 import shutil

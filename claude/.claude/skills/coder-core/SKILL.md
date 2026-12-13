@@ -56,11 +56,11 @@ For each async action you add to a view, decide what every control does while it
 
 ## Fixing a review finding
 
-A review finding is a claim, not a grant of scope. Skip it and give the reason when its fix would remove, narrow or undo what the plan, its acceptance criteria or your brief ask for, add a test the bar under **Tests are yours** does not allow, or break a rule the repo's docs set for the code it touches. When no file in your scope causes a failing check, skip it and edit no file outside your scope.
+A review finding is a claim, not a grant of scope. Skip with a reason if a fix would cut, narrow or undo the plan, its ACs or brief, violate repo rules, or add a test disallowed by **Tests are yours**. If no in-scope file causes a failing check, skip it without out-of-scope edits.
 
-Search the code for every other site with the same defect and fix those too. Name each site in your report.
+Find and fix every other site with the same defect. Report each site.
 
-Update every comment, docstring, doc file and user-facing message that describes the old behavior, in the same change. Search for the old wording and the old value, and name each place you updated.
+Search old wording and values. Update all affected comments, docstrings, docs and user-facing messages in the same change; report each.
 
 ## Tests are yours
 
@@ -105,6 +105,7 @@ PLAN-IMPACT:
 
 - `BEHAVIOR: <what changed>`, 1–3 lines, no paths, or `BEHAVIOR: none`.
 - `WHY: <path> <startLine>-<endLine> — <why>`, one line per non-obvious choice (new-file lines), or `WHY: none`.
+  For existing tests, report only changes to what they guarantee. Give each changed assertion a `WHY:` at its final lines: old expectation → new expectation, why, and the ticket criterion or approval. If only the setup changed, give it no `WHY:`.
 - `OPEN QUESTIONS: <JSON list of strings>`, decisions needed, or `OPEN QUESTIONS: []`.
 - End with `PLAN-IMPACT: yes` when your report holds a `PLAN-IMPACT:` block, else `PLAN-IMPACT: none`.
 - End with `RECOMMEND: eng-spec` only to escalate an architectural task.

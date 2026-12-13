@@ -8,6 +8,7 @@ per toolkit source: startup tokens (instructions, nested memory, skill listing, 
 agent loads, repeated identical tool calls, and refused calls. Each source is counted once per assistant request it is
 in context, with fresh tokens apart from cache-read tokens, by model and session count. Bench project folders
 (`-dev-evals-`) are skipped unless `--include-bench` is passed. Exit codes: 0 done, 1 stop, 2 bad arguments."""
+
 import argparse
 import collections
 import datetime
@@ -35,6 +36,7 @@ HOOK_ATTACHMENTS = ("hook_additional_context", "hook_system_message", "hook_bloc
 
 class SourceEntry(NamedTuple):
     """One context entry active in a transcript segment until compaction."""
+
     source: str
     tokens: int
     cached: bool = False
@@ -42,6 +44,7 @@ class SourceEntry(NamedTuple):
 
 class ToolCallMeta(NamedTuple):
     """Metadata of an assistant tool_use block until its tool_result arrives."""
+
     name: str
     input_chars: int
     is_repeat: bool
@@ -166,10 +169,7 @@ def tool_result_text(block):
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return "\n".join(
-            part.get("text", "") if isinstance(part, dict) else str(part)
-            for part in content
-        )
+        return "\n".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content)
     return ""
 
 
@@ -334,12 +334,14 @@ def scan_projects(projects_dir, days, include_bench=False, now=None):
     for source, per_model in totals.items():
         models = {model: dict(counts) for model, counts in sorted(per_model.items())}
         total_tok = sum(counts["fresh"] + counts["cache_read"] for counts in models.values())
-        rows.append({
-            "source": source,
-            "sessions": len(sessions_by_source[source]),
-            "tokens": total_tok,
-            "models": models,
-        })
+        rows.append(
+            {
+                "source": source,
+                "sessions": len(sessions_by_source[source]),
+                "tokens": total_tok,
+                "models": models,
+            }
+        )
     rows.sort(key=lambda item: (-item["tokens"], item["source"]))
     return {"days": days, "files": scanned_files, "sessions": len(scanned_sessions), "sources": rows}
 
@@ -385,7 +387,7 @@ def main(argv=None):
     summary = scan_projects(projects_dir, args.days, include_bench=args.include_bench)
     if args.json:
         if args.top > 0:
-            summary = {**summary, "sources": summary["sources"][:args.top]}
+            summary = {**summary, "sources": summary["sources"][: args.top]}
         print(json.dumps(summary, indent=2))
     else:
         print(format_report(summary, args.top))

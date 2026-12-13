@@ -183,8 +183,15 @@ class DetachedHeadBranchTest(LoggerRepoCase):
 
 
 TEST_AUDIT_RUN_ARGS = ["kind=run", "gate=test-intent-reviewer", "n_findings=2", "lane=test-audit", "scope=branch-exit"]
-TEST_AUDIT_FINDING_ARGS = ["kind=finding", "gate=test-intent-reviewer", "disposition=fix", "class=weak-assertion",
-                           "lane=test-audit", "scope=branch-exit", "actioned=fixed"]
+TEST_AUDIT_FINDING_ARGS = [
+    "kind=finding",
+    "gate=test-intent-reviewer",
+    "disposition=fix",
+    "class=weak-assertion",
+    "lane=test-audit",
+    "scope=branch-exit",
+    "actioned=fixed",
+]
 
 
 class TestAuditRowTest(LoggerRepoCase):
@@ -332,8 +339,10 @@ class TestAuditRowTest(LoggerRepoCase):
                 self.log([*RUN_ARGS, f"result={verdict}"])
 
         run_rows = row_files.local_rows(self.row_env, "review_run")
-        self.assertEqual([run_row["result"] for run_row in run_rows],
-                         ["PASS", "PASS WITH WARNINGS", "NEEDS CHANGES", "NOT DISPATCHED"])
+        self.assertEqual(
+            [run_row["result"] for run_row in run_rows],
+            ["PASS", "PASS WITH WARNINGS", "NEEDS CHANGES", "NOT DISPATCHED"],
+        )
 
     def test_help_prints_usage_and_writes_nothing(self):
         for flag in ("--help", "-h"):
@@ -348,11 +357,13 @@ class TestAuditRowTest(LoggerRepoCase):
         (file_argument,) = set(re.findall(r"'?file=<path>'?", log_rule_text))
         bracketed_path = "app/[id]/route.ts"
         bracketed_argument = file_argument.replace("<path>", bracketed_path)
-        logger_command = " ".join(["bash", shlex.quote(str(LOG_REVIEW_FINDING)), *FINDING_ARGS, bracketed_argument,
-                                   "line=3"])
+        logger_command = " ".join(
+            ["bash", shlex.quote(str(LOG_REVIEW_FINDING)), *FINDING_ARGS, bracketed_argument, "line=3"]
+        )
 
-        done = subprocess.run(["zsh", "-f", "-c", logger_command], cwd=self.repo, env=self.logger_env(),
-                              capture_output=True, text=True)
+        done = subprocess.run(
+            ["zsh", "-f", "-c", logger_command], cwd=self.repo, env=self.logger_env(), capture_output=True, text=True
+        )
 
         self.assertEqual(done.returncode, 0, done.stderr)
         (finding_row,) = row_files.local_rows(self.row_env, "review_finding")
@@ -370,8 +381,11 @@ class TestAuditRowTest(LoggerRepoCase):
 class ValueSpacingTest(LoggerRepoCase):
     def test_a_space_in_lane_or_severity_or_a_swallowed_pair_in_file_is_refused_and_no_row_is_sent(self):
         args_without_lane = [arg for arg in FINDING_ARGS if not arg.startswith("lane=")]
-        cases = {"lane=two words": args_without_lane, "severity=very high": FINDING_ARGS,
-                 "file=a.py lane=code": FINDING_ARGS}
+        cases = {
+            "lane=two words": args_without_lane,
+            "severity=very high": FINDING_ARGS,
+            "file=a.py lane=code": FINDING_ARGS,
+        }
         for pair, base_args in cases.items():
             with self.subTest(pair=pair):
                 self.log([*base_args, pair], expected_exit=1)

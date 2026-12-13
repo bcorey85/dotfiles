@@ -21,6 +21,7 @@ six shapes, only when the payload shows a subagent (agent_type or agent_id is se
 Heredoc bodies, quoted strings and comments are ignored. Fail-open: any error exits 0 with no decision and names the
 gate on stderr.
 """
+
 import json
 import os
 import re
@@ -28,60 +29,95 @@ import sys
 
 _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
+import bash_ast
 import gate_refusal
+import launched_command
 import tool_call_flags
 from agent_names import FORK_AGENT_TYPE, REVIEW_LOOP_AGENT_TYPE
 from harness_limits import BACKGROUND_AFTER_SECONDS
-from shell_command import resolved_command_words, step_words, wrapper_chain
-from shell_statements import clean, shell_code, statements
 
 MAX_TOTAL_WAIT = 120
 MAX_STANDALONE_SLEEP = 30
-LOOP_WORDS = {"for", "while", "until", "select"}
+LOOP_KINDS = ("for_statement", "c_style_for_statement", "while_statement", "until_statement", "select_statement")
 DURATION = re.compile(r"^(\d+(?:\.\d+)?)([smhd]?)$")
 BRACE_RANGE = re.compile(r"^\{(\d+)\.\.(\d+)\}$")
 FOLLOW_FLAGS = re.compile(r"^-[A-Za-z0-9]*[fF][A-Za-z0-9]*$")
 LOG_COMMANDS = {"docker", "docker-compose", "podman", "podman-compose", "kubectl"}
 TIMEOUT_FLAGS_WITH_VALUE = {"-s", "-k", "--signal", "--kill-after"}
 
-LOOP_REASON = ("This loop has no time limit. If the check never passes, the call runs until the 10-minute limit. "
-               "Use a counted loop, for example `for i in $(seq 30); do <check> && break; sleep 3; done`. "
-               "Keep the total wait at most 120 seconds. If the check still fails, stop waiting and report it "
-               "in your hand-back.")
-FOR_REASON = ("This for loop can wait longer than 120 seconds, or its count is not a fixed number. Use a counted "
-              "loop, for example `for i in $(seq 30); do <check> && break; sleep 3; done`. Keep count times sleep "
-              "at most 120 seconds. If the check still fails, stop waiting and report it in your hand-back.")
-FOLLOW_REASON = ("Follow mode never ends, so the call runs until the 10-minute limit. Read a fixed slice instead, "
-                 "for example `docker logs --tail 200 <name>` or `--since 2m`. If you must follow, start the call "
-                 "with `timeout 120` or less.")
-SLEEP_REASON = ("A long sleep wastes the call. Sleep 30 seconds or less. To wait on a condition, use a counted loop, "
-                "for example `for i in $(seq 30); do <check> && break; sleep 3; done`. If the check still fails, "
-                "stop waiting and report it in your hand-back.")
-FOREGROUND_LIMIT_TEXT = (f"Each foreground call must finish within {BACKGROUND_AFTER_SECONDS} seconds, with the Bash "
-                         "timeout raised above the 2-minute default for a call that runs past 2 minutes; the "
-                         "harness moves a longer call to the background. Split a longer job into steps that each "
-                         "fit, for example by running tests by name.")
-DETACH_WORDS = ("nohup","setsid", "detach", "disown")
+LOOP_REASON = (
+    "This loop has no time limit. If the check never passes, the call runs until the 10-minute limit. "
+    "Use a counted loop, for example `for i in $(seq 30); do <check> && break; sleep 3; done`. "
+    "Keep the total wait at most 120 seconds. If the check still fails, stop waiting and report it "
+    "in your hand-back."
+)
+FOR_REASON = (
+    "This for loop can wait longer than 120 seconds, or its count is not a fixed number. Use a counted "
+    "loop, for example `for i in $(seq 30); do <check> && break; sleep 3; done`. Keep count times sleep "
+    "at most 120 seconds. If the check still fails, stop waiting and report it in your hand-back."
+)
+FOLLOW_REASON = (
+    "Follow mode never ends, so the call runs until the 10-minute limit. Read a fixed slice instead, "
+    "for example `docker logs --tail 200 <name>` or `--since 2m`. If you must follow, start the call "
+    "with `timeout 120` or less."
+)
+SLEEP_REASON = (
+    "A long sleep wastes the call. Sleep 30 seconds or less. To wait on a condition, use a counted loop, "
+    "for example `for i in $(seq 30); do <check> && break; sleep 3; done`. If the check still fails, "
+    "stop waiting and report it in your hand-back."
+)
+FOREGROUND_LIMIT_TEXT = (
+    f"Each foreground call must finish within {BACKGROUND_AFTER_SECONDS} seconds, with the Bash "
+    "timeout raised above the 2-minute default for a call that runs past 2 minutes; the "
+    "harness moves a longer call to the background. Split a longer job into steps that each "
+    "fit, for example by running tests by name."
+)
+DETACH_WORDS = ("nohup", "setsid", "detach", "disown")
 DETACH_WORDS_TEXT = ", ".join(DETACH_WORDS[:-1]) + " or " + DETACH_WORDS[-1]
-BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A background job's result does not come back "
-                     "to this loop, so it waits for nothing. Run the same command without run_in_background, a "
-                     f"trailing &, {DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
-CODE_FORK_BACKGROUND_REASON = ("A background job ends the code-fork's turn, which hands back before the phase ends. "
-                               "Run the command in the foreground: no run_in_background, trailing &, "
-                               f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
+BACKGROUND_REASON = (
+    "Review-loop runs every check in the foreground. A background job's result does not come back "
+    "to this loop, so it waits for nothing. Run the same command without run_in_background, a "
+    f"trailing &, {DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}"
+)
+CODE_FORK_BACKGROUND_REASON = (
+    "A background job ends the code-fork's turn, which hands back before the phase ends. "
+    "Run the command in the foreground: no run_in_background, trailing &, "
+    f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}"
+)
 BACKGROUND_REASONS = {REVIEW_LOOP_AGENT_TYPE: BACKGROUND_REASON, FORK_AGENT_TYPE: CODE_FORK_BACKGROUND_REASON}
-# A lone & that sends a job to the background; &&, |&, 2>&1 and &> are not one.
-SHELL_BACKGROUND = re.compile(r"(?<![&>|<])&(?![&>])")
-KILL_REASON = ("Other sessions run on this machine, so a kill by name, pattern, job spec or variable can end a "
-               "process you did not start. Kill only a pid you started and recorded, by its number: `kill 4242`.")
+KILL_REASON = (
+    "Other sessions run on this machine, so a kill by name, pattern, job spec or variable can end a "
+    "process you did not start. Kill only a pid you started and recorded, by its number: `kill 4242`."
+)
 PATTERN_KILLERS = {"pkill", "killall"}
 KILL_VALUE_OPTIONS = {"-s", "-n", "--signal"}
 KILL_LIST_OPTIONS = {"-l", "-L", "--list", "--table"}
 LITERAL_PID = re.compile(r"^[1-9]\d*$")
 LAST_BACKGROUND_PID = "$!"
-PGREP_VALUE_OPTIONS = {"-d", "--delimiter", "-F", "--pidfile", "-g", "--pgroup", "-G", "--group",
-                       "-O", "--older", "-P", "--parent", "-s", "--session", "-t", "--terminal",
-                       "-u", "--euid", "-U", "--uid", "--ns", "--nslist"}
+PGREP_VALUE_OPTIONS = {
+    "-d",
+    "--delimiter",
+    "-F",
+    "--pidfile",
+    "-g",
+    "--pgroup",
+    "-G",
+    "--group",
+    "-O",
+    "--older",
+    "-P",
+    "--parent",
+    "-s",
+    "--session",
+    "-t",
+    "--terminal",
+    "-u",
+    "--euid",
+    "-U",
+    "--uid",
+    "--ns",
+    "--nslist",
+}
 PGREP_SELF_MATCH_REASON = (
     "This wait loop's `pgrep -f` pattern matches its own shell command line, so it will wait forever. "
     "Start the run itself as the background job, wait on a pid with `kill -0`, or bracket the first character "
@@ -97,68 +133,71 @@ def seconds_of(word):
     return float(found.group(1)) * unit
 
 
-def loop_spans(parsed):
-    # Returns (start, end) statement indexes for each loop, end being the matching `done`.
-    spans = []
-    for start, words in enumerate(parsed):
-        if words[0] not in LOOP_WORDS:
-            continue
-        depth = 0
-        end = len(parsed) - 1
-        for index in range(start, len(parsed)):
-            if parsed[index][0] in LOOP_WORDS:
-                depth += 1
-            elif parsed[index][0] == "done":
-                depth -= 1
-                if depth == 0:
-                    end = index
-                    break
-        spans.append((start, end))
-    return spans
-
-
-def sleep_statements(parsed, start, end):
-    return [parsed[index] for index in range(start, end + 1) if parsed[index][0] == "sleep"]
-
-
-def for_count(header):
-    # Returns the iteration count of a `for x in ...` header, or None when it is not a literal.
-    if len(header) < 4 or header[2] != "in":
+def _seq_count(item):
+    if item.startswith("$(") and item.endswith(")"):
+        body = item[2:-1]
+    elif item.startswith("`") and item.endswith("`") and len(item) >= 2:
+        body = item[1:-1]
+    else:
         return None
-    items = header[3:]
+    inner = bash_ast.read_command(body)
+    if not inner.readable or len(inner.statements) != 1:
+        return None
+    words = inner.statements[0].words
+    if not words or words[0] != "seq":
+        return None
+    numbers = words[1:]
+    if not numbers or not all(re.match(r"^-?\d+$", number) for number in numbers):
+        return None
+    nums = [int(number) for number in numbers]
+    if len(nums) == 1:
+        return max(nums[0], 0)
+    if len(nums) == 2:
+        return max(nums[1] - nums[0] + 1, 0)
+    if len(nums) == 3 and nums[1] != 0:
+        return max((nums[2] - nums[0]) // nums[1] + 1, 0)
+    return None
+
+
+def for_count(compound):
+    # Returns the iteration count of a `for x in ...` compound, or None when it is not a literal.
+    if compound.kind == "c_style_for_statement":
+        return None
+    items = list(compound.values)
+    if not items:
+        return None
     if len(items) == 1:
         brace = BRACE_RANGE.match(items[0])
         if brace:
             return abs(int(brace.group(2)) - int(brace.group(1))) + 1
-        seq = re.match(r"^\$<seq\x00([^>]*)>$", items[0])
-        if seq:
-            numbers = seq.group(1).split("\x00")
-            if not all(re.match(r"^-?\d+$", number) for number in numbers):
-                return None
-            numbers = [int(number) for number in numbers]
-            if len(numbers) == 1:
-                return max(numbers[0], 0)
-            if len(numbers) == 2:
-                return max(numbers[1] - numbers[0] + 1, 0)
-            if len(numbers) == 3 and numbers[1] != 0:
-                return max((numbers[2] - numbers[0]) // numbers[1] + 1, 0)
-            return None
+        seq = _seq_count(items[0])
+        if seq is not None:
+            return seq
     if any(re.search(r"[$*?`<>{}\x00]", item) for item in items):
         return None
     return len(items)
 
 
-def bad_loop(parsed, start, end):
-    keyword = parsed[start][0]
-    sleeps = sleep_statements(parsed, start, end)
+def _sleep_statements_in(parsed, compound_index):
+    return [
+        statement.words
+        for statement in parsed.statements
+        if statement.words
+        and statement.words[0] == "sleep"
+        and any(idx == compound_index for _kind, _part, idx in statement.compound)
+    ]
+
+
+def bad_loop(parsed, compound_index, compound):
+    sleeps = _sleep_statements_in(parsed, compound_index)
     if not sleeps:
         return None
-    if keyword in ("until", "while"):
+    if compound.kind in ("until_statement", "while_statement"):
         return LOOP_REASON
-    if keyword == "select":
+    if compound.kind == "select_statement":
         return None
 
-    count = for_count(parsed[start])
+    count = for_count(compound)
     sleep_seconds = [seconds_of(words[1] if len(words) > 1 else None) for words in sleeps]
     if count is None or None in sleep_seconds:
         return FOR_REASON
@@ -176,7 +215,7 @@ def strip_timeout(words):
         index += 2 if words[index] in TIMEOUT_FLAGS_WITH_VALUE else 1
     if index >= len(words):
         return None, []
-    return seconds_of(words[index]), words[index + 1:]
+    return seconds_of(words[index]), words[index + 1 :]
 
 
 def is_follow(words):
@@ -188,38 +227,43 @@ def is_follow(words):
     if name in ("tail", "journalctl"):
         return any(FOLLOW_FLAGS.match(word) or word.startswith("--follow") for word in words[1:])
     if name in LOG_COMMANDS and "logs" in words:
-        after = words[words.index("logs") + 1:]
+        after = words[words.index("logs") + 1 :]
         return any(FOLLOW_FLAGS.match(word) or word.startswith("--follow") for word in after)
     return False
 
 
-def deny_reason(command):
-    parsed = statements(command)
-    if not parsed:
-        return None
-
-    spans = loop_spans(parsed)
-    for start, end in spans:
-        reason = bad_loop(parsed, start, end)
-        if reason:
-            return reason
-
-    for words in parsed:
-        timeout_seconds, wrapped = strip_timeout(words)
-        step_bounded = timeout_seconds is not None and timeout_seconds <= MAX_TOTAL_WAIT
-        if is_follow(wrapped) and not step_bounded:
-            return FOLLOW_REASON
-
-    in_loop = set()
-    for start, end in spans:
-        in_loop.update(range(start, end + 1))
-    for index, words in enumerate(parsed):
-        if words[0] != "sleep" or index in in_loop:
+def _standalone_sleep_reason(parsed):
+    for statement in parsed.statements:
+        words = statement.words
+        if not words or words[0] != "sleep":
+            continue
+        if any(kind in LOOP_KINDS for kind, _part, _idx in statement.compound):
             continue
         sleep_seconds = seconds_of(words[1] if len(words) > 1 else None)
         if sleep_seconds is not None and sleep_seconds > MAX_STANDALONE_SLEEP:
             return SLEEP_REASON
     return None
+
+
+def deny_reason(command):
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable or not parsed.statements:
+        return None
+
+    for index, compound in enumerate(parsed.compounds):
+        if compound.kind in LOOP_KINDS:
+            reason = bad_loop(parsed, index, compound)
+            if reason:
+                return reason
+
+    for statement in parsed.statements:
+        words = list(statement.words)
+        timeout_seconds, wrapped = strip_timeout(words)
+        step_bounded = timeout_seconds is not None and timeout_seconds <= MAX_TOTAL_WAIT
+        if is_follow(wrapped) and not step_bounded:
+            return FOLLOW_REASON
+
+    return _standalone_sleep_reason(parsed)
 
 
 def kill_targets(words):
@@ -229,7 +273,7 @@ def kill_targets(words):
     while index < len(words):
         word = words[index]
         if word == "--":
-            return targets + words[index + 1:]
+            return targets + words[index + 1 :]
         if word in KILL_LIST_OPTIONS:
             return None
         if word in KILL_VALUE_OPTIONS:
@@ -258,15 +302,26 @@ def kills_unrecorded_process(words):
 
 
 def kill_reason(command):
-    if any(kills_unrecorded_process(words) for words in resolved_command_words(command)):
-        return KILL_REASON
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return None
+    for statement in parsed.statements:
+        words = launched_command.command_after_wrappers(list(statement.all_words))
+        if words and kills_unrecorded_process(words):
+            return KILL_REASON
     return None
 
 
 def starts_detached_job(command):
-    if SHELL_BACKGROUND.search(clean(command)):
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return False
+    if any(statement.background for statement in parsed.statements):
         return True
-    return any(set(DETACH_WORDS) & set(wrapper_chain(words)) for words in statements(command))
+    return any(
+        set(DETACH_WORDS) & set(launched_command.wrapper_chain(list(statement.all_words)))
+        for statement in parsed.statements
+    )
 
 
 def subagent_reason(payload, tool_input, command):
@@ -315,11 +370,13 @@ def _pgrep_full_pattern(words):
 
 def self_matching_pgrep_reason(command):
     """Deny an `until`/`while` loop whose `pgrep -f` pattern matches the command line itself."""
-    parsed = statements(command)
-    if not any(parsed[start][0] in ("until", "while") for start, _end in loop_spans(parsed)):
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
         return None
-    for words in step_words(shell_code(command)):
-        found = _pgrep_full_pattern(words)
+    if not any(compound.kind in ("until_statement", "while_statement") for compound in parsed.compounds):
+        return None
+    for statement in parsed.statements:
+        found = _pgrep_full_pattern(list(statement.words))
         if not found:
             continue
         pattern, flags = found
@@ -338,6 +395,10 @@ def main():
         tool_input = payload.get("tool_input") or {}
         command = tool_input.get("command")
         if not os.environ.get("CLAUDE_SKIP_HOOKS") and isinstance(command, str):
+            parsed = bash_ast.read_command(command)
+            if not parsed.readable:
+                sys.stderr.write(f"wait_loop_gate: command not read ({parsed.unreadable_reason})\n")
+                sys.exit(0)
             reason = self_matching_pgrep_reason(command)
             if not reason and is_subagent:
                 reason = subagent_reason(payload, tool_input, command)

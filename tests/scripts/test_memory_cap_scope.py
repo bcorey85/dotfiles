@@ -2,10 +2,12 @@
 memory-capped systemd scope, the one plain step the hook rewrites with the capped prefix (updatedInput, no
 permission decision), every other uncapped test run denied with the capped form, a foreground full suite denied
 with the background text, and a child that allocates past the cap killed while the calling shell survives."""
+
 import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,16 +44,18 @@ CAUGHT = {
     "tests_run_sh_with_env_and_home_path": "REAL_PLANS=1 bash ~/dotfiles/tests/run.sh",
     "pytest_under_timeout": "timeout 60 pytest",
     "second_step_of_a_chain": "echo start && pytest",
-    "systemd_run_description_value_then_other_slice": ("systemd-run --user --scope --description x "
-                                                      "--slice=other.slice -p MemoryMax=8G pytest"),
+    "systemd_run_description_value_then_other_slice": (
+        "systemd-run --user --scope --description x --slice=other.slice -p MemoryMax=8G pytest"
+    ),
     "systemd_run_with_no_slice": "systemd-run --user --scope -p MemoryMax=4G pytest",
     "systemd_run_with_another_slice": "systemd-run --user --scope --slice=other.slice -p MemoryMax=4G pytest",
     "systemd_run_with_another_slice_word": "systemd-run --user --scope --slice other -p MemoryMax=4G pytest",
     "systemd_run_slice_named_only_after_the_program": "systemd-run --user --scope pytest --slice=tests.slice",
     "timeout_then_uncapped_systemd_run": "timeout 60 systemd-run --user --scope bash tests/run.sh",
     "uncapped_systemd_run_then_timeout": "systemd-run --user --scope timeout 600 bash tests/run.sh",
-    "another_slice_systemd_run_then_timeout": ("systemd-run --user --scope --slice=other.slice timeout 60 "
-                                               "bash tests/run.sh"),
+    "another_slice_systemd_run_then_timeout": (
+        "systemd-run --user --scope --slice=other.slice timeout 60 bash tests/run.sh"
+    ),
     "uncapped_systemd_run_then_env": "systemd-run --user --scope env FOO=1 bash tests/run.sh",
     "last_slice_is_not_shared": "systemd-run --user --scope --slice=tests.slice --slice=other.slice pytest",
     "systemd_run_unit_value_then_program": "systemd-run --user --scope -u myunit pytest",
@@ -68,17 +72,20 @@ PASSED = {
     "unittest_help": "python3 -m unittest -h",
     "already_capped_pytest": "systemd-run --user --scope --slice=tests.slice -p MemoryMax=4G pytest",
     "already_capped_run_sh": f"{memory_cap_scope.CAPPED_PREFIX} bash tests/run.sh",
-    "already_capped_with_env": ("FOO=1 systemd-run --user --scope -q --slice tests.slice -p MemoryMax=1G "
-                                "python3 -m unittest"),
+    "already_capped_with_env": (
+        "FOO=1 systemd-run --user --scope -q --slice tests.slice -p MemoryMax=1G python3 -m unittest"
+    ),
     "last_slice_is_shared": "systemd-run --user --scope --slice=other.slice --slice=tests.slice pytest",
     "capped_pytest_under_timeout": "timeout 60 systemd-run --user --scope --slice=tests.slice pytest",
     "capped_with_unit_value": "systemd-run --user --scope -u myunit --slice=tests.slice pytest",
     "capped_with_setenv_value": "systemd-run --user --scope -E A=1 --slice=tests.slice pytest",
     "capped_with_long_unit_value": "systemd-run --user --scope --unit myunit --slice=tests.slice pytest",
-    "capped_with_long_property_value": ("systemd-run --user --scope --property MemoryMax=1G "
-                                        "--slice=tests.slice pytest"),
-    "capped_with_description_value": ("systemd-run --user --scope --description x --slice=tests.slice "
-                                      "-p MemoryMax=8G pytest"),
+    "capped_with_long_property_value": (
+        "systemd-run --user --scope --property MemoryMax=1G --slice=tests.slice pytest"
+    ),
+    "capped_with_description_value": (
+        "systemd-run --user --scope --description x --slice=tests.slice -p MemoryMax=8G pytest"
+    ),
     "capped_with_long_setenv_value": "systemd-run --user --scope --setenv A=1 --slice=tests.slice pytest",
     # A dangling --slice is fail-open: systemd-run rejects the command itself, so the gate leaves it alone.
     "systemd_run_dangling_slice_swallows_program": "systemd-run --user --scope --slice pytest",
@@ -86,17 +93,20 @@ PASSED = {
     "plain_ls": "ls tests",
     "unsplittable_text": "echo 'unterminated",
     # The bench call the gate once denied: quoted heredoc bodies and a quoted argument name vitest.
-    "heredoc_bodies_name_runners": ("Q=bin/build_queue.py\npython3 $Q new --description \"runs vitest uncapped.\" "
-                                    "--body - \"t\" <<'EOF'\nIt runs vitest without the cap.\nEOF\n"
-                                    "python3 $Q new --body - \"u\" <<'EOF'\npytest and bash tests/run.sh\nEOF\n"
-                                    "python3 $Q; echo rc=$?"),
+    "heredoc_bodies_name_runners": (
+        'Q=bin/build_queue.py\npython3 $Q new --description "runs vitest uncapped." '
+        "--body - \"t\" <<'EOF'\nIt runs vitest without the cap.\nEOF\n"
+        "python3 $Q new --body - \"u\" <<'EOF'\npytest and bash tests/run.sh\nEOF\n"
+        "python3 $Q; echo rc=$?"
+    ),
 }
 
 
 def run_hook(command, env=None):
     payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
-    return subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True,
-                          env=env or os.environ, timeout=30)
+    return subprocess.run(
+        [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, env=env or os.environ, timeout=30
+    )
 
 
 STOWED_UNIT = toolkit_paths.REPO_ROOT / "systemd" / ".config" / "systemd" / "user" / memory_cap_scope.TEST_SLICE
@@ -104,8 +114,13 @@ STOWED_UNIT = toolkit_paths.REPO_ROOT / "systemd" / ".config" / "systemd" / "use
 
 class MatcherTest(unittest.TestCase):
     def test_is_systemd_run_reads_the_program_word_by_name_or_path_and_is_false_for_no_words(self):
-        cases = [(["systemd-run", "--scope"], True), (["/usr/bin/systemd-run"], True),
-                 (["systemd-run-extra"], False), (["pytest", "systemd-run"], False), ([], False)]
+        cases = [
+            (["systemd-run", "--scope"], True),
+            (["/usr/bin/systemd-run"], True),
+            (["systemd-run-extra"], False),
+            (["pytest", "systemd-run"], False),
+            ([], False),
+        ]
         for words, expected in cases:
             with self.subTest(words):
                 self.assertIs(memory_cap_scope.is_systemd_run(words), expected)
@@ -126,10 +141,10 @@ class MatcherTest(unittest.TestCase):
         self.assertTrue(STOWED_UNIT.is_file(), STOWED_UNIT)
         lines = STOWED_UNIT.read_text().splitlines()
         self.assertIn("[Slice]", lines)
-        slice_lines = lines[lines.index("[Slice]") + 1:]
+        slice_lines = lines[lines.index("[Slice]") + 1 :]
         slice_caps = [line for line in slice_lines if line.startswith("MemoryMax=")]
         self.assertEqual(len(slice_caps), 1, slice_lines)
-        slice_cap = slice_caps[0][len("MemoryMax="):]
+        slice_cap = slice_caps[0][len("MemoryMax=") :]
         self.assertTrue(slice_cap.endswith("G"), slice_cap)
         self.assertGreaterEqual(int(slice_cap[:-1]), int(memory_cap_scope.MEMORY_MAX.removesuffix("G")))
         self.assertIn("MemorySwapMax=0", slice_lines)
@@ -150,9 +165,11 @@ class MatcherTest(unittest.TestCase):
                 self.assertFalse(check_scope.path_program_runs_tests(words), str(words))
 
 
-RUN_WITH_SCOPE = ("import sys, runpy; sys.path.insert(0, sys.argv[1]); import memory_cap_scope; "
-                  "memory_cap_scope.cap_available = lambda: True; sys.argv = [sys.argv[2]]; "
-                  "runpy.run_path(sys.argv[0], run_name='__main__')")
+RUN_WITH_SCOPE = (
+    "import sys, runpy; sys.path.insert(0, sys.argv[1]); import memory_cap_scope; "
+    "memory_cap_scope.cap_available = lambda: True; sys.argv = [sys.argv[2]]; "
+    "runpy.run_path(sys.argv[0], run_name='__main__')"
+)
 
 
 NOT_REWRITABLE = {
@@ -170,8 +187,6 @@ NOT_REWRITABLE = {
     "backticks": "python3 -m unittest `ls t.py`",
     "subshell": "(python3 -m unittest t.py)",
     "heredoc": "python3 -m unittest t.py <<EOF\nx\nEOF",
-    "stray_close_paren": "pytest x )",
-    "stray_close_brace": "pytest x }",
     "brace_group": "{ pytest; }",
     "sudo": "sudo pytest",
     "doas": "doas pytest",
@@ -240,8 +255,9 @@ REWRITABLE = {
     "after_cd": "cd x && python3 -m unittest t.py",
     "after_cd_semicolon": "cd x; python3 -m unittest t.py",
     "redirected": "python3 -m unittest t.py > log",
-    "cd_and_redirected_parallel_tests":
-        "cd /tmp/repo && python3 tests/parallel_tests.py test_land_lane.py > /tmp/land_lane.log 2>&1",
+    "cd_and_redirected_parallel_tests": (
+        "cd /tmp/repo && python3 tests/parallel_tests.py test_land_lane.py > /tmp/land_lane.log 2>&1"
+    ),
     "cd_with_variable": "cd $DIR && python3 -m unittest t.py",
     "piped": "python3 -m unittest t.py | tail -5",
     "assignment_only_then_semicolon": "FOO=1; python3 -m unittest t.py",
@@ -255,9 +271,14 @@ REWRITABLE = {
 
 def run_hook_with_scope(payload, env=None):
     # Runs the hook as if this machine could run a scope, so the test does not depend on the machine.
-    return subprocess.run([sys.executable, "-c", RUN_WITH_SCOPE, str(toolkit_paths.LIB_DIR), str(HOOK)],
-                          input=json.dumps(payload), capture_output=True, text=True, timeout=30,
-                          env=env or os.environ)
+    return subprocess.run(
+        [sys.executable, "-c", RUN_WITH_SCOPE, str(toolkit_paths.LIB_DIR), str(HOOK)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env=env or os.environ,
+    )
 
 
 class RewritableTest(unittest.TestCase):
@@ -282,29 +303,31 @@ class RewritableTest(unittest.TestCase):
 
     def test_leading_assignments_stay_in_front_of_the_prefix(self):
         command = "PYTHONPATH=tests/scripts X=y python3 tests/parallel_tests.py x.py"
-        self.assertEqual(memory_cap_scope.capped_command(command),
-                         f"PYTHONPATH=tests/scripts X=y {memory_cap_scope.CAPPED_PREFIX} "
-                         "python3 tests/parallel_tests.py x.py")
+        self.assertEqual(
+            memory_cap_scope.capped_command(command),
+            f"PYTHONPATH=tests/scripts X=y {memory_cap_scope.CAPPED_PREFIX} python3 tests/parallel_tests.py x.py",
+        )
 
     def test_a_quoted_assignment_value_stays_whole_in_front_of_the_prefix(self):
         prefix = memory_cap_scope.CAPPED_PREFIX
         command = 'FOO="a b" python3 -m unittest t.py'
         self.assertEqual(memory_cap_scope.capped_command(command), f'FOO="a b" {prefix} python3 -m unittest t.py')
-        self.assertEqual(memory_cap_scope.capped_command("  " + command),
-                         f'FOO="a b" {prefix} python3 -m unittest t.py')
+        self.assertEqual(
+            memory_cap_scope.capped_command("  " + command), f'  FOO="a b" {prefix} python3 -m unittest t.py'
+        )
 
 
 class HookTest(unittest.TestCase):
-
     def test_a_test_step_with_leading_assignments_gets_the_prefix_after_them(self):
         command = "PYTHONPATH=tests/scripts python3 tests/parallel_tests.py x.py"
         result = run_hook_with_scope({"tool_name": "Bash", "tool_input": {"command": command}})
         self.assertEqual(result.returncode, 0, result.stderr)
         decision = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertNotIn("permissionDecision", decision)
-        self.assertEqual(decision["updatedInput"]["command"],
-                         f"PYTHONPATH=tests/scripts {memory_cap_scope.CAPPED_PREFIX} "
-                         "python3 tests/parallel_tests.py x.py")
+        self.assertEqual(
+            decision["updatedInput"]["command"],
+            f"PYTHONPATH=tests/scripts {memory_cap_scope.CAPPED_PREFIX} python3 tests/parallel_tests.py x.py",
+        )
 
     def test_an_already_capped_command_with_an_assignment_gets_no_output(self):
         command = f"PYTHONPATH=x {memory_cap_scope.CAPPED_PREFIX} python3 tests/parallel_tests.py x.py"
@@ -343,8 +366,11 @@ class HookTest(unittest.TestCase):
         self.assertTrue(memory_cap_scope.is_rewritable_test_run(command))
         with tempfile.TemporaryDirectory() as home:
             os.makedirs(os.path.join(home, ".claude"))
-            payload = {"tool_name": "Bash", "permission_mode": "auto",
-                       "tool_input": {"command": command, "run_in_background": True}}
+            payload = {
+                "tool_name": "Bash",
+                "permission_mode": "auto",
+                "tool_input": {"command": command, "run_in_background": True},
+            }
             result = run_hook_with_scope(payload, env={**os.environ, "HOME": home})
         self.assertEqual(result.returncode, 0, result.stderr)
         decision = json.loads(result.stdout)["hookSpecificOutput"]
@@ -354,8 +380,9 @@ class HookTest(unittest.TestCase):
     def test_a_background_full_suite_gets_the_prefix_added(self):
         for command in ("pytest", "bash tests/run.sh"):
             with self.subTest(command):
-                result = run_hook_with_scope({"tool_name": "Bash",
-                                              "tool_input": {"command": command, "run_in_background": True}})
+                result = run_hook_with_scope(
+                    {"tool_name": "Bash", "tool_input": {"command": command, "run_in_background": True}}
+                )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 decision = json.loads(result.stdout)["hookSpecificOutput"]
                 self.assertNotIn("permissionDecision", decision)
@@ -368,10 +395,13 @@ class HookTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         decision = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertNotIn("permissionDecision", decision)
-        self.assertEqual(decision["permissionDecisionReason"],
-                         f"Added the memory cap `{memory_cap_scope.CAPPED_PREFIX}` in front of the test run.")
-        self.assertEqual(decision["updatedInput"],
-                         {**tool_input, "command": f"{memory_cap_scope.CAPPED_PREFIX} {command}"})
+        self.assertEqual(
+            decision["permissionDecisionReason"],
+            f"Added the memory cap `{memory_cap_scope.CAPPED_PREFIX}` in front of the test run.",
+        )
+        self.assertEqual(
+            decision["updatedInput"], {**tool_input, "command": f"{memory_cap_scope.CAPPED_PREFIX} {command}"}
+        )
 
     def test_an_already_capped_command_gets_no_output(self):
         command = f"{memory_cap_scope.CAPPED_PREFIX} python3 -m unittest tests/scripts/test_x.py"
@@ -382,8 +412,9 @@ class HookTest(unittest.TestCase):
         for name, command in NOT_REWRITABLE.items():
             with self.subTest(name):
                 # In the background, so the foreground full-suite deny does not answer first.
-                result = run_hook_with_scope({"tool_name": "Bash",
-                                              "tool_input": {"command": command, "run_in_background": True}})
+                result = run_hook_with_scope(
+                    {"tool_name": "Bash", "tool_input": {"command": command, "run_in_background": True}}
+                )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 decision = json.loads(result.stdout)["hookSpecificOutput"]
                 self.assertEqual(decision["permissionDecision"], "deny")
@@ -392,14 +423,17 @@ class HookTest(unittest.TestCase):
     def test_a_usage_run_is_not_rewritten(self):
         for name, command in NOT_REWRITABLE_NOT_DENIED.items():
             with self.subTest(name):
-                result = run_hook_with_scope({"tool_name": "Bash",
-                                              "tool_input": {"command": command, "run_in_background": True}})
+                result = run_hook_with_scope(
+                    {"tool_name": "Bash", "tool_input": {"command": command, "run_in_background": True}}
+                )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, "")
 
     def test_an_inline_interpreter_run_is_denied_with_the_inline_interpreter_text(self):
-        payload = {"tool_name": "Bash",
-                   "tool_input": {"command": INLINE_INTERPRETER_WITH_RUNNER_WORD, "run_in_background": True}}
+        payload = {
+            "tool_name": "Bash",
+            "tool_input": {"command": INLINE_INTERPRETER_WITH_RUNNER_WORD, "run_in_background": True},
+        }
         result = run_hook_with_scope(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("updatedInput", result.stdout)
@@ -414,8 +448,9 @@ class HookTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         decision = json.loads(result.stdout)["hookSpecificOutput"]
         self.assertNotIn("permissionDecision", decision)
-        self.assertEqual(decision["updatedInput"]["command"],
-                         f"{memory_cap_scope.CAPPED_PREFIX} pytest tests/test_a.py")
+        self.assertEqual(
+            decision["updatedInput"]["command"], f"{memory_cap_scope.CAPPED_PREFIX} pytest tests/test_a.py"
+        )
 
     def test_a_foreground_full_suite_is_denied_with_the_background_text(self):
         result = run_hook_with_scope(hook_input("python3 -m unittest discover"))
@@ -426,15 +461,19 @@ class HookTest(unittest.TestCase):
         self.assertEqual(decision["permissionDecisionReason"], TAG + expected)
 
     def test_a_machine_with_no_scope_passes_the_call(self):
-        result = subprocess.run(["/usr/bin/env", "-i", "PATH=/nonexistent", sys.executable, str(HOOK)],
-                                input=json.dumps({"tool_name": "Bash",
-                                                  "tool_input": {"command": "pytest", "run_in_background": True}}),
-                                capture_output=True, text=True, timeout=30)
+        result = subprocess.run(
+            ["/usr/bin/env", "-i", "PATH=/nonexistent", sys.executable, str(HOOK)],
+            input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "pytest", "run_in_background": True}}),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
         self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_unreadable_input_passes_the_call(self):
-        result = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True,
-                                timeout=30)
+        result = subprocess.run(
+            [sys.executable, str(HOOK)], input="not json", capture_output=True, text=True, timeout=30
+        )
         self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_skip_switch_passes_the_call(self):
@@ -471,8 +510,9 @@ def hook_input(command, background=None, **extra):
 
 
 def run_hook_payload(payload):
-    return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
-                          timeout=30)
+    return subprocess.run(
+        [sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, timeout=30
+    )
 
 
 class BackgroundDenyTextTest(unittest.TestCase):
@@ -489,8 +529,25 @@ class BackgroundDenyTextTest(unittest.TestCase):
 
     def test_the_hook_names_run_in_background_alone_on_a_host_with_no_scope(self):
         payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "bash tests/run.sh"}})
-        result = subprocess.run(["/usr/bin/env", "-i", "PATH=/nonexistent", sys.executable, str(HOOK)], input=payload,
-                                capture_output=True, text=True, timeout=30)
+        with tempfile.TemporaryDirectory() as tools_dir:
+            for name in ("grep", "tree-sitter"):
+                found = shutil.which(name)
+                if found:
+                    os.symlink(found, os.path.join(tools_dir, name))
+            result = subprocess.run(
+                [
+                    "/usr/bin/env",
+                    "-i",
+                    f"PATH={tools_dir}",
+                    f"HOME={os.environ.get('HOME', '/')}",
+                    sys.executable,
+                    str(HOOK),
+                ],
+                input=payload,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
         reason = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("run_in_background", reason)
@@ -502,8 +559,7 @@ STUB_RUNNER = "exit 3"
 STUB_TAIL = "while read -r _; do :; done\nexit 0"
 OLD_PIPED_EXAMPLE = f"{memory_cap_scope.CAPPED_PREFIX} python3 -m unittest discover | tail -20"
 # Stands in for systemd-run: skips its options (`-p` takes a value) and runs the program that follows.
-STUB_SYSTEMD_RUN = ('while [ $# -gt 0 ]; do\n  case "$1" in -p) shift 2;; -*) shift;; *) break;; esac\n'
-                    'done\nexec "$@"')
+STUB_SYSTEMD_RUN = 'while [ $# -gt 0 ]; do\n  case "$1" in -p) shift 2;; -*) shift;; *) break;; esac\ndone\nexec "$@"'
 BACKTICKED = re.compile(r"`([^`]+)`")
 
 
@@ -532,12 +588,21 @@ class DenyTextExamplesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             stubs = pathlib.Path(folder, "stubs")
             stubs.mkdir()
-            stub_bodies = (("python3", STUB_RUNNER), ("bash", STUB_RUNNER), ("systemd-run", STUB_SYSTEMD_RUN),
-                           ("tail", STUB_TAIL))
+            stub_bodies = (
+                ("python3", STUB_RUNNER),
+                ("bash", STUB_RUNNER),
+                ("systemd-run", STUB_SYSTEMD_RUN),
+                ("tail", STUB_TAIL),
+            )
             for name, body in stub_bodies:
                 write_stub(stubs / name, body)
-            piped = subprocess.run(["/bin/sh", "-c", OLD_PIPED_EXAMPLE], env={"PATH": str(stubs)},
-                                   capture_output=True, text=True, timeout=30)
+            piped = subprocess.run(
+                ["/bin/sh", "-c", OLD_PIPED_EXAMPLE],
+                env={"PATH": str(stubs)},
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
             self.assertEqual(piped.returncode, 0, f"the old piped form must hide the failure: {piped.stderr}")
             log_file = pathlib.Path(folder, "check.log")
             commands = example_commands_in(memory_cap_scope.DENY_TEXT)
@@ -545,8 +610,13 @@ class DenyTextExamplesTest(unittest.TestCase):
             for command in commands:
                 with self.subTest(command):
                     runnable = command.replace(memory_cap_scope.CHECK_LOG, str(log_file))
-                    result = subprocess.run(["/bin/sh", "-c", runnable], env={"PATH": str(stubs)},
-                                            capture_output=True, text=True, timeout=30)
+                    result = subprocess.run(
+                        ["/bin/sh", "-c", runnable],
+                        env={"PATH": str(stubs)},
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
                     self.assertEqual(result.returncode, 3, f"{runnable!r}: {result.stderr}")
 
     def test_the_hook_passes_the_named_module_in_the_foreground_and_the_full_suite_in_the_background(self):
@@ -627,13 +697,17 @@ class ForegroundFullSuiteTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_a_malformed_payload_fails_open(self):
-        for payload in ("not json", "[]", json.dumps({"tool_input": "bash tests/run.sh"}),
-                        json.dumps({"tool_input": {"command": ["bash", "tests/run.sh"]}}),
-                        json.dumps({"tool_input": {"command": CAPPED_SUITE, "run_in_background": "yes"},
-                                    "agent_id": {"x": 1}})):
+        for payload in (
+            "not json",
+            "[]",
+            json.dumps({"tool_input": "bash tests/run.sh"}),
+            json.dumps({"tool_input": {"command": ["bash", "tests/run.sh"]}}),
+            json.dumps({"tool_input": {"command": CAPPED_SUITE, "run_in_background": "yes"}, "agent_id": {"x": 1}}),
+        ):
             with self.subTest(payload=payload):
-                result = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True,
-                                        timeout=30)
+                result = subprocess.run(
+                    [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, timeout=30
+                )
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
 
 
@@ -662,17 +736,22 @@ NO_PLACE = {
     "systemd_run_machine": "systemd-run --user --scope -M h bash tests/run.sh",
     "systemd_run_root_directory": f"systemd-run --user --scope --root-directory {ELSEWHERE} bash tests/run.sh",
     "systemd_run_property_workdir": f"systemd-run --user --scope -p WorkingDirectory={ELSEWHERE} bash tests/run.sh",
-    "systemd_run_joined_property_workdir": (f"systemd-run --user --scope -pWorkingDirectory={ELSEWHERE} "
-                                            "bash tests/run.sh"),
-    "systemd_run_long_property_workdir": (f"systemd-run --user --scope --property WorkingDirectory={ELSEWHERE} "
-                                          "bash tests/run.sh"),
-    "systemd_run_long_property_equals_workdir": (f"systemd-run --user --scope --property=WorkingDirectory={ELSEWHERE} "
-                                                 "bash tests/run.sh"),
+    "systemd_run_joined_property_workdir": (
+        f"systemd-run --user --scope -pWorkingDirectory={ELSEWHERE} bash tests/run.sh"
+    ),
+    "systemd_run_long_property_workdir": (
+        f"systemd-run --user --scope --property WorkingDirectory={ELSEWHERE} bash tests/run.sh"
+    ),
+    "systemd_run_long_property_equals_workdir": (
+        f"systemd-run --user --scope --property=WorkingDirectory={ELSEWHERE} bash tests/run.sh"
+    ),
     "systemd_run_working_directory": f"systemd-run --user --scope --working-directory {ELSEWHERE} bash tests/run.sh",
-    "systemd_run_working_directory_equals": (f"systemd-run --user --scope --working-directory={ELSEWHERE} "
-                                             "bash tests/run.sh"),
-    "systemd_run_working_directory_under_timeout": (f"timeout 60 systemd-run --user --scope "
-                                                    f"--working-directory={ELSEWHERE} bash tests/run.sh"),
+    "systemd_run_working_directory_equals": (
+        f"systemd-run --user --scope --working-directory={ELSEWHERE} bash tests/run.sh"
+    ),
+    "systemd_run_working_directory_under_timeout": (
+        f"timeout 60 systemd-run --user --scope --working-directory={ELSEWHERE} bash tests/run.sh"
+    ),
     "systemd_run_without_scope": "systemd-run --user bash tests/run.sh",
     "systemd_run_then_docker": "systemd-run --user --scope docker exec c bash tests/run.sh",
     "env_split_string": f"env -S '-C {ELSEWHERE}' bash tests/run.sh",
@@ -690,8 +769,7 @@ NO_PLACE = {
     "unittest_discover_joined_start": f"python3 -m unittest discover -s{ELSEWHERE}",
     "unittest_discover_start_equals": f"python3 -m unittest discover --start-directory={ELSEWHERE}",
     "unittest_discover_pattern_of_one_script": "python3 -m unittest discover -s tests/scripts -p test_foo_bar.py",
-    "unittest_discover_name_filter": ("python3 -m unittest discover -s tests/scripts -p test_foo_bar.py "
-                                      "-k test_one"),
+    "unittest_discover_name_filter": ("python3 -m unittest discover -s tests/scripts -p test_foo_bar.py -k test_one"),
     "unittest_discover_wide_pattern": "python3 -m unittest discover -s tests/scripts -p 'test_foo*.py'",
     "systemd_run_short_quiet": "systemd-run --user --scope -q bash tests/run.sh",
     "systemd_run_joined_memory_property": "systemd-run --user --scope -pMemoryMax=8G bash tests/run.sh",
@@ -707,8 +785,22 @@ NO_PLACE = {
     "joined_short_pattern": "python3 -m unittest discover -s tests/scripts -p'test*.py'",
     "joined_long_pattern": "python3 -m unittest discover -s tests/scripts --pattern='test*.py'",
 }
-WRAPPERS = ("nice", "time", "command", "exec", "builtin", "stdbuf -oL", "setsid", "detach", "ionice", "unbuffer",
-            "taskset 1", "nocorrect", "noglob", "-")
+WRAPPERS = (
+    "nice",
+    "time",
+    "command",
+    "exec",
+    "builtin",
+    "stdbuf -oL",
+    "setsid",
+    "detach",
+    "ionice",
+    "unbuffer",
+    "taskset 1",
+    "nocorrect",
+    "noglob",
+    "-",
+)
 
 
 class FullSuitePlacesTest(unittest.TestCase):
@@ -720,9 +812,11 @@ class FullSuitePlacesTest(unittest.TestCase):
                 self.assertTrue(memory_cap_scope.foreground_full_suite(FULL_SUITES[name]))
 
     def test_a_memory_scope_keeps_the_place_of_the_suite(self):
-        scopes = ("systemd-run --user --scope -p MemoryMax=8G bash tests/run.sh",
-                  "systemd-run --user --scope --property=MemoryMax=8G bash tests/run.sh",
-                  "systemd-run --user --scope --property MemoryMax=8G bash tests/run.sh")
+        scopes = (
+            "systemd-run --user --scope -p MemoryMax=8G bash tests/run.sh",
+            "systemd-run --user --scope --property=MemoryMax=8G bash tests/run.sh",
+            "systemd-run --user --scope --property MemoryMax=8G bash tests/run.sh",
+        )
         for command in scopes:
             with self.subTest(command):
                 places = memory_cap_scope.full_suite_places(command, START_DIR)
@@ -742,10 +836,11 @@ class FullSuitePlacesTest(unittest.TestCase):
 
     def test_a_separate_word_option_keeps_the_place(self):
         cases = {
-            "slice": ("systemd-run --user --scope --slice tests.slice bash tests/run.sh",
-                      f"{START_DIR}/tests/run.sh"),
-            "start_directory": ("python3 -m unittest discover --start-directory tests/scripts -p 'test*.py'",
-                                f"{START_DIR}/tests/scripts"),
+            "slice": ("systemd-run --user --scope --slice tests.slice bash tests/run.sh", f"{START_DIR}/tests/run.sh"),
+            "start_directory": (
+                "python3 -m unittest discover --start-directory tests/scripts -p 'test*.py'",
+                f"{START_DIR}/tests/scripts",
+            ),
         }
         for name, (command, expected) in cases.items():
             with self.subTest(name):
@@ -753,8 +848,10 @@ class FullSuitePlacesTest(unittest.TestCase):
 
     def test_a_unittest_pattern_of_the_whole_folder_keeps_its_place(self):
         cases = {
-            "pattern_test_star": ("python3 -m unittest discover -s tests/scripts -p 'test*.py'",
-                                  f"{START_DIR}/tests/scripts"),
+            "pattern_test_star": (
+                "python3 -m unittest discover -s tests/scripts -p 'test*.py'",
+                f"{START_DIR}/tests/scripts",
+            ),
             "last_start_wins": ("python3 -m unittest discover -s tests/a -s tests/b", f"{START_DIR}/tests/b"),
         }
         for name, (command, expected) in cases.items():
@@ -777,8 +874,9 @@ class FullSuitePlacesTest(unittest.TestCase):
 
     def test_a_cd_moves_the_place_and_each_suite_step_has_its_own(self):
         command = f"bash tests/run.sh && cd {ELSEWHERE} && python3 -m unittest discover"
-        self.assertEqual(memory_cap_scope.full_suite_places(command, START_DIR),
-                         [f"{START_DIR}/tests/run.sh", ELSEWHERE])
+        self.assertEqual(
+            memory_cap_scope.full_suite_places(command, START_DIR), [f"{START_DIR}/tests/run.sh", ELSEWHERE]
+        )
 
     def test_an_unread_folder_or_a_command_that_cannot_be_split_has_no_place(self):
         for command in ("cd $X && bash tests/run.sh", "bash $X/tests/run.sh", "bash tests/run.sh 'unterminated"):
@@ -790,8 +888,10 @@ class FullSuitePlacesTest(unittest.TestCase):
 class KillTest(unittest.TestCase):
     def test_child_past_the_cap_is_killed_and_the_calling_shell_survives(self):
         allocate = "x = bytearray(512 * 1024 * 1024); x[::4096] = b'1' * len(x[::4096]); print('survived')"
-        script = ('systemd-run --user --scope --quiet -p MemoryMax=64M -p MemorySwapMax=0 '
-                  f'python3 -c "{allocate}"; echo "child_status=$?"; echo parent_alive')
+        script = (
+            "systemd-run --user --scope --quiet -p MemoryMax=64M -p MemorySwapMax=0 "
+            f'python3 -c "{allocate}"; echo "child_status=$?"; echo parent_alive'
+        )
         result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=120)
         self.assertNotIn("survived", result.stdout)
         self.assertIn("parent_alive", result.stdout)
@@ -802,13 +902,14 @@ class KillTest(unittest.TestCase):
 class SliceUseTest(unittest.TestCase):
     def test_a_missing_slice_unit_still_runs_the_capped_prefix_in_that_slice(self):
         probe_slice = f"probe{uuid.uuid4().hex}.slice"
-        self.addCleanup(subprocess.run, ["systemctl", "--user", "stop", probe_slice], capture_output=True,
-                        timeout=30)
-        prefix = memory_cap_scope.CAPPED_PREFIX.replace(f"--slice={memory_cap_scope.TEST_SLICE}",
-                                                         f"--slice={probe_slice}")
+        self.addCleanup(subprocess.run, ["systemctl", "--user", "stop", probe_slice], capture_output=True, timeout=30)
+        prefix = memory_cap_scope.CAPPED_PREFIX.replace(
+            f"--slice={memory_cap_scope.TEST_SLICE}", f"--slice={probe_slice}"
+        )
         self.assertIn(probe_slice, prefix)
-        result = subprocess.run(["bash", "-c", f"{prefix} cat /proc/self/cgroup"], capture_output=True, text=True,
-                                timeout=60)
+        result = subprocess.run(
+            ["bash", "-c", f"{prefix} cat /proc/self/cgroup"], capture_output=True, text=True, timeout=60
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(probe_slice, result.stdout)
 

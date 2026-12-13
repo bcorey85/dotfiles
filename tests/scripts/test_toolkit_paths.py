@@ -25,8 +25,9 @@ class ToolkitPathsTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, relative):
             toolkit_paths.absolutize_import_paths()
 
-            self.assertEqual(os.environ["PYTHONPATH"], os.pathsep.join(
-                [os.path.abspath("tests/scripts"), "", "/abs/lib"]))
+            self.assertEqual(
+                os.environ["PYTHONPATH"], os.pathsep.join([os.path.abspath("tests/scripts"), "", "/abs/lib"])
+            )
             self.assertEqual(os.environ["NODE_PATH"], os.path.abspath("node_modules"))
 
     def test_the_default_is_the_toolkit_folder_of_the_tree_the_tests_sit_in(self):
@@ -57,10 +58,18 @@ class ToolkitPathsTest(unittest.TestCase):
         reloaded = self.reload_with_environment(TOOLKIT_CLAUDE_DIR="/somewhere/else/.claude")
 
         self.assertEqual(
-            {name: pathlib.Path("/somewhere/else/.claude/scripts") / name
-             for name in ("code", "review", "telemetry", "lib", "tools", "gates")},
-            {"code": reloaded.CODE_DIR, "review": reloaded.REVIEW_DIR, "telemetry": reloaded.TELEMETRY_DIR,
-             "lib": reloaded.LIB_DIR, "tools": reloaded.TOOLS_DIR, "gates": reloaded.GATES_DIR},
+            {
+                name: pathlib.Path("/somewhere/else/.claude/scripts") / name
+                for name in ("code", "review", "telemetry", "lib", "tools", "gates")
+            },
+            {
+                "code": reloaded.CODE_DIR,
+                "review": reloaded.REVIEW_DIR,
+                "telemetry": reloaded.TELEMETRY_DIR,
+                "lib": reloaded.LIB_DIR,
+                "tools": reloaded.TOOLS_DIR,
+                "gates": reloaded.GATES_DIR,
+            },
         )
 
 
@@ -73,8 +82,9 @@ class MiseOfflineTest(unittest.TestCase):
         if caller_value is not None:
             env["MISE_OFFLINE"] = caller_value
         code = "import os, toolkit_paths; print(os.environ.get('MISE_OFFLINE', 'unset'))"
-        child = subprocess.run([sys.executable, "-c", code], env=env, cwd=tests_dir,
-                               capture_output=True, text=True, check=True)
+        child = subprocess.run(
+            [sys.executable, "-c", code], env=env, cwd=tests_dir, capture_output=True, text=True, check=True
+        )
         return child.stdout.strip()
 
     def test_import_sets_mise_offline_when_the_caller_did_not(self):

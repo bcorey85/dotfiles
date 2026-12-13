@@ -13,6 +13,7 @@ usage: branch_facts.py pre|commit|ask|turn|sweep   (the hook's JSON on stdin)
 Fails open: every mode exits 0. Failures go to stderr and, when the Git directory is known, `_failed.jsonl`.
 Writes nothing while the metrics switch is off.
 """
+
 import datetime
 import hashlib
 import json
@@ -26,6 +27,7 @@ from typing import NamedTuple
 TELEMETRY_DIR = pathlib.Path(__file__).resolve().parent
 # lib goes first so that `import branch_facts` is the lib module, not this script.
 sys.path[:0] = [str(TELEMETRY_DIR.parent / "lib"), str(TELEMETRY_DIR.parent / "tools")]
+import bash_ast
 import branch_facts
 import branch_identity
 import file_lock
@@ -56,6 +58,7 @@ class HookFailureError(RuntimeError):
 
 class TurnSource(NamedTuple):
     """One transcript to read: whose it is, who wrote it, and the mode that reports its failures."""
+
     session: str
     transcript: str
     agent: str
@@ -116,8 +119,9 @@ def command_of(payload):
 
 
 def ref_snapshot(repo):
-    listing = script_core.git_output(repo, "for-each-ref", "refs/heads", "refs/remotes",
-                                     "--format=%(refname) %(objectname)")
+    listing = script_core.git_output(
+        repo, "for-each-ref", "refs/heads", "refs/remotes", "--format=%(refname) %(objectname)"
+    )
     if listing is None:
         raise HookFailureError(f"git for-each-ref failed in {repo}")
 
@@ -134,7 +138,7 @@ def repo_tops(payload):
     cwd = payload.get("cwd") or os.getcwd()
     directories = [cwd]
     placed = git_commit_calls.git_commit_dirs(command_of(payload), cwd, any_git_call)
-    if placed is not None:
+    if placed is not None and placed is not bash_ast.UNREADABLE:
         directories.extend(placed.commit_dirs)
 
     tops = []
@@ -226,8 +230,7 @@ def brings_in_commits(subject):
 
 
 def creates_merge(subject):
-    return (subject.startswith("commit (merge):")
-            or subject.partition(": ")[2].startswith("Merge made by "))
+    return subject.startswith("commit (merge):") or subject.partition(": ")[2].startswith("Merge made by ")
 
 
 def command_commits(repo, ref, sha, old_sha, excluded):
@@ -274,9 +277,12 @@ def record_branch_commits(repo, ref, sha, excluded, removed, session, old_sha):
 
 def refresh_pushed_branch(repo, ref, sha, old, new):
     branch = ref.removeprefix(HEADS_PREFIX)
-    tracking_moved = any(tip == sha and old["remotes"].get(remote) != tip
-                         and remote.removeprefix(REMOTES_PREFIX).partition("/")[2] == branch
-                         for remote, tip in new["remotes"].items())
+    tracking_moved = any(
+        tip == sha
+        and old["remotes"].get(remote) != tip
+        and remote.removeprefix(REMOTES_PREFIX).partition("/")[2] == branch
+        for remote, tip in new["remotes"].items()
+    )
     if tracking_moved and script_utils.current_branch(repo) == branch:
         from push_branch import rerun_branch_row
 
@@ -296,8 +302,13 @@ def record_commits(repo, old, session):
         try:
             if record_branch_commits(repo, ref, sha, excluded, removed, session, old["heads"].get(ref)):
                 refresh_pushed_branch(repo, ref, sha, old, new)
-        except (HookFailureError, branch_facts.BranchFactsError, git_reflog.GitReflogError, OSError,
-                subprocess.SubprocessError) as error:
+        except (
+            HookFailureError,
+            branch_facts.BranchFactsError,
+            git_reflog.GitReflogError,
+            OSError,
+            subprocess.SubprocessError,
+        ) as error:
             report_failure("commit", error, repo, branch)
 
 
@@ -360,7 +371,7 @@ def transcript_tail(transcript, offset, end=None):
     if last_newline == -1:
         return TurnTail([], offset)
 
-    complete = data[:last_newline + 1]
+    complete = data[: last_newline + 1]
     records = []
     for line in complete.split(b"\n"):
         record = transcript_lines.parse_object(line) if line.strip() else None
@@ -391,8 +402,13 @@ def turn_fact(source, records):
     stamps = [record["timestamp"] for record in records if record.get("timestamp")]
     versions = [record["version"] for record in records if record.get("version")]
     fact = fact_base("turn", source.session)
-    fact.update(agent=source.agent, start=stamps[0] if stamps else None, end=stamps[-1] if stamps else None,
-                usage=usage, version=versions[-1] if versions else None)
+    fact.update(
+        agent=source.agent,
+        start=stamps[0] if stamps else None,
+        end=stamps[-1] if stamps else None,
+        usage=usage,
+        version=versions[-1] if versions else None,
+    )
     return fact
 
 
@@ -444,12 +460,7 @@ def record_group(source, checkpoint, group, records, replay):
 def record_turn_batch(source, checkpoint, offsets, path):
     """Persist the range before appending so a retry keeps the same IDs even if the transcript grew."""
     end = checkpoint.get("pending")
-    if (
-        source.include_sidechain
-        and checkpoint["offset"] == 0
-        and end is None
-        and not os.path.exists(source.transcript)
-    ):
+    if source.include_sidechain and checkpoint["offset"] == 0 and end is None and not os.path.exists(source.transcript):
         return False
     tail = transcript_tail(source.transcript, checkpoint["offset"], end)
     if tail.new_offset == checkpoint["offset"]:
@@ -460,8 +471,7 @@ def record_turn_batch(source, checkpoint, offsets, path):
         remember_checkout(checkpoint, cwd)
     checkpoint["pending"] = tail.new_offset
     script_core.write_text_atomically(path, json.dumps(offsets))
-    recorded = [record_group(source, checkpoint, group, records, end is not None)
-                for group, records in groups.items()]
+    recorded = [record_group(source, checkpoint, group, records, end is not None) for group, records in groups.items()]
     if not all(recorded):
         return False
     checkpoint["offset"] = checkpoint.pop("pending")
@@ -505,8 +515,9 @@ def sweep_session(session, path):
             size = os.path.getsize(transcript)
             if size <= saved["offset"] and "pending" not in saved:
                 continue
-            source = TurnSource(session, transcript, str(saved.get("agent", MAIN_AGENT)),
-                                bool(saved.get("include_sidechain")), "sweep")
+            source = TurnSource(
+                session, transcript, str(saved.get("agent", MAIN_AGENT)), bool(saved.get("include_sidechain")), "sweep"
+            )
             record_turns(source)
         except (HookFailureError, OSError, ValueError, file_lock.LockTimeoutError) as error:
             if isinstance(error, FileNotFoundError) and "pending" not in saved:

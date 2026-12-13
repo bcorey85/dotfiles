@@ -1,6 +1,7 @@
 """source_text.py: plain-text readers for source files and their diffs, with no rule of any one script.
 
 Toolkit scripts import it after putting scripts/lib on sys.path."""
+
 import difflib
 import os
 import re
@@ -13,8 +14,10 @@ NO_FILE = "/dev/null"
 NO_NEWLINE_MARKER = "\\ No newline at end of file"
 C_ESCAPES = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, '"': 34, "\\": 92}
 C_ESCAPE = re.compile(r'\\([0-7]{3}|[abfnrtv"\\])')
-LITERAL = re.compile(r"""(?P<quote>["'`])(?P<text>(?:\\.|(?!(?P=quote)).)*)(?P=quote)"""
-                     r"""|(?<![\w$.])(?P<number>\d+(?:\.\d+)?)""")
+LITERAL = re.compile(
+    r"""(?P<quote>["'`])(?P<text>(?:\\.|(?!(?P=quote)).)*)(?P=quote)"""
+    r"""|(?<![\w$.])(?P<number>\d+(?:\.\d+)?)"""
+)
 STRING_PATTERN = r"""(?P<quote>["'`])(?:\\.|(?!(?P=quote)).)*(?P=quote)"""
 STRING_LITERAL = re.compile(STRING_PATTERN)
 STRING_OR_BLOCK_COMMENT_START = re.compile(rf"(?P<string>{STRING_PATTERN})|/\*")
@@ -26,16 +29,46 @@ STRING_OR_COMMENT_START = re.compile(rf"(?P<string>{STRING_PATTERN})|#|//")
 STRING_OR_HASH_START = re.compile(rf"(?P<string>{STRING_PATTERN})|#")
 STRING_OR_SLASH_START = re.compile(rf"(?P<string>{STRING_PATTERN})|//")
 STRING_OR_DASH_START = re.compile(rf"(?P<string>{STRING_PATTERN})|--")
-COMMENT_START_OF_STYLE = {"hash": STRING_OR_HASH_START, "hash_triple": STRING_OR_HASH_START,
-                          "slash": STRING_OR_SLASH_START, "dash": STRING_OR_DASH_START}
+COMMENT_START_OF_STYLE = {
+    "hash": STRING_OR_HASH_START,
+    "hash_triple": STRING_OR_HASH_START,
+    "slash": STRING_OR_SLASH_START,
+    "dash": STRING_OR_DASH_START,
+}
 COMMENT_STYLES = ("slash", "hash", "hash_triple", "dash")
 COMMENT_STYLE_OF_SUFFIX = {
-    ".py": "hash_triple", ".rb": "hash",
-    ".sh": "hash", ".bash": "hash", ".zsh": "hash", ".yml": "hash", ".yaml": "hash",
-    **dict.fromkeys((
-        ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".swift", ".php", ".c", ".h",
-        ".cc", ".cpp", ".hpp", ".qml"), "slash"),
-    ".sql": "dash", ".lua": "dash",
+    ".py": "hash_triple",
+    ".rb": "hash",
+    ".sh": "hash",
+    ".bash": "hash",
+    ".zsh": "hash",
+    ".yml": "hash",
+    ".yaml": "hash",
+    **dict.fromkeys(
+        (
+            ".ts",
+            ".tsx",
+            ".js",
+            ".jsx",
+            ".mjs",
+            ".cjs",
+            ".go",
+            ".rs",
+            ".java",
+            ".kt",
+            ".swift",
+            ".php",
+            ".c",
+            ".h",
+            ".cc",
+            ".cpp",
+            ".hpp",
+            ".qml",
+        ),
+        "slash",
+    ),
+    ".sql": "dash",
+    ".lua": "dash",
 }
 
 
@@ -176,7 +209,7 @@ def unquote_c_path(quoted):
 def _header_path(line, marker):
     """The path of a `--- path` or `+++ path` line of a diff made without prefixes, or None for /dev/null. A name that
     git C-quotes is decoded."""
-    path = line[len(marker):].rstrip("\t")
+    path = line[len(marker) :].rstrip("\t")
     if len(path) >= 2 and path.startswith('"') and path.endswith('"'):
         path = unquote_c_path(path)
     return None if path == NO_FILE else path
@@ -185,6 +218,7 @@ def _header_path(line, marker):
 @dataclass
 class _HunkPosition:
     """Where a hunk body read stands: the next line numbers and the lines each side still owes."""
+
     old_number: int
     new_number: int
     old_count: int
@@ -222,23 +256,35 @@ def _read_hunk_body(lines, start, hunk, position):
     index = start
     while position.has_lines_left():
         if index >= len(lines):
-            raise ValueError(f"diff line {index + 1}: the input ends inside a hunk body; expected a line that starts "
-                             f"with '-', '+' or ' '")
+            raise ValueError(
+                f"diff line {index + 1}: the input ends inside a hunk body; expected a line that starts "
+                f"with '-', '+' or ' '"
+            )
 
         line = lines[index]
         index += 1
         if line == NO_NEWLINE_MARKER:
             continue
         if not _take_body_line(hunk, position, line):
-            raise ValueError(f"diff line {index}: expected a hunk body line that starts with '-', '+' or ' ', or "
-                             f"{NO_NEWLINE_MARKER!r}; got {line!r}")
+            raise ValueError(
+                f"diff line {index}: expected a hunk body line that starts with '-', '+' or ' ', or "
+                f"{NO_NEWLINE_MARKER!r}; got {line!r}"
+            )
     return index
 
 
 # The global options and the `diff` subcommand with the flags that make its output parseable under any user config.
-DIFF_COMMAND_ARGS = ("--literal-pathspecs", "-c", "core.quotePath=false", "diff",
-              "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
-              "--no-prefix")
+DIFF_COMMAND_ARGS = (
+    "--literal-pathspecs",
+    "-c",
+    "core.quotePath=false",
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-relative",
+    "--no-prefix",
+)
 
 
 def parse_unified_diff(text):
@@ -367,8 +413,10 @@ def literals_of(line):
     """The number and string literals of one line of code, in order. A string literal (single, double or backtick
     quotes) is its text without the quotes; a number is a run of digits with an optional fraction, not part of a
     name."""
-    return [found.group("text") if found.group("text") is not None else found.group("number")
-            for found in LITERAL.finditer(line)]
+    return [
+        found.group("text") if found.group("text") is not None else found.group("number")
+        for found in LITERAL.finditer(line)
+    ]
 
 
 def mask_literals(line):
@@ -391,7 +439,7 @@ def split_trailing_comment(line, style=None):
     start = COMMENT_START_OF_STYLE.get(style, STRING_OR_COMMENT_START)
     for found in start.finditer(line):
         if found.group("string") is None:
-            return line[:found.start()], line[found.start():]
+            return line[: found.start()], line[found.start() :]
     return line, ""
 
 
@@ -594,7 +642,7 @@ class _TripleQuoteScan:
         continues_assignment = self.previous.endswith(STRING_OPENING_ENDINGS)
         self.is_data = opened.quote is not None and (not opened.is_text_line or continues_assignment)
         if self.is_data:
-            self.regions.openings[number] = line[:opened.index]
+            self.regions.openings[number] = line[: opened.index]
         if opened.quote is None and opened.is_text_line and continues_assignment:
             self.closed_data_lines.add(number)
 
@@ -617,7 +665,7 @@ def _continue_template(regions, number, line):
         regions.numbers.add(number)
         return True
 
-    tail = line[closing + 1:]
+    tail = line[closing + 1 :]
     open_index = _open_backtick_index(tail)
     if open_index < 0:
         regions.closing_tails[number] = tail
@@ -652,10 +700,10 @@ def _template_literal_regions(lines):
 
 
 class LineTexts(NamedTuple):
-    prose: str            # whole line of a comment/docstring line; else the line's trailing comment ("" if none)
-    code: str             # the code part, string literals intact ("" for a whole-prose or whole-data line)
-    data: str             # string text of the line
-    is_comment: bool      # the whole line is prose
+    prose: str  # whole line of a comment/docstring line; else the line's trailing comment ("" if none)
+    code: str  # the code part, string literals intact ("" for a whole-prose or whole-data line)
+    data: str  # string text of the line
+    is_comment: bool  # the whole line is prose
     continues_data: bool  # inside or closing a multi-line data string, or a data_block_numbers line
 
 
@@ -682,7 +730,7 @@ def _closing_line_texts(line, tail, style):
     if style == "slash":
         tail_start = _closing_backtick(line) + 1
     code, comment = split_trailing_comment(tail, style)
-    outside_tail = line[:tail_start] + line[tail_start + len(tail):]
+    outside_tail = line[:tail_start] + line[tail_start + len(tail) :]
     data = "\n".join([outside_tail, _literal_texts(code)])
     return LineTexts(comment, code, data, False, True)
 
@@ -690,7 +738,7 @@ def _closing_line_texts(line, tail, style):
 def _opening_line_texts(line, head, style):
     """A line that opens a multi-line string: the head is code, the rest of the line is data."""
     code, comment = split_trailing_comment(head, style)
-    data = "\n".join([line[len(head):], _literal_texts(code)])
+    data = "\n".join([line[len(head) :], _literal_texts(code)])
     return LineTexts(comment, code, data, False, False)
 
 
@@ -719,6 +767,7 @@ def line_texts(lines, style, data_block_numbers=frozenset()):
     outside strings and comments) and data (string text). `style` is one of COMMENT_STYLES; `data_block_numbers` names
     lines that are data whatever they hold, such as shell heredoc bodies."""
     regions, closed_data_lines = _data_regions_of(lines, style)
-    context = _LineContext(frozenset(data_block_numbers), regions, closed_data_lines,
-                           comment_line_numbers(lines, style))
+    context = _LineContext(
+        frozenset(data_block_numbers), regions, closed_data_lines, comment_line_numbers(lines, style)
+    )
     return [_text_of_line(number, line, style, context) for number, line in enumerate(lines, 1)]

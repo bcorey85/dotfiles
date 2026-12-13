@@ -1,5 +1,6 @@
 """Checks for lib/reply_json.py: the list after the last matching key, and the last JSON object with a wanted key,
 in a reply that need not be valid JSON."""
+
 import re
 import sys
 import unittest
@@ -35,8 +36,12 @@ class ListAfterLastKeyTests(unittest.TestCase):
 class LastJsonObjectTests(unittest.TestCase):
     def test_the_last_object_that_holds_a_wanted_key_is_returned_past_prose_braces(self):
         cases = [
-            ("prose braces before the object", 'see {CUBE} then {"command": "make test"}', ("command",),
-             {"command": "make test"}),
+            (
+                "prose braces before the object",
+                'see {CUBE} then {"command": "make test"}',
+                ("command",),
+                {"command": "make test"},
+            ),
             ("the last of two objects", '{"open": 1} and {"open": 2}', ("open",), {"open": 2}),
             ("an object without a wanted key", '{"other": 1}', ("command",), None),
             ("no object", "plain text", ("command",), None),

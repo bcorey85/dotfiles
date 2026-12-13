@@ -4,6 +4,7 @@
 and packs whole groups into slices of at most `limit` files. A group over the limit splits by its own
 subfolders the same way; a folder over the limit with no subfolders splits into sorted chunks.
 """
+
 import os
 from pathlib import PurePosixPath
 from typing import NamedTuple
@@ -34,6 +35,7 @@ class SlicePlan(NamedTuple):
 
 class _Unit(NamedTuple):
     """Files that stay together in one slice, with the folder that names them."""
+
     folder: str
     files: list
 
@@ -100,7 +102,7 @@ def _parts_below(target, path):
     prefix = target + "/"
     if not path.startswith(prefix):
         raise SliceError(f"{path} is not under target {target}")
-    return PurePosixPath(path[len(prefix):]).parts
+    return PurePosixPath(path[len(prefix) :]).parts
 
 
 def _folder_units(folder, entries, limit):
@@ -126,7 +128,7 @@ def _folder_units(folder, entries, limit):
 
 
 def _chunks(folder, files, limit):
-    return [_Unit(folder, files[start:start + limit]) for start in range(0, len(files), limit)]
+    return [_Unit(folder, files[start : start + limit]) for start in range(0, len(files), limit)]
 
 
 def _pack(units, limit):

@@ -5,6 +5,7 @@ A live session has one `<pid>.json` row in the sessions folder (fields `name`, `
 The sessions and projects folders are under `$CLAUDE_CONFIG_DIR` when it is set, else under the home config
 folder. Standard library and `process_group`, `script_utils` and `transcript_lines` only (none imports any other
 toolkit module at load time)."""
+
 import json
 import os
 import pathlib
@@ -141,8 +142,10 @@ def live_row(name_or_id):
     if len(session_ids) == 1:
         return named[0]
     if session_ids:
-        raise SessionLookupError(f"{len(session_ids)} live sessions are named {name_or_id} "
-                                 f"({', '.join(session_ids)}); give a session id; live sessions: {names_text}")
+        raise SessionLookupError(
+            f"{len(session_ids)} live sessions are named {name_or_id} "
+            f"({', '.join(session_ids)}); give a session id; live sessions: {names_text}"
+        )
     raise SessionLookupError(f"no live session has the name or id {name_or_id}; live sessions: {names_text}")
 
 
@@ -242,5 +245,7 @@ def checkout_holder_refusal(repo, own_session_id, caller):
     if not others:
         return None
     holders = ", ".join(dict.fromkeys(holder_label(row) for row in others))
-    return (f"{caller}: checkout {repo} is already held by live session {holders}. "
-            "One live session per checkout: start work in a separate worktree, or close the other session first.")
+    return (
+        f"{caller}: checkout {repo} is already held by live session {holders}. "
+        "One live session per checkout: start work in a separate worktree, or close the other session first."
+    )

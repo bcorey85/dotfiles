@@ -1,5 +1,6 @@
 """Checks for reviewed_tree.tree_fingerprint, the one working-tree hash behind the push check's reviewed-tree
 record."""
+
 import os
 import pathlib
 import shutil
@@ -21,13 +22,15 @@ EXCLUDED_DIR = "task"
 
 
 def git(top, *args):
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=top, check=True,
-                   capture_output=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=top, check=True, capture_output=True
+    )
 
 
 def head(top):
-    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=top, check=True, capture_output=True,
-                          text=True).stdout.strip()
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=top, check=True, capture_output=True, text=True
+    ).stdout.strip()
 
 
 def write(top, name, content):
@@ -51,8 +54,9 @@ def build_fixture(top):
 
 class TreeFingerprint(unittest.TestCase):
     def setUp(self):
-        isolated_git_config = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull,
-                                                           "GIT_CONFIG_SYSTEM": os.devnull})
+        isolated_git_config = mock.patch.dict(
+            os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        )
         isolated_git_config.start()
         self.addCleanup(isolated_git_config.stop)
         self.directory = tempfile.mkdtemp()
@@ -260,8 +264,9 @@ class TreeFingerprint(unittest.TestCase):
         self.assertEqual(reviewed_tree.reviewed_fingerprint(self.top), reviewed_before)
 
     def test_fingerprint_is_none_when_git_fails(self):
-        with mock.patch.object(reviewed_tree, "tree_fingerprint",
-                               side_effect=reviewed_tree.TreeFingerprintError("boom")):
+        with mock.patch.object(
+            reviewed_tree, "tree_fingerprint", side_effect=reviewed_tree.TreeFingerprintError("boom")
+        ):
             self.assertIsNone(reviewed_tree.fingerprint(self.top))
 
     def test_fingerprint_base_is_the_head_commit_in_a_repo_with_a_commit(self):
@@ -271,8 +276,9 @@ class TreeFingerprint(unittest.TestCase):
     def test_fingerprint_base_is_the_empty_tree_in_a_repo_with_no_commit(self):
         with tempfile.TemporaryDirectory() as bare:
             git(bare, "init", "-q")
-            empty_tree = subprocess.run(["git", "hash-object", "-t", "tree", os.devnull], cwd=bare, check=True,
-                                        capture_output=True, text=True).stdout.strip()
+            empty_tree = subprocess.run(
+                ["git", "hash-object", "-t", "tree", os.devnull], cwd=bare, check=True, capture_output=True, text=True
+            ).stdout.strip()
             self.assertEqual(reviewed_tree.fingerprint_base(bare), ("unborn", empty_tree))
 
 

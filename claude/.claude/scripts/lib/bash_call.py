@@ -3,6 +3,7 @@ process's own pid when the parent is not a `-c` shell). Two processes chained in
 identity, while parallel subagents, sequential Bash calls sharing a POSIX session leader, and interactive shells do
 not collide. Owner of the Bash call identity. Import it; never name a call another way. Standard library and
 `process_group`."""
+
 import os
 from typing import NamedTuple
 
@@ -13,6 +14,7 @@ SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash"})
 
 class BashCall(NamedTuple):
     """The call owner's process id and its start time as `ps` prints it."""
+
     session: int
     started: str
 

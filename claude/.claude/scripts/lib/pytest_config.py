@@ -1,21 +1,55 @@
 """Reads a repo's pytest options from the files pytest reads them from."""
+
 import configparser
 import contextlib
 import os
 import pathlib
 import re
 
-from shell_command import without_flag_values
+from command_words import without_flag_values
 from toml_file import read_toml
 
 DJANGO_SETTINGS = re.compile(r"DJANGO_SETTINGS_MODULE|--ds\b", re.IGNORECASE)
 PYTEST_VALUE_OPTIONS = {
-    "-c", "--config-file", "--maxfail", "-o", "--override-ini", "--tb", "--color", "--code-highlight",
-    "--junitxml", "--junit-xml", "--junit-prefix", "--durations", "--durations-min", "--rootdir", "--basetemp",
-    "--log-level", "--log-file", "--log-file-level", "--log-format", "--capture", "-r", "-p",
-    "--log-cli-level", "--log-cli-format", "--log-cli-date-format", "--log-date-format", "--log-file-format",
-    "--log-file-date-format", "--log-auto-indent", "--show-capture", "--verbosity", "--log-disable", "--log-file-mode",
-    "--junitprefix", "-W", "--pythonwarnings", "--max-warnings", "--import-mode", "--assert",
+    "-c",
+    "--config-file",
+    "--maxfail",
+    "-o",
+    "--override-ini",
+    "--tb",
+    "--color",
+    "--code-highlight",
+    "--junitxml",
+    "--junit-xml",
+    "--junit-prefix",
+    "--durations",
+    "--durations-min",
+    "--rootdir",
+    "--basetemp",
+    "--log-level",
+    "--log-file",
+    "--log-file-level",
+    "--log-format",
+    "--capture",
+    "-r",
+    "-p",
+    "--log-cli-level",
+    "--log-cli-format",
+    "--log-cli-date-format",
+    "--log-date-format",
+    "--log-file-format",
+    "--log-file-date-format",
+    "--log-auto-indent",
+    "--show-capture",
+    "--verbosity",
+    "--log-disable",
+    "--log-file-mode",
+    "--junitprefix",
+    "-W",
+    "--pythonwarnings",
+    "--max-warnings",
+    "--import-mode",
+    "--assert",
 }
 
 # The file and the section of it that holds the pytest options, outside pyproject.toml.
@@ -89,6 +123,9 @@ def configured_test_roots(repo_dir):
 
 def pytest_scope_args(args):
     # --debug takes an optional filename, not the next option when the filename is omitted.
-    kept = [word for i, word in enumerate(args)
-            if word != "--debug" and not (i and args[i - 1] == "--debug" and not word.startswith("-"))]
+    kept = [
+        word
+        for i, word in enumerate(args)
+        if word != "--debug" and not (i and args[i - 1] == "--debug" and not word.startswith("-"))
+    ]
     return without_flag_values(kept, PYTEST_VALUE_OPTIONS)

@@ -1,4 +1,5 @@
 """Tests for lib/run_transcripts.py: transcripts, workers and bench children of a session."""
+
 import json
 import os
 import pathlib
@@ -19,8 +20,7 @@ BENCH = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 
 
 def head(parent, title=None, setting=None):
-    session = {"id": parent, "type": "claude_code_session", "started": "2026-11-29T10:00:00.000Z",
-               "via": "subprocess"}
+    session = {"id": parent, "type": "claude_code_session", "started": "2026-11-29T10:00:00.000Z", "via": "subprocess"}
     rows = [{"type": "derived-from", "sessions": [session]}]
     if title:
         rows.append({"type": "custom-title", "customTitle": title})
@@ -53,8 +53,14 @@ class RunTranscriptsTests(unittest.TestCase):
         self.put(f"{PARENT}/subagents/agent-2.jsonl", "{}\n")
         found = run_transcripts.every_transcript_of(PARENT)
         by_name = {item.path.name: item.agent_type for item in found}
-        self.assertEqual(by_name, {f"{PARENT}.jsonl": run_transcripts.TOP_LEVEL, "agent-1.jsonl": "coder",
-                                   "agent-2.jsonl": run_transcripts.UNKNOWN_AGENT_TYPE})
+        self.assertEqual(
+            by_name,
+            {
+                f"{PARENT}.jsonl": run_transcripts.TOP_LEVEL,
+                "agent-1.jsonl": "coder",
+                "agent-2.jsonl": run_transcripts.UNKNOWN_AGENT_TYPE,
+            },
+        )
 
     def test_no_subagents(self):
         self.put(f"{PARENT}.jsonl", '{"type": "user"}\n')
@@ -101,8 +107,10 @@ class RunTranscriptsTests(unittest.TestCase):
         self.put(f"{WORKER}.jsonl", head(PARENT, "child of a (x)"))
         self.put(f"{WORKER}/subagents/agent-w1.jsonl", "{}\n")
         files = run_transcripts.collect_run_files([PARENT], run_transcripts.HeadCache())
-        self.assertEqual(sorted(item.path.name for item in files.transcripts),
-                         sorted([f"{PARENT}.jsonl", f"{WORKER}.jsonl", "agent-w1.jsonl"]))
+        self.assertEqual(
+            sorted(item.path.name for item in files.transcripts),
+            sorted([f"{PARENT}.jsonl", f"{WORKER}.jsonl", "agent-w1.jsonl"]),
+        )
 
     def test_stored_file_paths_skips_a_name_that_leaves_the_tool_results_folder(self):
         self.put(f"{PARENT}/tool-results/inside.txt", "in")

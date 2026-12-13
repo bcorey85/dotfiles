@@ -10,6 +10,7 @@ Two checks over non-test TS/JS source files the branch adds or touches:
     ts_dead_weight.py [--repo DIR] [--base REF]    prints {"entries": [...]} as JSON; exit 1 when any entry is found,
                                                    0 when clean, 2 on error.
 """
+
 import argparse
 import json
 import pathlib
@@ -124,13 +125,20 @@ def _ts_forwarder_entries(texts, added):
                 total_calls = 0
                 total_words = 0
                 for other_path, other_text in texts.items():
-                    stripped = other_text[:match.start()] + other_text[match.end():]
+                    stripped = other_text[: match.start()] + other_text[match.end() :]
                     source = stripped if other_path == path else other_text
                     total_calls += len(call_re.findall(source))
                     total_words += len(word_re.findall(source))
                 if total_calls == 1 and total_words == 1:
-                    entries.append(Entry(FORWARDER, path, start_line, name,
-                                         "forwarding wrapper with a single call site outside tests"))
+                    entries.append(
+                        Entry(
+                            FORWARDER,
+                            path,
+                            start_line,
+                            name,
+                            "forwarding wrapper with a single call site outside tests",
+                        )
+                    )
     return entries
 
 

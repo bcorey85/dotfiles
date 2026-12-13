@@ -12,6 +12,10 @@
 16. **Synthesize and save `<task dir>/spec.md`** (`<task dir>` = the task directory phase 1 step 3 opened). Read
     `~/.claude/skills/eng-spec/templates/spec-template.md` and use its format.
 
+    - Apply **Scope warning** in `5-decisions.md` to the full design before
+      saving it, even if Phase 5 was skipped. If revisions, draft criteria or
+      coverage repairs reveal new costs, apply it before the next owner call
+      or review dispatch, whichever comes first.
     - **`DESIGN GAPS` returned by an architect**: resolve each with the user in
       prose (step 14's rule holds), append it to `03-decisions.md` as a decision
       block, **then send the resolution back to that architect** and take its

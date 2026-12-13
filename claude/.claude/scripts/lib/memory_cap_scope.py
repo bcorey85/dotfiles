@@ -445,6 +445,9 @@ def foreground_full_suite(command):
 def scoped_whole_step(words):
     import check_scope  # pylint: disable=import-outside-toplevel
 
+    words = check_scope.launched_runner(words)
+    if not words:
+        return False
     if step_is_full_suite(words):
         return True
     program = os.path.basename(words[0])

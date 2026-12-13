@@ -16,7 +16,7 @@ queue: "561"
 
 ## Change
 
-The existing review-loop state retains expectation WHY notes from implementation and later fixes across resume. The existing coder summary uses them and the phase diff to show the old and new guarantee, reason and authority outside the capped behavior delta. Routine setup and reverted changes stay out. Unclear authority and unanswered coder questions belong in the existing asks list, even at an incomplete STOP.
+Review-loop state retains expectation WHY notes from implementation and later fixes across resume. The coder summary uses them and the phase diff to show the old and new guarantee, reason and authority outside the capped behavior delta. Routine setup and reverted changes stay out. Missing test authority blocks completion and stays in the existing asks list. A settled answer that needs an edit gets one automatic correction pass and another review. Plan-impact routing also runs before a no-plan completion STOP.
 
 ## Evidence
 

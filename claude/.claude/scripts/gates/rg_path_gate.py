@@ -20,14 +20,10 @@ import sys
 
 _SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
+import bash_ast
 import gate_refusal
+from command_words import without_assignments
 from rg_options import PATTERN_OPTIONS, parse_rg_arguments
-from shell_command import (
-    split_command_steps,
-    without_assignments,
-)
-from shell_options import parse_piped_commands
-from shell_statements import shell_code
 
 # Options after which rg searches no input at all, or the working directory.
 NO_SEARCH_OPTIONS = {"--files", "--type-list", "--help", "-h", "--version", "-V", "--generate", "--pcre2-version"}
@@ -75,72 +71,41 @@ def is_hanging_command(words, redirections, piped):
 
 def hanging_rg(command):
     """The words of the first rg call in the command that would hang, or None."""
-    joined = shell_code(command)
-    for operator, step in split_command_steps(joined):
-        if operator == "|":
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return None
+    for statement in parsed.statements:
+        if not bash_ast.is_outer(statement) or bash_ast.is_piped(statement):
             continue
-        try:
-            piped_commands = parse_piped_commands(step)
-        except ValueError:
-            continue
-        for words, redirections, piped in piped_commands:
-            if is_hanging_command(words, redirections, piped):
-                return without_assignments(words)
+        if is_hanging_command(list(statement.all_words), list(statement.redirect_pairs), False):
+            return list(statement.words)
     return None
-
-
-def _rewrite_step(operator, step_text):
-    """Return (rewritten_text, changed) for one step, or None if the step cannot be rewritten safely."""
-    stripped = step_text.strip()
-    if operator not in REWRITABLE_OPERATORS or not stripped:
-        return None
-    try:
-        piped_commands = parse_piped_commands(stripped)
-    except ValueError:
-        return None
-    if len(piped_commands) != 1:
-        return None
-    words, redirections, piped = piped_commands[0]
-    if any(target == "" for _op, target in redirections):
-        return None
-    if is_hanging_command(words, redirections, piped or operator == "|"):
-        return stripped + " .", True
-    return stripped, False
-
-
-def _join_steps(rebuilt):
-    parts = []
-    for operator, step_text in rebuilt:
-        if not parts:
-            parts.append(step_text)
-        elif operator == ";":
-            parts[-1] = parts[-1] + ";"
-            parts.append(step_text)
-        else:
-            parts.append(f"{operator} {step_text}")
-    return " ".join(parts)
 
 
 def rewrite_hanging_rg(command):
     """Rewrite each hanging `rg` step in a plain chain/pipeline by appending `.`, or None if unsafe to rewrite."""
-    joined = shell_code(command)
-    if joined.strip() != command.strip() or "\n" in command.strip():
+    if "\n" in command.strip() or command.rstrip().endswith(";"):
         return None
-    steps = split_command_steps(joined.strip())
-    if not steps:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable or parsed.comments or not parsed.statements:
         return None
-    rebuilt = []
-    changed = False
-    for operator, step_text in steps:
-        step_result = _rewrite_step(operator, step_text)
-        if step_result is None:
+    insert_at = []
+    for statement in parsed.statements:
+        if statement.heredocs or statement.compound or statement.background:
             return None
-        rewritten_text, step_changed = step_result
-        changed = changed or step_changed
-        rebuilt.append((operator, rewritten_text))
-    if not changed:
+        if bash_ast.list_operator(statement) not in REWRITABLE_OPERATORS:
+            return None
+        if any(redirect.target == "" for redirect in statement.redirects):
+            return None
+        if not bash_ast.is_piped(statement) and is_hanging_command(
+            list(statement.all_words), list(statement.redirect_pairs), False
+        ):
+            insert_at.append(statement.span.end)
+    if not insert_at:
         return None
-    updated = command.rstrip() + " ." if len(rebuilt) == 1 else _join_steps(rebuilt)
+    updated = command
+    for offset in sorted(insert_at, reverse=True):
+        updated = updated[:offset] + " ." + updated[offset:]
     return None if hanging_rg(updated) is not None else updated
 
 
@@ -172,6 +137,10 @@ def main():
         tool_input = payload.get("tool_input") or {}
         command = tool_input.get("command")
         if os.environ.get("CLAUDE_SKIP_HOOKS") or not isinstance(command, str) or "rg" not in command:
+            sys.exit(0)
+        parsed = bash_ast.read_command(command)
+        if not parsed.readable:
+            sys.stderr.write(f"rg_path_gate: command not read ({parsed.unreadable_reason})\n")
             sys.exit(0)
         words = hanging_rg(command)
         if words is not None:

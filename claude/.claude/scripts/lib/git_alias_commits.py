@@ -3,8 +3,9 @@ repo's config or by the call's own `-c alias.<name>=` option, that expands to on
 is the caller's: it passes `shell_text_commits(text)`, so this module imports nothing of the gate."""
 import shlex
 
+import bash_ast
 from git_commit_calls import COMMITTING_SUBCOMMANDS, UNPLACED_COMMIT, config_value, git_call_commits
-from shell_command import git_options, split_simple_commands
+from git_subcommand_options import git_options
 
 # How many aliases deep an alias that names another alias is read.
 ALIAS_DEPTH_LIMIT = 4
@@ -30,14 +31,13 @@ def alias_commit_text(words, index, expansion, directory, depth, shell_text_comm
     git_and_options = shlex.join(words[:index])
     call_arguments = shlex.join(words[index + 1:])
     alias_text = git_and_options + " " + expansion + " " + call_arguments
-    try:
-        alias_commands = split_simple_commands(alias_text)
-    except ValueError:
+    parsed = bash_ast.read_command(alias_text)
+    if not parsed.readable:
         # An alias git runs but this reading cannot parse is taken to commit (fail closed).
         return True
-    if not alias_commands:
+    if not parsed.statements:
         return False
-    return git_words_make_commit(alias_commands[0], directory, depth, shell_text_commits, git_timeout)
+    return git_words_make_commit(list(parsed.statements[0].words), directory, depth, shell_text_commits, git_timeout)
 
 
 def git_words_make_commit(words, directory, depth, shell_text_commits, git_timeout):

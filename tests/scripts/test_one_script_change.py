@@ -187,8 +187,10 @@ class OneScriptChangeTest(unittest.TestCase):
         change_pair(self.repo)
         tools = self.folder / "tools"
         tools.mkdir()
-        for name in ("git", "grep"):
-            (tools / name).symlink_to(shutil.which(name))
+        for name in ("git", "grep", "tree-sitter"):
+            found = shutil.which(name)
+            if found:
+                (tools / name).symlink_to(found)
         env = {"PATH": str(tools), "HOME": os.environ.get("HOME", "/")}
         reason = self.assert_denied("bash tests/run.sh", env=env)
         self.assertNotIn("systemd-run", reason)

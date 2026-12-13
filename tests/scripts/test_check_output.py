@@ -71,6 +71,8 @@ VERDICT_ROWS = [
      check_output.FAILED_EXIT_ZERO, full_check.FAILED_EXIT_ZERO, "failed"),
     ("a tail with a line count of a log that holds a failing summary", "tail -n 50 run.log", 0,
      "1 failed, 2 passed in 0.1s", check_output.FAILED_EXIT_ZERO, full_check.FAILED_EXIT_ZERO, "failed"),
+    ("unreadable text with no test run shown", "npm test; ls *(.)", 0, "no tests ran", check_output.NO_TESTS_RAN,
+     full_check.UNVERIFIED, "setup-fault"),
     ("a timeout", "pytest tests/", None, "", check_output.NOT_RUN, full_check.NOT_RUN_TIMEOUT, "timeout"),
 ]
 COARSE_OUTCOME = {check_output.PASSED: PASS, check_output.FAILED: NOT_PASS, check_output.FAILED_EXIT_ZERO: NOT_PASS,
@@ -323,6 +325,12 @@ class CheckOutputTest(unittest.TestCase):
         self.assertEqual(("fatal: ambiguous argument 'x': unknown revision or path not in the working tree", "x"),
                          check_output.missing_path([line]))
 
+    def test_a_macos_framework_python_missing_script_line_stops_the_check(self):
+        line = ("/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: "
+                "can't open file '/x/missing/manage.py': [Errno 2] No such file or directory")
+
+        self.assertEqual((line, "/x/missing/manage.py"), check_output.missing_path([line]))
+
     def test_failing_step_lines_returns_plain_lines_for_coloured_failures(self):
         log_lines = ["\x1b[31mFAIL: test_x\x1b[0m", "\x1b[1m\x1b[91mE501\x1b[0m line too long",
                      "  \x1b[34m--> a.py:1:2\x1b[0m", "\x1b[31mFAILED: lint x\x1b[0m"]
@@ -531,8 +539,8 @@ class CommandClassificationTest(unittest.TestCase):
     def test_only_a_command_with_a_test_runner_step_runs_tests(self):
         not_runs = ("git grep -n test -- src", "ruff check tests/", "test -f out.txt", "npm run lint",
                     "cd tests && ls", "ruff check test", "npx eslint test", "mypy test-utils", "npm install test-x",
-                    "npm i test-utils", "pnpm add test-helpers", "npm -D install test-x")
-        runs = ("npm run test:unit", "go test ./pkg/...", "FOO=1 vitest run a.test.ts", "npx mocha a.js",
+                    "npm i test-utils", "pnpm add test-helpers", "npm -D install test-x", "[ -f pytest ]")
+        runs =("npm run test:unit", "go test ./pkg/...", "FOO=1 vitest run a.test.ts", "npx mocha a.js",
                 "npm run typecheck && npm test", "cd pkg && npm test", "(cd pkg && pytest)", "a&&pytest",
                 "pipenv run python backend/manage.py test app.tests", "make test-consistency ARGS=a.test.ts",
                 "pnpm --filter api test", "make install test", "make update test", "just install test",
@@ -554,8 +562,9 @@ class CommandClassificationTest(unittest.TestCase):
     def test_only_a_command_with_a_step_that_can_print_a_summary_prints_its_own(self):
         quotes = ("cat a.log", "cd tests && ls", "! pytest x", "FOO=1 cat a.log", "tail -5 run.log",
                   "head run.log", "sed -n 1p run.log", "cat run.log | tail",
-                  "less run.log", "sort run.log | uniq", "awk 1 run.log", "wc -l run.log")
-        prints = ("bash tests/run.sh", "cd pkg && bash tests/run.sh", "cat a.log; pytest", 'cat "a',
+                  "less run.log", "sort run.log | uniq", "awk 1 run.log", "wc -l run.log",
+                  "export FOO=1; rg x", "[ -f run.log ] && cat run.log", "unset FOO; ls")
+        prints =("bash tests/run.sh", "cd pkg && bash tests/run.sh", "cat a.log; pytest", 'cat "a',
                   "pytest x | tail -5")
         for command in quotes + prints:
             with self.subTest(command=command):
@@ -614,7 +623,7 @@ class CommandClassificationTest(unittest.TestCase):
         checks = ("python3 -m pytest", "uv run pytest", "time npx vitest run", "env A=1 cargo +nightly clippy",
                   "cargo nextest run", "bundle exec rspec", "pnpm exec jest", "npm run test:unit", "yarn lint",
                   "make typecheck", "go vet ./...", "./node_modules/.bin/jest", "ruff format --check",
-                  "bats", "bats tests/a.bats", "pyright", "pyright src", "mocha", "just test", 'pytest "a',
+                  "bats", "bats tests/a.bats", "pyright", "pyright src", "mocha", "just test",
                   "yarn jest", "pnpm vitest", "docker exec c pytest", "npm exec jest", "bun x vitest", "vim pytest",
                   "python -c jest",
                   "yarn test list", "bun test add", "pnpm test update", "npm test list", "npm test update",
@@ -632,7 +641,7 @@ class CommandClassificationTest(unittest.TestCase):
                       "pnpm -F api add jest", "pnpm --dir x add jest", "apt-get install pytest",
                       "dnf install pytest", "yum install pytest", "apk add pytest", "npm upgrade jest",
                       "npm search jest", "yarn upgrade test-x", "npm up jest", "npm un jest", "npm why jest",
-                      "npm outdated jest", "yarn global add jest", "yarn workspace api add jest")
+                      "npm outdated jest", "yarn global add jest", "yarn workspace api add jest", 'pytest "a')
         for command in checks:
             with self.subTest(check=command):
                 self.assertTrue(check_scope.is_check(command))

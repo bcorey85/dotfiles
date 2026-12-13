@@ -12,6 +12,15 @@ Also whether a `switch` or `checkout` moves HEAD (`moves_head`), read by rule 8'
 
 Flags are read from the call's arguments after git's own options are dropped, so `git -C d reset -q --hard` and
 `git --no-pager push -f origin x` read as `reset` and `push`."""
+from command_words import (
+    flags_before_value,
+    is_long_prefix,
+    is_short_cluster,
+    one_letter_options,
+    options_before_separator,
+    value_letter_ends_cluster,
+    without_flag_values,
+)
 from git_calls import CONFIG_FROM_ENVIRONMENT
 from git_commit_calls import commit_flag_letters, commit_takes_next_word
 from git_subcommand_options import (
@@ -24,15 +33,6 @@ from git_subcommand_options import (
     restore_restores_worktree,
     restore_stages,
     takes_separate_value,
-)
-from shell_command import (
-    flags_before_value,
-    is_long_prefix,
-    is_short_cluster,
-    one_letter_options,
-    options_before_separator,
-    value_letter_ends_cluster,
-    without_flag_values,
 )
 
 # Pathspecs that name every file of the work tree.

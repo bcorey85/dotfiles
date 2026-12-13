@@ -278,7 +278,7 @@ class CommandCheckScopeTests(unittest.TestCase):
             "cargo nextest run --partition=count:1/3", "cargo test -- --ignored", "npx rspec spec", "npx mypy src",
             "bunx mypy src", "phpunit --group=slow", "phpunit --testsuite=unit", "dotnet test --filter=Login",
             "bats --filter-tags=smoke", "rspec --tag=slow", "rspec --example=login", "go test -skip=TestX ./...",
-            "mypy --package=app", "cargo nextest run --filterset=test(x)", "cargo test --tests",
+            "mypy --package=app", "cargo nextest run --filterset='test(x)'", "cargo test --tests",
             "rspec --next-failure", "cargo test --bin=app", "cargo test --example=demo", "cargo test --examples",
             "cargo test --benches", "cargo nextest run --filter-expr=x", "tsc src/a.ts", "npx tsc src/a.ts",
         )

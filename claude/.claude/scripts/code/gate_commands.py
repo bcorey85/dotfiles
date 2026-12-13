@@ -16,8 +16,9 @@ import one_script_change
 import plan_format
 import pytest_config
 import script_utils
+from command_words import words_with_operators
+from launched_command import resolved_command_words
 from plan_verification import verification_command
-from shell_command import closed_segment_words, resolved_command_words
 from source_paths import SCRIPT_SUFFIXES, is_runnable_test_file
 
 # The plan argument that stands for a task with no plan file.
@@ -181,7 +182,7 @@ def listed_commands(repo_dir, phase_section):
 def listed_words(listed):
     # The words of each listed command, leaving out one the shell splitter cannot read.
     for command in listed:
-        words = closed_segment_words(command)
+        words = words_with_operators(command)
         if words is not None:
             yield words
 
@@ -449,7 +450,7 @@ def example_or_bench_scope(crate_dir, path_in_crate):
 
 
 def cargo_scope_flags(scope):
-    words = iter(closed_segment_words(scope) or ())
+    words = iter(words_with_operators(scope) or ())
     for word in words:
         yield shlex.join([word, next(words)]) if word in CARGO_NAMED_TARGET_FLAGS else word
 

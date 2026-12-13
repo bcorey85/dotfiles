@@ -49,16 +49,16 @@ class BashOpenedPathsTests(unittest.TestCase):
     def test_a_step_the_shell_reader_cannot_read_goes_to_the_caller_and_not_to_stderr(self):
         handed = []
         with unittest.mock.patch("sys.stderr") as stderr:
-            opened = bash_opened_paths.bash_opened_paths("echo 1 > x; cat /f", "/w", handed.append)
-        self.assertEqual(opened, ["/f"])
+            opened = bash_opened_paths.bash_opened_paths("echo 'unterminated; cat /f", "/w", handed.append)
+        self.assertEqual(opened, [])
         self.assertEqual(len(handed), 1)
         stderr.write.assert_not_called()
 
-    def test_a_reader_step_with_unreadable_raw_words_goes_to_the_caller_and_still_opens_its_operand(self):
+    def test_a_reader_step_with_glued_quotes_opens_its_operand(self):
         handed = []
         opened = bash_opened_paths.bash_opened_paths('cat --x="a " /f', "/w", handed.append)
         self.assertEqual(opened, ["/f"])
-        self.assertEqual(len(handed), 1)
+        self.assertEqual(handed, [])
 
     def test_a_step_that_is_no_reader_with_an_unclosable_quote_prints_nothing(self):
         command = "git log --grep=\"$(git log -1 --format=%s $h)\" --format='%h %s'"

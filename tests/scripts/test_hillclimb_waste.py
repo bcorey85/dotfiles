@@ -173,7 +173,7 @@ class HillclimbWasteTests(unittest.TestCase):
 
     def test_steps_not_read_are_counted_on_stdout_and_not_printed(self):
         file = self.root / "work.jsonl"
-        rows = call_rows("a", 0, command="echo 1 > x; ls")
+        rows = call_rows("a", 0, command="echo 'unclosed")
         file.write_text("".join(json.dumps(each) + "\n" for each in rows), encoding="utf-8")
         self.make_run([file])
         result = self.run_script(RUN_ID)

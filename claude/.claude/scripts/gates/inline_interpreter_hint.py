@@ -36,12 +36,11 @@ import sys
 import time
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
+import bash_ast
+import command_words
 import hook_input
+import launched_command
 import memory_cap_scope
-import shell_command
-import shell_quoting
-import shell_statements
-import shell_steps
 import tool_call_flags
 
 INLINE_FLAGS = r"-(c|e|r)|--?(eval|command)"
@@ -52,9 +51,8 @@ ALLOWED = (r"import\s+(json|sys|os\.path|pathlib|re|math|hashlib|base64|urllib|c
            r"ast|tomllib?|configparser|csv|io|textwrap|shutil|tempfile|glob|fnmatch|copy|pprint|inspect|importlib|"
            r"pkg_resources|packaging|setuptools|distutils)|JSON\.(parse|stringify)|require\(|"
            r"console\.(log|error|warn|dir)|process\.(version|arch|platform|cwd)|Buffer\.(from|alloc)")
-HEREDOC_OPERATOR = re.compile(r"<<<?")
-INTERPRETER_FAMILIES = shell_command.INTERPRETER_FAMILIES
-INTERPRETER = shell_command.INTERPRETER
+INTERPRETER_FAMILIES = launched_command.INTERPRETER_FAMILIES
+INTERPRETER = launched_command.INTERPRETER
 ROUTE = "Write the code to a script file in {place} with the Write tool, then run the file: "
 GENERAL_PLACE = "your scratchpad directory"
 TEXT = (ROUTE + "python3 <file>, node <file>, or python manage.py shell < <file>. "
@@ -75,111 +73,82 @@ def grep(pattern, command):
 
 
 def runs_stdin_code(command):
-    command = shell_statements.shell_code(command)
-    try:
-        piped_commands = shell_command.parse_piped_commands(command)
-    except ValueError:
-        return unparsed_runs_stdin_code(command)
-
-    return any(shell_command.reads_code_from_stdin(words, redirections, piped)
-               for words, redirections, piped in piped_commands)
-
-
-def unparsed_runs_stdin_code(command):
-    """runs_stdin_code for a command that parse_piped_commands cannot read: each quote-aware step is read with
-    parse_piped_commands piece by piece, and split on whitespace only where that fails; a heredoc or here-string
-    outside quotes ends the words of a piece split that way."""
-    for operator, step in shell_command.split_command_steps(command):
-        core, tail = shell_steps.step_parts(step)
-        for part_index, part in enumerate(shell_statements.split_on_pipe_both(core + " " + tail)):
-            if part_reads_stdin_code(part, part_index > 0 or operator == "|"):
-                return True
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return False
+    for statement in parsed.statements:
+        words = list(statement.all_words)
+        redirects = list(statement.redirect_pairs)
+        if launched_command.reads_code_from_stdin(words, redirects, bash_ast.is_piped(statement)):
+            return True
+        if (statement.heredocs
+                and not launched_command.reads_heredoc_as_data(words, redirects)
+                and any(runs_stdin_code(heredoc.body) for heredoc in statement.heredocs)):
+            return True
     return False
 
 
-def part_reads_stdin_code(part, piped):
-    # One piece of a step between `|&` operators; piped is True when a pipe feeds its first command.
-    try:
-        piped_commands = shell_command.parse_piped_commands(part)
-    except ValueError:
-        return split_part_reads_stdin_code(part, piped)
-
-    return any(shell_command.reads_code_from_stdin(words, redirections, command_piped or (piped and position == 0))
-               for position, (words, redirections, command_piped) in enumerate(piped_commands))
+def _blank_spans(text, spans):
+    chars = list(text)
+    for span in spans:
+        for index in range(max(0, span.start), min(len(chars), span.end)):
+            chars[index] = "_"
+    return "".join(chars)
 
 
-def split_part_reads_stdin_code(part, piped):
-    # The fallback for a part the parser cannot read: split on whitespace, a heredoc or here-string outside quotes
-    # ends the words, and a redirection word is dropped with its target.
-    redirections = []
-    heredocs = shell_quoting.unquoted_matches(HEREDOC_OPERATOR, part)
-    if heredocs:
-        redirections.append((heredocs[0].group(), ""))
-        part = part[:heredocs[0].start()]
-
-    words = []
-    skip_target = False
-    for word in part.split():
-        if skip_target:
-            skip_target = False
-        elif shell_command.is_redirect_word(word):
-            skip_target = shell_command.redirect_takes_next_word(word)
-        else:
-            words.append(word)
-    return shell_command.reads_code_from_stdin(words, redirections, piped)
+def without_quoted_text(parsed):
+    """The command with every character inside quotes, escapes and comments replaced by `_`, so a `-c` inside a
+    quoted argument or comment is not read as an interpreter flag."""
+    spans = (*bash_ast.quoted_spans(parsed), *parsed.comments)
+    return _blank_spans(parsed.text, spans)
 
 
-def without_quoted_text(command):
-    """The command with every character inside quotes replaced by `_`, so a `-c` inside a quoted argument (a title
-    that names `git -C`) is not read as an interpreter flag. The gate blanks quoted text the same way on a command it
-    judges read-only; on other commands the gate matches the raw text."""
-    quoted = shell_quoting.quoted_positions(command)
-    return "".join("_" if index in quoted else character for index, character in enumerate(command))
-
-
-def flags_before_script_run_inline_code(command):
+def flags_before_script_run_inline_code(parsed):
     """True when an interpreter's options before its script file hold an inline-code flag even once its quotes are
     removed, as in `python3 "-c" 'print(1)'`. A word after the script file is the script's own argument."""
-    try:
-        piped_commands = shell_command.parse_piped_commands(command)
-    except ValueError:
-        return False
-
-    for words, _redirections, _piped in piped_commands:
-        words = shell_command.command_after_wrappers(words)
+    for statement in parsed.statements:
+        words = launched_command.command_after_wrappers(list(statement.all_words))
         if not words or not INTERPRETER.fullmatch(os.path.basename(words[0])):
             continue
 
-        value_options = INTERPRETER_FAMILIES[shell_command.interpreter_family(words[0])]["value_options"]
-        options_end = shell_command.skip_options(words, 1, value_options)
+        value_options = INTERPRETER_FAMILIES[launched_command.interpreter_family(words[0])]["value_options"]
+        options_end = command_words.skip_options(words, 1, value_options)
         if any(INLINE_FLAG.fullmatch(word) for word in words[1:options_end]):
             return True
     return False
 
 
-def nested_shell_runs_inline_code(command):
+def _substitution_body(text):
+    if text.startswith(("$(", "<(", ">(")) and text.endswith(")"):
+        return text[2:-1]
+    if text.startswith("`") and text.endswith("`") and len(text) >= 2:
+        return text[1:-1]
+    return text
+
+
+def nested_shell_runs_inline_code(parsed):
     """True when a shell, eval or ssh step carries a command string that runs inline code, as in
     `bash -c "python3 -c 'print(1)'"`, or a `$(...)` or backtick span does, as in `echo "$(python3 -c 'x')"`;
     blanking quoted text hides that code from the main match."""
-    if any(runs_inline_code(span) for span in shell_command.substitution_spans(command)):
-        return True
+    for compound in parsed.compounds:
+        if compound.kind in ("command_substitution", "process_substitution"):
+            inner = _substitution_body(parsed.text[compound.span.start:compound.span.end])
+            if runs_inline_code(inner):
+                return True
 
-    try:
-        piped_commands = shell_command.parse_piped_commands(command)
-    except ValueError:
-        return False
-
-    for words, _redirections, _piped in piped_commands:
-        nested_code = shell_command.nested_code_text(words)
+    for statement in parsed.statements:
+        nested_code = launched_command.nested_code_text(list(statement.all_words))
         if nested_code is not None and runs_inline_code(nested_code):
             return True
     return False
 
 
 def runs_inline_code(command):
-    unquoted_command = without_quoted_text(command)
-    return (grep(INLINE, unquoted_command) or flags_before_script_run_inline_code(command)
-            or nested_shell_runs_inline_code(command))
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return grep(INLINE, command)
+    return (grep(INLINE, without_quoted_text(parsed)) or flags_before_script_run_inline_code(parsed)
+            or nested_shell_runs_inline_code(parsed))
 
 
 def blocked(command):
@@ -225,12 +194,13 @@ def quote_grep_globs(command):
     with 'no matches found', or None when no flag needs quoting."""
     if "grep" not in command or "--" not in command:
         return None
-    if shell_statements.shell_code(command) != command:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable or bash_ast.code_text(parsed) != command:
         return None
-    if not GREP_CMD.search(without_quoted_text(command)):
+    if not GREP_CMD.search(without_quoted_text(parsed)):
         return None
 
-    quoted = shell_quoting.quoted_positions(command)
+    quoted = {index for span in bash_ast.quoted_spans(parsed) for index in range(span.start, span.end)}
     pieces = []
     last_end = 0
     changed = False
@@ -307,6 +277,10 @@ def main():
         payload = json.loads(sys.stdin.read())
         command = (payload.get("tool_input") or {}).get("command")
         if os.environ.get("CLAUDE_SKIP_HOOKS") or not isinstance(command, str):
+            sys.exit(0)
+        parsed = bash_ast.read_command(command)
+        if not parsed.readable:
+            sys.stderr.write(f"inline-interpreter-hint: command not read ({parsed.unreadable_reason})\n")
             sys.exit(0)
         is_blocked = blocked(command)
         cap_available = memory_cap_scope.cap_available()

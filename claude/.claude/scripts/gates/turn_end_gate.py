@@ -51,6 +51,7 @@ import sys
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
 import announced_step
+import bash_ast
 import fork_close_pass
 import fork_review
 import overload_retry
@@ -114,7 +115,10 @@ def session_staging_trees(state, cwd):
     the session cwd."""
     directories = set()
     for command in state.bash_commands:
-        directories |= {call.directory for call in git_calls(command, cwd) if call.subcommand == "add"}
+        calls = git_calls(command, cwd)
+        if calls is bash_ast.UNREADABLE:
+            continue
+        directories |= {call.directory for call in calls if call.subcommand == "add"}
 
     trees = set()
     for directory in directories:

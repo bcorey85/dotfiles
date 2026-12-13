@@ -11,10 +11,11 @@ import os
 import pathlib
 import re
 
+import bash_ast
+import launched_command
 import notes_paths
-import shell_steps
+from command_words import path_word
 from script_utils import COMMAND_NOT_FOUND_EXIT_CODE
-from shell_directory import path_word
 
 FAILED_PARTS_MARKER = "FAILED PARTS:"
 PART_LINE_WORD = "PART"
@@ -113,10 +114,10 @@ def command_part_folders(command, repo):
     """Sorted repo-relative subfolder names that every step of `command` stays inside, or None when any step runs at
     the repo root, outside the repo, in an unknown directory, or when the command cannot be parsed."""
     repo_path = pathlib.Path(repo).resolve()
-    try:
-        placed = list(shell_steps.placed_commands(command, str(repo_path)))
-    except ValueError:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
         return None
+    placed = list(launched_command.placed_statements(parsed, str(repo_path)))
     if not placed:
         return None
 

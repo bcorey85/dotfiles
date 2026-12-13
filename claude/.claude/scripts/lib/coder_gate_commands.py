@@ -8,7 +8,7 @@ import check_output
 import check_scope
 import memory_cap_scope
 import script_utils
-import shell_command
+from command_words import options_before_separator, without_assignments, words_with_operators
 from source_paths import is_runnable_test_file
 from test_run_output import vitest_test_counts
 
@@ -21,7 +21,7 @@ FILES_PLACEHOLDER = re.compile(r"\{(files|tests|jest-tests)(?::([^{}]*))?\}")
 def vitest_run_without_module_cache(command):
     if not LITERAL_COMMAND.fullmatch(command):
         return None
-    words = shell_command.closed_segment_words(command)
+    words = words_with_operators(command)
     if not words:
         return None
     _, bare = check_scope.package_folder_split(words)
@@ -32,7 +32,7 @@ def vitest_run_without_module_cache(command):
     runner = check_scope.launched_runner([program, *bare[1:]])
     if runner[1:2] != ["run"] or os.path.basename(runner[0]) != "vitest":
         return None
-    options = shell_command.options_before_separator(runner[2:])
+    options = options_before_separator(runner[2:])
     if any(option.partition("=")[0] in (CACHE_FLAG, "--no-experimental.fsModuleCache") for option in options):
         return None
     words.insert(len(words) - len(runner) + 2, CACHE_FLAG + "=false")
@@ -58,13 +58,13 @@ def retry_stale_vitest(command, repo_root, environment, timeout, code, output):
 def command_directory(command, repo_root):
     # A leading `cd <dir> &&` or `cd <dir> ;`, or a package manager's folder flag (`pnpm -C <dir>`,
     # `npm --prefix <dir>`, `yarn --cwd <dir>`), sets the directory that {files} or {tests} is relative to.
-    words = shell_command.closed_segment_words(command)
+    words = words_with_operators(command)
     if words is None:
         return repo_root
     if len(words) >= 3 and words[0] == "cd" and words[2] in ("&&", ";"):
         return str((pathlib.Path(repo_root) / words[1]).resolve())
 
-    flag_folder, _ = check_scope.package_command_folder(shell_command.without_assignments(words))
+    flag_folder, _ = check_scope.package_command_folder(without_assignments(words))
     if flag_folder:
         return str((pathlib.Path(repo_root) / flag_folder).resolve())
     return repo_root

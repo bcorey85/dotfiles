@@ -28,16 +28,30 @@ class RunFormattersTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def install_fake_ruff(self):
-        """Put a ruff on PATH that logs its arguments to the returned file."""
-        calls = self.bin.parent / "ruff-calls.txt"
-        ruff = self.bin / "ruff"
-        ruff.write_text(FAKE_RUFF.format(calls=calls))
+    def install_fake_ruff(self, version="0.14.11", folder=None):
+        """Put a ruff on PATH or in `folder` that logs its commands to the returned file."""
+        folder = folder or self.bin
+        folder.mkdir(parents=True, exist_ok=True)
+        calls = folder / "ruff-calls.txt"
+        ruff = folder / "ruff"
+        ruff.write_text(FAKE_RUFF.format(calls=calls, version=version))
         ruff.chmod(0o755)
         return calls
 
+    def test_review_autofix_writes_only_with_the_pre_commit_ruff_version(self):
+        host_calls = self.install_fake_ruff("0.17.6")
+        (self.repo / ".pre-commit-config.yaml").write_text(TOP_LEVEL_EXCLUDE_CONFIG)
+        (self.repo / "a.py").write_text("x = 1\n")
+
+        skipped = format_files.run_formatters(str(self.repo), ["a.py"], include_python=True, configured_only=True)
+        self.install_fake_ruff("0.15.12", self.repo / ".venv/bin")
+        formatted = format_files.run_formatters(str(self.repo), ["a.py"], include_python=True, configured_only=True)
+
+        self.assertEqual((skipped, formatted), ([], ["a.py"]))
+        self.assertFalse(host_calls.exists())
+
     def test_pre_commit_ruff_hook_args_are_forwarded(self):
-        calls = self.install_fake_ruff()
+        calls = self.install_fake_ruff("0.15.12")
         (self.repo / ".pre-commit-config.yaml").write_text(TOP_LEVEL_EXCLUDE_CONFIG)
         (self.repo / "a.py").write_text("x = 1\n")
 

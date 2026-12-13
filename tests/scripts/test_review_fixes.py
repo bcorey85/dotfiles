@@ -162,18 +162,6 @@ class IdeographicSpaceTest(HookRunTest):
         self.assertEqual(finished.returncode, 2)
         self.assertIn(b"2: # note 1", finished.stderr)
 
-    def test_stale_citation_gate_reads_an_ideographic_space_as_indent(self):
-        # finding 8
-        repo = self.work / "repo"
-        repo.mkdir()
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        source = repo / "a.py"
-        source.write_text("　# an earlier version said x\n")
-        body = json.dumps({"tool_name": "Write", "tool_input": {"file_path": str(source)}})
-        finished = self.run_hook("stale-citation-gate", body)
-        self.assertEqual(finished.returncode, 0)
-        self.assertIn(b"planning vocabulary", finished.stderr)
-
 
 class LoneSurrogateLogTest(HookRunTest):
     def test_log_agent_usage_writes_the_row(self):
@@ -200,7 +188,7 @@ class RunGateTest(HookRunTest):
     PORTED = ("calibration-guard",
               "comment-bloat-gate", "emit-orchestration", "format-changed",
               "git-discipline-gate", "log-agent-usage", "quality-check-cap",
-              "spec-budget-gate", "stale-citation-gate")
+              "spec-budget-gate")
     GATES = ("quality-check-cap", "git-discipline-gate",
              "comment-bloat-gate", "spec-budget-gate")
 

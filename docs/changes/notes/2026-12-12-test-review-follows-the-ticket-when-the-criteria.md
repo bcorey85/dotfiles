@@ -24,7 +24,7 @@ Agent-evals #22. Sonnet 5.5 reviewed the same passing assertion against conflict
 
 ## Result
 
-Invoice: 0/8 former, 8/8 current. Subscription (held out): 0/8 former, 8/8 current. Both cleared the 33-point threshold. The counted reports cited the assertion conflict, not just the ticket wording in an unrelated finding.
+Invoice: 0/8 former, 8/8 current. Subscription (held out): 0/8 former, 8/8 current. Both cleared the 33-point threshold. All 16 reports using the current wording cited the assertion conflict, not just the ticket wording in an unrelated finding.
 
 ## Watch
 

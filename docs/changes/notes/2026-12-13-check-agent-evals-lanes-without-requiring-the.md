@@ -6,6 +6,7 @@ description: "The merge gate permits a missing hook registry and skips change-bu
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-13T08:20:59-06:00"}
 seq: 1
 origin: "user"
+queue: "564"
 kind: "fix"
 components: ["script/merge-gate"]
 evidence: ["census"]

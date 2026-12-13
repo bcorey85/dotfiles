@@ -75,7 +75,7 @@ PYTEST_VALUE_OPTIONS = {
     "--log-level", "--log-file", "--log-file-level", "--log-format", "--capture", "-r", "-p",
     "--log-cli-level", "--log-cli-format", "--log-cli-date-format", "--log-date-format", "--log-file-format",
     "--log-file-date-format", "--log-auto-indent", "--show-capture", "--verbosity", "--log-disable", "--log-file-mode",
-    "--junitprefix", "-W", "--pythonwarnings", "--max-warnings", "--import-mode", "--debug", "--assert",
+    "--junitprefix", "-W", "--pythonwarnings", "--max-warnings", "--import-mode", "--assert",
 }
 UNITTEST_PREFIX = ["python", "-m", "unittest"]
 UNITTEST_NAME_FILTER_OPTIONS = ("-k",)
@@ -306,12 +306,19 @@ def direct_check_scope(words, cwd=None):
     return "targeted" if runner_names_part_of_suite(words) else "none"
 
 
+def pytest_scope_args(args):
+    # --debug takes an optional filename, not the next option when the filename is omitted.
+    kept = [word for i, word in enumerate(args)
+            if word != "--debug" and not (i and args[i - 1] == "--debug" and not word.startswith("-"))]
+    return without_flag_values(kept, PYTEST_VALUE_OPTIONS)
+
+
 def check_run_scope(words, prefix, cwd):
     # "targeted" or "whole" for a command that starts with one of CHECK_RUN_PREFIXES, as direct_check_scope reads it.
     leave_out_flags = LEAVES_OUT_FLAGS["ruff"] if prefix == ["ruff", "check"] else CHECK_RUN_LEAVES_OUT_FLAGS
     pytest_run = prefix in PYTEST_RUN_PREFIXES
     args = words[len(prefix):]
-    args = without_flag_values(args, PYTEST_VALUE_OPTIONS) if pytest_run else args
+    args = pytest_scope_args(args) if pytest_run else args
     roots = test_root_directories(cwd) if cwd is not None and pytest_run else frozenset()
     named_roots = {os.path.normpath(word) for word in args} & roots
     # Naming one root of several leaves the others out, so the roots are no scope only when all are named.

@@ -20,7 +20,7 @@ Switched `gates/git_discipline_gate.py`, `review/full_check.py`, and `lib/pytest
 
 ## Evidence
 
-All 16 Phase 8 test files (363 tests), `tests/lint.sh`, and `gate_replay.py --ref origin/master` pass with 0 diffs across all 78 corpus calls (`git-discipline-gate` 58.0ms vs 60.3ms on `origin/master`), and zero references to any of the nine deleted `shell_*` modules remain.
+All 16 Phase 8 test files (363 tests), the full 6,355-test `dotfiles` suite, `tests/lint.sh`, and `gate_replay.py --ref origin/master` pass with 0 diffs across all 78 corpus calls (`git-discipline-gate` 58.0ms vs 60.3ms on `origin/master`), and zero references to any of the nine deleted `shell_*` modules remain. Fixed `git_calls._has_conditional_cd` to distinguish a same-line `ls & cd /x` from a next-line `git status &\ncd /linked`.
 
 ## Result
 

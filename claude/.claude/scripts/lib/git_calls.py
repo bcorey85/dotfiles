@@ -314,7 +314,12 @@ def _has_conditional_cd(parsed):
         if is_cd:
             next_piped = index + 1 < len(parsed.statements) and bash_ast.is_piped(parsed.statements[index + 1])
             in_pipeline = bash_ast.is_piped(statement) or next_piped
-            if (in_pipeline or statement.operator == "&"
+            same_line_after_bg = (
+                statement.operator == "&"
+                and index > 0
+                and "\n" not in parsed.text[parsed.statements[index - 1].span.end:statement.span.start]
+            )
+            if (in_pipeline or same_line_after_bg
                     or bash_ast.step_runs_in_background(parsed, index)
                     or bash_ast.step_may_be_skipped(parsed, index)
                     or (statement.operator == "&&" and not previous_is_cd)):

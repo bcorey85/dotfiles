@@ -58,6 +58,9 @@ class CreditFingerprint(NamedTuple):
     fingerprint: str
 
 
+# The step whose review loop records branch credit; a push reminder names it.
+BRANCH_CREDIT_STEP = "/close-branch"
+
 class UnreviewedPush(NamedTuple):
     """Whether a push from a repo with no credit row may go: `problem` is None when no code check flags the push,
     else the reason it is flagged for review; `readable` is False when no base ref resolves or the tree cannot be
@@ -232,7 +235,7 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
                               "resolves, or the tree cannot be fingerprinted; rerun with --base <ref>", False)
     if adds_code:
         return UnreviewedPush("no review is recorded for this branch and it changes code against its base: run "
-                              "/review on the branch before merge", True)
+                              f"{BRANCH_CREDIT_STEP} before merge", True)
     return UnreviewedPush(None, True)
 
 

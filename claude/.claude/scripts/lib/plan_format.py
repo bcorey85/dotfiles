@@ -288,6 +288,14 @@ def parse_plan_with_closing_phases(plan_lines):
     return parse_plan(plan_lines, closing_skill)
 
 
+def phase_is_done(plan_path, number):
+    """Whether the plan's `## Phase Status` marks phase `number` done. Raises OSError or PlanFormatError when the plan
+    cannot be read."""
+    plan_lines = plan_file_of(plan_path).read_text().splitlines()
+    entries = parse_plan_with_closing_phases(plan_lines)["entries"]
+    return any(entry["number"] == number and entry["done"] for entry in entries)
+
+
 def phase_text(plan_lines, number):
     """The text of the phase's section, or None when the plan has no section for it."""
     section = phase_section(plan_lines, number)

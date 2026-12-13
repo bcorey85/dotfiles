@@ -11,7 +11,7 @@ Monthly audit of `~/.claude/skills/`: find skills whose always-loaded descriptio
 
 - `coder-core` — preloaded via agent `skills:` frontmatter; it can never appear in telemetry.
 - `_shared/` files and lane files inside a skill dir (like this one) — not skills.
-- `review` and `fix`: count their runs from the `via: agent` rows by `caller`; a low `via: user` count is expected.
+- `review`: count its typed (`via: user`) and Skill-tool (`via: model`) rows together; a review loop dispatched directly by `/code` or `/close-branch` writes no `review` row, so a low count is expected.
 
 ## Process (single pass, jq/awk — don't re-read the log per skill)
 

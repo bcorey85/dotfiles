@@ -31,11 +31,6 @@ sys.path[:0] = [os.path.join(os.path.dirname(_SCRIPT_DIR), "lib")]
 import gate_refusal
 import tool_call_flags
 from agent_names import FORK_AGENT_TYPE, REVIEW_LOOP_AGENT_TYPE
-from code_run_names import (
-    AFTER_CODER_VERB,
-    PHASE_SCRIPT,
-    REVIEW_DRIVER_SCRIPT,
-)
 from harness_limits import BACKGROUND_AFTER_SECONDS
 from shell_command import resolved_command_words, step_words, wrapper_chain
 from shell_statements import clean, shell_code, statements
@@ -66,7 +61,6 @@ FOREGROUND_LIMIT_TEXT = (f"Each foreground call must finish within {BACKGROUND_A
                          "timeout raised above the 2-minute default for a call that runs past 2 minutes; the "
                          "harness moves a longer call to the background. Split a longer job into steps that each "
                          "fit, for example by running tests by name.")
-PHASE_SCRIPT_PATH = os.path.join(os.path.dirname(_SCRIPT_DIR), "code", PHASE_SCRIPT)
 DETACH_WORDS = ("nohup","setsid", "detach", "disown")
 DETACH_WORDS_TEXT = ", ".join(DETACH_WORDS[:-1]) + " or " + DETACH_WORDS[-1]
 BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A background job's result does not come back "
@@ -74,9 +68,7 @@ BACKGROUND_REASON = ("Review-loop runs every check in the foreground. A backgrou
                      f"trailing &, {DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
 CODE_FORK_BACKGROUND_REASON = ("A background job ends the code-fork's turn, which hands back before the phase ends. "
                                "Run the command in the foreground: no run_in_background, trailing &, "
-                               f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT} For {REVIEW_DRIVER_SCRIPT} in /code, "
-                               f"run `python3 {PHASE_SCRIPT_PATH} {AFTER_CODER_VERB} <agentId>`: it starts the driver "
-                               "detached and waits.")
+                               f"{DETACH_WORDS_TEXT}. {FOREGROUND_LIMIT_TEXT}")
 BACKGROUND_REASONS = {REVIEW_LOOP_AGENT_TYPE: BACKGROUND_REASON, FORK_AGENT_TYPE: CODE_FORK_BACKGROUND_REASON}
 # A lone & that sends a job to the background; &&, |&, 2>&1 and &> are not one.
 SHELL_BACKGROUND = re.compile(r"(?<![&>|<])&(?![&>])")

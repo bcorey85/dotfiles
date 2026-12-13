@@ -42,11 +42,11 @@ RESEARCHER_DENY_REASON = (
 )
 CODE_FORK_DENY_REASON = (
     "A child run you started is still running ({children}). Do not hand back and do not end your turn: you stay "
-    "active. For /code's phase coder, run `python3 ~/.claude/scripts/code/code_phase.py after-coder <agentId>`; for "
-    "every other child, run `python3 ~/.claude/scripts/code/code_wait.py agent <agentId>`. Set the Bash timeout to "
-    "600000, run it again while it prints `Still working`, then go on with the step that waits on its report. After "
-    "the wait, write your stop file again before you hand back: a waited-on /review findings= run writes a newer "
-    "stop file of its own."
+    "active. For each child named by an agent id, run `python3 ~/.claude/scripts/code/code_wait.py agent <agentId>` "
+    "with the Bash timeout at 600000, again while it prints `Still working`; a `toolu_` id has no agent id, so wait "
+    "for its completion notice. Then go on with the step that waits on its report: after /code's phase coder, that "
+    "is step 4's hand-back gate (`coder_gate.py finish`), then the review loop. After the wait, write your stop file "
+    "again before you hand back: a waited-on /review findings= run writes a newer stop file of its own."
 )
 
 

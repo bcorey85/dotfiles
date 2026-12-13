@@ -106,8 +106,9 @@ def run_agent(agent, prompt, repo, timeout_s=DEFAULT_TIMEOUT_SECONDS, claude_bin
     except ValueError:
         return raw
     if isinstance(data, dict):
-        if data.get("is_error"):
-            raise ResearchError(f"{agent} reported error: {str(data.get('result', ''))[:300]}")
+        subtype = data.get("subtype", "success")
+        if data.get("is_error") or subtype != "success":
+            raise ResearchError(f"{agent} reported {subtype}: {str(data.get('result', ''))[:300]}")
         return str(data.get("result") or "")
     return raw
 

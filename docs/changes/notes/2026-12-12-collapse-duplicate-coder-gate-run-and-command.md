@@ -11,11 +11,12 @@ evidence: ["tests"]
 watches: []
 test: ""
 queue: ["520", "521", "522", "430"]
+asked: "2026-12-12: The user asked to do all open collapse tickets. This covers only this behavior-preserving refactor of the coder gate and changes no policy the 2026-11-22 HOLD finding governs."
 ---
 
 ## Change
 
-`claude/.claude/scripts/code/coder_gate.py` runs the hand-back hook and `finish` through one locked run, `_run_gate_under_lock`, and one record builder, `_run_stored_gate`; `clear` and `finish` delete the gate through `delete_gate`, and summary and finish print the outcome lists through `command_lists_text`. `claude/.claude/scripts/lib/check_scope.py` reads each `cargo test` step's options through one `cargo_test_runs` for the test-filter and test-target questions, and `scan_command` reads assigned names through `dropped_assignment_names`. `claude/.claude/scripts/review/review_core.py` names the required finding keys once for the schema and `validate_one_finding`, which `lib/escape_findings.py` shares. `tests/scripts/test_turn_end_gate.py` shares its JSONL, subfolder-file and hook-payload setup. No output, exit code or stored key changes.
+`claude/.claude/scripts/code/coder_gate.py` runs the hand-back hook and `finish` through one locked run, `_run_gate_under_lock`, and one record builder, `_run_stored_gate`; `clear` and `finish` delete the gate through `delete_gate`, and summary and finish print the outcome lists through `command_lists_text`. `claude/.claude/scripts/lib/check_scope.py` reads each `cargo test` step's options through one `cargo_test_runs` for the test-filter and test-target questions, and `scan_command` reads assigned names through `dropped_assignment_names`. `claude/.claude/scripts/review/review_core.py` `validate_one_finding`, which `lib/escape_findings.py` shares, reads the required finding keys from `FINDINGS_SCHEMA`, and its fix and fix-check actions take their files, notes, plan and phase from one `fix_pass_fields`. `tests/scripts/test_turn_end_gate.py` shares its JSONL, subfolder-file and hook-payload setup. No output, exit code or stored key changes.
 
 ## Evidence
 

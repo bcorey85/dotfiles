@@ -1,10 +1,12 @@
 """Read the command word of a raw word list: `command_word_index`, `raw_word_names_command`, `word_names_command`,
 `unquoted_word`, `placed_raw_words`, `joined_raw_words`, `gap_before_part`, `rejoined_word`,
-`before_subshell_closer`, `script_call_arguments`, `command_call_arguments` and `variable_assignments`.
+`before_subshell_closer`, `script_call_arguments`, `command_call_arguments`, `variable_assignments` and
+`expand_assigned`.
 
 Owner of the raw, still-quoted words of a placed simple command (`placed_raw_words`): import it, never add a second
 copy."""
 import os
+import re
 import shlex
 import sys
 
@@ -20,6 +22,9 @@ from shell_command import (
 )
 from shell_quoting import quoted_positions
 from shell_statements import ASSIGNMENT, shell_code
+
+# A `$NAME` or `${NAME}` reference in a word.
+VARIABLE_REFERENCE = re.compile(r"\$(?:\{(?P<braced>\w+)\}|(?P<bare>\w+))")
 
 
 def unquoted_word(raw_word):
@@ -201,3 +206,15 @@ def before_subshell_closer(text):
         if depth < 0:
             return text[:index].rstrip()
     return text.rstrip()
+
+
+def expand_assigned(word, assigned):
+    """The word with each `$NAME` or `${NAME}` that `assigned` holds replaced by its value, the values' own references
+    expanded once; a reference `assigned` lacks stays as it is."""
+    def value_of(reference, values):
+        name = reference["braced"] or reference["bare"]
+        return values.get(name, reference.group(0))
+
+    expanded_values = {name: VARIABLE_REFERENCE.sub(lambda found: value_of(found, assigned), value)
+                       for name, value in assigned.items()}
+    return VARIABLE_REFERENCE.sub(lambda found: value_of(found, expanded_values), word)

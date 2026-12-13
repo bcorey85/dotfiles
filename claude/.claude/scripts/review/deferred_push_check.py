@@ -181,7 +181,8 @@ def finding_line(row):
 
 
 def context_text(rows):
-    header = (f"{len(rows)} deferred bug or correctness findings on this branch. {UNCHANGED_SCOPE}")
+    header = (f"{len(rows)} unchanged among the newest up to {MAX_FINDINGS} deferred bug or correctness findings on "
+              f"this branch. {UNCHANGED_SCOPE}")
     return "\n".join([header, *map(finding_line, rows), CLOSING_LINE])
 
 

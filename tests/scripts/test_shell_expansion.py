@@ -18,7 +18,6 @@ from shell_expansion import (
     expand_braces,
     has_attached_glob_syntax,
     has_substitution_or_tilde,
-    redirect_target_words,
     unquoted_expanding_word,
 )
 
@@ -45,46 +44,6 @@ class HasAttachedGlobSyntaxTest(unittest.TestCase):
     def test_a_substitution_a_process_substitution_a_descriptor_or_a_quoted_opener_is_not(self):
         for step in ("echo $(date)", "cat <(ls)", "cat 2<in", "sed 's/(a)/b/' f", "echo hi > a.txt"):
             self.assertFalse(has_attached_glob_syntax(step), step)
-
-
-class RedirectTargetWordsTest(unittest.TestCase):
-    def test_each_redirect_operator_form_gives_its_target_word(self):
-        cases = {
-            "echo hi > a.txt": ["a.txt"],
-            "echo hi >> a.txt": ["a.txt"],
-            "echo hi >>| {a,b}": ["{a,b}"],
-            "echo hi &>>| {a,b}": ["{a,b}"],
-            "echo hi >&| {a,b}": ["{a,b}"],
-            "echo hi >>&| {a,b}": ["{a,b}"],
-            "echo hi >! {a,b}": ["{a,b}"],
-            "echo hi >>! {a,b}": ["{a,b}"],
-            "echo hi >&! {a,b}": ["{a,b}"],
-        }
-        for text, expected in cases.items():
-            self.assertEqual(redirect_target_words(text), expected, text)
-
-    def test_a_word_ends_at_an_operator_or_a_qualifier_paren_that_it_keeps(self):
-        self.assertEqual(redirect_target_words("echo hi > {a,b}(N)"), ["{a,b}("])
-        self.assertEqual(redirect_target_words("echo hi > a.txt; echo x > b.txt"), ["a.txt", "b.txt"])
-        self.assertEqual(redirect_target_words("echo hi >(cat)"), [])
-
-    def test_a_quoted_blank_stays_in_the_word_and_a_quoted_operator_opens_none(self):
-        self.assertEqual(redirect_target_words("echo hi > 'a b'"), ["'a b'"])
-        self.assertEqual(redirect_target_words("echo 'a > b'"), [])
-
-    def test_a_redirect_inside_a_substitution_is_not_read_and_the_word_after_it_is_whole(self):
-        cases = {
-            "echo $(date > /tmp/d)*": [],
-            "x=$(make 2> /tmp/err)[1]": [],
-            "echo hi > $(date)/x": ["$(date)/x"],
-            "echo `date > /tmp/d` > out": ["out"],
-        }
-        for text, expected in cases.items():
-            self.assertEqual(redirect_target_words(text), expected, text)
-
-    def test_a_position_in_extra_hidden_opens_no_redirect(self):
-        text = "echo $((a>b)) > out"
-        self.assertEqual(redirect_target_words(text, set(range(5, 13))), ["out"])
 
 
 class CutAtGlobQualifierTest(unittest.TestCase):

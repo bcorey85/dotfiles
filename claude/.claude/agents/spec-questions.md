@@ -1,6 +1,6 @@
 ---
 name: spec-questions
-description: "Writes objective codebase research questions from a source document, given its path. Dispatched by goal-blind-researcher."
+description: "Writes objective codebase research questions from a source document, given its path. Dispatched by goal_blind_research.py."
 model: sonnet
 tools: Bash, Read, Glob, Write, Edit
 maxTurns: 25

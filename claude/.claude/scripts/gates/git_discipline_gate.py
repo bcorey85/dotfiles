@@ -175,10 +175,10 @@ MASKED_COMMIT_DENIED = ("[git-discipline-gate] git commit after a pipeline into 
 
 REVIEW_REMINDER_PREFIX = "[git-discipline-gate] reminder, the call still runs:"
 PUSH_STALE_REMINDER = (f"{REVIEW_REMINDER_PREFIX} code paths changed since the last recorded review; "
-                       "run /review before merge")
+                       f"run {review_credit.BRANCH_CREDIT_STEP} before merge")
 NOT_JUDGED_PUSH_REMINDER = (f"{REVIEW_REMINDER_PREFIX} a git merge, rebase, cherry-pick or pull runs before this "
-                            "push in the same command, so the gate did not read the tree it pushes: run /review "
-                            "before merge")
+                            f"push in the same command, so the gate did not read the tree it pushes: run "
+                            f"{review_credit.BRANCH_CREDIT_STEP} before merge")
 
 
 class DenyError(Exception):

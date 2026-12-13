@@ -32,6 +32,7 @@ GIT_TIMEOUT_SECONDS = review_credit.GIT_TIMEOUT_SECONDS
 TELEMETRY_DIR = TOOLS_DIR.parent / "telemetry"
 LOG_BRANCH_ROW = TELEMETRY_DIR / "log_branch_row.py"
 DEFAULT_REMOTE = "origin"
+CREDIT_STEP = review_credit.BRANCH_CREDIT_STEP
 
 
 class PushBranchError(Exception):
@@ -89,13 +90,13 @@ def stale_credit_reminder(top, base_ref):
     work_tree = review_credit.check_credit(top, base_ref=base_ref, target=None)
     if work_tree.status == review_credit.CREDIT_MATCHED:
         return ("review credit matches the work tree, not HEAD; inspect git status --short and files "
-                "changed by the check. Settle what belongs in the commit before rerunning /review")
+                f"changed by the check. Settle what belongs in the commit before rerunning {CREDIT_STEP}")
     if base_ref:
         recorded = review_credit.check_credit(top)
         if recorded.record is not None:
             return (f"HEAD matches review credit against {recorded.record['base_ref']}, not --base {base_ref}; "
-                    "verify the base and run /review against the intended base before merge")
-    return "no matching review credit for HEAD; check what the full check rewrote and run /review before merge"
+                    f"verify the base and run {CREDIT_STEP} base=<ref> against the intended base before merge")
+    return f"no matching review credit for HEAD; check what the full check rewrote and run {CREDIT_STEP} before merge"
 
 
 def _credit_decision(top, remote, base_ref):
@@ -106,15 +107,16 @@ def _credit_decision(top, remote, base_ref):
         if changes_code is False:
             return PushDecision(True, "no-code-change")
         if changes_code is None:
-            return PushDecision(True, "unreviewed", "cannot compare HEAD to the base; verify it before running /review")
+            reminder = f"cannot compare HEAD to the base; verify it before running {CREDIT_STEP}"
+            return PushDecision(True, "unreviewed", reminder)
         return PushDecision(True, "unreviewed", stale_credit_reminder(top, base_ref))
     if credit.status == review_credit.CREDIT_MATCHED:
         return PushDecision(True, "reviewed")
     unreviewed = review_credit.unreviewed_push(top, remote=remote, base_ref=base_ref)
     if unreviewed.problem:
         reminder = unreviewed.problem
-        if "run /review" not in reminder:
-            reminder = f"{reminder}; run /review before merge"
+        if f"run {CREDIT_STEP}" not in reminder:
+            reminder = f"{reminder}; run {CREDIT_STEP} before merge"
         return PushDecision(True, "unreviewed", reminder)
     return PushDecision(True, unreviewed.allowed_by or "no-code-change")
 

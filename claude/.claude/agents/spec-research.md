@@ -1,6 +1,6 @@
 ---
 name: spec-research
-description: "Answers a numbered list of codebase questions with file:line facts. Dispatched by goal-blind-researcher with the questions file and an exclude glob only."
+description: "Answers a numbered list of codebase questions with file:line facts. Dispatched by goal_blind_research.py with the questions file and an exclude glob only."
 model: sonnet
 tools: Bash, Read, LSP, Write, Edit
 maxTurns: 80

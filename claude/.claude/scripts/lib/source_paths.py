@@ -1,6 +1,6 @@
 """Which file paths count as source: not a test, a lockfile or a generated file. The one owner of the two test-file
 rules every gate reads: `is_test_path` (the file belongs to the tests) and `is_runnable_test_file` (a test runner
-can take it alone as a target). It also owns `is_index_file` (a folder's re-export file) and `is_style_file` (a
+can take it alone as a target). It also owns `is_index_file` (an index filename) and `is_style_file` (a
 stylesheet), which simplify slicing leaves out of its counts. It also owns the check-part path kinds
 `is_package_path` (JS/TS/CSS/HTML/JSON), `is_shared_path` (HTML and JSON, which both kinds of code read) and
 `is_python_path` (.py and Python project config), which check discovery narrows the full check by, and
@@ -23,7 +23,7 @@ PYTHON_CONFIG_NAMES = {"pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", 
 
 
 def is_index_file(path):
-    """Whether the file only re-exports a folder's contents: index.<script> or __init__.py."""
+    """Match the basename against INDEX_NAMES without checking whether the file only re-exports."""
     return path.rsplit("/", 1)[-1] in INDEX_NAMES
 
 

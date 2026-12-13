@@ -25,657 +25,91 @@ import test_run_output
 CROSS = chr(0xD7)
 PASS, NOT_PASS, NOT_RUN = "pass", "not pass", "not run"
 NO_TESTS_RAN_FLAG = criteria_verdict.NO_TEST_MATCHED_FLAG
-# (name, command, exit code, output, verdict, full_check result or None to skip it, coder_gate result). One row per
-# kind of run that the pass rules once judged differently.
-VERDICT_ROWS = [
-    ("a pass", "pytest tests/", 0, "===== 3 passed in 0.10s =====", check_output.PASSED, full_check.PASSED, "pass"),
+P, F, FZ, NT, NR = (
+    check_output.PASSED,
+    check_output.FAILED,
+    check_output.FAILED_EXIT_ZERO,
+    check_output.NO_TESTS_RAN,
+    check_output.NOT_RUN,
+)
+FP, FFZ, FU, FTO = full_check.PASSED, full_check.FAILED_EXIT_ZERO, full_check.UNVERIFIED, full_check.NOT_RUN_TIMEOUT
+
+# (name, command, exit code, output, verdict, full_check result or None, coder_gate result)
+VERDICT_ROWS = (
+    ("pass", "pytest tests/", 0, "===== 3 passed in 0.10s =====", P, FP, "pass"),
     (
-        "a plain failure",
+        "plain fail",
         "pytest tests/",
         1,
         "FAILED tests/a.py::t - boom\n===== 1 failed, 2 passed in 0.1s =====",
-        check_output.FAILED,
+        F,
         None,
         "failed",
     ),
     (
-        "exit 0 with a failing summary",
+        "exit 0 fail",
         "npm test",
         0,
         " Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
+        FZ,
+        FFZ,
         "failed",
     ),
+    ("piped tail", "pytest tests/ | tail -5", 0, "1 failed, 2 passed in 0.1s", FZ, FFZ, "failed"),
     (
-        "a runner piped into a tail",
-        "pytest tests/ | tail -5",
-        0,
-        "1 failed, 2 passed in 0.1s",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
-        "failed",
-    ),
-    (
-        "a Django run of 0 tests",
+        "django 0",
         "python manage.py test app",
         0,
         "Found 0 test(s).\nRan 0 tests in 0.000s\n\nNO TESTS RAN",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
+        NT,
+        FU,
         "setup-fault",
     ),
+    ("pytest 0", "pytest tests/ -k nothing", 0, "===== 42 deselected in 0.20s =====", NT, FU, "failed"),
     (
-        "a filtered pytest run that matched no test",
-        "pytest tests/ -k nothing",
-        0,
-        "===== 42 deselected in 0.20s =====",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
-        "failed",
-    ),
-    (
-        "a filtered vitest run that matched no test",
+        "vitest 0",
         "npx vitest run -t totals",
         0,
         " Test Files  1 skipped (1)\n      Tests  7 skipped (7)",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
+        NT,
+        FU,
         "failed",
     ),
     (
-        "a filtered cargo run that matched no test",
+        "cargo 0",
         "cargo test fault_codes",
         0,
         "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
+        NT,
+        FU,
         "failed",
     ),
     (
-        "a chained run where one runner ran no test",
+        "chained 0",
         "python manage.py test app && pytest tests/",
         0,
         "Ran 0 tests in 0.000s\n\nOK\n===== 3 passed in 0.10s =====",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
+        NT,
+        FU,
         "setup-fault",
     ),
-    (
-        "a passing run that logs the phrase",
-        "pytest tests/",
-        0,
-        "no tests ran\n===== 3 passed in 0.10s =====",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
-        "setup-fault",
-    ),
-    (
-        "jest with --passWithNoTests",
-        "npx jest --passWithNoTests",
-        0,
-        "No tests found, exiting with code 0",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
-        "setup-fault",
-    ),
-    (
-        "jest with a zero-total summary",
-        "npm test",
-        0,
-        "Test Suites: 0 total\nTests:       0 total\n",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
-        "setup-fault",
-    ),
-    (
-        "a non-test command that prints the phrase",
-        "cat ci.log",
-        0,
-        "no tests ran\n===== 3 passed in 0.10s =====",
-        check_output.PASSED,
-        full_check.PASSED,
-        "pass",
-    ),
-    (
-        "a filtered run with a failing summary",
-        "pytest tests/ -k totals",
-        0,
-        "===== 1 failed in 0.10s =====",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
-        "failed",
-    ),
-    (
-        "a file print that holds a failing summary",
-        "cat run.log",
-        0,
-        "1 failed, 2 passed in 0.1s",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
-        "failed",
-    ),
-    (
-        "a script wrapper that swallowed a failing summary",
-        "bash tests/run.sh",
-        0,
-        "1 failed, 2 passed in 0.1s",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
-        "failed",
-    ),
-    (
-        "a negated runner that prints a failed summary and exits zero",
-        "! pytest new_test.py",
-        0,
-        "1 failed, 2 passed in 0.1s",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
-        "failed",
-    ),
-    (
-        "a negated filtered runner that prints a failed summary and exits zero",
-        "! pytest t.py::test_new",
-        0,
-        "1 failed in 0.10s",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
-        "failed",
-    ),
-    (
-        "a tail of a log that holds a failing summary",
-        "tail -5 run.log",
-        0,
-        "1 failed, 2 passed in 0.1s",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
-        "failed",
-    ),
-    (
-        "a tail with a line count of a log that holds a failing summary",
-        "tail -n 50 run.log",
-        0,
-        "1 failed, 2 passed in 0.1s",
-        check_output.FAILED_EXIT_ZERO,
-        full_check.FAILED_EXIT_ZERO,
-        "failed",
-    ),
-    (
-        "unreadable text with no test run shown",
-        "npm test; ls *(.)",
-        0,
-        "no tests ran",
-        check_output.NO_TESTS_RAN,
-        full_check.UNVERIFIED,
-        "setup-fault",
-    ),
-    ("a timeout", "pytest tests/", None, "", check_output.NOT_RUN, full_check.NOT_RUN_TIMEOUT, "timeout"),
-]
-COARSE_OUTCOME = {
-    check_output.PASSED: PASS,
-    check_output.FAILED: NOT_PASS,
-    check_output.FAILED_EXIT_ZERO: NOT_PASS,
-    check_output.NO_TESTS_RAN: NOT_PASS,
-    check_output.NOT_RUN: NOT_RUN,
-}
-
-
-def load_coder_gate():
-    spec = importlib.util.spec_from_file_location("coder_gate_for_verdict", toolkit_paths.CODE_DIR / "coder_gate.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-class CheckOutputTest(unittest.TestCase):
-    def setUp(self):
-        temp_directory = tempfile.TemporaryDirectory()
-        self.addCleanup(temp_directory.cleanup)
-        self.repo = pathlib.Path(temp_directory.name)
-
-    def test_a_failed_unittest_run_that_quotes_a_scope_start_failure_is_not_a_setup_fault(self):
-        output = (
-            "FAIL: test_nested (test_memory_cap_scope.NestedCappedRunTest.test_nested)\n"
-            "AssertionError: 0 != 1 : Failed to start transient scope unit: Unit run-p1-i2.scope was already "
-            "loaded or has a fragment file.\n"
-            "Failed to start transient scope unit: Unit run-p1-i2.scope was already loaded.\n"
-            "Ran 19 tests in 2.1s\n\nFAILED (failures=1)\n"
-        )
-        self.assertFalse(check_output.is_setup_fault(1, output, self.repo, include_missing_modules=False))
-
-    def test_a_failing_test_line_without_a_summary_keeps_a_quoted_cannot_start_line_from_being_a_setup_fault(self):
-        outputs = {
-            "unittest": "FAIL: test_x (m.T)\nCommand not found: uv\n",
-            "pytest": (
-                "FAILED t.py::x - boom\n"
-                "Failed to start transient scope unit: Unit run-p1-i2.scope was already loaded.\n"
-            ),
-        }
-        for name, output in outputs.items():
-            with self.subTest(name):
-                self.assertFalse(
-                    check_output.is_setup_fault(1, output, self.repo, include_missing_modules=False),
-                    f"{name}: a failing-test line means the run started",
-                )
-
-    def test_a_runner_that_cannot_start_the_program_is_a_setup_fault(self):
-        outputs = {
-            "uv": "error: Failed to spawn: `pytest`\n  Caused by: No such file or directory (os error 2)",
-            "poetry": "Command not found: pytest",
-            "pipenv": "Error: the command pytest could not be found within PATH or Pipfile's [scripts].",
-            "systemd-run": (
-                "Failed to start transient scope unit: Unit run-p123-i456.scope was already loaded or has "
-                "a fragment file."
-            ),
-        }
-        for case, output in outputs.items():
-            with self.subTest(case=case):
-                self.assertTrue(check_output.is_setup_fault(2, output, self.repo))
-
-    def test_a_missing_package_manifest_is_a_setup_fault(self):
-        outputs = {
-            "pnpm": "ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND  No package.json (or package.yaml) was found in /repo.",
-            "npm": "npm error enoent Could not read package.json: Error: ENOENT: no such file or directory, "
-            "open '/repo/package.json'",
-            "yarn": 'error Couldn\'t find a package.json file in "/repo"',
-        }
-        for case, output in outputs.items():
-            with self.subTest(case=case):
-                self.assertTrue(check_output.is_setup_fault(1, output, self.repo))
-
-    def test_a_package_manager_version_mismatch_is_a_setup_fault_with_or_without_missing_modules(self):
-        outputs = {
-            "pnpm pm": "ERR_PNPM_BAD_PM_VERSION  This project is configured to use v9 of pnpm. Your v8 is installed",
-            "pnpm engine": "ERR_PNPM_UNSUPPORTED_ENGINE  Unsupported environment (bad pnpm and/or Node.js version)",
-            "npm ERR!": "npm ERR! code EBADENGINE\nnpm ERR! engine Unsupported engine",
-            "npm error": "npm error code EBADENGINE\nnpm error engine Unsupported engine",
-            "corepack": "Usage Error: This project is configured to use yarn@4.1.0 because of packageManager",
-            "yarn": 'error eslint@9: The engine "node" is incompatible with this module. Expected version ">=20".',
-        }
-        for case, output in outputs.items():
-            for include_missing_modules in (True, False):
-                with self.subTest(case=case, include_missing_modules=include_missing_modules):
-                    self.assertTrue(
-                        check_output.is_setup_fault(
-                            1, output, self.repo, include_missing_modules=include_missing_modules
-                        )
-                    )
-
-    def test_a_run_that_found_no_test_is_a_setup_fault_unless_a_test_failed(self):
-        self.assertTrue(check_output.is_setup_fault(5, "collected 0 items", self.repo))
-        self.assertFalse(
-            check_output.is_setup_fault(1, "No tests found, exiting with code 1\nFAIL: test_x (app.tests.T)", self.repo)
-        )
-        self.assertFalse(check_output.is_setup_fault(1, "ImproperlyConfigured: settings are not configured", self.repo))
-
-    def test_a_no_tests_line_is_a_setup_fault_only_when_it_is_the_reason_for_the_non_zero_exit(self):
-        rows = [
-            ("No tests found, exiting with code 0\nerror TS2322: type mismatch", False),
-            ("No test files found, exiting with code 0\nerror TS2322: type mismatch", False),
-            ("No tests found, exiting with code 1", True),
-            ("No test files found, exiting with code 1", True),
-            ("NO TESTS RAN", True),
-            ("no tests ran in 0.01s", True),
-        ]
-        for output, is_fault in rows:
-            with self.subTest(output=output):
-                self.assertEqual(is_fault, check_output.is_setup_fault(1, output, self.repo))
-
-    def test_a_failed_test_that_names_a_missing_package_json_is_not_a_setup_fault(self):
-        output = "Tests: 3 failed\nENOENT: no such file or directory, open '/tmp/fixture/package.json'"
-        self.assertFalse(check_output.is_setup_fault(1, output, self.repo))
-
-    def test_a_collection_error_that_names_a_module_from_outside_the_repo_is_a_setup_fault(self):
-        output = "ERROR collecting tests/test_a.py\nModuleNotFoundError: No module named 'requests'"
-        self.assertTrue(check_output.is_setup_fault(2, output, self.repo))
-
-    def test_a_missing_module_named_after_a_subfolder_package_is_a_setup_fault(self):
-        (self.repo / "backend/app").mkdir(parents=True)
-        output = "ERROR collecting tests/test_a.py\nModuleNotFoundError: No module named 'app'"
-        self.assertTrue(check_output.is_setup_fault(2, output, self.repo))
-
-    def test_failing_test_lines_name_each_cargo_and_nextest_failure_and_its_panic_line(self):
-        output = "\n".join(
-            [
-                "     Running tests/worker.rs (target/debug/deps/worker-1f2e)",
-                "test worker_drains_the_queue ... ok",
-                "       FAIL [  30.645s] (1890/1890) ledger::worker worker_exits_after_three_cache_busy_passes",
-                "    test worker_exits_after_three_cache_busy_passes ... FAILED",
-                "    thread 'worker_exits_after_three_cache_busy_passes' (2641884) panicked at tests/worker.rs:936:5:",
-                "    assertion `left == right` failed: the worker kept running",
-                "      left: 4",
-                "     right: 3",
-                "    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
-                "",
-                "test result: FAILED. 1889 passed; 1 failed; 0 ignored",
-            ]
-        )
-
-        expected = [
-            "FAIL [  30.645s] (1890/1890) ledger::worker worker_exits_after_three_cache_busy_passes",
-            "test worker_exits_after_three_cache_busy_passes ... FAILED",
-            "thread 'worker_exits_after_three_cache_busy_passes' (2641884) panicked at tests/worker.rs:936:5:",
-        ]
-        self.assertEqual(expected, check_output.failing_test_lines(output))
-
-    def test_a_panic_line_with_no_thread_id_is_a_failing_test_line(self):
-        output = (
-            "thread 'tests::x_total' panicked at src/lib.rs:8:9:\n"
-            "assertion `left == right` failed\n  left: 3\n right: 4"
-        )
-
-        self.assertEqual(
-            ["thread 'tests::x_total' panicked at src/lib.rs:8:9:"], check_output.failing_test_lines(output)
-        )
-
-    def test_failing_test_lines_cover_pytest_unittest_vitest_and_jest_and_repeat_nothing(self):
-        output = "\n".join(
-            [
-                "FAILED tests/test_a.py::test_one - assert 1 == 2",
-                "ERROR tests/test_b.py - ImportError",
-                "FAIL: test_x (app.tests.T)",
-                "ERROR: test_y (app.tests.T)",
-                " FAIL  src/a.test.ts > suite > case",
-                f"   {CROSS} case 2",
-                "FAILED tests/test_a.py::test_one - assert 1 == 2",
-                "plain line",
-            ]
-        )
-
-        expected = [
-            "FAILED tests/test_a.py::test_one - assert 1 == 2",
-            "ERROR tests/test_b.py - ImportError",
-            "FAIL: test_x (app.tests.T)",
-            "ERROR: test_y (app.tests.T)",
-            "FAIL  src/a.test.ts > suite > case",
-            f"{CROSS} case 2",
-        ]
-        self.assertEqual(expected, check_output.failing_test_lines(output))
-
-    def test_logger_lines_beside_a_real_failure_are_not_failing_tests(self):
-        output = "\n".join(
-            [
-                "ERROR django.request Internal Server Error: /api/export",
-                "ERROR: some message from a logger",
-                "ERROR something went wrong",
-                "FAIL: test_x (a.B)",
-                "FAILED tests/x.py::t - assert 1 == 2",
-                "FAILED tests/y.py - collection error",
-                "ERROR tests/z.py - ImportError",
-                "ERROR: tests.test_broken (unittest.loader._FailedTest.tests.test_broken)",
-                "ERROR: test_x (app.tests.T.test_x) (i=1)",
-                "ERROR tests/test_a.py::test_b[param one] - x",
-                "ERROR tests/x.py::T::t[x y]",
-                "ERROR tests/a.py::t[a][b]",
-            ]
-        )
-
-        expected = [
-            "FAIL: test_x (a.B)",
-            "FAILED tests/x.py::t - assert 1 == 2",
-            "FAILED tests/y.py - collection error",
-            "ERROR tests/z.py - ImportError",
-            "ERROR: tests.test_broken (unittest.loader._FailedTest.tests.test_broken)",
-            "ERROR: test_x (app.tests.T.test_x) (i=1)",
-            "ERROR tests/test_a.py::test_b[param one] - x",
-            "ERROR tests/x.py::T::t[x y]",
-            "ERROR tests/a.py::t[a][b]",
-        ]
-        self.assertEqual(expected, check_output.failing_test_lines(output))
-
-    def test_the_failing_test_lines_are_capped_and_sit_above_a_tail_that_lacks_them(self):
-        output = "\n".join(f"FAILED tests/test_a.py::test_{number}" for number in range(30)) + "\n" + "x\n" * 50
-        tail = "x\n" * 5
-
-        report = check_output.tail_with_failing_tests(output, tail)
-
-        self.assertTrue(report.startswith("Failing tests:\nFAILED tests/test_a.py::test_0\n"))
-        self.assertEqual(20, report.count("FAILED "))
-        self.assertTrue(report.endswith(tail))
-
-    def test_unittest_final_result_line_is_not_a_failing_test(self):
-        output = "\n".join(
-            [
-                "FAIL: test_totals (orders.tests.OrderTest)",
-                "-" * 70,
-                "Traceback (most recent call last):",
-                '  File "orders/tests.py", line 9, in test_totals',
-                "    self.assertEqual(1, 2)",
-                "AssertionError: 1 != 2",
-                "",
-                "Ran 2 tests in 0.001s",
-                "",
-                "FAILED (failures=1)",
-            ]
-        )
-
-        self.assertEqual(["FAIL: test_totals (orders.tests.OrderTest)"], check_output.failing_test_lines(output))
-
-    def test_a_tail_that_holds_the_failing_tests_is_left_as_it_is(self):
-        output = "noise\nFAIL: test_x (app.tests.T)\n"
-
-        self.assertEqual(output, check_output.tail_with_failing_tests(output, output))
-
-    def test_a_coloured_failing_line_is_a_failing_test_line(self):
-        output = "\x1b[31mFAIL: test_x\x1b[0m\nAssertionError: boom\n"
-
-        self.assertEqual(["FAIL: test_x"], check_output.failing_test_lines(output))
-
-    def test_the_tail_of_a_coloured_run_gets_the_failing_line_above_it(self):
-        output = "\x1b[31mFAIL: test_x\x1b[0m\nfiller\n"
-
-        quoted = check_output.tail_with_failing_tests(output, "filler\n")
-
-        self.assertTrue(quoted.startswith(check_output.FAILING_TESTS_HEADER + "FAIL: test_x\n"), quoted)
-
-    def test_a_tail_that_holds_a_coloured_failing_line_gets_no_header(self):
-        tail = "\x1b[31mFAIL: test_x\x1b[0m\n"
-
-        quoted = check_output.tail_with_failing_tests(tail, tail)
-
-        self.assertEqual(tail, quoted)
-        self.assertNotIn(check_output.FAILING_TESTS_HEADER, quoted)
-
-    def test_a_coloured_cannot_start_line_is_found(self):
-        output = "\x1b[31mCommand not found: uv\x1b[0m\n"
-
-        self.assertEqual("Command not found: uv", check_output.cannot_start_line(1, output))
-
-    def test_a_coloured_failed_count_keeps_a_no_tests_line_from_reading_as_a_setup_fault(self):
-        output = "\x1b[1m3\x1b[22m failed\nno tests ran\n"
-
-        self.assertFalse(check_output.is_setup_fault(1, output, "/nonexistent"))
-
-    def test_a_coloured_failed_count_keeps_a_settings_error_from_reading_as_a_settings_fault(self):
-        output = "ImproperlyConfigured: x\n\x1b[1m2\x1b[22m failed\n"
-
-        self.assertFalse(check_output.is_django_settings_fault("pytest", output, []))
-
-    def test_a_coloured_missing_path_line_stops_the_check(self):
-        line = "\x1b[31mfatal: ambiguous argument 'x': unknown revision or path not in the working tree\x1b[0m"
-
-        self.assertTrue(check_output.stopped_on_missing_path(line + "\n"))
-        self.assertEqual(
-            ("fatal: ambiguous argument 'x': unknown revision or path not in the working tree", "x"),
-            check_output.missing_path([line]),
-        )
-
-    def test_a_macos_framework_python_missing_script_line_stops_the_check(self):
-        line = (
-            "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: "
-            "can't open file '/x/missing/manage.py': [Errno 2] No such file or directory"
-        )
-
-        self.assertEqual((line, "/x/missing/manage.py"), check_output.missing_path([line]))
-
-    def test_failing_step_lines_returns_plain_lines_for_coloured_failures(self):
-        log_lines = [
-            "\x1b[31mFAIL: test_x\x1b[0m",
-            "\x1b[1m\x1b[91mE501\x1b[0m line too long",
-            "  \x1b[34m--> a.py:1:2\x1b[0m",
-            "\x1b[31mFAILED: lint x\x1b[0m",
-        ]
-
-        self.assertEqual(
-            ["FAIL: test_x", "E501 line too long", "  --> a.py:1:2", "FAILED: lint x"],
-            full_check.failing_step_lines(log_lines),
-        )
-
-    def test_a_coloured_no_tests_ran_line_fails_a_django_run_that_exited_zero(self):
-        coder_gate = load_coder_gate()
-        command = "printf '\\033[1mNO TESTS RAN\\033[0m\\n'; : manage.py test app"
-
-        with tempfile.TemporaryDirectory() as tmp:
-            run = coder_gate.run_commands({"repoRoot": tmp, "commands": [command]})
-
-        self.assertEqual(len(run.failures), 1)
-        self.assertEqual(run.failures[0].outcome, "exit 0")
-        self.assertIn("NO TESTS RAN", run.failures[0].output)
-
-
-VITEST_ENV_GUARD = (
-    "Error: Refusing to run the test suite — the environment does not look disposable:\n"
-    "  - DATABASE_URL is not set\n\n"
-    " Test Files  1 failed (1)\n      Tests  no tests\n"
+    ("logs phrase", "pytest tests/", 0, "no tests ran\n===== 3 passed in 0.10s =====", NT, FU, "setup-fault"),
+    ("jest passNo", "npx jest --passWithNoTests", 0, "No tests found, exiting with code 0", NT, FU, "setup-fault"),
+    ("jest 0 total", "npm test", 0, "Test Suites: 0 total\nTests:       0 total\n", NT, FU, "setup-fault"),
+    ("non-test log", "cat ci.log", 0, "no tests ran\n===== 3 passed in 0.10s =====", P, FP, "pass"),
+    ("filtered fail", "pytest tests/ -k totals", 0, "===== 1 failed in 0.10s =====", FZ, FFZ, "failed"),
+    ("cat fail", "cat run.log", 0, "1 failed, 2 passed in 0.1s", FZ, FFZ, "failed"),
+    ("bash fail", "bash tests/run.sh", 0, "1 failed, 2 passed in 0.1s", FZ, FFZ, "failed"),
+    ("negated fail", "! pytest new_test.py", 0, "1 failed, 2 passed in 0.1s", FZ, FFZ, "failed"),
+    ("negated filt", "! pytest t.py::test_new", 0, "1 failed in 0.10s", FZ, FFZ, "failed"),
+    ("tail fail", "tail -5 run.log", 0, "1 failed, 2 passed in 0.1s", FZ, FFZ, "failed"),
+    ("tail -n fail", "tail -n 50 run.log", 0, "1 failed, 2 passed in 0.1s", FZ, FFZ, "failed"),
+    ("unreadable", "npm test; ls *(.)", 0, "no tests ran", NT, FU, "setup-fault"),
+    ("timeout", "pytest tests/", None, "", NR, FTO, "timeout"),
 )
-PRISMA_UNSET = "error: Environment variable not found: DATABASE_URL.\n"
-DJANGO_REFUSED = (
-    'django.db.utils.OperationalError: connection to server at "127.0.0.1", port 5432 failed: Connection refused\n'
-)
-SH_TSC_MISSING = "sh: line 1: tsc: command not found\n"
+COARSE_OUTCOME = {P: PASS, F: NOT_PASS, FZ: NOT_PASS, NT: NOT_PASS, NR: NOT_RUN}
 
-
-class EnvironmentGapTest(unittest.TestCase):
-    def test_a_failed_run_with_no_runner_summary_names_its_environment_gap_line(self):
-        rows = [
-            ("vitest env guard", VITEST_ENV_GUARD, "- DATABASE_URL is not set"),
-            ("prisma unset variable", PRISMA_UNSET, "error: Environment variable not found: DATABASE_URL."),
-            ("django refused connection", DJANGO_REFUSED, DJANGO_REFUSED.strip()),
-            (
-                "node refused connection",
-                "Error: connect ECONNREFUSED 127.0.0.1:5432\n",
-                "Error: connect ECONNREFUSED 127.0.0.1:5432",
-            ),
-            (
-                "prisma unreachable",
-                "Can't reach database server at `localhost:5432`\n",
-                "Can't reach database server at `localhost:5432`",
-            ),
-        ]
-        for name, output, expected in rows:
-            with self.subTest(name):
-                self.assertEqual(expected, check_output.environment_gap_line(1, output))
-
-    def test_a_code_frame_that_quotes_an_unset_phrase_is_no_environment_gap(self):
-        ruff_frame = '4 |     raise RuntimeError("DATABASE_URL is not set; ...")\n'
-        self.assertIsNone(check_output.environment_gap_line(1, ruff_frame))
-
-    def test_a_run_with_a_runner_summary_or_exit_zero_has_no_environment_gap(self):
-        ran_tests = "  - DATABASE_URL is not set\n Tests  2 failed | 3 passed (5)\n"
-        self.assertIsNone(check_output.environment_gap_line(1, ran_tests))
-        self.assertIsNone(check_output.environment_gap_line(0, PRISMA_UNSET))
-
-    def test_a_not_found_line_from_sh_names_the_missing_program(self):
-        self.assertEqual("tsc", check_output.missing_tool(127, SH_TSC_MISSING))
-
-
-class CheckVerdictTest(unittest.TestCase):
-    """check_verdict and the three pass rules that call it read every row the same way."""
-
-    def test_a_negated_filtered_run_that_matched_no_test_passes_the_verdict_but_reads_red_for_a_criterion(self):
-        # full_check reads no passed summary as unverified, so this row stays out of VERDICT_ROWS.
-        command = "! pytest t.py -k nothing"
-        output = "===== 42 deselected in 0.20s ====="
-
-        self.assertEqual(check_output.PASSED, check_output.check_verdict(command, 0, output))
-        self.assertEqual("RED", criteria_verdict.judge_item(command, f"`{command}` exits 0", 0, output).outcome)
-
-    def test_a_search_that_names_a_runner_is_not_read_for_no_tests_ran(self):
-        # criteria_verdict bans an exit-0 search, so this command stays out of VERDICT_ROWS.
-        verdict = check_output.check_verdict("rg -t py pytest scripts/", 0, "no tests ran")
-
-        self.assertEqual(check_output.PASSED, verdict)
-
-    def test_a_coloured_jest_zero_total_summary_reads_as_no_tests_ran(self):
-        output = "\x1b[1mTest Suites:\x1b[22m 0 total\n\x1b[1mTests:\x1b[22m       0 total\n"
-
-        self.assertEqual(check_output.NO_TESTS_RAN, check_output.check_verdict("npm test", 0, output))
-
-    def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.repo = pathlib.Path(scratch.name)
-        self.log = self.repo / "check.log"
-        self.coder_gate = load_coder_gate()
-
-    def full_check_outcome(self, command, code, output):
-        def fake_check_command(_repo, _command, log, _timeout, _env, _on_start):
-            pathlib.Path(log).write_text(output)
-            return code
-
-        with mock.patch.object(full_check, "run_check_command", fake_check_command):
-            result, _tail, _details = full_check.run(self.repo, command, self.log, 60, receipt=False)
-
-        if result == full_check.PASSED:
-            return PASS, result
-        if result == full_check.NOT_RUN_TIMEOUT:
-            return NOT_RUN, result
-        return NOT_PASS, result
-
-    def coder_gate_outcome(self, command, code, output):
-        with mock.patch.object(script_utils, "run_process", return_value=(code, output, "")):
-            failures, _skipped, timed_out, _not_started = self.coder_gate.run_commands(
-                {"repoRoot": str(self.repo), "commands": [command]}
-            )
-
-        with mock.patch.object(self.coder_gate, "changed_files", return_value=[]):
-            real_failures, setup_faults, command_errors = self.coder_gate.sort_failures(failures, str(self.repo))
-
-        gate_result = self.coder_gate.gate_outcome(real_failures, command_errors, setup_faults, timed_out)
-        if timed_out:
-            return NOT_RUN, gate_result, failures
-        return (NOT_PASS if failures else PASS), gate_result, failures
-
-    def criteria_outcome(self, command, code, output):
-        verdict = criteria_verdict.judge_item(command, f"`{command}` exits 0", code, output)
-        return (PASS if verdict.outcome == "GREEN" else NOT_PASS), verdict
-
-    def test_check_verdict_and_every_pass_rule_agree_on_each_command_and_output(self):
-        for name, command, code, output, verdict, full_check_result, gate_result in VERDICT_ROWS:
-            with self.subTest(name):
-                expected = COARSE_OUTCOME[verdict]
-
-                self.assertEqual(verdict, check_output.check_verdict(command, code, output))
-                full_check_outcome, result = self.full_check_outcome(command, code, output)
-                self.assertEqual(expected, full_check_outcome)
-                if full_check_result is not None:
-                    self.assertEqual(full_check_result, result)
-                gate_coarse, gate_actual, gate_failures = self.coder_gate_outcome(command, code, output)
-                self.assertEqual(expected, gate_coarse)
-                self.assertEqual(gate_result, gate_actual)
-                if verdict == check_output.FAILED_EXIT_ZERO:
-                    self.assertIn(check_output.SUMMARY_FAILURE_NOTE, gate_failures[0][2])
-                    self.assertIn(check_output.SUMMARY_FAILURE_NOTE, self.coder_gate.denial(gate_failures))
-                if verdict == check_output.NO_TESTS_RAN:
-                    self.assertIn(check_output.NO_TEST_MATCHED_NOTE, gate_failures[0][2])
-                    self.assertIn(check_output.NO_TEST_MATCHED_NOTE, self.coder_gate.denial(gate_failures))
-                # A timeout reaches the plan-criteria rule as exit code 124, never as None.
-                if code is None:
-                    continue
-
-                criteria_result, item = self.criteria_outcome(command, code, output)
-                self.assertEqual(expected, criteria_result)
-                if verdict == check_output.NO_TESTS_RAN:
-                    self.assertEqual(NO_TESTS_RAN_FLAG, item.flag)
-                    self.assertIn(criteria_verdict.NO_TEST_MATCHED_NOTE, item.output)
-                if verdict == check_output.FAILED_EXIT_ZERO:
-                    self.assertIsNone(item.flag)
-                    self.assertIn(criteria_verdict.SUMMARY_FAILURE_NOTE, item.output)
-
-
-# (command, runs tests, runner families, is a check, command_check_scope). One row per kind of command the former
-# deciders judged by their own tables.
-COMMAND_ROWS = [
+COMMAND_ROWS = (
     ("pytest", True, {"python"}, True, "whole"),
     ("vitest", True, {"js"}, True, "whole"),
     ("jest", True, {"js"}, True, "whole"),
@@ -700,7 +134,407 @@ COMMAND_ROWS = [
     ("just test", True, set(), True, "none"),
     ("deno test", True, set(), True, "none"),
     ("pnpm --filter api test", True, {"js"}, True, "none"),
-]
+)
+
+NOT_RUNS_TESTS = (
+    "git grep -n test -- src\nruff check tests/\ntest -f out.txt\nnpm run lint\ncd tests && ls\nruff check test\n"
+    "npx eslint test\nmypy test-utils\nnpm install test-x\nnpm i test-utils\npnpm add test-helpers\n"
+    "npm -D install test-x\n[ -f pytest ]"
+)
+RUNS_TESTS = (
+    "npm run test:unit\ngo test ./pkg/...\nFOO=1 vitest run a.test.ts\nnpx mocha a.js\nnpm run typecheck && npm test\n"
+    "cd pkg && npm test\n(cd pkg && pytest)\na&&pytest\npipenv run python backend/manage.py test app.tests\n"
+    "make test-consistency ARGS=a.test.ts\npnpm --filter api test\nmake install test\nmake update test\n"
+    "just install test\npnpm --filter add test\npython -m unittest tests.test_a\nuv run python3 -m unittest discover\n"
+    "python3 tests/parallel_tests.py test_a.py\npython3 tests/parallel_tests.py\n"
+    "nice -n 19 env CARGO_BUILD_JOBS=4 cargo nextest run --lib -E 'test(widget_sorts)'"
+)
+QUOTES_SUMMARY = (
+    "cat a.log\ncd tests && ls\n! pytest x\nFOO=1 cat a.log\ntail -5 run.log\nhead run.log\nsed -n 1p run.log\n"
+    "cat run.log | tail\nless run.log\nsort run.log | uniq\nawk 1 run.log\nwc -l run.log\nexport FOO=1; rg x\n"
+    "[ -f run.log ] && cat run.log\nunset FOO; ls"
+)
+PRINTS_SUMMARY = 'bash tests/run.sh\ncd pkg && bash tests/run.sh\ncat a.log; pytest\ncat "a\npytest x | tail -5'
+CHECKS = (
+    "python3 -m pytest\nuv run pytest\ntime npx vitest run\nenv A=1 cargo +nightly clippy\ncargo nextest run\n"
+    "bundle exec rspec\npnpm exec jest\nnpm run test:unit\nyarn lint\nmake typecheck\ngo vet ./...\n"
+    "./node_modules/.bin/jest\nruff format --check\nbats\nbats tests/a.bats\npyright\npyright src\nmocha\njust test\n"
+    "yarn jest\npnpm vitest\ndocker exec c pytest\nnpm exec jest\nbun x vitest\nvim pytest\npython -c jest\n"
+    "yarn test list\nbun test add\npnpm test update\nnpm test list\nnpm test update\nbun test list\npnpm test add\n"
+    "yarn test info\nyarn exec tsc\nyarn exec eslint"
+)
+NOT_CHECKS = (
+    "git status\ncargo fmt\nnpm install\nmake deploy\ncargo build\nls tests\nnpm install jest\nnpm i -D vitest\n"
+    "pip install pytest\nuv add pytest\nwhich pytest\npython -m pip install pytest\npython3 -m pip show pytest\n"
+    "uv pip install pytest\ncargo install nextest\nnpm i test-utils\nnpm install -D jest\ncommand -v pytest\n"
+    "pip show pytest\npip3 install pytest\nyarn add test-utils\npnpm add test-helpers\nnpm uninstall test-x\n"
+    "cargo add nextest\nnpm ls jest\nnpm ci jest\npipx install pytest\npip download pytest\nbrew install jest\n"
+    "apt install pytest\npnpm --filter api add jest\nnpm --prefix x install jest\npnpm -w add jest\n"
+    "npm -w api install jest\nnpm -D install test-x\npnpm -F api add jest\npnpm --dir x add jest\n"
+    "apt-get install pytest\ndnf install pytest\nyum install pytest\napk add pytest\nnpm upgrade jest\n"
+    "npm search jest\nyarn upgrade test-x\nnpm up jest\nnpm un jest\nnpm why jest\nnpm outdated jest\n"
+    'yarn global add jest\nyarn workspace api add jest\npytest "a'
+)
+CARGO_NAMED = (
+    "cargo test --lib\ncargo test --doc\ncargo test --test integration\ncargo test --bin=app\n"
+    "cargo test --example demo\ncargo test --bench parse\ncargo test empty_input\n"
+    "cargo test --release --features a empty_input\ncargo +nightly test empty_input\ncargo test -p core empty_input"
+)
+CARGO_FULL = (
+    "cargo test\ncargo test -p core\ncargo test --package=core\ncargo test --workspace\n"
+    "cargo test --all-targets empty_input\ncargo test --workspace --lib\ncargo test --tests\ncargo test --exclude x\n"
+    "cargo test -- empty_input\ncargo test -- --ignored\ncargo test --features a --color always\n"
+    "cargo test --retries 2\ncargo test --test-threads 4\ncargo nextest run empty_input\npytest tests/a.py"
+)
+
+VITEST_ENV_GUARD = (
+    "Error: Refusing to run the test suite — the environment does not look disposable:\n"
+    "  - DATABASE_URL is not set\n\n Test Files  1 failed (1)\n      Tests  no tests\n"
+)
+PRISMA_UNSET = "error: Environment variable not found: DATABASE_URL.\n"
+DJANGO_REFUSED = (
+    'django.db.utils.OperationalError: connection to server at "127.0.0.1", port 5432 failed: Connection refused\n'
+)
+
+
+def load_coder_gate():
+    spec = importlib.util.spec_from_file_location("coder_gate_for_verdict", toolkit_paths.CODE_DIR / "coder_gate.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class CheckOutputTest(unittest.TestCase):
+    def setUp(self):
+        temp_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_directory.cleanup)
+        self.repo = pathlib.Path(temp_directory.name)
+
+    def test_setup_fault_classification(self):
+        not_faults_no_missing = (
+            "FAIL: test_nested (test_memory_cap_scope.NestedCappedRunTest.test_nested)\n"
+            "AssertionError: 0 != 1 : Failed to start transient scope unit: Unit run-p1-i2.scope was already "
+            "loaded or has a fragment file.\n"
+            "Failed to start transient scope unit: Unit run-p1-i2.scope was already loaded.\n"
+            "Ran 19 tests in 2.1s\n\nFAILED (failures=1)\n",
+            "FAIL: test_x (m.T)\nCommand not found: uv\n",
+            "FAILED t.py::x - boom\nFailed to start transient scope unit: Unit run-p1-i2.scope was already loaded.\n",
+        )
+        for output in not_faults_no_missing:
+            with self.subTest(output=output[:35]):
+                self.assertFalse(check_output.is_setup_fault(1, output, self.repo, include_missing_modules=False))
+        cannot_start = (
+            "error: Failed to spawn: `pytest`\n  Caused by: No such file or directory (os error 2)",
+            "Command not found: pytest",
+            "Error: the command pytest could not be found within PATH or Pipfile's [scripts].",
+            "Failed to start transient scope unit: Unit run-p123-i456.scope was already loaded or has a fragment file.",
+        )
+        for output in cannot_start:
+            with self.subTest(cannot_start=output[:30]):
+                self.assertTrue(check_output.is_setup_fault(2, output, self.repo))
+        manifest_faults = (
+            "ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND  No package.json (or package.yaml) was found in /repo.",
+            "npm error enoent Could not read package.json: Error: ENOENT: no such file or directory, "
+            "open '/repo/package.json'",
+            'error Couldn\'t find a package.json file in "/repo"',
+        )
+        for output in manifest_faults:
+            with self.subTest(manifest=output[:30]):
+                self.assertTrue(check_output.is_setup_fault(1, output, self.repo))
+        pm_mismatches = (
+            "ERR_PNPM_BAD_PM_VERSION  This project is configured to use v9 of pnpm. Your v8 is installed",
+            "ERR_PNPM_UNSUPPORTED_ENGINE  Unsupported environment (bad pnpm and/or Node.js version)",
+            "npm ERR! code EBADENGINE\nnpm ERR! engine Unsupported engine",
+            "npm error code EBADENGINE\nnpm error engine Unsupported engine",
+            "Usage Error: This project is configured to use yarn@4.1.0 because of packageManager",
+            'error eslint@9: The engine "node" is incompatible with this module. Expected version ">=20".',
+        )
+        for output in pm_mismatches:
+            for include_missing_modules in (True, False):
+                with self.subTest(pm=output[:25], include_missing_modules=include_missing_modules):
+                    self.assertTrue(
+                        check_output.is_setup_fault(
+                            1, output, self.repo, include_missing_modules=include_missing_modules
+                        )
+                    )
+        rows = (
+            (5, "collected 0 items", True),
+            (1, "No tests found, exiting with code 1\nFAIL: test_x (app.tests.T)", False),
+            (1, "ImproperlyConfigured: settings are not configured", False),
+            (1, "No tests found, exiting with code 0\nerror TS2322: type mismatch", False),
+            (1, "No test files found, exiting with code 0\nerror TS2322: type mismatch", False),
+            (1, "No tests found, exiting with code 1", True),
+            (1, "No test files found, exiting with code 1", True),
+            (1, "NO TESTS RAN", True),
+            (1, "no tests ran in 0.01s", True),
+            (1, "Tests: 3 failed\nENOENT: no such file or directory, open '/tmp/fixture/package.json'", False),
+            (2, "ERROR collecting tests/test_a.py\nModuleNotFoundError: No module named 'requests'", True),
+        )
+        for code, output, is_fault in rows:
+            with self.subTest(output=output[:35]):
+                self.assertEqual(is_fault, check_output.is_setup_fault(code, output, self.repo))
+        (self.repo / "backend/app").mkdir(parents=True)
+        self.assertTrue(
+            check_output.is_setup_fault(
+                2, "ERROR collecting tests/test_a.py\nModuleNotFoundError: No module named 'app'", self.repo
+            )
+        )
+
+    def test_failing_test_lines_and_tail_formatting(self):
+        cargo_out = "\n".join(
+            (
+                "     Running tests/worker.rs (target/debug/deps/worker-1f2e)",
+                "test worker_drains_the_queue ... ok",
+                "       FAIL [  30.645s] (1890/1890) ledger::worker worker_exits_after_three_cache_busy_passes",
+                "    test worker_exits_after_three_cache_busy_passes ... FAILED",
+                "    thread 'worker_exits_after_three_cache_busy_passes' (2641884) panicked at tests/worker.rs:936:5:",
+                "    assertion `left == right` failed: the worker kept running",
+                "      left: 4\n     right: 3",
+                "    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+                "\ntest result: FAILED. 1889 passed; 1 failed; 0 ignored",
+            )
+        )
+        self.assertEqual(
+            [
+                "FAIL [  30.645s] (1890/1890) ledger::worker worker_exits_after_three_cache_busy_passes",
+                "test worker_exits_after_three_cache_busy_passes ... FAILED",
+                "thread 'worker_exits_after_three_cache_busy_passes' (2641884) panicked at tests/worker.rs:936:5:",
+            ],
+            check_output.failing_test_lines(cargo_out),
+        )
+        self.assertEqual(
+            ["thread 'tests::x_total' panicked at src/lib.rs:8:9:"],
+            check_output.failing_test_lines(
+                "thread 'tests::x_total' panicked at src/lib.rs:8:9:\n"
+                "assertion `left == right` failed\n  left: 3\n right: 4"
+            ),
+        )
+        multi = "\n".join(
+            (
+                "FAILED tests/test_a.py::test_one - assert 1 == 2",
+                "ERROR tests/test_b.py - ImportError",
+                "FAIL: test_x (app.tests.T)",
+                "ERROR: test_y (app.tests.T)",
+                " FAIL  src/a.test.ts > suite > case",
+                f"   {CROSS} case 2",
+                "FAILED tests/test_a.py::test_one - assert 1 == 2",
+                "plain line",
+            )
+        )
+        self.assertEqual(
+            [
+                "FAILED tests/test_a.py::test_one - assert 1 == 2",
+                "ERROR tests/test_b.py - ImportError",
+                "FAIL: test_x (app.tests.T)",
+                "ERROR: test_y (app.tests.T)",
+                "FAIL  src/a.test.ts > suite > case",
+                f"{CROSS} case 2",
+            ],
+            check_output.failing_test_lines(multi),
+        )
+        logger_lines = "\n".join(
+            (
+                "ERROR django.request Internal Server Error: /api/export",
+                "ERROR: some message from a logger",
+                "ERROR something went wrong",
+                "FAIL: test_x (a.B)",
+                "FAILED tests/x.py::t - assert 1 == 2",
+                "FAILED tests/y.py - collection error",
+                "ERROR tests/z.py - ImportError",
+                "ERROR: tests.test_broken (unittest.loader._FailedTest.tests.test_broken)",
+                "ERROR: test_x (app.tests.T.test_x) (i=1)",
+                "ERROR tests/test_a.py::test_b[param one] - x",
+                "ERROR tests/x.py::T::t[x y]",
+                "ERROR tests/a.py::t[a][b]",
+            )
+        )
+        self.assertEqual(
+            [
+                "FAIL: test_x (a.B)",
+                "FAILED tests/x.py::t - assert 1 == 2",
+                "FAILED tests/y.py - collection error",
+                "ERROR tests/z.py - ImportError",
+                "ERROR: tests.test_broken (unittest.loader._FailedTest.tests.test_broken)",
+                "ERROR: test_x (app.tests.T.test_x) (i=1)",
+                "ERROR tests/test_a.py::test_b[param one] - x",
+                "ERROR tests/x.py::T::t[x y]",
+                "ERROR tests/a.py::t[a][b]",
+            ],
+            check_output.failing_test_lines(logger_lines),
+        )
+        capped_out = "\n".join(f"FAILED tests/test_a.py::test_{n}" for n in range(30)) + "\n" + "x\n" * 50
+        tail = "x\n" * 5
+        report = check_output.tail_with_failing_tests(capped_out, tail)
+        self.assertTrue(report.startswith("Failing tests:\nFAILED tests/test_a.py::test_0\n"))
+        self.assertEqual(20, report.count("FAILED "))
+        self.assertTrue(report.endswith(tail))
+        unittest_out = (
+            "FAIL: test_totals (orders.tests.OrderTest)\n" + "-" * 70 + "\nTraceback (most recent call last):\n"
+            '  File "orders/tests.py", line 9, in test_totals\n    self.assertEqual(1, 2)\n'
+            "AssertionError: 1 != 2\n\nRan 2 tests in 0.001s\n\nFAILED (failures=1)"
+        )
+        self.assertEqual(["FAIL: test_totals (orders.tests.OrderTest)"], check_output.failing_test_lines(unittest_out))
+        already = "noise\nFAIL: test_x (app.tests.T)\n"
+        self.assertEqual(already, check_output.tail_with_failing_tests(already, already))
+
+    def test_ansi_coloured_output_and_missing_paths(self):
+        self.assertEqual(
+            ["FAIL: test_x"], check_output.failing_test_lines("\x1b[31mFAIL: test_x\x1b[0m\nAssertionError: boom\n")
+        )
+        quoted = check_output.tail_with_failing_tests("\x1b[31mFAIL: test_x\x1b[0m\nfiller\n", "filler\n")
+        self.assertTrue(quoted.startswith(check_output.FAILING_TESTS_HEADER + "FAIL: test_x\n"), quoted)
+        coloured_tail = "\x1b[31mFAIL: test_x\x1b[0m\n"
+        self.assertEqual(coloured_tail, check_output.tail_with_failing_tests(coloured_tail, coloured_tail))
+        self.assertNotIn(
+            check_output.FAILING_TESTS_HEADER, check_output.tail_with_failing_tests(coloured_tail, coloured_tail)
+        )
+        self.assertEqual(
+            "Command not found: uv", check_output.cannot_start_line(1, "\x1b[31mCommand not found: uv\x1b[0m\n")
+        )
+        self.assertFalse(check_output.is_setup_fault(1, "\x1b[1m3\x1b[22m failed\nno tests ran\n", "/nonexistent"))
+        self.assertFalse(
+            check_output.is_django_settings_fault("pytest", "ImproperlyConfigured: x\n\x1b[1m2\x1b[22m failed\n", [])
+        )
+        line = "\x1b[31mfatal: ambiguous argument 'x': unknown revision or path not in the working tree\x1b[0m"
+        self.assertTrue(check_output.stopped_on_missing_path(line + "\n"))
+        self.assertEqual(
+            ("fatal: ambiguous argument 'x': unknown revision or path not in the working tree", "x"),
+            check_output.missing_path([line]),
+        )
+        mac_line = (
+            "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: "
+            "can't open file '/x/missing/manage.py': [Errno 2] No such file or directory"
+        )
+        self.assertEqual((mac_line, "/x/missing/manage.py"), check_output.missing_path([mac_line]))
+        log_lines = [
+            "\x1b[31mFAIL: test_x\x1b[0m",
+            "\x1b[1m\x1b[91mE501\x1b[0m line too long",
+            "  \x1b[34m--> a.py:1:2\x1b[0m",
+            "\x1b[31mFAILED: lint x\x1b[0m",
+        ]
+        self.assertEqual(
+            ["FAIL: test_x", "E501 line too long", "  --> a.py:1:2", "FAILED: lint x"],
+            full_check.failing_step_lines(log_lines),
+        )
+        coder_gate = load_coder_gate()
+        with tempfile.TemporaryDirectory() as tmp:
+            run = coder_gate.run_commands(
+                {"repoRoot": tmp, "commands": ["printf '\\033[1mNO TESTS RAN\\033[0m\\n'; : manage.py test app"]}
+            )
+        self.assertEqual(len(run.failures), 1)
+        self.assertEqual(run.failures[0].outcome, "exit 0")
+        self.assertIn("NO TESTS RAN", run.failures[0].output)
+
+
+class EnvironmentGapTest(unittest.TestCase):
+    def test_environment_gap_and_sh_missing_tool(self):
+        rows = (
+            ("vitest env guard", VITEST_ENV_GUARD, "- DATABASE_URL is not set"),
+            ("prisma unset variable", PRISMA_UNSET, "error: Environment variable not found: DATABASE_URL."),
+            ("django refused connection", DJANGO_REFUSED, DJANGO_REFUSED.strip()),
+            (
+                "node refused",
+                "Error: connect ECONNREFUSED 127.0.0.1:5432\n",
+                "Error: connect ECONNREFUSED 127.0.0.1:5432",
+            ),
+            (
+                "prisma unreachable",
+                "Can't reach database server at `localhost:5432`\n",
+                "Can't reach database server at `localhost:5432`",
+            ),
+        )
+        for name, output, expected in rows:
+            with self.subTest(name):
+                self.assertEqual(expected, check_output.environment_gap_line(1, output))
+        self.assertIsNone(
+            check_output.environment_gap_line(1, '4 |     raise RuntimeError("DATABASE_URL is not set; ...")\n')
+        )
+        self.assertIsNone(
+            check_output.environment_gap_line(1, "  - DATABASE_URL is not set\n Tests  2 failed | 3 passed (5)\n")
+        )
+        self.assertIsNone(check_output.environment_gap_line(0, PRISMA_UNSET))
+        self.assertEqual("tsc", check_output.missing_tool(127, "sh: line 1: tsc: command not found\n"))
+
+
+class CheckVerdictTest(unittest.TestCase):
+    """check_verdict and the three pass rules that call it read every row the same way."""
+
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.repo = pathlib.Path(scratch.name)
+        self.log = self.repo / "check.log"
+        self.coder_gate = load_coder_gate()
+
+    def full_check_outcome(self, command, code, output):
+        def fake_check_command(_repo, _command, log, _timeout, _env, _on_start):
+            pathlib.Path(log).write_text(output)
+            return code
+
+        with mock.patch.object(full_check, "run_check_command", fake_check_command):
+            result, _tail, _details = full_check.run(self.repo, command, self.log, 60, receipt=False)
+        if result == full_check.PASSED:
+            return PASS, result
+        if result == full_check.NOT_RUN_TIMEOUT:
+            return NOT_RUN, result
+        return NOT_PASS, result
+
+    def coder_gate_outcome(self, command, code, output):
+        with mock.patch.object(script_utils, "run_process", return_value=(code, output, "")):
+            failures, _skipped, timed_out, _not_started = self.coder_gate.run_commands(
+                {"repoRoot": str(self.repo), "commands": [command]}
+            )
+        with mock.patch.object(self.coder_gate, "changed_files", return_value=[]):
+            real_failures, setup_faults, command_errors = self.coder_gate.sort_failures(failures, str(self.repo))
+        gate_result = self.coder_gate.gate_outcome(real_failures, command_errors, setup_faults, timed_out)
+        if timed_out:
+            return NOT_RUN, gate_result, failures
+        return (NOT_PASS if failures else PASS), gate_result, failures
+
+    def criteria_outcome(self, command, code, output):
+        verdict = criteria_verdict.judge_item(command, f"`{command}` exits 0", code, output)
+        return (PASS if verdict.outcome == "GREEN" else NOT_PASS), verdict
+
+    def test_verdict_edge_cases(self):
+        command, output = "! pytest t.py -k nothing", "===== 42 deselected in 0.20s ====="
+        self.assertEqual(P, check_output.check_verdict(command, 0, output))
+        self.assertEqual("RED", criteria_verdict.judge_item(command, f"`{command}` exits 0", 0, output).outcome)
+        self.assertEqual(P, check_output.check_verdict("rg -t py pytest scripts/", 0, "no tests ran"))
+        self.assertEqual(
+            NT,
+            check_output.check_verdict(
+                "npm test", 0, "\x1b[1mTest Suites:\x1b[22m 0 total\n\x1b[1mTests:\x1b[22m       0 total\n"
+            ),
+        )
+
+    def test_check_verdict_and_every_pass_rule_agree_on_each_command_and_output(self):
+        for name, command, code, output, verdict, full_check_result, gate_result in VERDICT_ROWS:
+            with self.subTest(name):
+                expected = COARSE_OUTCOME[verdict]
+                self.assertEqual(verdict, check_output.check_verdict(command, code, output))
+                full_check_outcome, result = self.full_check_outcome(command, code, output)
+                self.assertEqual(expected, full_check_outcome)
+                if full_check_result is not None:
+                    self.assertEqual(full_check_result, result)
+                gate_coarse, gate_actual, gate_failures = self.coder_gate_outcome(command, code, output)
+                self.assertEqual(expected, gate_coarse)
+                self.assertEqual(gate_result, gate_actual)
+                if verdict == FZ:
+                    self.assertIn(check_output.SUMMARY_FAILURE_NOTE, gate_failures[0][2])
+                    self.assertIn(check_output.SUMMARY_FAILURE_NOTE, self.coder_gate.denial(gate_failures))
+                if verdict == NT:
+                    self.assertIn(check_output.NO_TEST_MATCHED_NOTE, gate_failures[0][2])
+                    self.assertIn(check_output.NO_TEST_MATCHED_NOTE, self.coder_gate.denial(gate_failures))
+                if code is None:
+                    continue
+                criteria_result, item = self.criteria_outcome(command, code, output)
+                self.assertEqual(expected, criteria_result)
+                if verdict == NT:
+                    self.assertEqual(NO_TESTS_RAN_FLAG, item.flag)
+                    self.assertIn(criteria_verdict.NO_TEST_MATCHED_NOTE, item.output)
+                if verdict == FZ:
+                    self.assertIsNone(item.flag)
+                    self.assertIn(criteria_verdict.SUMMARY_FAILURE_NOTE, item.output)
 
 
 class CommandClassificationTest(unittest.TestCase):
@@ -718,7 +552,6 @@ class CommandClassificationTest(unittest.TestCase):
                 self.assertEqual(families, check_scope.runner_family(command))
                 self.assertEqual(is_check, check_scope.is_check(command))
                 self.assertEqual(scope, check_scope.command_check_scope(command, self.repo))
-
                 runs_whole = scope == "whole"
                 self.assertEqual(runs_whole, check_scope.runs_whole_check(command, self.repo))
                 self.assertEqual(
@@ -732,89 +565,25 @@ class CommandClassificationTest(unittest.TestCase):
                     check_output.prints_own_runner_summary(command),
                 )
 
-    def test_only_a_command_with_a_test_runner_step_runs_tests(self):
-        not_runs = (
-            "git grep -n test -- src",
-            "ruff check tests/",
-            "test -f out.txt",
-            "npm run lint",
-            "cd tests && ls",
-            "ruff check test",
-            "npx eslint test",
-            "mypy test-utils",
-            "npm install test-x",
-            "npm i test-utils",
-            "pnpm add test-helpers",
-            "npm -D install test-x",
-            "[ -f pytest ]",
-        )
-        runs = (
-            "npm run test:unit",
-            "go test ./pkg/...",
-            "FOO=1 vitest run a.test.ts",
-            "npx mocha a.js",
-            "npm run typecheck && npm test",
-            "cd pkg && npm test",
-            "(cd pkg && pytest)",
-            "a&&pytest",
-            "pipenv run python backend/manage.py test app.tests",
-            "make test-consistency ARGS=a.test.ts",
-            "pnpm --filter api test",
-            "make install test",
-            "make update test",
-            "just install test",
-            "pnpm --filter add test",
-            "python -m unittest tests.test_a",
-            "uv run python3 -m unittest discover",
-            "python3 tests/parallel_tests.py test_a.py",
-            "python3 tests/parallel_tests.py",
-            "nice -n 19 env CARGO_BUILD_JOBS=4 cargo nextest run --lib -E 'test(widget_sorts)'",
-        )
-        for command in not_runs + runs:
-            with self.subTest(command=command):
+    def test_runs_tests_repo_runner_scope_and_summary_printing(self):
+        runs = set(RUNS_TESTS.splitlines())
+        for command in NOT_RUNS_TESTS.splitlines() + RUNS_TESTS.splitlines():
+            with self.subTest(runs_tests=command):
                 self.assertEqual(command in runs, check_scope.runs_tests(command))
-
-    def test_the_repo_runner_script_is_targeted_with_a_file_name_and_whole_without_one(self):
-        cases = (
+        for command, scope in (
             ("python3 tests/parallel_tests.py test_a.py", "targeted"),
             ("python3 tests/parallel_tests.py test_a.py test_b.py", "targeted"),
             ("python3 tests/parallel_tests.py", "whole"),
-        )
-        for command, scope in cases:
-            with self.subTest(command=command):
+        ):
+            with self.subTest(scope=command):
                 self.assertEqual(scope, check_scope.command_check_scope(command, self.repo))
-
-    def test_only_a_command_with_a_step_that_can_print_a_summary_prints_its_own(self):
-        quotes = (
-            "cat a.log",
-            "cd tests && ls",
-            "! pytest x",
-            "FOO=1 cat a.log",
-            "tail -5 run.log",
-            "head run.log",
-            "sed -n 1p run.log",
-            "cat run.log | tail",
-            "less run.log",
-            "sort run.log | uniq",
-            "awk 1 run.log",
-            "wc -l run.log",
-            "export FOO=1; rg x",
-            "[ -f run.log ] && cat run.log",
-            "unset FOO; ls",
-        )
-        prints = (
-            "bash tests/run.sh",
-            "cd pkg && bash tests/run.sh",
-            "cat a.log; pytest",
-            'cat "a',
-            "pytest x | tail -5",
-        )
-        for command in quotes + prints:
-            with self.subTest(command=command):
+        prints = set(PRINTS_SUMMARY.splitlines())
+        for command in QUOTES_SUMMARY.splitlines() + PRINTS_SUMMARY.splitlines():
+            with self.subTest(prints=command):
                 self.assertEqual(command in prints, check_scope.prints_own_runner_summary(command))
 
-    def test_the_output_reader_asks_check_scope_whether_a_filtered_run_names_tests(self):
-        no_pass_output = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out"
+    def test_filtered_runs_cargo_clippy_checks_and_targets(self):
+        no_pass = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out"
         filtered = (
             "cargo test fault_codes",
             "cargo test -- fault_codes",
@@ -836,359 +605,166 @@ class CommandClassificationTest(unittest.TestCase):
             "cargo test > log",
             "cargo test --lib 2>&1",
             "cargo test -E x",
+            "cargo test -A warnings",
+            "cargo test -W unused",
+            "cargo test -D warnings",
+            "cargo test --test-threads 4",
         )
         for command in filtered:
             with self.subTest(filtered=command):
                 self.assertTrue(check_scope.names_test_filter(command))
-                self.assertTrue(test_run_output.matches_no_test(command, 0, no_pass_output))
+                self.assertTrue(test_run_output.matches_no_test(command, 0, no_pass))
         for command in whole:
             with self.subTest(whole=command):
                 self.assertFalse(check_scope.names_test_filter(command))
-                self.assertFalse(test_run_output.matches_no_test(command, 0, no_pass_output))
-
-    def test_the_value_of_each_cargo_flag_is_no_test_filter(self):
-        no_pass_output = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out"
-        flag_commands = {
-            "-A": "cargo test -A warnings",
-            "-W": "cargo test -W unused",
-            "-D": "cargo test -D warnings",
-            "--retries": "cargo test --retries 2",
-            "--test-threads": "cargo test --test-threads 4",
-        }
-        for flag, command in flag_commands.items():
-            with self.subTest(flag=flag):
-                self.assertFalse(check_scope.names_test_filter(command))
-                self.assertFalse(test_run_output.matches_no_test(command, 0, no_pass_output))
-
-    def test_a_cargo_test_in_a_quoted_string_of_another_step_runs_no_test(self):
-        command = 'echo "cargo test x"'
-
-        self.assertFalse(check_scope.runs_tests(command))
-        self.assertEqual("none", check_scope.command_check_scope(command, self.repo))
-        self.assertFalse(check_scope.runs_whole_check(command, self.repo))
-        self.assertFalse(check_scope.names_test_filter(command))
-
-    def test_runs_cargo_clippy_ignores_a_quoted_cargo_clippy_word(self):
-        quoted_commands = ["echo 'cargo clippy' && cargo test --test orders", "git grep -n 'cargo clippy' -- crate"]
-
-        for command in quoted_commands:
-            with self.subTest(command=command):
-                self.assertFalse(check_scope.runs_cargo_clippy(command))
-
-    def test_runs_cargo_clippy_sees_clippy_behind_wrappers_toolchains_and_global_flags(self):
-        commands = [
+                self.assertFalse(test_run_output.matches_no_test(command, 0, no_pass))
+        quoted = 'echo "cargo test x"'
+        self.assertFalse(check_scope.runs_tests(quoted))
+        self.assertEqual("none", check_scope.command_check_scope(quoted, self.repo))
+        self.assertFalse(check_scope.runs_whole_check(quoted, self.repo))
+        self.assertFalse(check_scope.names_test_filter(quoted))
+        for command in ("echo 'cargo clippy' && cargo test --test orders", "git grep -n 'cargo clippy' -- crate"):
+            self.assertFalse(check_scope.runs_cargo_clippy(command))
+        for command in (
             "cd crate && nice -n 19 cargo +nightly clippy --lib",
             "cargo --locked clippy --lib",
             "cargo --manifest-path crate/Cargo.toml clippy",
-        ]
-
-        for command in commands:
-            with self.subTest(command=command):
-                self.assertTrue(check_scope.runs_cargo_clippy(command))
-
-    def test_a_check_is_any_test_lint_typecheck_or_build_run_through_its_wrappers(self):
-        checks = (
-            "python3 -m pytest",
-            "uv run pytest",
-            "time npx vitest run",
-            "env A=1 cargo +nightly clippy",
-            "cargo nextest run",
-            "bundle exec rspec",
-            "pnpm exec jest",
-            "npm run test:unit",
-            "yarn lint",
-            "make typecheck",
-            "go vet ./...",
-            "./node_modules/.bin/jest",
-            "ruff format --check",
-            "bats",
-            "bats tests/a.bats",
-            "pyright",
-            "pyright src",
-            "mocha",
-            "just test",
-            "yarn jest",
-            "pnpm vitest",
-            "docker exec c pytest",
-            "npm exec jest",
-            "bun x vitest",
-            "vim pytest",
-            "python -c jest",
-            "yarn test list",
-            "bun test add",
-            "pnpm test update",
-            "npm test list",
-            "npm test update",
-            "bun test list",
-            "pnpm test add",
-            "yarn test info",
-            "yarn exec tsc",
-            "yarn exec eslint",
-        )
-        not_checks = (
-            "git status",
-            "cargo fmt",
-            "npm install",
-            "make deploy",
-            "cargo build",
-            "ls tests",
-            "npm install jest",
-            "npm i -D vitest",
-            "pip install pytest",
-            "uv add pytest",
-            "which pytest",
-            "python -m pip install pytest",
-            "python3 -m pip show pytest",
-            "uv pip install pytest",
-            "cargo install nextest",
-            "npm i test-utils",
-            "npm install -D jest",
-            "command -v pytest",
-            "pip show pytest",
-            "pip3 install pytest",
-            "yarn add test-utils",
-            "pnpm add test-helpers",
-            "npm uninstall test-x",
-            "cargo add nextest",
-            "npm ls jest",
-            "npm ci jest",
-            "pipx install pytest",
-            "pip download pytest",
-            "brew install jest",
-            "apt install pytest",
-            "pnpm --filter api add jest",
-            "npm --prefix x install jest",
-            "pnpm -w add jest",
-            "npm -w api install jest",
-            "npm -D install test-x",
-            "pnpm -F api add jest",
-            "pnpm --dir x add jest",
-            "apt-get install pytest",
-            "dnf install pytest",
-            "yum install pytest",
-            "apk add pytest",
-            "npm upgrade jest",
-            "npm search jest",
-            "yarn upgrade test-x",
-            "npm up jest",
-            "npm un jest",
-            "npm why jest",
-            "npm outdated jest",
-            "yarn global add jest",
-            "yarn workspace api add jest",
-            'pytest "a',
-        )
-        for command in checks:
+        ):
+            self.assertTrue(check_scope.runs_cargo_clippy(command))
+        for command in CHECKS.splitlines():
             with self.subTest(check=command):
                 self.assertTrue(check_scope.is_check(command))
-        for command in not_checks:
+        for command in NOT_CHECKS.splitlines():
             with self.subTest(not_check=command):
                 self.assertFalse(check_scope.is_check(command))
-
-    def test_a_cargo_test_names_a_target_only_by_a_test_target_or_a_name(self):
-        named = (
-            "cargo test --lib",
-            "cargo test --doc",
-            "cargo test --test integration",
-            "cargo test --bin=app",
-            "cargo test --example demo",
-            "cargo test --bench parse",
-            "cargo test empty_input",
-            "cargo test --release --features a empty_input",
-            "cargo +nightly test empty_input",
-            "cargo test -p core empty_input",
-        )
-        full = (
-            "cargo test",
-            "cargo test -p core",
-            "cargo test --package=core",
-            "cargo test --workspace",
-            "cargo test --all-targets empty_input",
-            "cargo test --workspace --lib",
-            "cargo test --tests",
-            "cargo test --exclude x",
-            "cargo test -- empty_input",
-            "cargo test -- --ignored",
-            "cargo test --features a --color always",
-            "cargo test --retries 2",
-            "cargo test --test-threads 4",
-            "cargo nextest run empty_input",
-            "pytest tests/a.py",
-        )
-        for command in named:
+        for command in CARGO_NAMED.splitlines():
             with self.subTest(named=command):
                 self.assertTrue(check_scope.names_cargo_test_target(command))
-        for command in full:
+        for command in CARGO_FULL.splitlines():
             with self.subTest(full=command):
                 self.assertFalse(check_scope.names_cargo_test_target(command))
 
 
 class CheckOutputMissingToolTest(unittest.TestCase):
-    def test_the_tool_a_shell_or_shim_could_not_find_is_named(self):
-        cases = [
+    def test_missing_tool_and_failed_without_result(self):
+        found = (
             ("bash", "bash: pipenv: command not found", "pipenv"),
             ("sh", "/bin/sh: line 1: uv: command not found", "uv"),
             ("dash", "sh: 1: poetry: not found", "poetry"),
             ("zsh", "zsh: command not found: pdm", "pdm"),
             ("pyenv", "pyenv: pipenv: command not found", "pipenv"),
-            ("after other output", "collecting\nbash: ruff: command not found\n", "ruff"),
-            ("ansi colored", "\x1b[31mbash: ruff: command not found\x1b[0m", "ruff"),
-        ]
-        for message, output, tool in cases:
-            with self.subTest(message):
+            ("after output", "collecting\nbash: ruff: command not found\n", "ruff"),
+            ("ansi", "\x1b[31mbash: ruff: command not found\x1b[0m", "ruff"),
+        )
+        for msg, output, tool in found:
+            with self.subTest(msg):
                 self.assertEqual(tool, check_output.missing_tool(127, output))
-
-    def test_output_that_names_no_missing_tool_gives_none(self):
-        cases = [
-            ("empty", ""),
-            ("bash with a line number", "bash: line 1: pipenv: command not found"),
-            ("dash with a script path", "sh: 1: ./scripts/foo.sh: not found"),
-            ("an absolute script path", "/bin/sh: 1: /opt/run/foo.sh: not found"),
-            ("a quoted assertion", "AssertionError: uv: command not found"),
-            ("a missing file", "bash: ./run.sh: No such file or directory"),
-            ("bash with a script path", "bash: ./scripts/foo.sh: command not found"),
-            ("a pyenv version fault", "pyenv: version `3.12.4' is not installed"),
-        ]
-        for message, output in cases:
-            with self.subTest(message):
+        none_cases = (
+            "",
+            "bash: line 1: pipenv: command not found",
+            "sh: 1: ./scripts/foo.sh: not found",
+            "/bin/sh: 1: /opt/run/foo.sh: not found",
+            "AssertionError: uv: command not found",
+            "bash: ./run.sh: No such file or directory",
+            "bash: ./scripts/foo.sh: command not found",
+            "pyenv: version `3.12.4' is not installed",
+        )
+        for output in none_cases:
+            with self.subTest(output=output):
                 self.assertIsNone(check_output.missing_tool(127, output))
-
-    def test_a_failed_run_without_a_result_is_one_that_printed_no_summary_and_never_ran(self):
-        cases = [
-            ("a summary is present", 1, "bash: ruff: command not found\n1 failed, 2 passed in 0.1s", False),
-            ("a missing tool with no summary", 127, "bash: ruff: command not found", True),
-            ("a setup fault with no summary", 5, "collected 0 items", True),
-            ("a plain failure with no summary", 1, "AssertionError: x != y", False),
-        ]
-        for message, code, output, wanted in cases:
-            with self.subTest(message):
-                self.assertEqual(wanted, check_output.failed_without_a_result(code, output, pathlib.Path(".")), message)
-
-    def test_a_missing_module_counts_as_outside_only_when_the_repo_does_not_hold_it(self):
+        for msg, code, output, wanted in (
+            ("summary present", 1, "bash: ruff: command not found\n1 failed, 2 passed in 0.1s", False),
+            ("missing tool", 127, "bash: ruff: command not found", True),
+            ("setup fault", 5, "collected 0 items", True),
+            ("plain failure", 1, "AssertionError: x != y", False),
+        ):
+            with self.subTest(msg):
+                self.assertEqual(wanted, check_output.failed_without_a_result(code, output, pathlib.Path(".")), msg)
         repo = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         (repo / "localpkg").mkdir()
-        cases = [
-            ("a module the repo holds", "localpkg.core", False),
-            ("a module the repo lacks", "absentpkg.core", True),
-        ]
-        for message, module, wanted in cases:
-            with self.subTest(message):
-                output = f"ModuleNotFoundError: No module named '{module}'"
-                self.assertEqual(wanted, check_output.failed_without_a_result(2, output, repo), message)
-
-    def test_a_missing_tool_line_names_no_tool_unless_the_exit_is_127(self):
+        for module, wanted in (("localpkg.core", False), ("absentpkg.core", True)):
+            self.assertEqual(
+                wanted,
+                check_output.failed_without_a_result(2, f"ModuleNotFoundError: No module named '{module}'", repo),
+            )
         self.assertIsNone(check_output.missing_tool(1, "bash: pipenv: command not found"))
         self.assertEqual(
             "pipenv not found on PATH", check_output.missing_tool_text(127, "bash: pipenv: command not found")
         )
         self.assertIsNone(check_output.missing_tool_text(1, "bash: pipenv: command not found"))
+        self.assertEqual(
+            "sh: 1: ./scripts/foo.sh: not found",
+            check_output.cannot_start_line(127, "sh: 1: ./scripts/foo.sh: not found"),
+        )
 
-    def test_a_dash_script_path_that_was_not_found_still_reads_as_a_cannot_start_line(self):
-        output = "sh: 1: ./scripts/foo.sh: not found"
-        self.assertEqual(output, check_output.cannot_start_line(127, output))
 
-
-class ShellParseErrorLineTest(unittest.TestCase):
-    def test_a_shells_parse_error_first_line_is_found_bare_or_after_an_exit_code_line(self):
-        cases = [
-            ("bare unmatched double quote", '(eval):1: unmatched "', '(eval):1: unmatched "'),
-            ("after an exit code line", 'Exit code 1\n(eval):1: unmatched "', '(eval):1: unmatched "'),
-            ("unmatched single quote", "(eval):1: unmatched '", "(eval):1: unmatched '"),
-            ("zsh parse error near", "zsh:1: parse error near `)'", "zsh:1: parse error near `)'"),
+class ShellParseErrorAndDbCollisionTest(unittest.TestCase):
+    def test_shell_parse_error_lines(self):
+        matches = (
+            ('(eval):1: unmatched "', '(eval):1: unmatched "'),
+            ('Exit code 1\n(eval):1: unmatched "', '(eval):1: unmatched "'),
+            ("(eval):1: unmatched '", "(eval):1: unmatched '"),
+            ("zsh:1: parse error near `)'", "zsh:1: parse error near `)'"),
+            ("(eval):1: parse error: condition expected: -f", "(eval):1: parse error: condition expected: -f"),
             (
-                "zsh [[ condition",
-                "(eval):1: parse error: condition expected: -f",
-                "(eval):1: parse error: condition expected: -f",
-            ),
-            (
-                "bash unexpected EOF",
                 "bash: line 1: unexpected EOF while looking for matching `\"'",
                 "bash: line 1: unexpected EOF while looking for matching `\"'",
             ),
             (
-                "bash -c syntax error",
                 "Exit code 2\nbash: -c: line 1: syntax error near unexpected token `)'",
                 "bash: -c: line 1: syntax error near unexpected token `)'",
             ),
-        ]
-        for name, output, wanted in cases:
-            with self.subTest(name):
+        )
+        for output, wanted in matches:
+            with self.subTest(output=output):
                 self.assertEqual(wanted, check_output.shell_parse_error_line(output))
-
-    def test_output_that_is_no_shell_parse_error_gives_none(self):
-        cases = [
-            ("no matches found", "Exit code 1\nzsh:1: no matches found: tests/*.nope"),
-            ("bad substitution", "(eval):1: bad substitution"),
-            ("a runner SyntaxError", "Exit code 1\nSyntaxError: invalid syntax"),
-            ("a parse error that is not the first line", 'FAILED t.py::test_a\n(eval):1: unmatched "'),
-            ("bash error after line 1 ran", "bash: line 2: unexpected EOF while looking for matching `\"'"),
-            ("zsh script error after line 1 ran", 'zsh:3: unmatched "'),
-            ("empty", ""),
-        ]
-        for name, output in cases:
-            with self.subTest(name):
+        non_matches = (
+            "Exit code 1\nzsh:1: no matches found: tests/*.nope",
+            "(eval):1: bad substitution",
+            "Exit code 1\nSyntaxError: invalid syntax",
+            'FAILED t.py::test_a\n(eval):1: unmatched "',
+            "bash: line 2: unexpected EOF while looking for matching `\"'",
+            'zsh:3: unmatched "',
+            "",
+        )
+        for output in non_matches:
+            with self.subTest(output=output):
                 self.assertIsNone(check_output.shell_parse_error_line(output))
 
-
-class TestDbCollisionTest(unittest.TestCase):
-    def test_each_known_collision_shape_matches(self):
-        cases = [
-            ("django recreate error", 'Got an error recreating the test database: database "test_app" already exists'),
-            (
-                "in use at teardown",
-                'django.db.utils.OperationalError: database "test_app" is being accessed by other users\n'
-                "DETAIL:  There is 1 other session using the database.",
-            ),
-            ("dropped mid-run", 'psycopg2.OperationalError: database "test_app" does not exist'),
-            ("catalog error", 'psycopg2.errors.InvalidCatalogName: database "test_app" does not exist'),
-            ("coloured", 'database "\x1b[1mtest_app\x1b[0m" is being accessed by other users'),
-            (
-                "unittest errors that all hold the collision text",
-                "======================================================================\n"
-                "ERROR: setUpClass (app.tests.T)\n"
-                "----------------------------------------------------------------------\n"
-                "Traceback (most recent call last):\n"
-                'django.db.utils.OperationalError: database "test_app" does not exist\n'
-                "\n"
-                "----------------------------------------------------------------------\n"
-                "Ran 0 tests in 0.001s\n\n"
-                "FAILED (errors=1)",
-            ),
-        ]
-        for name, output in cases:
-            with self.subTest(name):
+    def test_db_collision_detection_and_lazy_import(self):
+        collisions = (
+            'Got an error recreating the test database: database "test_app" already exists',
+            'django.db.utils.OperationalError: database "test_app" is being accessed by other users\n'
+            "DETAIL:  There is 1 other session using the database.",
+            'psycopg2.OperationalError: database "test_app" does not exist',
+            'psycopg2.errors.InvalidCatalogName: database "test_app" does not exist',
+            'database "\x1b[1mtest_app\x1b[0m" is being accessed by other users',
+            "======================================================================\n"
+            "ERROR: setUpClass (app.tests.T)\n"
+            "----------------------------------------------------------------------\n"
+            "Traceback (most recent call last):\n"
+            'django.db.utils.OperationalError: database "test_app" does not exist\n\n'
+            "----------------------------------------------------------------------\n"
+            "Ran 0 tests in 0.001s\n\nFAILED (errors=1)",
+        )
+        for output in collisions:
+            with self.subTest(collision=output[:40]):
                 self.assertTrue(check_output.is_test_db_collision(output))
-
-    def test_a_failing_test_that_mentions_a_database_is_no_collision(self):
-        cases = [
-            ("assertion", "FAIL: test_database_query (app.tests.T)\nAssertionError: 1 != 2"),
-            ("non-test db", 'psycopg2.OperationalError: database "prod" does not exist'),
-            ("pytest line", "FAILED tests/test_db.py::test_database_rows - assert 0 == 1"),
-            ("non-test catalog error", 'psycopg2.errors.InvalidCatalogName: database "prod" does not exist'),
-            ("bare catalog name", "django.db.utils.InvalidCatalogName"),
-            (
-                "stale db recovered, real failure",
-                'Got an error creating the test database: database "test_app" already exists\n'
-                "Destroying old test database for alias 'default'...\nFAILED (failures=1)",
-            ),
-            (
-                "real failure, then in-use error at teardown",
-                "FAIL: test_x (app.tests.T)\nFAILED (failures=1)\n"
-                'django.db.utils.OperationalError: database "test_app" is being accessed by other users',
-            ),
-        ]
-        for name, output in cases:
-            with self.subTest(name):
+        not_collisions = (
+            "FAIL: test_database_query (app.tests.T)\nAssertionError: 1 != 2",
+            'psycopg2.OperationalError: database "prod" does not exist',
+            "FAILED tests/test_db.py::test_database_rows - assert 0 == 1",
+            'psycopg2.errors.InvalidCatalogName: database "prod" does not exist',
+            "django.db.utils.InvalidCatalogName",
+            'Got an error creating the test database: database "test_app" already exists\n'
+            "Destroying old test database for alias 'default'...\nFAILED (failures=1)",
+            "FAIL: test_x (app.tests.T)\nFAILED (failures=1)\n"
+            'django.db.utils.OperationalError: database "test_app" is being accessed by other users',
+        )
+        for output in not_collisions:
+            with self.subTest(not_collision=output[:40]):
                 self.assertFalse(check_output.is_test_db_collision(output))
-
-
-class HookStartImportTest(unittest.TestCase):
-    def test_importing_check_output_leaves_the_makefile_and_pytest_config_readers_unloaded(self):
-        # Every Bash hook that imports these modules pays their import time on each call; the Makefile and pytest
-        # config readers load only when a make or pytest command is judged.
         probe = "import sys, check_output; print(sorted({'makefile_text', 'pytest_config'} & set(sys.modules)))"
         env = {**os.environ, "PYTHONPATH": str(toolkit_paths.LIB_DIR)}
-
         loaded = subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True, text=True, check=True)
-
         self.assertEqual(loaded.stdout.strip(), "[]")

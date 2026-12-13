@@ -39,6 +39,169 @@ def load_gate():
 GATE = load_gate()
 BLOCKED_RUN_LENGTH = GATE.MAX_FREE_BLOCK_LINES + 1
 
+DOC_ALLOWED = (
+    ("a.py", 'import os\n\n\ndef load(path):\n    """Read the file."""\n    return os.path.exists(path)\n'),
+    ("b.py", '"""The module does one thing."""\nimport os\n'),
+    ("c.py", 'class Loader:\n    """Reads files."""\n\n    def read(self):\n        """Read it."""\n'),
+    ("d.py", "x = 1\n\n# Read the file.\ndef load():\n    pass\n"),
+    ("e.ts", "const a = 1;\n/**\n * Reads the file.\n */\nexport function load() {}\n"),
+    ("f.go", "package a\n\n// Load reads the file.\nfunc Load() {}\n"),
+    ("g.rs", "// Reads the file.\npub fn load() {}\n"),
+    ("h.java", "class A {\n    /** Reads the file. */\n    public void load() {}\n}\n"),
+    ("i.kt", "// Reads the file.\nfun load() {}\n"),
+    ("j.swift", "// Reads the file.\npublic func load() {}\n"),
+    ("k.php", "<?php\n// Reads the file.\npublic function load() {}\n"),
+    ("l.rb", "x = 1\n# Reads the file.\ndef load\nend\n"),
+    ("m.h", "int a;\n// Reads the file.\nint load(void);\n"),
+    ("n.py", "x = 1\n\n# Reads the file.\n@cache\ndef load():\n    pass\n"),
+    ("a.go", "package a\n\n// A is a type.\ntype A struct{}\n"),
+    ("b.go", "package a\n\n// B is a var.\nvar B = 1\n"),
+    ("c.go", "package a\n\n// C is a const.\nconst C = 1\n"),
+    ("d.go", "package a\n\n// Load reads.\nfunc (r *T) Load() {}\n"),
+    ("f.java", '// Reads.\n@Named("x")\npublic void load() {}\n'),
+    ("g.swift", "// Reads.\nopen class A {}\n"),
+    ("h.kt", "// Reads.\nclass A\n"),
+    ("i.php", "<?php\n// Reads.\nabstract class A {}\n"),
+    ("j.rb", "# Reads.\nmodule M\nend\n"),
+    ("k.rb", "x = 1\n# Reads.\ndef self.load\nend\n"),
+    ("l.hpp", "int a;\n// Reads.\nint load();\n"),
+    ("m.js", "const a = 1;\n// Reads.\nexport const b = 2;\n"),
+    ("n.tsx", "const a = 1;\n// Reads.\nexport default function A() {}\n"),
+    ("o.py", "class Loader:\n    # Builds it.\n    def __init__(self):\n        pass\n"),
+    ("p.py", 'class Loader:\n    def __call__(self):\n        """Call it."""\n'),
+    ("q.py", 'class Loader(\n    Base,\n):\n    """Reads."""\n'),
+    ("r.py", "class Loader:\n    x = 1\n\n    # Reads.\n    def read(self):\n        pass\n"),
+    ("s.mjs", "const a = 1;\n// Reads.\nexport { a };\n"),
+    ("t.py", 'class Loader(\n    Base,\n):\n    def read(self):\n        """Read it."""\n'),
+    ("u.py", 'class Loader:\n    x = """\nraw\n"""\n\n    def read(self):\n        """Read it."""\n'),
+    ("v.py", 'class Pub:\n    x = """\ntext\n"""\n    # Reads.\n    def m(self):\n        pass\n'),
+    ("w.java", "// Reads.\n@Override public void load() {}\n"),
+    ("code.py", 'x = 1  # trailing\nprint(2 *\n      3)\nsql = """\nselect 1\n"""\nargs = f(*args, **kw)\n'),
+    ("code.ts", "const a = 1; // trailing\nconst b = f(x\n  * 2);\nconst s = `\n// in a template\n`;\n"),
+    ("code.json", '{\n  "a": "# not a comment",\n  "b": 1\n}\n'),
+    ("a.py", "#!/usr/bin/env python3\n# SPDX-License-Identifier: MIT\nx = 1\n"),
+    ("b.ts", "// Copyright 2026 Example Corp\nexport const x = 1;\n"),
+    ("c.go", "/*\n * Licensed under the Apache License, Version 2.0.\n * Unless required.\n */\npackage a\n"),
+    ("d.sh", "#!/bin/sh\n# This file is released under the MIT License.\n# Do what you want.\nx=1\n"),
+    ("a.ts", "const a = 1;\n/** explains a */\nconst b = 2;\n"),
+    ("q.sql", "SELECT\n    *\nFROM users\n;\n"),
+    ("q.lua", "local n = f\n  #t\n"),
+    ("s.sh", "cat > conf <<CONF\n# setting for foo\nfoo=1\nCONF\n"),
+    ("a.go", "// Package a does a thing.\npackage a\n"),
+    ("a.rs", "//! Crate docs.\n//! More docs.\n\nfn f() {}\n"),
+    ("a.py", "x = 1\n# see https://example.com/spec for the format\n"),
+    ("a.go", "x := 1\n// http://example.com/rfc\n"),
+    ("docs/guide/example.py", "x = 1\n# explains the thing\n"),
+    ("docs/example.ts", "// explains the thing\nconst a = 1;\n"),
+    ("a.ts", "const a = 1;\n/**\n */\nexport const b = 2;\n"),
+    ("a.py", 'x = 1\n"""\n"""\n'),
+    ("a.py", "#!/usr/bin/env python3\nx = 1\n"),
+    ("b.sh", "#!/bin/sh\nx=1\n"),
+    ("c1.py", "# Max retries.\nMAX_RETRIES = 3\n"),
+    ("c2.py", "# Max retries.\nMAX_RETRIES: int = 3\n"),
+    ("a.ts", "export class C {\n  // Send one request.\n  send(): void {}\n}\n"),
+    ("b.ts", "export interface O {\n  // Timeout in ms.\n  timeout: number;\n}\n"),
+    ("g.ts", "export class A<\n  T,\n> {\n  // Doc of run.\n  run() {}\n}\n"),
+    ("h.ts", "export declare class A {\n  // Doc of run.\n  run(): void;\n}\n"),
+    ("a.cjs", "/** Adds two. */\nmodule.exports.add = () => 1;\n"),
+    ("b.js", "// Subtracts.\nexports.sub = () => 1;\n"),
+    ("k.kt", "class A {\n    // Reads.\n    fun load() {}\n}\n"),
+    ("d.kt", "data class Foo(\n    val a: Int,\n) {\n    // Doc of bar.\n    fun bar() {}\n}\n"),
+    ("n.kt", "// Reads.\n@JvmStatic fun f() {}\n"),
+    ("a.go", "package a\n\ntype T struct {\n\t// Name is the name.\n\tName string\n}\n"),
+    ("a.go", "package a\n\nconst (\n\t// Max is the limit.\n\tMax = 3\n)\n"),
+    ("b.go", 'package a\n\nvar (\n\t// Name is the name.\n\tName = "x"\n)\n'),
+    ("a.ts", "export enum E {\n  // First one.\n  A,\n}\n"),
+    ("b.ts", "export type T = {\n  // Name of it.\n  name: string;\n}\n"),
+    ("c.ts", "export namespace N {\n  // Helper.\n  export const x = 1;\n}\n"),
+    ("a.rs", "pub enum E {\n    // First one.\n    A,\n}\n"),
+    ("b.rs", "pub trait T {\n    // Runs it.\n    fn run(&self);\n}\n"),
+    ("a.py", "class C:\n    # Upper bound.\n    LIMIT = 3\n"),
+    ("b.py", 'class C:\n    t = """\nend\n"""\n    # Upper bound.\n    LIMIT = 3\n'),
+)
+DOC_BLOCKED = (
+    ("a.py", "x = 1\n\n# Reads the file.\ndef _load():\n    pass\n"),
+    (
+        "b.py",
+        'def run():\n    x = 1\n    def _inner():\n        """Inner.\n        more\n        more\n        again."""\n',
+    ),
+    ("c.ts", "// Reads the file.\nfunction load() {}\n"),
+    ("d.go", "package a\n\n// reads the file.\nfunc load() {}\n"),
+    ("e.rs", "// Reads the file.\nfn load() {}\n"),
+    ("f.java", "class A {\n    // Reads the file.\n    private void load() {}\n}\n"),
+    ("g.kt", "// Reads the file.\nprivate fun load() {}\n"),
+    ("h.swift", "// Reads the file.\nfunc load() {}\n"),
+    ("i.php", "<?php\n// Reads the file.\nprivate function load() {}\n"),
+    ("j.rb", "x = 1\n# Reads the file.\nx = 2\n"),
+    ("k.h", "int a;\n// Reads the file.\nstatic int load(void);\n"),
+    ("l.c", "int a;\n// Reads the file.\nint load(void) { return 1; }\n"),
+    ("m.py", "x = 1\n# Reads the file.\n\ndef load():\n    pass\n"),
+    ("a.sh", "x=1\n# Reads the file.\nload() { :; }\n"),
+    ("b.lua", "x = 1\n-- Reads the file.\nfunction load() end\n"),
+    ("c.sql", "select 1;\n-- Reads the file.\ncreate view v as select 1;\n"),
+    ("d.yml", "a: 1\n# Reads the file.\nb: 2\n"),
+    ("e.qml", "Item {\n    // Reads the file.\n    function load() {}\n}\n"),
+    ("f.sh", "x=1\n# explains\n"),
+    ("f.yaml", "a: 1\n# explains\n"),
+    ("f.rb", "x = 1\n# explains\n"),
+    ("f.js", "const a = 1;\n// explains\n"),
+    ("f.go", "x := 1\n// explains\n"),
+    ("f.c", "int x;\n// explains\n"),
+    ("f.lua", "x = 1\n-- explains\n"),
+    ("f.sql", "select 1;\n-- explains\n"),
+    ("f.qml", "Item {\n    // explains\n}\n"),
+    ("g.qml", "Item {\n    /* explains\n       the item\n       and more\n       again */\n}\n"),
+    ("b.ts", "const a = 1;\n/*\n   explains without a star\n   and more\n   and more\n   and more\n*/\n"),
+    ("stray.py", 'x = 1\n"""\nexplains in a stray string\nand more\nand more\nand more\n"""\n'),
+    ("a.java", 'class A {\n    // explain\n    String s = "public";\n}\n'),
+    ("b.swift", "func f() {\n    // read before close\n    let h = open(path)\n}\n"),
+    ("c.h", "static inline int f(void) {\n    // explain\n    return 1;\n}\n"),
+    ("d.py", "def _run():\n    # helper\n    def helper():\n        pass\n"),
+    ("e.py", "class _Hidden:\n    # Reads.\n    def read(self):\n        pass\n"),
+    ("f.py", 'def run():\n    def inner():\n        """Inner.\n        more\n        more\n        again."""\n'),
+    (
+        "g.py",
+        'class _Hidden:\n    def read(self):\n        """Read it.\n        more\n        more\n        again."""\n',
+    ),
+    ("h.py", "class Loader:\n    def run(self):\n        # Helper.\n        def inner():\n            pass\n"),
+    ("j.py", 'def pub():\n    if x:\n        """not a docstring\n        more\n        more\n        again"""\n'),
+    (
+        "i.py",
+        "class Loader:\n    def _helper(self):\n        pass\n\n    # Reads.\n    def _read(self):\n        pass\n",
+    ),
+    ("a.py", "x = 1\n# License is checked here\n"),
+    ("q.sql", "SELECT 1\n-- note\n"),
+    ("q.lua", "local x = 1\n-- note\n"),
+    ("s.sh", "cat > conf <<CONF\nfoo=1\nCONF\n# note after it\n"),
+    ("b.go", "package b\n\n// helper note\nvar x = 1\n"),
+    ("b.rs", "fn f() {}\n\n//! not leading\n"),
+    ("c.rs", "// plain\n//! docs\nfn f() {}\n"),
+    ("a.rs", "fn f() {\n    // clippy complains here\n}\n"),
+    ("b.kt", "fun f() {\n    // @Suppress is used here\n}\n"),
+    ("src/docsy/example.py", "x = 1\n# explains the thing\n"),
+    ("c3.py", "# Max retries.\n_MAX_RETRIES = 3\n"),
+    ("c4.py", "# note\nCONSTANT == 3\n"),
+    ("c5.py", "# note\nX == y\n"),
+    ("c6.py", "def f():\n    # note\n    LIMIT = 3\n    return LIMIT\n"),
+    ("c.ts", "export class C {\n  // Secret.\n  private x = 1;\n}\n"),
+    ("d.ts", "export class C {\n  // Secret.\n  #x = 1;\n}\n"),
+    ("f.ts", "export class C {\n  // Secret.\n  protected y = 1;\n}\n"),
+    ("i.ts", "export class C {\n  // Secret.\n  static private z = 1;\n}\n"),
+    ("e.ts", "class C {\n  // Send.\n  send(): void {}\n}\n"),
+    ("n.ts", "export namespace N {\n  // Helper.\n  const y = 1;\n}\n"),
+    ("l.kt", "fun main() {\n    // compute the total\n    val total = 1\n}\n"),
+    ("p.kt", "private class A {\n    // Reads.\n    fun load() {}\n}\n"),
+    ("i.kt", "internal object O {\n    // Reads.\n    fun load() {}\n}\n"),
+    ("q.kt", "class A {\n    // Reads.\n    protected fun load() {}\n}\n"),
+    ("a.kt", "private fun f() {\n    // narrate\n        val x = 1\n}\n"),
+    ("c.py", 'class _C:\n    t = """\nend\n"""\n    # Upper bound.\n    LIMIT = 3\n'),
+    ("d.py", "class _C:\n    # Upper bound.\n    LIMIT = 3\n"),
+    ("a.go", "package a\n\nfunc f() {\n\t// call the helper now\n\tDoThing()\n}\n"),
+    ("b.go", "package a\n\nfunc f() {\n\t// set result\n\tResult := 1\n}\n"),
+    ("c.go", "package a\n\nfunc run() {\n\t// loop over the items and process each\n\tProcess(items)\n}\n"),
+    ("a.rs", "// internal\npub(crate) fn f() {}\n"),
+)
+
 
 class CommentBloatGateTest(unittest.TestCase):
     def setUp(self):
@@ -79,12 +242,11 @@ class CommentBloatGateTest(unittest.TestCase):
         }
         return self.run_hook(json.dumps(payload), env)
 
-    def edit_replacing(self, path, old_text, new_text, env=None):
-        payload = {
-            "hook_event_name": "PostToolUse",
-            "tool_name": "Edit",
-            "tool_input": {"file_path": path, "old_string": old_text, "new_string": new_text},
-        }
+    def edit_replacing(self, path, old_text, new_text, env=None, replace_all=False):
+        tool_input = {"file_path": path, "old_string": old_text, "new_string": new_text}
+        if replace_all:
+            tool_input["replace_all"] = True
+        payload = {"hook_event_name": "PostToolUse", "tool_name": "Edit", "tool_input": tool_input}
         return self.run_hook(json.dumps(payload), env)
 
     def assert_blocked(self, finished):
@@ -121,58 +283,38 @@ class CommentBloatGateTest(unittest.TestCase):
         self.assert_allowed(self.run_hook(json.dumps({"tool_input": {}})))
         self.assert_allowed(self.run_hook(json.dumps({"tool_input": {"file_path": "/nonexistent/a.py"}})))
 
-    def test_scratch_file_outside_any_repo_passes(self):
-        path = self.scratch_source("probe/check.py", MARKER_LINE + "\n")
-        self.assert_allowed(self.edit(path, MARKER_LINE, tool="Write"))
-
-    def test_same_text_in_a_repo_file_is_still_flagged(self):
-        path = self.source("repo/probe/check.py", MARKER_LINE + "\n")
-        stderr = self.assert_blocked(self.edit(path, MARKER_LINE, tool="Write"))
+    def test_repo_scope_and_exempt_paths(self):
+        self.assert_allowed(
+            self.edit(self.scratch_source("probe/check.py", MARKER_LINE + "\n"), MARKER_LINE, tool="Write")
+        )
+        stderr = self.assert_blocked(
+            self.edit(self.source("repo/probe/check.py", MARKER_LINE + "\n"), MARKER_LINE, tool="Write")
+        )
         self.assertIn("  1:" + MARKER_LINE + "  <- marker ", stderr)
-
-    def test_a_file_git_ignores_passes_but_a_tracked_file_matching_an_ignore_pattern_is_still_flagged(self):
-        self.source(".gitignore", "probe/\n")
-        ignored = self.source("probe/check.py", MARKER_LINE + "\n")
-        self.assert_allowed(self.edit(ignored, MARKER_LINE, tool="Write"))
-        tracked = self.source("probe/tracked.py", MARKER_LINE + "\n")
-        subprocess.run(["git", "-C", self.tmp.name, "add", "-f", "probe/tracked.py"], check=True)
-        self.assert_blocked(self.edit(tracked, MARKER_LINE, tool="Write"))
-
-    def test_symlink_from_outside_a_repo_into_a_repo_file_is_checked(self):
+        for rel, text in (
+            ("notes.md", "# phase 2 per the plan"),
+            ("repo/.claude/agents/a.py", "# phase 2 notes"),
+            ("repo/.claude/worktrees/feature/.claude/agents/a.py", "# phase 2 notes"),
+        ):
+            with self.subTest(rel=rel):
+                self.assert_allowed(self.edit(self.source(rel, text + "\n"), text))
+        wt_path = self.source("repo/.claude/worktrees/feature/src/a.py", "# phase 2 notes\n")
+        self.assertIn("a.py", self.assert_blocked(self.edit(wt_path, "# phase 2 notes")))
+        empty_path = self.source("a.py", "# phase 2\n")
+        self.assert_allowed(self.edit(empty_path, ""))
+        self.assert_allowed(self.run_hook(json.dumps({"tool_input": {"file_path": empty_path}})))
         target = self.source("repo/probe/check.py", MARKER_LINE + "\n")
         link = pathlib.Path(self.scratch_source("keep.txt", "x\n")).parent / "link.py"
         link.symlink_to(target)
         self.assert_blocked(self.edit(str(link), MARKER_LINE, tool="Write"))
-
-    def test_without_git_a_repo_file_is_checked_and_a_scratch_file_passes(self):
         without_git = {"PATH": self.tmp.name}
-        repo_path = self.source("repo/a.py", MARKER_LINE + "\n")
-        self.assert_blocked(self.edit(repo_path, MARKER_LINE, env=without_git))
-        scratch_path = self.scratch_source("b.py", MARKER_LINE + "\n")
-        self.assert_allowed(self.edit(scratch_path, MARKER_LINE, env=without_git))
-
-    def test_non_code_extension_passes(self):
-        path = self.source("notes.md", "# phase 2 per the plan\n")
-        self.assert_allowed(self.edit(path, "# phase 2 per the plan"))
-
-    def test_agent_surface_is_exempt(self):
-        path = self.source("repo/.claude/agents/a.py", "# phase 2 notes\n")
-        self.assert_allowed(self.edit(path, "# phase 2 notes"))
-
-    def test_worktree_checkout_is_ordinary_code(self):
-        path = self.source("repo/.claude/worktrees/feature/src/a.py", "# phase 2 notes\n")
-        stderr = self.assert_blocked(self.edit(path, "# phase 2 notes"))
-        self.assertIn("a.py", stderr)
-
-    def test_worktree_agent_surface_is_still_exempt(self):
-        path = self.source("repo/.claude/worktrees/feature/.claude/agents/a.py", "# phase 2 notes\n")
-        self.assert_allowed(self.edit(path, "# phase 2 notes"))
-
-    def test_empty_new_text_passes(self):
-        path = self.source("a.py", "# phase 2\n")
-        self.assert_allowed(self.edit(path, ""))
-        payload = {"tool_input": {"file_path": path}}
-        self.assert_allowed(self.run_hook(json.dumps(payload)))
+        self.assert_blocked(self.edit(self.source("repo/a.py", MARKER_LINE + "\n"), MARKER_LINE, env=without_git))
+        self.assert_allowed(self.edit(self.scratch_source("b.py", MARKER_LINE + "\n"), MARKER_LINE, env=without_git))
+        self.source(".gitignore", "probe/\n")
+        self.assert_allowed(self.edit(self.source("probe/check.py", MARKER_LINE + "\n"), MARKER_LINE, tool="Write"))
+        tracked = self.source("probe/tracked.py", MARKER_LINE + "\n")
+        subprocess.run(["git", "-C", self.tmp.name, "add", "-f", "probe/tracked.py"], check=True)
+        self.assert_blocked(self.edit(tracked, MARKER_LINE, tool="Write"))
 
     def test_markers_in_added_lines_block(self):
         samples = [
@@ -223,49 +365,39 @@ class CommentBloatGateTest(unittest.TestCase):
                 stderr = self.assert_blocked(self.edit(path, sample))
                 self.assertTrue(stderr.endswith(f'  2:{sample}  <- marker "{expected}"\n'), stderr)
 
-    def test_domain_words_in_an_agent_evals_file_pass_but_other_markers_block(self):
-        domain_samples = [
-            '"""Count the plan impacts each work plan names."""',
-            "class PlanImpactsTest(unittest.TestCase):",
-            "# acceptance criteria per ticket",
-        ]
-        for checkout in ("agent-evals", "agent-evals-intake"):
-            for sample in domain_samples:
-                with self.subTest(checkout=checkout, sample=sample):
-                    path = self.source(f"{checkout}/bin/work_plan_impacts.py", "x = 1\n" + sample + "\n")
-                    self.assert_no_marker(self.edit(path, sample))
+    def edit_line(self, name, line, prefix="x = 1\n", env=None):
+        return self.edit(self.source(name, prefix + line + "\n"), line, env=env)
 
-        path = self.source("agent-evals/bin/work_plan_impacts.py", "x = 1\n# phase 3 cleanup\n")
-        self.assert_blocked(self.edit(path, "# phase 3 cleanup"))
+    def assert_written_cases(self, allowed=(), blocked=()):
+        for name, content in allowed:
+            with self.subTest(allowed=name, sample=content[:30]):
+                self.assert_allowed(self.written(name, content))
+        for name, content in blocked:
+            with self.subTest(blocked=name, sample=content[:30]):
+                self.assert_blocked(self.written_block(name, content))
 
-    def test_a_plan_path_in_an_agent_evals_string_passes_but_one_in_its_comment_blocks(self):
+    def test_domain_words_and_string_literals_versus_comments(self):
         plan_path = "docs/" + "plans/x.md"
-        code = f'plant_files("{plan_path}")'
-        path = self.source("agent-evals/bin/bench.py", "x = 1\n" + code + "\n")
-        self.assertEqual(self.edit(path, code).returncode, 0)
-        comment = f"# see {plan_path}"
-        path = self.source("agent-evals/bin/bench.py", "x = 1\n" + comment + "\n")
-        self.assertEqual(self.edit(path, comment).returncode, 2)
-
-    def test_domain_words_on_a_shell_code_line_pass_but_a_shell_comment_blocks(self):
-        step = 'run plan-impacts "$repo"'
-        path = self.source("bin/work-intake.sh", "set -e\n" + step + "\n")
-        self.assert_allowed(self.edit(path, step))
-
-        comment = "# plan impact: none"
-        path = self.source("bin/work-intake.sh", "set -e\n" + comment + "\n")
-        self.assert_blocked(self.edit(path, comment))
-
-    def test_rows_are_listed_in_line_order_with_two_space_indent(self):
-        content = "# phase 2\nx = 1\n# docs/plans/y\n"
-        path = self.source("a.py", content)
-        stderr = self.assert_blocked(self.edit(path, content, tool="Write"))
+        for checkout in ("agent-evals", "agent-evals-intake"):
+            for sample in (
+                '"""Count the plan impacts each work plan names."""',
+                "class PlanImpactsTest(unittest.TestCase):",
+                "# acceptance criteria per ticket",
+            ):
+                with self.subTest(checkout=checkout, sample=sample):
+                    self.assert_no_marker(self.edit_line(f"{checkout}/bin/work_plan_impacts.py", sample))
+        self.assert_blocked(self.edit_line("agent-evals/bin/work_plan_impacts.py", "# phase 3 cleanup"))
+        self.assertEqual(self.edit_line("agent-evals/bin/bench.py", f'plant_files("{plan_path}")').returncode, 0)
+        self.assertEqual(self.edit_line("agent-evals/bin/bench.py", f"# see {plan_path}").returncode, 2)
+        self.assert_allowed(self.edit_line("bin/work-intake.sh", 'run plan-impacts "$repo"', prefix="set -e\n"))
+        self.assert_blocked(self.edit_line("bin/work-intake.sh", "# plan impact: none", prefix="set -e\n"))
+        stderr = self.assert_blocked(self.written("a.py", "# phase 2\nx = 1\n# docs/plans/y\n"))
         self.assertTrue(
             stderr.endswith('  1:# phase 2  <- marker "phase 2"\n  3:# docs/plans/y  <- marker "docs/plans/"\n'), stderr
         )
 
-    def test_things_that_are_not_markers_pass(self):
-        samples = [
+    def test_things_that_are_not_markers_and_fixture_strings_pass(self):
+        for sample in (
             "# decode utf-8 phase 2 bytes",
             "# sha-256 phase 1",
             "x = f(**AC1_args)",
@@ -275,56 +407,33 @@ class CommentBloatGateTest(unittest.TestCase):
             "# quad2 phase",
             "# pull request notes",
             "# plan of attack",
-        ]
-        for sample in samples:
+        ):
             with self.subTest(sample=sample):
-                path = self.source("a.py", "x = 1\n" + sample + "\n")
-                self.assert_no_marker(self.edit(path, sample))
-
-    def test_marker_text_inside_a_string_literal_passes_but_a_comment_after_it_blocks(self):
+                self.assert_no_marker(self.edit_line("a.py", sample))
         fixture = f'plan = "## {PHASE_WORD} 1: Build\\n## {PHASE_WORD} 2: Refactor"'
-        path = self.source("test_plan.py", "x = 1\n" + fixture + "\n")
-        self.assert_allowed(self.edit(path, fixture))
-        commented = fixture + "  # " + PHASE_WORD + " 3"
-        path = self.source("test_plan.py", "x = 1\n" + commented + "\n")
-        self.assert_blocked(self.edit(path, commented))
-
-    def test_a_plan_path_or_provenance_in_a_shipped_string_blocks_but_a_phase_fixture_string_passes(self):
+        self.assert_allowed(self.edit_line("test_plan.py", fixture))
+        self.assert_blocked(self.edit_line("test_plan.py", f"{fixture}  # {PHASE_WORD} 3"))
         plan_path = "docs/" + "plans/auth.md"
-        samples = (
+        for name, sample in (
             ("a.py", f'raise ValueError("token expired, see {plan_path}")'),
             ("a.ts", f'throw new Error("token expired, see {plan_path}");'),
             ("a.py", 'log.info("retry ' + 'per the spec")'),
             ("a.go", 'return errors.New("written by the ' + 'agent")'),
-        )
-        for name, sample in samples:
+        ):
             with self.subTest(sample=sample):
-                path = self.source(name, "x = 1\n" + sample + "\n")
-                self.assert_blocked(self.edit(path, sample))
-        fixture = f'plan = "## {PHASE_WORD} 1: Build"'
-        path = self.source("test_plan.py", "x = 1\n" + fixture + "\n")
-        self.assert_allowed(self.edit(path, fixture))
-
-    def test_a_plan_path_in_a_test_file_string_passes_but_one_in_its_comment_blocks(self):
-        plan_path = "docs/" + "plans/auth.md"
-        fixture = f'PLAN_PATH = "{plan_path}"'
+                self.assert_blocked(self.edit_line(name, sample))
+        self.assert_allowed(self.edit_line("test_plan.py", f'plan = "## {PHASE_WORD} 1: Build"'))
         for name in ("tests/fixtures.py", "test_plan.py", "plan.test.ts"):
             with self.subTest(name=name):
-                path = self.source(name, "x = 1\n" + fixture + "\n")
-                self.assert_allowed(self.edit(path, fixture))
-        commented = f"x = 2  # see {plan_path}"
-        path = self.source("tests/fixtures.py", "x = 1\n" + commented + "\n")
-        self.assert_blocked(self.edit(path, commented))
+                self.assert_allowed(self.edit_line(name, f'PLAN_PATH = "{plan_path}"'))
+        self.assert_blocked(self.edit_line("tests/fixtures.py", f"x = 2  # see {plan_path}"))
 
-    def test_plan_fixture_in_a_triple_quoted_string_passes(self):
-        content = f'PLAN = """\n## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n"""\n'
-        path = self.source("test_plan.py", content)
-        self.assert_allowed(self.edit(path, content, tool="Write"))
-
-    def test_marker_on_the_opening_line_of_a_multi_line_data_string_passes(self):
+    def test_multi_line_data_strings_and_plan_fixtures_pass(self):
         samples = (
+            ("test_plan.py", f'PLAN = """\n## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n"""\n'),
             ("test_plan.py", f'PLAN = """## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n"""\n'),
             ("plan.test.ts", f"const plan = `## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n`;\n"),
+            ("plan.test.ts", f"const plan = `\n## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n`;\n"),
             (
                 "test_plan.py",
                 f'PLAN = textwrap.dedent(\n    """## {PHASE_WORD} 1: Build\n'
@@ -332,46 +441,47 @@ class CommentBloatGateTest(unittest.TestCase):
             ),
             ("a.py", f'x = render("{PHASE_WORD} 2 note", """\ndata\n""")\n'),
             ("a.ts", f'const x = render("{PHASE_WORD} 2 note", `\ndata\n`);\n'),
+            ("a.py", f'plan = textwrap.dedent(\n    """\n    ## {PHASE_WORD} 1: Build\n    """\n)\n'),
+            ("a.py", f'PLANS = [\n    """\n## {PHASE_WORD} 1\n""",\n]\n'),
+            (
+                "refactor-flow-6ff1271d5972.json",
+                '{\n  "branch": "x",\n  "files": [\n    {\n      "file": '
+                '"docs/plans/LED-5-yield-view/dotfiles-writer-switch.patch",\n      "path": '
+                '"docs/plans/LED-5-yield-view/dotfiles-writer-switch.patch"\n    }\n  ]\n}\n',
+            ),
         )
         for name, content in samples:
-            with self.subTest(name=name):
-                path = self.source(name, content)
-                self.assert_allowed(self.edit(path, content, tool="Write"))
+            with self.subTest(name=name, content=content[:30]):
+                self.assert_allowed(self.edit(self.source(name, content), content, tool="Write"))
 
-    def test_marker_before_the_opening_quote_of_a_multi_line_data_string_blocks(self):
+    def test_marker_before_data_string_or_in_block_and_trailing_comments_blocks(self):
         ac_word = "A" + "C7"
-        samples = (
+        write_cases = (
             ("a.py", f'x = f({ac_word}, """\ndata\n""")\n'),
             ("a.py", f'def f():\n    """{PHASE_WORD} 6 renderer.\n    body\n    """\n'),
             ("a.ts", f'it("{PHASE_WORD} 2 leftover", () => run(`\ndata\n`));\n'),
             ("a.ts", f"it(`{PHASE_WORD} 2 leftover`, () => run(`\ndata\n`));\n"),
+            ("a.ts", f"const x = 1;\n/*\n    It's the {PHASE_WORD} 6 renderer, isn't it.\n*/\n"),
         )
-        for name, content in samples:
+        for name, content in write_cases:
             with self.subTest(content=content):
-                path = self.source(name, content)
-                self.assert_blocked(self.edit(path, content, tool="Write"))
-
-    def test_plan_fixture_in_a_multi_line_template_literal_passes(self):
-        content = f"const plan = `\n## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n`;\n"
-        path = self.source("plan.test.ts", content)
-        self.assert_allowed(self.edit(path, content, tool="Write"))
-
-    def test_marker_in_a_test_name_blocks(self):
-        ac_word = "A" + "C3"
-        samples = (
-            f'it("{ac_word} rejects an empty name", () => {{',
-            f'describe("{PHASE_WORD} 6 render", () => {{',
-            f'it.each([1, 2])("{ac_word} rejects %s", (n) => {{',
-            f'test.each`a`("{ac_word} x", () => {{',
-        )
-        for sample in samples:
+                self.assert_blocked(self.edit(self.source(name, content), content, tool="Write"))
+        for sample in ("x = 1  # it's Phase 3 now, isn't it", 'foo("a")  # see "Phase 3"'):
             with self.subTest(sample=sample):
-                path = self.source("a.test.ts", "const x = 1;\n" + sample + "\n")
-                self.assert_blocked(self.edit(path, sample))
+                self.assert_blocked(self.edit(self.source("a.py", "x = 1\n" + sample + "\n"), sample))
+        for sample in (f"    It's the {PHASE_WORD} 6 renderer, isn't it.", f'    Returns the "{PHASE_WORD} 3" rows.'):
+            for prefix in ("", "r"):
+                with self.subTest(sample=sample, prefix=prefix):
+                    content = f'def f():\n    {prefix}"""Render.\n{sample}\n    """\n'
+                    self.assert_blocked(self.edit(self.source("a.py", content), content, tool="Write"))
 
-    def test_marker_in_a_go_run_a_subtest_or_a_param_id_blocks(self):
+    def test_marker_in_test_names_and_param_ids_blocks_while_non_test_strings_pass(self):
         ac_word = "A" + "C3"
-        samples = (
+        blocked = (
+            ("a.test.ts", f'it("{ac_word} rejects an empty name", () => {{'),
+            ("a.test.ts", f'describe("{PHASE_WORD} 6 render", () => {{'),
+            ("a.test.ts", f'it.each([1, 2])("{ac_word} rejects %s", (n) => {{'),
+            ("a.test.ts", f'test.each`a`("{ac_word} x", () => {{'),
             ("a_test.go", f't.Run("{ac_word} rejects an empty name", func(t *testing.T) {{'),
             ("test_a.py", f'    with self.subTest("{PHASE_WORD} 6 render"):'),
             ("test_a.py", f'    pytest.param(1, id="{ac_word} rejects empty"),'),
@@ -379,93 +489,37 @@ class CommentBloatGateTest(unittest.TestCase):
             ("test_a.py", f'    with self.subTest(msg="{PHASE_WORD} 6 render"):'),
             ("a.test.ts", f'it("renders", () => {{ it("{ac_word} x", () => {{}}); it("{ac_word} y", () => {{}}); }});'),
         )
-        for name, sample in samples:
-            with self.subTest(sample=sample):
-                path = self.source(name, "x = 1\n" + sample + "\n")
-                self.assert_blocked(self.edit(path, sample))
-
-    def test_a_marker_in_a_string_that_is_not_a_test_name_passes(self):
-        samples = (
+        for name, sample in blocked:
+            with self.subTest(blocked=sample):
+                self.assert_blocked(self.edit(self.source(name, "x = 1\n" + sample + "\n"), sample))
+        allowed = (
             ("a.ts", f'const ok = pattern.test("{PHASE_WORD} 2");'),
             ("a.ts", f'it("renders", () => f("## {PHASE_WORD} 3"));'),
             ("a.py", f'half = len(rows) // 2; plan = "## {PHASE_WORD} 1"'),
             ("a.ts", f'this.#plan = parse("## {PHASE_WORD} 1")'),
         )
-        for name, sample in samples:
-            with self.subTest(sample=sample):
-                path = self.source(name, "x = 1\n" + sample + "\n")
-                self.assert_allowed(self.edit(path, sample))
+        for name, sample in allowed:
+            with self.subTest(allowed=sample):
+                self.assert_allowed(self.edit(self.source(name, "x = 1\n" + sample + "\n"), sample))
 
-    def test_marker_on_a_docstring_continuation_line_with_contractions_blocks(self):
-        for sample in (f"    It's the {PHASE_WORD} 6 renderer, isn't it.", f'    Returns the "{PHASE_WORD} 3" rows.'):
-            for prefix in ("", "r"):
-                with self.subTest(sample=sample, prefix=prefix):
-                    content = f'def f():\n    {prefix}"""Render.\n' + sample + '\n    """\n'
-                    path = self.source("a.py", content)
-                    self.assert_blocked(self.edit(path, content, tool="Write"))
-
-    def test_formatter_wrapped_plan_fixtures_pass(self):
-        samples = (
-            f'plan = textwrap.dedent(\n    """\n    ## {PHASE_WORD} 1: Build\n    """\n)\n',
-            f'PLANS = [\n    """\n## {PHASE_WORD} 1\n""",\n]\n',
+    def test_marker_edge_cases_and_extensions(self):
+        self.assert_no_marker(
+            self.edit(self.source("a.py", "x = 1\n# ac4 done\n# d4: x\n# pd3\n"), "# ac4 done\n# d4: x\n# pd3")
         )
-        for sample in samples:
-            with self.subTest(sample=sample):
-                path = self.source("a.py", sample)
-                self.assert_allowed(self.edit(path, sample, tool="Write"))
-
-    def test_marker_on_a_block_comment_line_without_a_star_blocks(self):
-        sample = f"    It's the {PHASE_WORD} 6 renderer, isn't it."
-        content = "const x = 1;\n/*\n" + sample + "\n*/\n"
-        path = self.source("a.ts", content)
-        self.assert_blocked(self.edit(path, content, tool="Write"))
-
-    def test_marker_in_a_trailing_comment_with_quotes_blocks(self):
-        for sample in ("x = 1  # it's Phase 3 now, isn't it", 'foo("a")  # see "Phase 3"'):
-            with self.subTest(sample=sample):
-                path = self.source("a.py", "x = 1\n" + sample + "\n")
-                self.assert_blocked(self.edit(path, sample))
-
-    def test_uppercase_markers_are_case_sensitive(self):
-        path = self.source("a.py", "x = 1\n# ac4 done\n# d4: x\n# pd3\n")
-        self.assert_no_marker(self.edit(path, "# ac4 done\n# d4: x\n# pd3"))
-
-    def test_marker_already_in_file_but_not_in_edit_passes(self):
-        path = self.source("a.py", "# phase 2\nx = 1\n")
-        self.assert_allowed(self.edit(path, "x = 1"))
-
-    def test_added_line_must_match_whole_line(self):
-        path = self.source("a.py", "# phase 2 notes\n")
-        self.assert_allowed(self.edit(path, "# phase 2"))
-        self.assert_blocked(self.edit(path, "keep\n# phase 2 notes\nmore"))
-
-    def test_marker_line_starting_with_dash_or_dash_e_is_checked_as_text(self):
-        # The bash original passed the line to `grep -qxF` without `--`, so a leading dash was read as an option
-        # and the leak was missed. The port treats it as text.
-        path = self.source("q.sql", "select 1;\n-- see docs/plans/x\n")
-        stderr = self.assert_blocked(self.edit(path, "select 1;\n-- see docs/plans/x"))
-        self.assertIn("  2:-- see docs/plans/x  <- marker ", stderr)
-        path = self.source("q.sql", "-e phase 2\n")
-        self.assert_blocked(self.edit(path, "-e phase 2"))
-
-    def test_code_extensions_covered(self):
+        self.assert_allowed(self.edit(self.source("a.py", "# phase 2\nx = 1\n"), "x = 1"))
+        whole_path = self.source("a.py", "# phase 2 notes\n")
+        self.assert_allowed(self.edit(whole_path, "# phase 2"))
+        self.assert_blocked(self.edit(whole_path, "keep\n# phase 2 notes\nmore"))
+        sql_path = self.source("q.sql", "select 1;\n-- see docs/plans/x\n")
+        self.assertIn(
+            "  2:-- see docs/plans/x  <- marker ",
+            self.assert_blocked(self.edit(sql_path, "select 1;\n-- see docs/plans/x")),
+        )
+        self.assert_blocked(self.edit(self.source("q.sql", "-e phase 2\n"), "-e phase 2"))
         for extension in ("ts", "go", "rs", "sh", "yaml", "json", "sql"):
             with self.subTest(extension=extension):
-                path = self.source("a." + extension, "# phase 2\n")
-                self.assert_blocked(self.edit(path, "# phase 2"))
-
-    def test_json_path_values_are_data_not_comments(self):
-        content = (
-            '{\n  "branch": "x",\n  "files": [\n    {\n      "file": '
-            '"docs/plans/LED-5-yield-view/dotfiles-writer-switch.patch",\n      "path": '
-            '"docs/plans/LED-5-yield-view/dotfiles-writer-switch.patch"\n    }\n  ]\n}\n'
-        )
-        path = self.source("refactor-flow-6ff1271d5972.json", content)
-        self.assert_allowed(self.edit(path, content, tool="Write"))
-
-    def test_skip_variable_does_not_disable_gate(self):
-        path = self.source("a.py", "# phase 2\n")
-        self.assert_blocked(self.edit(path, "# phase 2", env={"CLAUDE_SKIP_HOOKS": "1"}))
+                self.assert_blocked(self.edit(self.source("a." + extension, "# phase 2\n"), "# phase 2"))
+        self.assert_blocked(self.edit(self.source("a.py", "# phase 2\n"), "# phase 2", env={"CLAUDE_SKIP_HOOKS": "1"}))
 
     def written(self, name, content):
         """Write the file, then report the same text as a Write: every line of it is added."""
@@ -481,13 +535,10 @@ class CommentBloatGateTest(unittest.TestCase):
             lines.extend([line] * BLOCKED_RUN_LENGTH if is_comment else [line])
         return self.written(name, "\n".join(lines))
 
-    def test_a_plain_explaining_comment_block_is_blocked_and_the_deny_names_the_line(self):
-        content = "x = 1\n# x counts the retries\n_y = 2\n"
-        stderr = self.assert_blocked(self.written_block("a.py", content))
+    def test_non_kept_comment_block_thresholds_and_ignored_file(self):
+        stderr = self.assert_blocked(self.written_block("a.py", "x = 1\n# x counts the retries\n_y = 2\n"))
         self.assertIn("2: # x counts the retries", stderr)
         self.assertIn("Delete each one, or turn it into a name", stderr)
-
-    def test_a_non_kept_comment_block_passes_up_to_two_lines_is_nudged_at_three_and_blocks_at_four(self):
         for length in (1, 2):
             with self.subTest(length=length):
                 self.assert_allowed(self.written("a.py", "x = 1\n" + "# note\n" * length + "_y = 2\n"))
@@ -502,31 +553,19 @@ class CommentBloatGateTest(unittest.TestCase):
         self.assertIn("architecture docs", stderr)
         self.assertIn("coder-core", stderr)
         self.assertIn("2: # note\n  3: # note\n  4: # note\n  5: # note\n", stderr)
-
-    def test_a_three_line_block_in_an_ignored_file_gets_no_nudge(self):
         pathlib.Path(self.tmp.name, ".gitignore").write_text("scratch/\n")
         self.assert_allowed(self.written("scratch/a.py", "x = 1\n" + "# note\n" * 3 + "_y = 2\n"))
 
-    def test_comment_lines_split_by_code_or_a_blank_line_do_not_add_up(self):
+    def test_comment_run_splitting_and_non_splitting(self):
         self.assert_allowed(self.written("a.py", "x = 1\n# one\n# two\ny = 2\n# three\n# four\nz = 3\n"))
         self.assert_allowed(self.written("b.py", "x = 1\n# one\n# two\n\n# three\n# four\nz = 3\n"))
-
-    def test_a_blank_line_inside_a_private_docstring_does_not_split_the_run(self):
         docstring = '"""Summary.\nMore detail.\n\nEven more.\nThird para.\n\nAnd more.\nLast one.\n"""'
-        content = "def _f():\n    " + docstring.replace("\n", "\n    ") + "\n    return 1\n"
-        self.assert_blocked(self.written("a.py", content))
-
-    def test_a_url_line_inside_a_new_comment_block_does_not_split_the_run(self):
-        content = "x = 1\n# one\n# two\n# see https://example.com\n# three\n# four\nprint(x)\n"
-        self.assert_blocked(self.written("a.py", content))
-
-    def test_a_suppression_line_inside_a_new_comment_block_does_not_split_the_run(self):
-        content = "x = 1\n# one\n# two\n# noqa: E501\n# three\n# four\nprint(x)\n"
-        self.assert_blocked(self.written("a.py", content))
-
-    def test_a_tool_directive_line_inside_a_new_comment_block_does_not_split_the_run(self):
-        content = "x = 1\n# one\n# two\n# mypy: ignore-errors\n# three\n# four\nprint(x)\n"
-        self.assert_blocked(self.written("a.py", content))
+        self.assert_blocked(
+            self.written("a.py", "def _f():\n    " + docstring.replace("\n", "\n    ") + "\n    return 1\n")
+        )
+        for middle in ("# see https://example.com", "# noqa: E501", "# mypy: ignore-errors"):
+            with self.subTest(middle=middle):
+                self.assert_blocked(self.written("a.py", f"x = 1\n# one\n# two\n{middle}\n# three\n# four\nprint(x)\n"))
 
     def commit_all(self):
         subprocess.run(["git", "-C", self.tmp.name, "add", "-A"], check=True)
@@ -535,13 +574,11 @@ class CommentBloatGateTest(unittest.TestCase):
             check=True,
         )
 
-    def test_old_comment_lines_next_to_two_added_lines_do_not_count_toward_the_limit(self):
+    def test_incremental_edits_and_writes_charge_only_new_lines(self):
         path = self.source("a.py", "x = 1\n# a\n# b\n# c\n# d\nprint(x)\n")
         self.commit_all()
         self.assert_allowed(self.edit_replacing(path, "# b", "# b\n# c\n# d"))
-
-    def test_a_block_built_two_lines_per_edit_blocks_on_the_second_edit(self):
-        path = self.source("a.py", "x = 1\n_y = 2\n")
+        path = self.source("b.py", "x = 1\n_y = 2\n")
         self.commit_all()
         pathlib.Path(path).write_text("x = 1\n# one\n# two\n_y = 2\n")
         self.assert_allowed(self.edit_replacing(path, "# one", "# one\n# two"))
@@ -549,567 +586,187 @@ class CommentBloatGateTest(unittest.TestCase):
         stderr = self.assert_blocked(self.edit_replacing(path, "# two", "# two\n# three\n# four"))
         self.assertIn("4: # three\n  5: # four", stderr)
         self.assertNotIn("# one", stderr)
-
-    def test_a_block_built_two_lines_per_edit_in_an_uncommitted_file_blocks_on_the_second_edit(self):
-        self.assert_allowed(self.written("a.py", "x = 1\n# one\n# two\n_y = 2\n"))
-        path = str(pathlib.Path(self.tmp.name) / "a.py")
-        pathlib.Path(path).write_text("x = 1\n# one\n# two\n# three\n# four\n_y = 2\n")
-        self.assert_blocked(self.edit_replacing(path, "# two", "# two\n# three\n# four"))
-
-    def test_only_the_added_comment_line_is_charged(self):
+        self.assert_allowed(self.written("u.py", "x = 1\n# one\n# two\n_y = 2\n"))
+        uncommitted = str(pathlib.Path(self.tmp.name) / "u.py")
+        pathlib.Path(uncommitted).write_text("x = 1\n# one\n# two\n# three\n# four\n_y = 2\n")
+        self.assert_blocked(self.edit_replacing(uncommitted, "# two", "# two\n# three\n# four"))
         new_note = "# new note\n# new note\n# new note\n# new note"
-        path = self.source("a.py", "# old note\nx = 1\n" + new_note + "\n")
+        path = self.source("c.py", "# old note\nx = 1\n" + new_note + "\n")
         self.assert_allowed(self.edit(path, "x = 1"))
         self.assert_allowed(self.edit_replacing(path, new_note, new_note))
         stderr = self.assert_blocked(self.edit_replacing(path, "x = 1", "x = 1\n" + new_note))
         self.assertIn("3: # new note", stderr)
         self.assertNotIn("1: # old note", stderr)
-
-    def test_a_write_charges_only_lines_the_committed_file_lacks(self):
-        path = self.source("a.py", "x = 1\n# stays\n")
+        path = self.source("d.py", "x = 1\n# stays\n")
         self.commit_all()
         content = "x = 1\n# stays\ny = 2\n# fresh\n# fresh\n# fresh\n# fresh\n"
         pathlib.Path(path).write_text(content)
         stderr = self.assert_blocked(self.edit(path, content, tool="Write"))
         self.assertIn("4: # fresh", stderr)
         self.assertNotIn("# stays", stderr)
+        moved = self.source("m.py", "x = 1\n# stays\ny = 2\n")
+        self.commit_all()
+        pathlib.Path(moved).write_text("x = 1\ny = 2\n# stays\n")
+        self.assert_allowed(self.edit_replacing(moved, "y = 2", "y = 2\n# stays"))
+        self.assert_allowed(
+            self.edit_replacing(
+                self.source("r.py", "if y:\n    # note\n    x = 1\n"), "# note\nx = 1", "    # note\n    x = 1"
+            )
+        )
 
-    def test_license_header_kinds_pass(self):
-        headers = {
-            "a.py": "#!/usr/bin/env python3\n# SPDX-License-Identifier: MIT\nx = 1\n",
-            "b.ts": "// Copyright 2026 Example Corp\nexport const x = 1;\n",
-            "c.go": "/*\n * Licensed under the Apache License, Version 2.0.\n * Unless required.\n */\npackage a\n",
-            "d.sh": "#!/bin/sh\n# This file is released under the MIT License.\n# Do what you want.\nx=1\n",
-        }
-        for name, content in headers.items():
-            with self.subTest(name=name):
-                self.assert_allowed(self.written(name, content))
-
-    def test_a_license_word_outside_the_leading_block_does_not_keep_the_comment(self):
-        self.assert_blocked(self.written_block("a.py", "x = 1\n# License is checked here\n"))
-
-    def test_lint_and_format_suppressions_pass(self):
+    def test_suppressions_and_tool_directives(self):
         suppressions = {
-            "a.ts": [
-                "// eslint-disable-next-line no-console",
-                "// prettier-ignore",
-                "// @ts-ignore",
-                "// @ts-expect-error legacy",
-                "// @ts-nocheck",
-                "//nolint:errcheck",
-                "// biome-ignore lint/style: ok",
-                "// NOLINT(runtime/int)",
-                "/* istanbul ignore next */",
-                "// c8 ignore next",
-            ],
-            "a.py": ["# noqa: E501", "# type: ignore", "# pylint: disable=unused-import", "# fmt: off", "# fmt: on"],
-            "a.rb": ["# rubocop:disable Style/Foo"],
-            "a.sh": ["# shellcheck disable=SC2086"],
-            "a.yaml": ["# yamllint disable-line rule:line-length"],
+            "a.ts": (
+                "// eslint-disable-next-line no-console\n// prettier-ignore\n// @ts-ignore\n"
+                "// @ts-expect-error legacy\n// @ts-nocheck\n//nolint:errcheck\n"
+                "// biome-ignore lint/style: ok\n// NOLINT(runtime/int)\n"
+                "/* istanbul ignore next */\n// c8 ignore next\n"
+                '/// <reference types="node" />\n// @ts-check\n'
+                "/** @type {import('x').Y} */\n/** @typedef {number} N */"
+            ),
+            "a.py": (
+                "# noqa: E501\n# type: ignore\n# pylint: disable=unused-import\n# fmt: off\n# fmt: on\n"
+                "# mypy: ignore-errors\n# pyright: basic\n# pragma: no cover\n# -*- coding: utf-8 -*-"
+            ),
+            "a.rb": "# rubocop:disable Style/Foo",
+            "a.sh": "# shellcheck disable=SC2086",
+            "a.yaml": "# yamllint disable-line rule:line-length",
+            "a.go": "//go:generate stringer -type=X\n// +build linux\n//go:build linux",
+            "a.c": "// clang-format off\n// clang-format on",
+            "a.swift": "// swiftlint:disable force_cast\n// swiftlint:enable force_cast",
         }
-        for name, samples in suppressions.items():
-            for suppression in samples:
-                with self.subTest(name=name, suppression=suppression):
-                    self.assert_allowed(self.written(name, "x = 1\n" + suppression + "\ny = 2\n"))
-        for name in suppressions:
-            with self.subTest(name=name, plain=True):
-                leader = "//" if name.endswith(".ts") else "#"
-                self.assert_blocked(self.written_block(name, f"x = 1\n{leader} plain\n_y = 2\n"))
+        for name, block in suppressions.items():
+            for line in block.splitlines():
+                with self.subTest(name=name, line=line):
+                    self.assert_allowed(self.written(name, "x = 1\n" + line + "\ny = 2\n"))
+        for name in ("a.ts", "a.py", "a.rb", "a.sh", "a.yaml"):
+            leader = "//" if name.endswith(".ts") else "#"
+            self.assert_blocked(self.written_block(name, f"x = 1\n{leader} plain\n_y = 2\n"))
 
-    def test_tool_directives_pass(self):
-        directives = {
-            "a.go": ["//go:generate stringer -type=X", "// +build linux", "//go:build linux"],
-            "a.ts": [
-                '/// <reference types="node" />',
-                "// @ts-check",
-                "/** @type {import('x').Y} */",
-                "/** @typedef {number} N */",
-            ],
-            "a.c": ["// clang-format off", "// clang-format on"],
-            "a.swift": ["// swiftlint:disable force_cast", "// swiftlint:enable force_cast"],
-            "a.py": ["# mypy: ignore-errors", "# pyright: basic", "# pragma: no cover", "# -*- coding: utf-8 -*-"],
-        }
-        for name, samples in directives.items():
-            for directive in samples:
-                with self.subTest(name=name, directive=directive):
-                    self.assert_allowed(self.written(name, "x = 1\n" + directive + "\ny = 2\n"))
+    def test_original_file_and_duplicate_line_and_replace_all_charging(self):
+        def write_orig(name, content, original):
+            payload = {
+                "hook_event_name": "PostToolUse",
+                "tool_name": "Write",
+                "tool_input": {"file_path": self.source(name, content), "content": content},
+                "tool_response": {"originalFile": original},
+            }
+            return self.assert_blocked(self.run_hook(json.dumps(payload)))
 
-    def test_a_jsdoc_that_is_not_a_type_tag_is_charged_from_three_lines(self):
-        self.assert_allowed(self.written("a.ts", "const a = 1;\n/** explains a */\nconst b = 2;\n"))
-        jsdoc = "const a = 1;\n/**\n * explains a\n * and more\n * and more\n * and more\n */\nconst b = 2;\n"
-        self.assert_blocked(self.written("b.ts", jsdoc))
-
-    def test_sql_and_lua_star_semicolon_and_length_lines_are_code(self):
-        self.assert_allowed(self.written("q.sql", "SELECT\n    *\nFROM users\n;\n"))
-        self.assert_allowed(self.written("q.lua", "local n = f\n  #t\n"))
-
-    def test_a_dash_comment_in_sql_or_lua_is_charged(self):
-        self.assert_blocked(self.written_block("q.sql", "SELECT 1\n-- note\n"))
-        self.assert_blocked(self.written_block("q.lua", "local x = 1\n-- note\n"))
-
-    def test_a_heredoc_body_line_in_a_shell_file_is_data(self):
-        self.assert_allowed(self.written("s.sh", "cat > conf <<CONF\n# setting for foo\nfoo=1\nCONF\n"))
-        self.assert_blocked(self.written_block("s.sh", "cat > conf <<CONF\nfoo=1\nCONF\n# note after it\n"))
-
-    def test_a_go_package_doc_is_kept(self):
-        self.assert_allowed(self.written("a.go", "// Package a does a thing.\npackage a\n"))
-        self.assert_blocked(self.written_block("b.go", "package b\n\n// helper note\nvar x = 1\n"))
-
-    def test_a_leading_rust_module_doc_run_is_kept(self):
-        self.assert_allowed(self.written("a.rs", "//! Crate docs.\n//! More docs.\n\nfn f() {}\n"))
-        self.assert_blocked(self.written_block("b.rs", "fn f() {}\n\n//! not leading\n"))
-        self.assert_blocked(self.written_block("c.rs", "// plain\n//! docs\nfn f() {}\n"))
-
-    def test_a_write_charges_only_lines_missing_from_the_file_before_the_write(self):
-        content = "x = 1\n# user note\n# new note\n# new note\n# new note\n"
-        path = self.source("a.py", content)
-        payload = {
-            "hook_event_name": "PostToolUse",
-            "tool_name": "Write",
-            "tool_input": {"file_path": path, "content": content},
-            "tool_response": {"originalFile": "x = 1\n# user note\n"},
-        }
-        stderr = self.assert_blocked(self.run_hook(json.dumps(payload)))
+        stderr = write_orig("a.py", "x = 1\n# user note\n# new note\n# new note\n# new note\n", "x = 1\n# user note\n")
         self.assertIn("3: # new note", stderr)
         self.assertNotIn("# user note", stderr)
-
-    def test_an_old_line_inside_a_new_comment_block_does_not_split_the_run(self):
-        content = "x = 1\n# alpha\n# beta\n#\n# gamma\n# delta\n"
-        path = self.source("a.py", content)
-        payload = {
-            "hook_event_name": "PostToolUse",
-            "tool_name": "Write",
-            "tool_input": {"file_path": path, "content": content},
-            "tool_response": {"originalFile": "x = 1\n#\n"},
-        }
-        stderr = self.assert_blocked(self.run_hook(json.dumps(payload)))
+        stderr = write_orig("b.py", "x = 1\n# alpha\n# beta\n#\n# gamma\n# delta\n", "x = 1\n#\n")
         self.assertIn("2: # alpha", stderr)
         self.assertIn("6: # delta", stderr)
         self.assertNotIn("4: #\n", stderr)
-
-    def test_a_comment_that_only_names_a_linter_is_not_a_suppression(self):
-        self.assert_blocked(self.written_block("a.rs", "fn f() {\n    // clippy complains here\n}\n"))
-        self.assert_blocked(self.written_block("b.kt", "fun f() {\n    // @Suppress is used here\n}\n"))
-
-    def test_an_edit_charges_only_comment_lines_inside_the_new_text(self):
-        old_file = "function helper() {\n  /*\n   *\n   */\n  return 1;\n}\n"
-        path = self.source("a.js", old_file + "export function f() {}\n")
-        new_text = "/**\n *\n * Reads.\n */\nexport function f() {}"
-        pathlib.Path(path).write_text(old_file + new_text + "\n")
-        self.assert_allowed(self.edit_replacing(path, "export function f() {}", new_text))
-
-    def test_an_edit_charges_a_bare_hash_line_when_an_older_one_has_the_same_text(self):
-        old_file = "def a():\n    #\n    x = 1\n\n\n"
-        new_text = "def b():\n    #\n    #\n    #\n    #\n    y = 2"
-        path = self.source("a.py", old_file + "def b():\n    y = 2\n")
-        pathlib.Path(path).write_text(old_file + new_text + "\n")
-        stderr = self.assert_blocked(self.edit_replacing(path, "def b():\n    y = 2", new_text))
-        self.assertIn("7: #", stderr)
-
-    def test_an_edit_whose_text_also_sits_earlier_in_the_file_charges_the_added_line(self):
-        block = "    # reset state\n    # reset state\n    # reset state\n    # reset state\n    x = 1"
-        path = self.source("a.py", "def _a():\n" + block + "\n\n\ndef _b():\n    y = 2\n")
-        pathlib.Path(path).write_text("def _a():\n" + block + "\n\n\ndef _b():\n" + block + "\n")
-        stderr = self.assert_blocked(self.edit_replacing(path, "    y = 2", block))
-        self.assertIn("10: # reset state", stderr)
-
-    def test_a_replace_all_edit_charges_every_occurrence(self):
-        path = self.source("a.py", "def _a():\n    x = 1\n\n\ndef _b():\n    x = 1\n")
-        note = "    # note\n    # note\n    # note\n    # note\n"
-        pathlib.Path(path).write_text("def _a():\n" + note + "    x = 1\n\n\ndef _b():\n" + note + "    x = 1\n")
-        payload = {
-            "hook_event_name": "PostToolUse",
-            "tool_name": "Edit",
-            "tool_input": {
-                "file_path": path,
-                "old_string": "    x = 1",
-                "new_string": note + "    x = 1",
-                "replace_all": True,
-            },
-        }
-        stderr = self.assert_blocked(self.run_hook(json.dumps(payload)))
-        self.assertIn("2: # note", stderr)
-        self.assertIn("11: # note", stderr)
-
-    def test_an_edit_whose_new_text_is_not_in_the_file_falls_back_to_the_text_match(self):
-        path = self.source("a.py", "x = 1\n# plain comment\n# plain comment\n# plain comment\n# plain comment\n")
-        new_text = "x = 1\n# plain comment\n# plain comment\n# plain comment\n# plain comment\nmissing"
-        stderr = self.assert_blocked(self.edit_replacing(path, "x = 1", new_text))
-        self.assertIn("2: # plain comment", stderr)
-
-    def test_an_old_comment_with_the_same_text_as_a_new_one_is_not_charged(self):
-        state = "    # reset state\n"
-        path = self.source("a.py", "def _a():\n" + state + "    x = 1\n\n\ndef _b():\n    y = 2\n")
-        pathlib.Path(path).write_text("def _a():\n" + state + "    x = 1\n\n\ndef _b():\n" + state * 4 + "    y = 2\n")
-        stderr = self.assert_blocked(
-            self.edit_replacing(path, "def _b():\n    y = 2", "def _b():\n" + state * 4 + "    y = 2")
+        old_js = "function helper() {\n  /*\n   *\n   */\n  return 1;\n}\n"
+        new_js = "/**\n *\n * Reads.\n */\nexport function f() {}"
+        js_path = self.source("a.js", old_js + "export function f() {}\n")
+        pathlib.Path(js_path).write_text(old_js + new_js + "\n")
+        self.assert_allowed(self.edit_replacing(js_path, "export function f() {}", new_js))
+        old_py = "def a():\n    #\n    x = 1\n\n\n"
+        new_py = "def b():\n    #\n    #\n    #\n    #\n    y = 2"
+        py_path = self.source("c.py", old_py + "def b():\n    y = 2\n")
+        pathlib.Path(py_path).write_text(old_py + new_py + "\n")
+        self.assertIn("7: #", self.assert_blocked(self.edit_replacing(py_path, "def b():\n    y = 2", new_py)))
+        block = "    # reset state\n" * 4 + "    x = 1"
+        dup_path = self.source("d.py", "def _a():\n" + block + "\n\n\ndef _b():\n    y = 2\n")
+        pathlib.Path(dup_path).write_text("def _a():\n" + block + "\n\n\ndef _b():\n" + block + "\n")
+        self.assertIn("10: # reset state", self.assert_blocked(self.edit_replacing(dup_path, "    y = 2", block)))
+        ra_path = self.source("e.py", "def _a():\n    x = 1\n\n\ndef _b():\n    x = 1\n")
+        note = "    # note\n" * 4
+        pathlib.Path(ra_path).write_text("def _a():\n" + note + "    x = 1\n\n\ndef _b():\n" + note + "    x = 1\n")
+        ra_stderr = self.assert_blocked(self.edit_replacing(ra_path, "    x = 1", note + "    x = 1", replace_all=True))
+        self.assertIn("2: # note", ra_stderr)
+        self.assertIn("11: # note", ra_stderr)
+        fb_path = self.source("f.py", "x = 1\n" + "# plain comment\n" * 4)
+        self.assertIn(
+            "2: # plain comment",
+            self.assert_blocked(self.edit_replacing(fb_path, "x = 1", "x = 1\n" + "# plain comment\n" * 4 + "missing")),
         )
-        self.assertIn("7: # reset state", stderr)
-        self.assertNotIn("2: # reset state", stderr)
+        state = "    # reset state\n"
+        same_path = self.source("g.py", "def _a():\n" + state + "    x = 1\n\n\ndef _b():\n    y = 2\n")
+        pathlib.Path(same_path).write_text(
+            "def _a():\n" + state + "    x = 1\n\n\ndef _b():\n" + state * 4 + "    y = 2\n"
+        )
+        same_stderr = self.assert_blocked(
+            self.edit_replacing(same_path, "def _b():\n    y = 2", "def _b():\n" + state * 4 + "    y = 2")
+        )
+        self.assertIn("7: # reset state", same_stderr)
+        self.assertNotIn("2: # reset state", same_stderr)
+        for name, content, hit, miss in (
+            ("h.py", 'def f():\n    """Doc."""\n    # inner note\n    return 1\n', "3: # inner note", "Doc."),
+            ("m.py", 'def f():\n    """Doc\n    more."""\n    # note\n    return 1\n', "4: # note", "more."),
+        ):
+            doc_stderr = self.assert_blocked(self.written_block(name, content))
+            self.assertIn(hit, doc_stderr)
+            self.assertNotIn(miss, doc_stderr)
 
-    def test_an_edit_that_moves_a_committed_comment_is_not_charged(self):
-        path = self.source("a.py", "x = 1\n# stays\ny = 2\n")
-        self.commit_all()
-        pathlib.Path(path).write_text("x = 1\ny = 2\n# stays\n")
-        self.assert_allowed(self.edit_replacing(path, "y = 2", "y = 2\n# stays"))
-
-    def test_a_hash_comment_under_a_public_docstring_is_charged(self):
-        content = 'def f():\n    """Doc."""\n    # inner note\n    return 1\n'
-        stderr = self.assert_blocked(self.written_block("a.py", content))
-        self.assertIn("3: # inner note", stderr)
-        self.assertNotIn("Doc.", stderr)
-
-    def test_a_multi_line_public_docstring_keeps_only_its_quoted_lines(self):
-        content = 'def f():\n    """Doc\n    more."""\n    # note\n    return 1\n'
-        stderr = self.assert_blocked(self.written_block("m.py", content))
-        self.assertIn("4: # note", stderr)
-        self.assertNotIn("more.", stderr)
-
-    def test_a_public_python_constant_keeps_its_comment_and_a_private_one_does_not(self):
-        self.assert_allowed(self.written("c1.py", "# Max retries.\nMAX_RETRIES = 3\n"))
-        self.assert_allowed(self.written("c2.py", "# Max retries.\nMAX_RETRIES: int = 3\n"))
-        self.assert_blocked(self.written_block("c3.py", "# Max retries.\n_MAX_RETRIES = 3\n"))
-        self.assert_blocked(self.written_block("c4.py", "# note\nCONSTANT == 3\n"))
-        self.assert_blocked(self.written_block("c5.py", "# note\nX == y\n"))
-        self.assert_blocked(self.written_block("c6.py", "def f():\n    # note\n    LIMIT = 3\n    return LIMIT\n"))
-
-    def test_members_of_an_exported_ts_class_or_interface_keep_their_comments(self):
-        exported_class = "export class C {\n  // Send one request.\n  send(): void {}\n}\n"
-        self.assert_allowed(self.written("a.ts", exported_class))
-        exported_interface = "export interface O {\n  // Timeout in ms.\n  timeout: number;\n}\n"
-        self.assert_allowed(self.written("b.ts", exported_interface))
-        private_member = "export class C {\n  // Secret.\n  private x = 1;\n}\n"
-        self.assert_blocked(self.written_block("c.ts", private_member))
-        hash_member = "export class C {\n  // Secret.\n  #x = 1;\n}\n"
-        self.assert_blocked(self.written_block("d.ts", hash_member))
-        protected_member = "export class C {\n  // Secret.\n  protected y = 1;\n}\n"
-        self.assert_blocked(self.written_block("f.ts", protected_member))
-        modified_private = "export class C {\n  // Secret.\n  static private z = 1;\n}\n"
-        self.assert_blocked(self.written_block("i.ts", modified_private))
-        unexported = "class C {\n  // Send.\n  send(): void {}\n}\n"
-        self.assert_blocked(self.written_block("e.ts", unexported))
-
-    def test_commonjs_exports_keep_their_comments(self):
-        self.assert_allowed(self.written("a.cjs", "/** Adds two. */\nmodule.exports.add = () => 1;\n"))
-        self.assert_allowed(self.written("b.js", "// Subtracts.\nexports.sub = () => 1;\n"))
-
-    def test_a_kotlin_local_at_indent_four_in_a_function_does_not_keep_a_comment(self):
-        content = "fun main() {\n    // compute the total\n    val total = 1\n}\n"
-        self.assert_blocked(self.written_block("l.kt", content))
-
-    def test_a_kotlin_member_of_a_public_class_keeps_its_comment(self):
-        self.assert_allowed(self.written("k.kt", "class A {\n    // Reads.\n    fun load() {}\n}\n"))
-
-    def test_a_kotlin_member_of_a_class_with_a_multi_line_constructor_keeps_its_comment(self):
-        content = "data class Foo(\n    val a: Int,\n) {\n    // Doc of bar.\n    fun bar() {}\n}\n"
-        self.assert_allowed(self.written("d.kt", content))
-
-    def test_a_kotlin_annotated_function_keeps_its_comment(self):
-        self.assert_allowed(self.written("n.kt", "// Reads.\n@JvmStatic fun f() {}\n"))
-
-    def test_a_kotlin_member_of_a_private_or_internal_owner_or_a_protected_member_does_not_keep_a_comment(self):
-        cases = {
-            "p.kt": "private class A {\n    // Reads.\n    fun load() {}\n}\n",
-            "i.kt": "internal object O {\n    // Reads.\n    fun load() {}\n}\n",
-            "q.kt": "class A {\n    // Reads.\n    protected fun load() {}\n}\n",
-        }
-        for name, content in cases.items():
-            with self.subTest(name=name):
-                self.assert_blocked(self.written_block(name, content))
-
-    def test_a_ts_member_of_a_multi_line_class_header_keeps_its_comment(self):
-        content = "export class A<\n  T,\n> {\n  // Doc of run.\n  run() {}\n}\n"
-        self.assert_allowed(self.written("g.ts", content))
-
-    def test_a_member_of_an_exported_declare_class_keeps_its_comment(self):
-        content = "export declare class A {\n  // Doc of run.\n  run(): void;\n}\n"
-        self.assert_allowed(self.written("h.ts", content))
-
-    def test_a_kotlin_declaration_indented_past_member_level_does_not_keep_a_comment(self):
-        self.assert_blocked(self.written_block("a.kt", "private fun f() {\n    // narrate\n        val x = 1\n}\n"))
-
-    def test_a_go_struct_field_keeps_its_doc_comment(self):
-        content = "package a\n\ntype T struct {\n\t// Name is the name.\n\tName string\n}\n"
-        self.assert_allowed(self.written("a.go", content))
-
-    def test_members_of_grouped_or_enum_like_public_declarations_keep_their_comments(self):
-        samples = {
-            "a.go": "package a\n\nconst (\n\t// Max is the limit.\n\tMax = 3\n)\n",
-            "b.go": 'package a\n\nvar (\n\t// Name is the name.\n\tName = "x"\n)\n',
-            "a.ts": "export enum E {\n  // First one.\n  A,\n}\n",
-            "b.ts": "export type T = {\n  // Name of it.\n  name: string;\n}\n",
-            "c.ts": "export namespace N {\n  // Helper.\n  export const x = 1;\n}\n",
-            "a.rs": "pub enum E {\n    // First one.\n    A,\n}\n",
-            "b.rs": "pub trait T {\n    // Runs it.\n    fn run(&self);\n}\n",
-            "a.py": "class C:\n    # Upper bound.\n    LIMIT = 3\n",
-        }
-        for name, content in samples.items():
-            with self.subTest(name=name):
-                self.assert_allowed(self.written(name, content))
-
-    def test_an_unexported_line_in_an_exported_ts_namespace_does_not_keep_a_comment(self):
-        content = "export namespace N {\n  // Helper.\n  const y = 1;\n}\n"
-        self.assert_blocked(self.written_block("n.ts", content))
-
-    def test_a_python_class_constant_after_a_comment_or_a_multi_line_string_reads_its_class(self):
-        path = self.source("a.py", "class C:\n    x = 1\n# aside\n    # Upper bound.\n    LIMIT = 3\n")
-        self.assert_allowed(self.edit_replacing(path, "    LIMIT = 3", "    # Upper bound.\n    LIMIT = 3"))
-        string_owner = 'class C:\n    t = """\nend\n"""\n    # Upper bound.\n    LIMIT = 3\n'
-        self.assert_allowed(self.written("b.py", string_owner))
-        private_owner = 'class _C:\n    t = """\nend\n"""\n    # Upper bound.\n    LIMIT = 3\n'
-        self.assert_blocked(self.written_block("c.py", private_owner))
-
-    def test_a_python_attribute_of_a_private_class_does_not_keep_a_comment(self):
-        self.assert_blocked(self.written_block("d.py", "class _C:\n    # Upper bound.\n    LIMIT = 3\n"))
-
-    def test_a_go_capitalised_line_in_a_function_body_does_not_keep_a_comment(self):
-        bodies = {
-            "call": "func f() {\n\t// call the helper now\n\tDoThing()\n}\n",
-            "assignment": "func f() {\n\t// set result\n\tResult := 1\n}\n",
-            "loop": "func run() {\n\t// loop over the items and process each\n\tProcess(items)\n}\n",
-        }
-        for name, body in bodies.items():
-            with self.subTest(name=name):
-                self.assert_blocked(self.written_block("a.go", "package a\n\n" + body))
-
-    def test_a_rust_pub_crate_item_does_not_keep_a_comment(self):
-        self.assert_blocked(self.written_block("a.rs", "// internal\npub(crate) fn f() {}\n"))
-
-    def test_the_marker_check_still_runs_on_a_code_file_under_docs(self):
-        path = self.source("docs/a.py", "x = 1\n" + MARKER_LINE + "\n")
-        stderr = self.assert_blocked(self.edit(path, "x = 1\n" + MARKER_LINE, tool="Write"))
-        self.assertIn("private-workflow marker", stderr)
-
-    def test_a_write_in_a_repo_with_no_commit_charges_a_plain_comment(self):
-        content = "x = 1\n# plain comment\n# plain comment\n# plain comment\n# plain comment\n"
-        path = self.source("fresh.py", content)
-        stderr = self.assert_blocked(self.edit(path, content, tool="Write"))
-        self.assertIn("2: # plain comment", stderr)
-
-    def test_a_line_with_a_url_passes(self):
-        self.assert_allowed(self.written("a.py", "x = 1\n# see https://example.com/spec for the format\n"))
-        self.assert_allowed(self.written("a.go", "x := 1\n// http://example.com/rfc\n"))
-
-    def test_doc_comments_on_public_symbols_pass(self):
-        public = {
-            "a.py": 'import os\n\n\ndef load(path):\n    """Read the file."""\n    return os.path.exists(path)\n',
-            "b.py": '"""The module does one thing."""\nimport os\n',
-            "c.py": 'class Loader:\n    """Reads files."""\n\n    def read(self):\n        """Read it."""\n',
-            "d.py": "x = 1\n\n# Read the file.\ndef load():\n    pass\n",
-            "e.ts": "const a = 1;\n/**\n * Reads the file.\n */\nexport function load() {}\n",
-            "f.go": "package a\n\n// Load reads the file.\nfunc Load() {}\n",
-            "g.rs": "// Reads the file.\npub fn load() {}\n",
-            "h.java": "class A {\n    /** Reads the file. */\n    public void load() {}\n}\n",
-            "i.kt": "// Reads the file.\nfun load() {}\n",
-            "j.swift": "// Reads the file.\npublic func load() {}\n",
-            "k.php": "<?php\n// Reads the file.\npublic function load() {}\n",
-            "l.rb": "x = 1\n# Reads the file.\ndef load\nend\n",
-            "m.h": "int a;\n// Reads the file.\nint load(void);\n",
-            "n.py": "x = 1\n\n# Reads the file.\n@cache\ndef load():\n    pass\n",
-        }
-        for name, content in public.items():
-            with self.subTest(name=name):
-                self.assert_allowed(self.written(name, content))
-
-    def test_doc_comments_on_private_symbols_block(self):
-        private = {
-            "a.py": "x = 1\n\n# Reads the file.\ndef _load():\n    pass\n",
-            "b.py": (
-                'def run():\n    x = 1\n    def _inner():\n        """Inner.\n        more\n        more\n'
-                '        again."""\n'
-            ),
-            "c.ts": "// Reads the file.\nfunction load() {}\n",
-            "d.go": "package a\n\n// reads the file.\nfunc load() {}\n",
-            "e.rs": "// Reads the file.\nfn load() {}\n",
-            "f.java": "class A {\n    // Reads the file.\n    private void load() {}\n}\n",
-            "g.kt": "// Reads the file.\nprivate fun load() {}\n",
-            "h.swift": "// Reads the file.\nfunc load() {}\n",
-            "i.php": "<?php\n// Reads the file.\nprivate function load() {}\n",
-            "j.rb": "x = 1\n# Reads the file.\nx = 2\n",
-            "k.h": "int a;\n// Reads the file.\nstatic int load(void);\n",
-            "l.c": "int a;\n// Reads the file.\nint load(void) { return 1; }\n",
-            "m.py": "x = 1\n# Reads the file.\n\ndef load():\n    pass\n",
-        }
-        for name, content in private.items():
-            with self.subTest(name=name):
-                self.assert_blocked(self.written_block(name, content))
-
-    def test_languages_without_a_public_marker_never_keep_a_doc_comment(self):
-        docs = {
-            "a.sh": "x=1\n# Reads the file.\nload() { :; }\n",
-            "b.lua": "x = 1\n-- Reads the file.\nfunction load() end\n",
-            "c.sql": "select 1;\n-- Reads the file.\ncreate view v as select 1;\n",
-            "d.yml": "a: 1\n# Reads the file.\nb: 2\n",
-            "e.qml": "Item {\n    // Reads the file.\n    function load() {}\n}\n",
-        }
-        for name, content in docs.items():
-            with self.subTest(name=name):
-                self.assert_blocked(self.written_block(name, content))
-
-    def test_a_comment_in_a_file_under_a_docs_folder_passes(self):
-        self.assert_allowed(self.written("docs/guide/example.py", "x = 1\n# explains the thing\n"))
-        self.assert_allowed(self.written("docs/example.ts", "// explains the thing\nconst a = 1;\n"))
-        self.assert_blocked(self.written_block("src/docsy/example.py", "x = 1\n# explains the thing\n"))
-
-    def test_comment_detection_per_language_family(self):
-        comments = {
-            "a.sh": "x=1\n# explains\n",
-            "a.yaml": "a: 1\n# explains\n",
-            "a.rb": "x = 1\n# explains\n",
-            "a.js": "const a = 1;\n// explains\n",
-            "a.go": "x := 1\n// explains\n",
-            "a.c": "int x;\n// explains\n",
-            "a.lua": "x = 1\n-- explains\n",
-            "a.sql": "select 1;\n-- explains\n",
-            "a.qml": "Item {\n    // explains\n}\n",
-            "b.qml": "Item {\n    /* explains\n       the item\n       and more\n       again */\n}\n",
-            "b.ts": "const a = 1;\n/*\n   explains without a star\n   and more\n   and more\n   and more\n*/\n",
-            "a.py": 'x = 1\n"""\nexplains in a stray string\nand more\nand more\nand more\n"""\n',
-        }
-        for name, content in comments.items():
-            with self.subTest(name=name):
-                self.assert_blocked(self.written_block(name, content))
-
-    def test_code_that_is_not_a_comment_passes(self):
-        code = {
-            "a.py": 'x = 1  # trailing\nprint(2 *\n      3)\nsql = """\nselect 1\n"""\nargs = f(*args, **kw)\n',
-            "a.ts": "const a = 1; // trailing\nconst b = f(x\n  * 2);\nconst s = `\n// in a template\n`;\n",
-            "a.json": '{\n  "a": "# not a comment",\n  "b": 1\n}\n',
-        }
-        for name, content in code.items():
-            with self.subTest(name=name):
-                self.assert_allowed(self.written(name, content))
-
-    def test_bare_delimiters_are_not_charged(self):
-        self.assert_allowed(self.written("a.ts", "const a = 1;\n/**\n */\nexport const b = 2;\n"))
-        self.assert_allowed(self.written("a.py", 'x = 1\n"""\n"""\n'))
-
-    def test_a_lone_shebang_is_not_charged_but_a_plain_comment_after_it_is(self):
-        self.assert_allowed(self.written("a.py", "#!/usr/bin/env python3\nx = 1\n"))
-        self.assert_allowed(self.written("b.sh", "#!/bin/sh\nx=1\n"))
+    def test_doc_comments_and_language_families(self):
+        self.assert_written_cases(allowed=DOC_ALLOWED, blocked=DOC_BLOCKED)
+        self.assert_blocked(
+            self.written(
+                "b.ts", "const a = 1;\n/**\n * explains a\n * and more\n * and more\n * and more\n */\nconst b = 2;\n"
+            )
+        )
         stderr = self.assert_blocked(self.written_block("c.py", "#!/usr/bin/env python3\n# explains\n_x = 1\n"))
         self.assertIn("2: # explains", stderr)
         self.assertNotIn("1: #!", stderr)
+        path = self.source("a.py", "class C:\n    x = 1\n# aside\n    # Upper bound.\n    LIMIT = 3\n")
+        self.assert_allowed(self.edit_replacing(path, "    LIMIT = 3", "    # Upper bound.\n    LIMIT = 3"))
 
-    def test_public_symbol_rows_pass(self):
-        public = {
-            "a.go": "package a\n\n// A is a type.\ntype A struct{}\n",
-            "b.go": "package a\n\n// B is a var.\nvar B = 1\n",
-            "c.go": "package a\n\n// C is a const.\nconst C = 1\n",
-            "d.go": "package a\n\n// Load reads.\nfunc (r *T) Load() {}\n",
-            "f.java": '// Reads.\n@Named("x")\npublic void load() {}\n',
-            "g.swift": "// Reads.\nopen class A {}\n",
-            "h.kt": "// Reads.\nclass A\n",
-            "i.php": "<?php\n// Reads.\nabstract class A {}\n",
-            "j.rb": "# Reads.\nmodule M\nend\n",
-            "k.rb": "x = 1\n# Reads.\ndef self.load\nend\n",
-            "l.hpp": "int a;\n// Reads.\nint load();\n",
-            "m.js": "const a = 1;\n// Reads.\nexport const b = 2;\n",
-            "n.tsx": "const a = 1;\n// Reads.\nexport default function A() {}\n",
-            "o.py": "class Loader:\n    # Builds it.\n    def __init__(self):\n        pass\n",
-            "p.py": 'class Loader:\n    def __call__(self):\n        """Call it."""\n',
-            "q.py": 'class Loader(\n    Base,\n):\n    """Reads."""\n',
-            "r.py": "class Loader:\n    x = 1\n\n    # Reads.\n    def read(self):\n        pass\n",
-            "s.mjs": "const a = 1;\n// Reads.\nexport { a };\n",
-            "t.py": 'class Loader(\n    Base,\n):\n    def read(self):\n        """Read it."""\n',
-            "u.py": 'class Loader:\n    x = """\nraw\n"""\n\n    def read(self):\n        """Read it."""\n',
-            "v.py": 'class Pub:\n    x = """\ntext\n"""\n    # Reads.\n    def m(self):\n        pass\n',
-            "w.java": "// Reads.\n@Override public void load() {}\n",
-        }
-        for name, content in public.items():
-            with self.subTest(name=name):
-                self.assert_allowed(self.written(name, content))
-
-    def test_comments_above_body_lines_and_nested_or_hidden_python_symbols_block(self):
-        private = {
-            "a.java": 'class A {\n    // explain\n    String s = "public";\n}\n',
-            "b.swift": "func f() {\n    // read before close\n    let h = open(path)\n}\n",
-            "c.h": "static inline int f(void) {\n    // explain\n    return 1;\n}\n",
-            "d.py": "def _run():\n    # helper\n    def helper():\n        pass\n",
-            "e.py": "class _Hidden:\n    # Reads.\n    def read(self):\n        pass\n",
-            "f.py": 'def run():\n    def inner():\n        """Inner.\n        more\n        more\n        again."""\n',
-            "g.py": (
-                'class _Hidden:\n    def read(self):\n        """Read it.\n        more\n        more\n'
-                '        again."""\n'
-            ),
-            "h.py": "class Loader:\n    def run(self):\n        # Helper.\n        def inner():\n            pass\n",
-            "j.py": 'def pub():\n    if x:\n        """not a docstring\n        more\n        more\n        again"""\n',
-            "i.py": (
-                "class Loader:\n    def _helper(self):\n        pass\n\n"
-                "    # Reads.\n    def _read(self):\n        pass\n"
-            ),
-        }
-        for name, content in private.items():
-            with self.subTest(name=name):
-                self.assert_blocked(self.written_block(name, content))
-
-    def test_a_docstring_whose_header_is_out_of_reach_or_not_a_def_blocks(self):
+    def test_docstring_distance_docs_ancestor_symlink_and_staged_write(self):
+        path = self.source("docs/a.py", "x = 1\n" + MARKER_LINE + "\n")
+        self.assertIn(
+            "private-workflow marker", self.assert_blocked(self.edit(path, "x = 1\n" + MARKER_LINE, tool="Write"))
+        )
+        fresh = "x = 1\n" + "# plain comment\n" * 4
+        self.assertIn(
+            "2: # plain comment", self.assert_blocked(self.edit(self.source("fresh.py", fresh), fresh, tool="Write"))
+        )
         doc = '    """Doc.\n    more\n    more\n    again."""\n'
-        far_header = "def load(\n" + "    a,\n" * 14 + "):\n" + doc
-        self.assert_blocked(self.written("a.py", far_header))
+        self.assert_blocked(self.written("a.py", "def load(\n" + "    a,\n" * 14 + "):\n" + doc))
         self.assert_blocked(self.written("b.py", "x = 1\nif x:\n" + doc))
-
-    def test_a_re_indented_comment_is_not_new(self):
-        path = self.source("a.py", "if y:\n    # note\n    x = 1\n")
-        self.assert_allowed(self.edit_replacing(path, "# note\nx = 1", "    # note\n    x = 1"))
-
-    def test_an_ancestor_folder_named_docs_does_not_exempt_the_repo(self):
+        real = self.source("real.py", "x = 1\n# stays\n")
+        self.commit_all()
+        link = pathlib.Path(self.tmp.name) / "link.py"
+        link.symlink_to(real)
+        self.assert_allowed(self.edit(str(link), "x = 1\n# stays\n", tool="Write"))
         repo = pathlib.Path(self.tmp.name) / "docs" / "myrepo"
         repo.mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        source = repo / "src" / "a.py"
-        source.parent.mkdir()
-        content = "x = 1\n# explains\n# explains\n# explains\n# explains\n"
-        source.write_text(content)
-        self.assert_blocked(self.edit(str(source), content, tool="Write"))
-        under_docs = repo / "docs" / "b.py"
-        under_docs.parent.mkdir()
-        under_docs.write_text(content)
-        self.assert_allowed(self.edit(str(under_docs), content, tool="Write"))
-
-    def test_a_write_through_a_symlink_reads_the_committed_target(self):
-        path = self.source("real.py", "x = 1\n# stays\n")
-        self.commit_all()
-        link = pathlib.Path(self.tmp.name) / "link.py"
-        link.symlink_to(path)
-        self.assert_allowed(self.edit(str(link), "x = 1\n# stays\n", tool="Write"))
-
-    def test_a_write_outside_a_work_tree_is_silent(self):
-        path = self.scratch_source("out.py", "x = 1\n# plain\n")
-        self.assert_allowed(self.edit(path, "x = 1\n# plain\n", tool="Write"))
-
-    def test_a_write_over_a_staged_new_file_is_checked(self):
-        content = "x = 1\n# plain comment\n# plain comment\n# plain comment\n# plain comment\n"
-        path = self.source("n.py", content)
+        content = "x = 1\n" + "# explains\n" * 4
+        for rel, expect_block in (("src/a.py", True), ("docs/b.py", False)):
+            target = repo / rel
+            target.parent.mkdir(exist_ok=True)
+            target.write_text(content)
+            res = self.edit(str(target), content, tool="Write")
+            (self.assert_blocked if expect_block else self.assert_allowed)(res)
+        self.assert_allowed(
+            self.edit(self.scratch_source("out.py", "x = 1\n# plain\n"), "x = 1\n# plain\n", tool="Write")
+        )
+        staged_content = "x = 1\n" + "# plain comment\n" * 4
+        staged = self.source("n.py", staged_content)
         subprocess.run(["git", "-C", self.tmp.name, "add", "n.py"], check=True)
-        stderr = self.assert_blocked(self.edit(path, content, tool="Write"))
-        self.assertIn("2: # plain comment", stderr)
+        self.assertIn("2: # plain comment", self.assert_blocked(self.edit(staged, staged_content, tool="Write")))
 
-    def test_a_write_skips_the_comment_check_when_git_cannot_say_what_the_file_held(self):
+    def test_git_unavailable_and_silent_comment_paths(self):
+        no_git = {"PATH": self.tmp.name}
         path = self.source("a.py", "x = 1\n# stays\n")
         subprocess.run(["git", "-C", self.tmp.name, "add", "a.py"], check=True)
-        finished = self.edit(path, "x = 1\n# stays\n", tool="Write", env={"PATH": self.tmp.name})
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertIn("comment check skipped for a.py", finished.stderr)
-
-    def test_an_edit_skips_the_comment_check_when_git_cannot_say_what_the_file_held(self):
-        path = self.source("a.py", "x = 1\n# stays\n")
-        subprocess.run(["git", "-C", self.tmp.name, "add", "a.py"], check=True)
-        finished = self.edit_replacing(path, "x = 1", "x = 1\n# stays", env={"PATH": self.tmp.name})
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertIn("comment check skipped for a.py", finished.stderr)
-
-    def test_a_write_with_no_comment_line_runs_no_git_and_stays_silent(self):
-        path = self.source("a.py", "x = 1\n")
-        finished = self.edit(path, "x = 1\n", tool="Write", env={"PATH": self.tmp.name})
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(finished.stderr, "")
-
-    def test_an_edit_whose_only_comment_is_in_old_string_runs_no_git_and_stays_silent(self):
-        path = self.source("a.py", "x = 1\n# stays\ny = 2\n")
-        finished = self.edit_replacing(path, "x = 1\n# stays", "x = 1\n# stays\ny = 2", env={"PATH": self.tmp.name})
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(finished.stderr, "")
+        for finished in (
+            self.edit(path, "x = 1\n# stays\n", tool="Write", env=no_git),
+            self.edit_replacing(path, "x = 1", "x = 1\n# stays", env=no_git),
+        ):
+            self.assertEqual(finished.returncode, 0, finished.stderr)
+            self.assertIn("comment check skipped for a.py", finished.stderr)
+        self.assert_allowed(self.edit(self.source("b.py", "x = 1\n"), "x = 1\n", tool="Write", env=no_git))
+        self.assert_allowed(
+            self.edit_replacing(
+                self.source("c.py", "x = 1\n# stays\ny = 2\n"), "x = 1\n# stays", "x = 1\n# stays\ny = 2", env=no_git
+            )
+        )
 
     def test_a_crash_is_reported_on_stderr_with_the_gate_name_and_the_edit_goes_on(self):
         gate = load_gate()
@@ -1123,45 +780,18 @@ class CommentBloatGateTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(captured.buffer.getvalue().decode(), "comment-bloat-gate: skipped after ValueError: boom\n")
 
+    def test_shebang_files_and_shell_syntax_error_heredoc(self):
+        def write_tool(first_line, run_length):
+            text = first_line + "\n" + "".join(f"# note {n}\n" for n in range(run_length)) + "echo hi\n"
+            return self.edit(self.source("bin/tool", text), text, tool="Write")
 
-class ShebangFileTest(CommentBloatGateTest.__bases__[0]):
-    """A file with no code suffix is code when its first line is a shell or python shebang."""
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        subprocess.run(["git", "init", "-q", self.tmp.name], check=True)
-        self.home = pathlib.Path(self.tmp.name) / "home"
-        self.home.mkdir()
-
-    source = CommentBloatGateTest.source
-    run_hook = CommentBloatGateTest.run_hook
-    edit = CommentBloatGateTest.edit
-    assert_blocked = CommentBloatGateTest.assert_blocked
-    assert_allowed = CommentBloatGateTest.assert_allowed
-
-    def written(self, first_line, run_length):
-        text = first_line + "\n" + "".join(f"# note {number}\n" for number in range(run_length)) + "echo hi\n"
-        path = self.source("bin/tool", text)
-        return self.edit(path, text, tool="Write")
-
-    def test_a_bash_script_with_a_long_comment_block_is_blocked(self):
-        self.assert_blocked(self.written("#!/usr/bin/env bash", BLOCKED_RUN_LENGTH))
-
-    def test_a_bash_script_with_a_short_comment_block_passes(self):
-        self.assert_allowed(self.written("#!/usr/bin/env bash", GATE.MAX_FREE_BLOCK_LINES - 1))
-
-    def test_a_python_script_with_a_long_comment_block_is_blocked(self):
-        self.assert_blocked(self.written("#!/usr/bin/env python3", BLOCKED_RUN_LENGTH))
-
-    def test_a_file_with_no_shebang_is_skipped(self):
-        self.assert_allowed(self.written("echo start", BLOCKED_RUN_LENGTH))
-
-    def test_a_shell_file_with_syntax_error_keeps_heredoc_hash_lines_as_data(self):
-        body = "".join(f"# note {number}\n" for number in range(BLOCKED_RUN_LENGTH))
+        self.assert_blocked(write_tool("#!/usr/bin/env bash", BLOCKED_RUN_LENGTH))
+        self.assert_allowed(write_tool("#!/usr/bin/env bash", GATE.MAX_FREE_BLOCK_LINES - 1))
+        self.assert_blocked(write_tool("#!/usr/bin/env python3", BLOCKED_RUN_LENGTH))
+        self.assert_allowed(write_tool("echo start", BLOCKED_RUN_LENGTH))
+        body = "".join(f"# note {n}\n" for n in range(BLOCKED_RUN_LENGTH))
         text = f"#!/usr/bin/env bash\nif true; then\ncat <<'EOF'\n{body}EOF\n"
-        path = self.source("bin/broken.sh", text)
-        self.assert_allowed(self.edit(path, text, tool="Write"))
+        self.assert_allowed(self.edit(self.source("bin/broken.sh", text), text, tool="Write"))
 
 
 if __name__ == "__main__":

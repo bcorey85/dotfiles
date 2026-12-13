@@ -197,26 +197,9 @@ class StepSurelyRanTest(ReadCommandCase):
         self.assertEqual(self.surely_ran("x; a && b | c &", True), [True, False, False, False])
 
 
-def and_steps(parsed):
-    steps = []
-    seen_groups = set()
-    for statement in parsed.statements:
-        span = statement.span
-        if statement.compound:
-            number = statement.compound[0][2]
-            if number in seen_groups:
-                continue
-            seen_groups.add(number)
-            span = parsed.compounds[number].span
-        if steps and statement.operator != "&&":
-            return None
-        steps.append(parsed.text[span.start:span.end])
-    return steps
-
-
 class AndStepsTest(ReadCommandCase):
     def test_a_command_joined_only_by_and_gives_its_stripped_steps(self):
-        self.assertEqual(["ruff check .", "pytest -q"], and_steps(self.read("ruff check . && pytest -q")))
+        self.assertEqual(["ruff check .", "pytest -q"], bash_ast.and_step_texts(self.read("ruff check . && pytest -q")))
 
     def test_an_operator_inside_a_parenthesised_group_stays_in_its_step(self):
         cases = {
@@ -229,12 +212,25 @@ class AndStepsTest(ReadCommandCase):
         }
         for command, expected in cases.items():
             with self.subTest(command):
-                self.assertEqual(expected, and_steps(self.read(command)))
+                self.assertEqual(expected, bash_ast.and_step_texts(self.read(command)))
 
     def test_any_other_operator_gives_none(self):
-        for command in ("a || b", "a | b", "a && b; c", "a & b"):
+        for command in ("a || b", "a | b", "a && b; c", "a & b", "a && b &"):
             with self.subTest(command):
-                self.assertIsNone(and_steps(self.read(command)))
+                self.assertIsNone(bash_ast.and_step_texts(self.read(command)))
+
+    def test_a_step_keeps_its_negation_and_its_redirects(self):
+        cases = {
+            "! a && b": ["! a", "b"],
+            "a && ! rg -n x f": ["a", "! rg -n x f"],
+            "(a) >x && b": ["(a) >x", "b"],
+        }
+        for command, expected in cases.items():
+            with self.subTest(command):
+                self.assertEqual(expected, bash_ast.and_step_texts(self.read(command)))
+
+    def test_a_heredoc_outside_a_substitution_gives_none(self):
+        self.assertIsNone(bash_ast.and_step_texts(self.read("a <<E && b\nhi\nE")))
 
 
 class ClosersJoinedTest(ReadCommandCase):
@@ -396,6 +392,26 @@ class RedirectTargetWordsTest(ReadCommandCase):
         for operator in (">>|", "&>>|", ">&|", ">>&|", ">!", ">>!", ">&!"):
             with self.subTest(operator=operator):
                 self.assertFalse(bash_ast.read_command(f"echo hi {operator} {{a,b}}").readable)
+
+
+class HeredocSubstitutionTest(ReadCommandCase):
+    def substituted(self, command):
+        return [statement.words for statement in self.read(command).statements
+                if any(kind in bash_ast.SUBSTITUTION_KINDS for kind, _part, _number in statement.compound)]
+
+    def test_a_substitution_in_an_unquoted_body_is_read(self):
+        cases = {
+            "dollar": "cat <<E\n$(pytest -x)\nE",
+            "backtick": "cat <<E\nrun `pytest -x` now\nE",
+            "tab stripped": "cat <<-E\n\t$(pytest -x)\n\tE",
+            "after a group": "{ cat; } <<E\n`pytest -x`\nE",
+        }
+        for name, command in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual([("pytest", "-x")], self.substituted(command))
+
+    def test_a_quoted_delimiter_keeps_the_body_as_data(self):
+        self.assertEqual([], self.substituted("cat <<'E'\n$(pytest) `pytest`\nE"))
 
 
 class ReadCommandSkeletonTest(ReadCommandCase):

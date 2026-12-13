@@ -17,6 +17,7 @@ import json
 import os
 import pathlib
 import random
+import re
 import signal
 import subprocess
 import sys
@@ -25,6 +26,29 @@ import tempfile
 SIDE_SUBFOLDERS = ("lib", "gates", "tools", "review", "code")
 CLASS_NAMES = ("bug-fix", "regression", "grammar-bug")
 READER_PROBES = frozenset({"steps"})
+# The library readers that read a command through read_command, with the value each gives for text it cannot read
+# (the value its docstring states). and_step_scopes gives the stripped text as its one step.
+UNREADABLE_VALUES = {
+    "check_scope.command_check_scope": "unresolved", "check_scope.runs_whole_check": False,
+    "check_scope.runs_tests": False, "check_scope.runs_cargo_clippy": False, "criteria_verdict.has_pipe": False,
+    "suites_on_github.may_run_locally": False,
+}
+AND_STEP_PROBE = "check_scope.and_step_scopes"
+READ_PROBES = frozenset(UNREADABLE_VALUES) | {AND_STEP_PROBE}
+SCOPE_RANK = {"none": 0, "targeted": 1, "unresolved": 2, "whole": 3}
+# tree-sitter-bash 0.25.1 reads a redirect between a heredoc's opener and a pipe on that line as an ERROR.
+HEREDOC_REDIRECT_PIPE = re.compile(r"<<-?\s*['\"]?\w+['\"]?[^\n|]*[<>]&?\d*\s*\|")
+SUBSTITUTION_NODES = frozenset({"command_substitution", "process_substitution"})
+SUBSTITUTION_TAG = "reads-substitution"
+HEREDOC_TAG = "heredoc-body-data"
+SUBSTITUTION_PLACEHOLDER = b"x"
+LIVE_SUBSTITUTION = re.compile(r"(?<!\\)(?:\\\\)*(\$\(|`)")
+# A heredoc fed to one of these is code, so its body is not explained as data.
+SHELL_PROGRAMS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "ssh", "eval", "source", "."})
+ANY_TRUE_PROBES = frozenset({
+    "check_scope.runs_whole_check", "check_scope.runs_tests", "check_scope.runs_cargo_clippy",
+    "criteria_verdict.has_pipe"})
+GROUP_OR_LOOP_START = re.compile(r"(!\s*)?(\(|\{|\[\[|(for|while|until|if|case|select)\b)")
 SAMPLES_PER_GROUP = 10
 SAMPLE_CHARACTERS = 160
 MAX_CONSTANT_CHARACTERS = 2000
@@ -187,7 +211,9 @@ class Side:
         probes = {"steps": self.guarded(lambda: self.steps_probe(command))}
         tags = []
         probe_tags = {}
+        reductions = {}
         if not reader_only:
+            reductions = self.reductions(command)
             probes["quality_check_cap.collect_command_steps"] = self.guarded(
                 lambda: self.quality_steps_probe(command))
             for module_name, function_name, kind in DECISION_PROBES:
@@ -195,11 +221,61 @@ class Side:
                 probes[name] = self.run_probe(module_name, function_name, kind, command)
                 if self.is_new and not readable and name in SIDE_HOLD_PROBES:
                     probe_tags[name] = ["unread-held-for-p8"]
+            if self.is_new:
+                for name, read_tags in self.read_tags(command, probes).items():
+                    probe_tags.setdefault(name, []).extend(read_tags)
             if self.is_new and self.quality_segment_error_tree(command):
                 probe_tags["quality_check_cap.collect_command_steps"] = ["cli-error-tree"]
         if self.cli_error_tree(command):
             tags.append("cli-error-tree")
-        return {"readable": readable, "reason": reason, "tags": tags, "probe_tags": probe_tags, "probes": probes}
+        return {"readable": readable, "reason": reason, "tags": tags, "probe_tags": probe_tags, "probes": probes,
+                "reductions": reductions}
+
+    def read_tags(self, command, probes):
+        """The tag on has_pipe when its value agrees with the tree's own pipeline nodes."""
+        parsed = self.bash_ast.read_command(command)
+        root = self.bash_ast.parse_bash(command) if parsed.readable else None
+        if root is None or has_node_kind(root, "pipeline") != probes.get("criteria_verdict.has_pipe"):
+            return {}
+        return {"criteria_verdict.has_pipe": ["pipe-agrees-with-tree"]}
+
+    def reductions(self, command):
+        """Per tag, the library readers' values on the command with that construct taken out, and for substitutions
+        their values on each command taken out."""
+        if not hasattr(self.bash_ast, "parse_bash"):
+            return {}
+        root = self.bash_ast.parse_bash(command)
+        if root is None:
+            return {}
+        result = {}
+        substitutions = outer_nodes(root, SUBSTITUTION_NODES)
+        if substitutions:
+            reduced = without_nodes(command, substitutions, SUBSTITUTION_PLACEHOLDER)
+            inner = [substitution_body(node) for node in substitutions]
+            result[SUBSTITUTION_TAG] = {
+                "probes": self.read_probe_values(reduced),
+                "inner": [{"text": text, "probes": self.read_probe_values(text)} for text in inner]}
+        bodies = outer_nodes(root, frozenset({"heredoc_body"}))
+        if bodies and not self.feeds_shell(command) and not has_live_substitution(root):
+            reduced = without_nodes(command, bodies, b"")
+            result[HEREDOC_TAG] = {"probes": self.read_probe_values(reduced), "inner": []}
+        return result
+
+    def read_probe_values(self, command):
+        values = {}
+        for module_name, function_name, kind in DECISION_PROBES:
+            name = f"{module_name}.{function_name}"
+            if name in READ_PROBES:
+                values[name] = self.run_probe(module_name, function_name, kind, command)
+        return values
+
+    def feeds_shell(self, command):
+        if not self.is_new:
+            return False
+        for statement in self.bash_ast.read_command(command).statements:
+            if any(os.path.basename(word) in SHELL_PROGRAMS for word in statement.all_words):
+                return True
+        return False
 
     def cli_error_tree(self, command):
         """The old side's tree is missing, or the new side's tree ends on the zero-width ERROR it adds for an error
@@ -225,6 +301,44 @@ class Side:
         if not isinstance(steps, list):
             return False
         return any(self.cli_error_tree(segment.strip()) for _operator, segment in steps)
+
+
+def has_node_kind(node, kind):
+    return node.kind == kind or any(has_node_kind(child, kind) for child in node.children)
+
+
+def has_live_substitution(node):
+    """True when a heredoc with an unquoted delimiter holds a substitution, which the shell runs."""
+    if node.kind == "heredoc":
+        marker = next((child.text for child in node.children if child.kind == "heredoc_start"), "")
+        bodies = [child.text for child in node.children if child.kind == "heredoc_body"]
+        unquoted = not any(quote in marker for quote in "'\"\\")
+        if unquoted and any(LIVE_SUBSTITUTION.search(body) for body in bodies):
+            return True
+    return any(has_live_substitution(child) for child in node.children)
+
+
+def outer_nodes(node, kinds):
+    """The outermost nodes of the given kinds, in source order."""
+    if node.kind in kinds:
+        return [node]
+    found = []
+    for child in node.children:
+        found.extend(outer_nodes(child, kinds))
+    return found
+
+
+def without_nodes(command, nodes, replacement):
+    source = command.encode("utf-8", errors="replace")
+    for node in sorted(nodes, key=lambda node: node.start, reverse=True):
+        source = source[:node.start] + replacement + source[node.end:]
+    return source.decode("utf-8", errors="replace")
+
+
+def substitution_body(node):
+    """The command text between a substitution's delimiters: `$(...)`, `<(...)`, `>(...)` or backticks."""
+    opening = 1 if node.text.startswith("`") else 2
+    return node.text[opening:-1]
 
 
 def side_main(arguments):
@@ -424,7 +538,146 @@ def changed_tags(probe, command, old_row, new_row, old_value, new_value):
     is_text = isinstance(old_value, str) and isinstance(new_value, str)
     if probe == "memory_cap_scope.capped_command" and is_text and new_value == leading_blanks(command) + old_value:
         tags.append("capped-leading-blanks")
+    if not new_row["readable"] and new_value == unreadable_value(probe, command):
+        tags.append("unread-docstring-value")
+        if HEREDOC_REDIRECT_PIPE.search(command):
+            tags.append("grammar-heredoc-redirect-pipe")
+    if probe == AND_STEP_PROBE and and_steps_only_recut(old_value, new_value):
+        tags.append("and-steps-outer")
+    if probe in READ_PROBES and new_row["readable"]:
+        if substitution_explains(probe, old_row, new_row, old_value, new_value):
+            tags.append(SUBSTITUTION_TAG)
+        if heredoc_explains(probe, old_row, new_row, old_value, new_value):
+            tags.append(HEREDOC_TAG)
     return sorted(set(tags))
+
+
+def unreadable_value(probe, command):
+    if probe == AND_STEP_PROBE:
+        return [[command.strip(), "unresolved"]]
+    return UNREADABLE_VALUES.get(probe, MISSING)
+
+
+def widest_scope(scopes):
+    return max(scopes, key=SCOPE_RANK.__getitem__)
+
+
+def step_key(step):
+    return "".join(step.split()).rstrip(";")
+
+
+def and_steps_only_recut(old_value, new_value):
+    """True when the two cuts are the same `&&` chain: each new step is the next old step with its scope, or a group or
+    loop that joins the next old steps and has the widest of their scopes, or the next old step is one that master
+    left whole around a loop and the next new steps cut it, with the widest of their scopes."""
+    if not (isinstance(old_value, list) and isinstance(new_value, list) and old_value and new_value):
+        return False
+    old_at = 0
+    new_at = 0
+    while old_at < len(old_value) and new_at < len(new_value):
+        new_step, new_scope = new_value[new_at]
+        merged = merged_step_count(old_value[old_at:], new_step, new_scope)
+        if merged:
+            old_at += merged
+            new_at += 1
+            continue
+        old_step, old_scope = old_value[old_at]
+        cut = cut_step_count(new_value[new_at:], old_step, old_scope)
+        if cut == 0:
+            return False
+        old_at += 1
+        new_at += cut
+    return old_at == len(old_value) and new_at == len(new_value)
+
+
+def cut_step_count(new_steps, old_step, old_scope):
+    """How many leading new steps make up the old step, joined by `&&` and with the old scope as their widest, or 0."""
+    wanted = step_key(old_step)
+    keys = []
+    scopes = []
+    for count, (new_step, new_scope) in enumerate(new_steps, start=1):
+        keys.append(step_key(new_step))
+        scopes.append(new_scope)
+        if "&&".join(keys) != wanted:
+            continue
+        return count if widest_scope(scopes) == old_scope else 0
+    return 0
+
+
+def merged_step_count(old_steps, new_step, new_scope):
+    """How many leading old steps the new step stands for, or 0 when it stands for none."""
+    wanted = step_key(new_step)
+    keys = []
+    scopes = []
+    for count, (old_step, old_scope) in enumerate(old_steps, start=1):
+        keys.append(step_key(old_step))
+        scopes.append(old_scope)
+        if "&&".join(keys) != wanted:
+            continue
+        if count > 1 and not GROUP_OR_LOOP_START.match(new_step.strip()):
+            return 0
+        return count if widest_scope(scopes) == new_scope else 0
+    return 0
+
+
+def step_scope_list(value):
+    """The scopes of an and_step_scopes value, or the value itself when it is not one (an error)."""
+    if not isinstance(value, list):
+        return value
+    return [scope for _step, scope in value]
+
+
+def comparable(probe, value):
+    """The part of a probe's value that a reduced command keeps: step texts differ once a construct is cut out."""
+    if probe == AND_STEP_PROBE:
+        return step_scope_list(value)
+    return value
+
+
+def substitution_explains(probe, old_row, new_row, old_value, new_value):
+    """True when the old value is the one without the substitutions, and the new value is that plus what the commands
+    inside them give."""
+    old_reduction = old_row.get("reductions", {}).get(SUBSTITUTION_TAG)
+    new_reduction = new_row.get("reductions", {}).get(SUBSTITUTION_TAG)
+    if old_reduction is None or new_reduction is None:
+        return False
+    if comparable(probe, old_value) != comparable(probe, old_reduction["probes"][probe]):
+        return False
+    reduced_value = new_reduction["probes"][probe]
+    if comparable(probe, reduced_value) != comparable(probe, old_reduction["probes"][probe]):
+        return False
+    inner =new_reduction["inner"]
+    if probe == "suites_on_github.may_run_locally":
+        return new_value is False
+    if probe == AND_STEP_PROBE:
+        return new_value_adds_inner_scopes(new_value, reduced_value, inner)
+
+    values = [reduced_value] + [entry["probes"][probe] for entry in inner]
+    if probe in ANY_TRUE_PROBES:
+        return all(isinstance(value, bool) for value in values) and new_value == any(values)
+    return all(value in SCOPE_RANK for value in values) and new_value == widest_scope(values)
+
+
+def new_value_adds_inner_scopes(new_value, reduced_value, inner):
+    if not (isinstance(new_value, list) and isinstance(reduced_value, list) and len(new_value) == len(reduced_value)):
+        return False
+    for (step, scope), (_reduced_step, reduced_scope) in zip(new_value, reduced_value, strict=True):
+        scopes = [reduced_scope]
+        scopes += [entry["probes"]["check_scope.command_check_scope"] for entry in inner if entry["text"] in step]
+        if not all(value in SCOPE_RANK for value in scopes) or scope != widest_scope(scopes):
+            return False
+    return True
+
+
+def heredoc_explains(probe, old_row, new_row, old_value, new_value):
+    """True when both sides agree once the heredoc bodies are gone, and the new side never read them."""
+    old_reduction = old_row.get("reductions", {}).get(HEREDOC_TAG)
+    new_reduction = new_row.get("reductions", {}).get(HEREDOC_TAG)
+    if old_reduction is None or new_reduction is None:
+        return False
+    new_reduced = comparable(probe, new_reduction["probes"][probe])
+    old_reduced = comparable(probe, old_reduction["probes"][probe])
+    return old_reduced == new_reduced and comparable(probe, new_value) == new_reduced
 
 
 def group_id(probe, category, old_value, new_value, tags):

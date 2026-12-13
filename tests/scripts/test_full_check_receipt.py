@@ -240,6 +240,9 @@ class ReceiptValidityTest(ReceiptTestCase):
             "cd backend; pytest tests": "whole",
             "cd backend || pytest tests/test_a.py": "targeted",
             "cd backend || \\\npytest tests/test_a.py": "targeted",
+            "{ ruff check .; pytest tests/test_a.py; }": "targeted",
+            "if true; then ruff check .; pytest tests/test_a.py; fi": "targeted",
+            "{ ruff check . || pytest tests/test_a.py; }": "targeted",
         }
         for step, expected in cases.items():
             with self.subTest(step=step):

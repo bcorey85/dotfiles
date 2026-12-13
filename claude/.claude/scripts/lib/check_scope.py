@@ -16,21 +16,8 @@ from collections import namedtuple
 
 import bash_ast
 import source_paths
-from shell_command import (
-    and_steps_or_whole,
-    command_after_wrappers,
-    contains_word_run,
-    docker_forwarded_variables,
-    docker_set_variables,
-    options_before_separator,
-    split_command_steps,
-    split_simple_commands,
-    step_words,
-    unwrap_docker,
-    without_assignments,
-    without_flag_values,
-)
-from shell_quoting import join_line_continuations
+from command_words import contains_word_run, options_before_separator, without_assignments, without_flag_values
+from launched_command import command_after_wrappers, docker_forwarded_variables, docker_set_variables, unwrap_docker
 
 PYTHON_PROGRAM = re.compile(r"python(3(\.\d+)?)?")
 # `manage.py test` options that take the next word as their value, which is not a test label.
@@ -178,6 +165,7 @@ SCRIPT_RUNNERS = ("npm", "pnpm", "yarn", "bun", "make", "just", "task", "cargo",
 NON_TEST_PROGRAMS = ("test", "cd", "git", "rg", "grep", "echo", "cat", "ls", "find", "diff",
                      "head", "tail", "sed", "less", "more", "tac", "nl", "awk", "cut", "sort", "uniq", "wc", "jq",
                      "strings", "bat")
+NON_PROGRAM_KINDS = ("test", "declaration", "unset")
 DJANGO_TEST_RUN = re.compile(r"\bmanage\.py\s+test\b")
 # The runner families a test command can run, read from its text.
 RUNNER_FAMILY_PATTERNS = {
@@ -461,32 +449,35 @@ SimpleCommand = namedtuple("SimpleCommand", ["words", "written_command", "cwd", 
 MakeTargetScan = namedtuple("MakeTargetScan", ["makefile", "makefile_key", "scan", "make_call"])
 
 
-def _ast_simple_commands(command):
-    commands = bash_ast.ast_simple_commands(command)
-    if commands is not None:
-        return commands
-    return split_simple_commands(command)
+def program_statements(parsed):
+    # The statements that start a program: `[ ... ]`, `[[ ... ]]`, `export`/`local` and `unset` start none.
+    return [statement for statement in parsed.statements if statement.kind not in NON_PROGRAM_KINDS]
 
 
-def _ast_step_words(command):
-    try:
-        commands = _ast_simple_commands(command)
-    except ValueError:
-        return step_words(command)
-    result = []
-    for words in commands:
-        peeled = command_after_wrappers(words)
-        if peeled:
-            result.append(peeled)
-    return result
+def simple_command_words(command):
+    # The words of each simple command of the command, its NAME=value words first, or None when the text cannot be
+    # read.
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return None
+    word_lists = [list(statement.all_words) for statement in program_statements(parsed)]
+    return [words for words in word_lists if words]
+
+
+def step_words_after_wrappers(command):
+    # The words of each simple command with its wrappers peeled; [] when the text cannot be read.
+    commands = simple_command_words(command)
+    if commands is None:
+        return []
+    peeled_lists = [command_after_wrappers(words) for words in commands]
+    return [words for words in peeled_lists if words]
 
 
 def scan_command(command, cwd, scan, depth=0, recipe=None):
     # recipe is (the make call, the target) while the command is a line of a make recipe.
-    try:
-        simple_command_list = _ast_simple_commands(command)
-    except ValueError:
-        # The split cannot trust some valid shell, such as unclosed quotes. Let the command through.
+    simple_command_list = simple_command_words(command)
+    if simple_command_list is None:
+        # The text cannot be read. Let the command through.
         scan.note("unresolved")
         return
 
@@ -516,10 +507,9 @@ def cwd_after_cd(words, cwd):
 
 def cwd_after_command(command, cwd):
     # The directory the shell is in after the command: each bare `cd X` among its simple commands, in order, moves it.
-    # The cwd unchanged when the text cannot be split.
-    try:
-        simple_command_list = _ast_simple_commands(command)
-    except ValueError:
+    # The cwd unchanged when the text cannot be read.
+    simple_command_list = simple_command_words(command)
+    if simple_command_list is None:
         return cwd
 
     for words in simple_command_list:
@@ -640,23 +630,37 @@ def command_check_scope(command, cwd):
 
 
 def step_check_scope(step, cwd):
-    """The check scope of one step. A step that joins commands with `;`, `||` or a pipe is "targeted" when any of its
-    test commands is targeted, since the scan keeps only the widest scope and a whole lint would hide a test run on
-    one file. Each piece is judged in the directory the earlier `cd X` pieces moved to."""
-    piece_cwd = cwd
-    for _operator, piece in split_command_steps(join_line_continuations(step)):
-        piece = piece.strip()
-        if runs_tests(piece) and command_check_scope(piece, piece_cwd) == "targeted":
+    """The check scope of one step. A step that joins commands with `;`, `||` or a pipe, inside a group, `if` or loop
+    too, is "targeted" when any of its test commands is targeted, since the scan keeps only the widest scope and a
+    whole lint would hide a test run on one file. Each command is judged in the directory the earlier `cd X` commands
+    moved to."""
+    statement_cwd = cwd
+    for text in statement_texts_outside_substitutions(step):
+        if runs_tests(text) and command_check_scope(text, statement_cwd) == "targeted":
             return "targeted"
-        piece_cwd = cwd_after_command(piece, piece_cwd)
+        statement_cwd = cwd_after_command(text, statement_cwd)
     return command_check_scope(step, cwd)
+
+
+def statement_texts_outside_substitutions(command):
+    # The text of each simple command, those inside a compound included; [] when the text cannot be read. A command
+    # inside `$(...)` is part of the text of the command that holds it.
+    parsed = bash_ast.read_command(command)
+    texts = []
+    for statement in parsed.statements:
+        if any(kind in bash_ast.SUBSTITUTION_KINDS for kind, _part, _number in statement.compound):
+            continue
+        texts.append(parsed.text[statement.span.start:statement.span.end])
+    return texts
 
 
 def and_step_scopes(command, cwd):
     """[(step, its check scope)] for each && step of the command (the whole command when it joins its steps another
     way). A `cd X` step moves the directory the later steps are judged in."""
     step_scopes = []
-    for step in and_steps_or_whole(command):
+    parsed = bash_ast.read_command(command)
+    and_steps = bash_ast.and_step_texts(parsed)
+    for step in and_steps or [command.strip()]:
         step_scopes.append((step, step_check_scope(step, cwd)))
         cwd = cwd_after_command(step, cwd)
     return step_scopes
@@ -670,7 +674,7 @@ def runs_whole_check(command, cwd):
 def runs_cargo_clippy(command):
     # True when a step of the command runs `cargo clippy` once its wrappers are peeled: `cd crate && cargo clippy`,
     # `nice -n 19 cargo +nightly clippy`. A quoted "cargo clippy" is one word of another command, so it is no run.
-    for words in _ast_step_words(command):
+    for words in step_words_after_wrappers(command):
         if os.path.basename(words[0]) != "cargo":
             continue
 
@@ -686,10 +690,9 @@ def runs_tests(command):
     `test`, `nextest` or a script or target name that starts `test:` or `test-`, given to a script runner (`npm test`,
     `make test-unit`, `pnpm --filter api test`, `python manage.py test`, `cargo nextest run`). A search, a file
     check, a `cd`, a tool whose argument merely names a test folder, or a package-verb step whose `test-` word names
-    a package (`npm install test-x`) is not. False for text that cannot be parsed."""
-    try:
-        simple_command_list = _ast_simple_commands(command)
-    except ValueError:
+    a package (`npm install test-x`) is not. False for text that cannot be read."""
+    simple_command_list = simple_command_words(command)
+    if simple_command_list is None:
         return False
 
     return any(step_runs_tests(without_assignments(words)) for words in simple_command_list)
@@ -701,7 +704,7 @@ NODE_SEPARATOR = "::"
 def named_test_targets(command):
     """The words of the command's test-running steps that name a test file or a `file::name` node id, in order."""
     targets = []
-    for words in _ast_step_words(command):
+    for words in step_words_after_wrappers(command):
         if not step_runs_tests(without_assignments(words)):
             continue
         for word in words:
@@ -844,16 +847,17 @@ def names_test_runner(command):
 def prints_own_runner_summary(command):
     """False when no step of the shell command can print a runner summary of its own: every step is a search, a file
     print, a `cd` or similar program, or is negated with `!`, so the answer gates only the no-test-matched check. True
-    for any other step (a test runner or a script wrapper such as `bash tests/run.sh`) and for text shlex cannot
-    split."""
-    try:
-        simple_command_list = _ast_simple_commands(command)
-    except ValueError:
+    for any other step (a test runner or a script wrapper such as `bash tests/run.sh`) and for text that cannot be
+    read."""
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
         return True
 
-    for words in simple_command_list:
-        words = without_assignments(words)
-        if words and words[0] != "!" and words[0] not in NON_TEST_PROGRAMS:
+    for statement in program_statements(parsed):
+        words = without_assignments(list(statement.all_words))
+        if statement.negated or not words:
+            continue
+        if words[0] not in NON_TEST_PROGRAMS:
             return True
     return False
 
@@ -884,7 +888,7 @@ def names_test_filter(command):
         return True
 
     cargo_value_flags = RUNNER_VALUE_FLAGS["cargo"] | RUNNER_SELECTOR_VALUE_FLAGS["cargo"]
-    for words in _ast_step_words(command):
+    for words in step_words_after_wrappers(command):
         arguments = cargo_test_arguments(words)
         if arguments is None:
             continue
@@ -927,7 +931,7 @@ def is_check(command):
     # is no check, even when it names a runner.
     return any(not step_installs_or_looks_up(words)
                and (words_run_a_check(words) or step_runs_tests(words))
-               for words in _ast_step_words(command))
+               for words in step_words_after_wrappers(command))
 
 
 def without_crate_wide_flags(flag_words):
@@ -940,7 +944,7 @@ def names_cargo_test_target(command):
     # True when a `cargo test` in the command names a test target for the repeat cap: --lib, --doc, --test, --bin,
     # --example or --bench with a name, or a test-name filter. A run of a whole workspace, of every target kind, of a
     # chosen crate (-p) or with no scope is a full suite. Words after `--` are the test binary's, not a target.
-    for words in _ast_step_words(command):
+    for words in step_words_after_wrappers(command):
         arguments = cargo_test_arguments(words)
         if arguments is None:
             continue

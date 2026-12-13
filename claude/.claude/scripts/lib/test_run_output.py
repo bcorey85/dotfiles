@@ -2,9 +2,9 @@
 reported any passed test. Whether a command runs tests is check_scope's."""
 import re
 
+import bash_ast
 from ansi_text import strip_ansi
 from check_scope import names_test_filter, names_test_runner, runs_tests
-from shell_command import parse_piped_commands
 
 # `N passed` (pytest, vitest, jest, playwright, cargo), `N passing` (mocha), `N pass` (bun).
 PASSED_TESTS = re.compile(r"([1-9]\d*) pass(?:ed|ing)?\b")
@@ -93,16 +93,15 @@ def command_without_piped_stages(command):
     """The command text with each pipeline stage that feeds a later stage left out: the last stage owns the output
     and the exit code, so an earlier stage's report never reaches them. A command that cannot be read as shell
     comes back whole."""
-    try:
-        commands = parse_piped_commands(command)
-    except ValueError:
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
         return command
 
     owners = []
-    for index, (words, _redirections, _piped) in enumerate(commands):
-        feeds_pipe = index + 1 < len(commands) and commands[index + 1][2]
+    for statement in parsed.statements:
+        feeds_pipe = bash_ast.next_in_pipeline(parsed, statement.index) is not None
         if not feeds_pipe:
-            owners.append(" ".join(words))
+            owners.append(" ".join(statement.all_words))
     return "\n".join(owners)
 
 

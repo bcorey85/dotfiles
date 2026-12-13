@@ -126,6 +126,12 @@ class CheckForPhaseTest(unittest.TestCase):
         self.assertEqual((QUALITY_CHECK, []), expected_red.check_for_phase(QUALITY_CHECK, ["# Notes"], "2"))
 
 
+class AndStepsOrWholeTest(unittest.TestCase):
+    def test_any_other_operator_gives_the_stripped_command_as_the_one_step(self):
+        self.assertEqual(["ruff check .", "pytest -q"], expected_red.and_steps_or_whole(" ruff check . && pytest -q "))
+        self.assertEqual(["a && b; c"], expected_red.and_steps_or_whole(" a && b; c "))
+
+
 class EarlierPhasePathsTest(unittest.TestCase):
     def test_the_first_phase_has_no_earlier_path(self):
         self.assertEqual([], expected_red.plan_phase_paths(plan_lines(), "1").earlier)

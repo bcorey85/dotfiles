@@ -90,7 +90,7 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertNotIn("usage:", done.stdout)
 
     def test_set_refuses_a_word_that_is_not_a_variable_assignment(self):
-        for word in ("not-an-assignment", "A=1 B=2", "=1", "A='unclosed"):
+        for word in ("not-an-assignment", "A=1 B=2", "=1", "A='unclosed", "A+=1", "A=(1 2)"):
             with self.subTest(word=word):
                 done = self.gate_set("--env", word, "python3 -m pytest tests/test_one.py")
 
@@ -1222,7 +1222,7 @@ class CommandCheckScopeTests(unittest.TestCase):
             "cargo nextest run --partition=count:1/3", "cargo test -- --ignored", "npx rspec spec", "npx mypy src",
             "bunx mypy src", "phpunit --group=slow", "phpunit --testsuite=unit", "dotnet test --filter=Login",
             "bats --filter-tags=smoke", "rspec --tag=slow", "rspec --example=login", "go test -skip=TestX ./...",
-            "mypy --package=app", "cargo nextest run --filterset=test(x)", "cargo test --tests",
+            "mypy --package=app", "cargo nextest run --filterset='test(x)'", "cargo test --tests",
             "rspec --next-failure", "cargo test --bin=app", "cargo test --example=demo", "cargo test --examples",
             "cargo test --benches", "cargo nextest run --filter-expr=x", "tsc src/a.ts", "npx tsc src/a.ts",
         )

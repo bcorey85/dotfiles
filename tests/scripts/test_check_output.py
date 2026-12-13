@@ -537,8 +537,8 @@ class CommandClassificationTest(unittest.TestCase):
     def test_only_a_command_with_a_test_runner_step_runs_tests(self):
         not_runs = ("git grep -n test -- src", "ruff check tests/", "test -f out.txt", "npm run lint",
                     "cd tests && ls", "ruff check test", "npx eslint test", "mypy test-utils", "npm install test-x",
-                    "npm i test-utils", "pnpm add test-helpers", "npm -D install test-x")
-        runs = ("npm run test:unit", "go test ./pkg/...", "FOO=1 vitest run a.test.ts", "npx mocha a.js",
+                    "npm i test-utils", "pnpm add test-helpers", "npm -D install test-x", "[ -f pytest ]")
+        runs =("npm run test:unit", "go test ./pkg/...", "FOO=1 vitest run a.test.ts", "npx mocha a.js",
                 "npm run typecheck && npm test", "cd pkg && npm test", "(cd pkg && pytest)", "a&&pytest",
                 "pipenv run python backend/manage.py test app.tests", "make test-consistency ARGS=a.test.ts",
                 "pnpm --filter api test", "make install test", "make update test", "just install test",
@@ -560,8 +560,9 @@ class CommandClassificationTest(unittest.TestCase):
     def test_only_a_command_with_a_step_that_can_print_a_summary_prints_its_own(self):
         quotes = ("cat a.log", "cd tests && ls", "! pytest x", "FOO=1 cat a.log", "tail -5 run.log",
                   "head run.log", "sed -n 1p run.log", "cat run.log | tail",
-                  "less run.log", "sort run.log | uniq", "awk 1 run.log", "wc -l run.log")
-        prints = ("bash tests/run.sh", "cd pkg && bash tests/run.sh", "cat a.log; pytest", 'cat "a',
+                  "less run.log", "sort run.log | uniq", "awk 1 run.log", "wc -l run.log",
+                  "export FOO=1; rg x", "[ -f run.log ] && cat run.log", "unset FOO; ls")
+        prints =("bash tests/run.sh", "cd pkg && bash tests/run.sh", "cat a.log; pytest", 'cat "a',
                   "pytest x | tail -5")
         for command in quotes + prints:
             with self.subTest(command=command):
@@ -620,7 +621,7 @@ class CommandClassificationTest(unittest.TestCase):
         checks = ("python3 -m pytest", "uv run pytest", "time npx vitest run", "env A=1 cargo +nightly clippy",
                   "cargo nextest run", "bundle exec rspec", "pnpm exec jest", "npm run test:unit", "yarn lint",
                   "make typecheck", "go vet ./...", "./node_modules/.bin/jest", "ruff format --check",
-                  "bats", "bats tests/a.bats", "pyright", "pyright src", "mocha", "just test", 'pytest "a',
+                  "bats", "bats tests/a.bats", "pyright", "pyright src", "mocha", "just test",
                   "yarn jest", "pnpm vitest", "docker exec c pytest", "npm exec jest", "bun x vitest", "vim pytest",
                   "python -c jest",
                   "yarn test list", "bun test add", "pnpm test update", "npm test list", "npm test update",
@@ -638,7 +639,7 @@ class CommandClassificationTest(unittest.TestCase):
                       "pnpm -F api add jest", "pnpm --dir x add jest", "apt-get install pytest",
                       "dnf install pytest", "yum install pytest", "apk add pytest", "npm upgrade jest",
                       "npm search jest", "yarn upgrade test-x", "npm up jest", "npm un jest", "npm why jest",
-                      "npm outdated jest", "yarn global add jest", "yarn workspace api add jest")
+                      "npm outdated jest", "yarn global add jest", "yarn workspace api add jest", 'pytest "a')
         for command in checks:
             with self.subTest(check=command):
                 self.assertTrue(check_scope.is_check(command))

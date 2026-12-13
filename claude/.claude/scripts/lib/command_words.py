@@ -1,5 +1,6 @@
 """command_words.py: what a command's words mean, with no parsing of command text: option shapes, cd targets and path
-words, pipefail settings, `redirection_writes_file` and shell quoting for output. Owner of each: import it, never add a
+words, pipefail settings, `redirection_writes_file`, shell quoting for output, and what the shell expands in a word
+node (`has_substitution_or_tilde`, `unquoted_expanding_word`, `expand_braces`). Owner of each: import it, never add a
 second copy. Imports the standard library and bash_ast only."""
 import itertools
 import os
@@ -394,3 +395,182 @@ def pipefail_states(parsed, start=False):
         for number in scoped.left:
             current = saved_by_compound.pop(number)
     return states
+
+
+# The word-node kinds the shell replaces by text that is not the word's own: a substitution, a `${...}` or `$name`
+# expansion, an arithmetic expansion.
+EXPANSION_KINDS = bash_ast.SUBSTITUTION_KINDS | {"expansion", "simple_expansion", "arithmetic_expansion"}
+# A glob character the shell expands in a word. A brace list is read apart: only one with a comma or a sequence expands.
+GLOB_CHARACTER = re.compile(r"[*?\[]")
+EQUALS_EXPANSION = re.compile(r"=\w")
+# Stands in a word's text for the characters of an expansion, so none of them is read as the word's own.
+EXPANSION_FILLER = "\0"
+BRACE_ALTERNATIVE_LIMIT = 64
+# A zsh sequence list: `{1..3}`, `{-2..2..2}`, `{a..e}`.
+BRACE_SEQUENCE = re.compile(r"^(-?\d+\.\.-?\d+|[A-Za-z]\.\.[A-Za-z])(\.\.-?\d+)?$")
+
+
+class BraceListError(ValueError):
+    """A brace list that expand_braces does not read: it has more than BRACE_ALTERNATIVE_LIMIT words, or it is a
+    sequence list (`{1..3}`)."""
+
+
+class _TooManyWordsError(BraceListError):
+    """The words of a list passed BRACE_ALTERNATIVE_LIMIT; expand_braces words the message with the written word."""
+
+
+def _expansion_nodes(node):
+    """The outermost expansion nodes in the word node, the node itself included."""
+    if node.kind in EXPANSION_KINDS:
+        yield node
+        return
+    for child in node.children:
+        yield from _expansion_nodes(child)
+
+
+def _character_range(word_node, inner):
+    """The character offsets in `word_node.text` that the node `inner` of the same word covers."""
+    word_bytes = word_node.text.encode("utf-8")
+    before = word_bytes[:inner.start - word_node.start].decode("utf-8", errors="replace")
+    through = word_bytes[:inner.end - word_node.start].decode("utf-8", errors="replace")
+    return range(len(before), len(through))
+
+
+def _text_without_expansions(word_node):
+    """(the word's text with each expansion's characters replaced by EXPANSION_FILLER, the offsets replaced)."""
+    characters = list(word_node.text)
+    replaced = set()
+    for expansion in _expansion_nodes(word_node):
+        for position in _character_range(word_node, expansion):
+            characters[position] = EXPANSION_FILLER
+            replaced.add(position)
+    return "".join(characters), replaced
+
+
+def has_substitution_or_tilde(word_node):
+    """True when the word node holds a substitution or expansion (inside double quotes too), or starts with an unquoted
+    `~`. A single-quoted or escaped `$` or backtick is none."""
+    if next(_expansion_nodes(word_node), None) is not None:
+        return True
+    return word_node.text.startswith("~") and 0 not in bash_ast.word_quoted_positions(word_node)
+
+
+def unquoted_expanding_word(word_node):
+    """Whether the word node holds an unquoted glob character, leading `=command` or brace list with a comma or a
+    sequence, which zsh expands (`{x}` and `a{}` are literal names). The inside of a substitution or `${...}` is not
+    read: its characters are not the word's own."""
+    quoted = bash_ast.word_quoted_positions(word_node)
+    visible, replaced = _text_without_expansions(word_node)
+    if any(match.start() not in quoted for match in GLOB_CHARACTER.finditer(visible)):
+        return True
+    if _expands_equals(visible, replaced - quoted):
+        return True
+    return _has_brace_list(visible, quoted)
+
+
+def _expands_equals(visible, unquoted_expansions):
+    # zsh EQUALS: an unquoted `=` opening the word, then a name, is that command's path (`=python3`). A word with an
+    # unquoted expansion is left to the variable check.
+    if not EQUALS_EXPANSION.match(visible):
+        return False
+    return not unquoted_expansions
+
+
+def _has_brace_list(word, quoted):
+    # Whether an unquoted `{` in the word opens a list that expand_braces reads or rejects: a comma list or a sequence.
+    for _start, close, spans in _unquoted_brace_lists(word, quoted):
+        if len(spans) >= 2 or _is_sequence(word, close, spans):
+            return True
+    return False
+
+
+def _unquoted_brace_lists(word, quoted):
+    # (index of the `{`, index of its closer, the (start, end) of each part) for each `{` outside quotes that does not
+    # open a `${`.
+    for start, character in enumerate(word):
+        if character != "{" or start in quoted or word[start - 1:start] == "$":
+            continue
+        close, spans = _brace_list(word, start, quoted)
+        yield start, close, spans
+
+
+def _brace_list(word, start, quoted):
+    # (index of the `}` that closes the `{` at start, the (start, end) of each comma-separated part between them). No
+    # closer gives one part, the whole word.
+    depth = 0
+    part_start = start + 1
+    spans = []
+    for index in range(start, len(word)):
+        if index in quoted:
+            continue
+        character = word[index]
+        if character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+        elif character == "," and depth == 1:
+            spans.append((part_start, index))
+            part_start = index + 1
+        if depth == 0:
+            spans.append((part_start, index))
+            return index, spans
+    return len(word), [(0, len(word))]
+
+
+def _is_sequence(word, close, spans):
+    # A one-part list with a closer that reads as a sequence (`{1..3}`).
+    first_start, first_end = spans[0]
+    return close < len(word) and bool(BRACE_SEQUENCE.match(word[first_start:first_end]))
+
+
+def expand_braces(word, quoted_positions):
+    """The words an unquoted comma list in the word expands to (`a{b,c}d` gives `abd` and `acd`), nested lists too; the
+    word itself when it holds no list with a comma. `quoted_positions` are the offsets in `word` that lie in quotes or
+    after a backslash (bash_ast.word_quoted_positions). Raises BraceListError for a list of more than
+    BRACE_ALTERNATIVE_LIMIT words or for a sequence list, which it does not expand. The too-many message names the
+    word as given, not a partly expanded one."""
+    try:
+        return _expand(word, quoted_positions)
+    except _TooManyWordsError:
+        raise BraceListError(f"{word} expands to more than {BRACE_ALTERNATIVE_LIMIT} words") from None
+
+
+def _expand(word, quoted):
+    for start, close, spans in _unquoted_brace_lists(word, quoted):
+        if len(spans) < 2:
+            _reject_sequence(word, start, close, spans)
+            continue
+        return _expand_alternatives(word, quoted, start, close, spans)
+    return [word]
+
+
+def _expand_alternatives(word, quoted, start, close, spans):
+    expanded = []
+    for low, high in spans:
+        spliced = word[:start] + word[low:high] + word[close + 1:]
+        shifted = _positions_after_splice(quoted, (start, close), (low, high))
+        expanded += _expand(spliced, shifted)
+        if len(expanded) > BRACE_ALTERNATIVE_LIMIT:
+            raise _TooManyWordsError
+    return expanded
+
+
+def _positions_after_splice(quoted, list_span, part_span):
+    # The quoted offsets once the list at list_span (its `{` to its `}`) is replaced by the part at part_span.
+    start, close = list_span
+    low, high = part_span
+    moved_back = (close + 1) - (start + (high - low))
+    shifted = set()
+    for position in quoted:
+        if position < start:
+            shifted.add(position)
+        elif low <= position < high:
+            shifted.add(position - (low - start))
+        elif position > close:
+            shifted.add(position - moved_back)
+    return frozenset(shifted)
+
+
+def _reject_sequence(word, start, close, spans):
+    if _is_sequence(word, close, spans):
+        raise BraceListError(f"{word[start:close + 1]} is a sequence list, which is not expanded")

@@ -3,6 +3,7 @@ plan-criteria dry run both apply, so a plan item reads the same in both. Pure: i
 import re
 from typing import NamedTuple
 
+import bash_ast
 import script_utils
 from check_output import (
     FAILED_EXIT_ZERO,
@@ -15,7 +16,6 @@ from check_output import (
     missing_tool,
     tool_not_found_text,
 )
-from shell_command import split_command_steps
 from test_run_output import matches_no_test
 
 # A run that exits 0 but ran no test, or whose runner summary reports failures, fails the box.
@@ -90,7 +90,8 @@ def is_search_ban(command, line):
 
 def has_pipe(command):
     """True when the command has a real pipe: a `|` outside quotes, not a regex bar in `'a|b'`. `||` is not a pipe."""
-    return any(operator == "|" for operator, _step in split_command_steps(command))
+    parsed = bash_ast.read_command(command)
+    return any(bash_ast.is_piped(statement) for statement in parsed.statements)
 
 
 def ban_verdict(command, code, output):

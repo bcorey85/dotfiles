@@ -12,10 +12,12 @@ from pathlib import Path
 
 import tree_sitter_xml
 from bash_ast_steps import (  # noqa: F401  (re-exported: callers import the step relations from bash_ast)
+    and_step_texts,
     is_piped,
     last_stage,
     list_operator,
     next_in_pipeline,
+    outer_steps,
     pipeline_of,
     runs_only_after_success,
     step_may_be_skipped,
@@ -58,6 +60,7 @@ LIST_OPERATOR = re.compile(r"&&|\|\||;|&")
 REDIRECT_OPERATOR = re.compile(r"^\d*(<<<|&>>|&>|>>|>&|>\||<&|<>|>|<)")
 DELIMITER_QUOTES = re.compile(r"""['"\\]""")
 ESCAPED_CHARACTER = re.compile(r"\\.", re.DOTALL)
+HEREDOC_OPENER = re.compile(rb"\\.|`|\$\(", re.DOTALL)
 _PY_PARSER = None
 _PY_PARSER_CHECKED = False
 
@@ -525,6 +528,22 @@ def _destinations(node, operator):
     return [child for child in node.children if child.field == "destination"]
 
 
+def _parse_substitution(source, start, limit):
+    """The node of the substitution that opens at byte `start` and closes before `limit`, parsed on its own, else None."""
+    closer = b"`" if source.startswith(b"`", start) else b")"
+    end = source.find(closer, start + 1, limit)
+    while end >= 0:
+        # One space per byte before it keeps every offset of the node equal to its offset in `source`.
+        alone = " " * start + source[start:end + 1].decode("utf-8", errors="replace")
+        root = parse_bash(alone)
+        if root is not None and not has_error(root):
+            node = next(outer_substitutions(root.children), None)
+            if node is not None and (node.start, node.end) == (start, end + 1):
+                return node
+        end = source.find(closer, end + 1, limit)
+    return None
+
+
 def _substitution_sources(simple):
     if simple.node is not None and simple.node.kind == "test_command":
         return [simple.node]
@@ -680,6 +699,7 @@ class _Reader:
         else:
             self.walk_item(body, place)
             self.attach_redirect_words([r for r in redirects if r.kind == "redirect"])
+            self.walk_heredoc_bodies(redirects, place)
         for heredoc in (r for r in redirects if r.kind == "heredoc"):
             self.walk_followers(heredoc, place)
 
@@ -694,6 +714,33 @@ class _Reader:
             raw_words=last.raw_words + tuple(w.raw for w in scan.words),
             word_nodes=last.word_nodes + tuple(w.node for w in scan.words),
         )
+
+    def walk_heredoc_bodies(self, redirects, place):
+        for heredoc in (r for r in redirects if r.kind == "heredoc"):
+            substitutions = self.heredoc_substitutions(heredoc)
+            self.walk_substitutions(substitutions, place)
+
+    def heredoc_substitutions(self, heredoc):
+        """The substitutions the shell runs in the body of an unquoted heredoc. The grammar gives no node for a
+        backtick pair there, nor for some `$(...)` of a `<<-` body, so those are parsed from their text."""
+        marker = next((c for c in heredoc.children if c.kind == "heredoc_start"), None)
+        body = next((c for c in heredoc.children if c.kind == "heredoc_body"), None)
+        if marker is None or body is None or DELIMITER_QUOTES.search(marker.text):
+            return []
+        parsed_by_grammar = {node.start: node for node in outer_substitutions(body.children)}
+        found = []
+        covered = body.start
+        for opener in HEREDOC_OPENER.finditer(self.source, body.start, body.end):
+            start = opener.start()
+            if start < covered or opener.group().startswith(b"\\"):
+                continue
+            node = parsed_by_grammar.get(start) or _parse_substitution(self.source, start, body.end)
+            if node is None:
+                self.failures.add(UNREADABLE_SYNTAX)
+                continue
+            found.append(node)
+            covered = node.end
+        return found
 
     def redirect_gap(self, node, body, redirects):
         if body is None or not redirects:
@@ -878,6 +925,7 @@ class _Reader:
         self.statements.append(self.make_statement(index, place, simple))
         self.register(index, place, node, wrapper)
         self.walk_substitutions(_substitution_sources(simple), place)
+        self.walk_heredoc_bodies([*_redirect_children(node), *redirect_nodes], place)
         self.last_direct = index
 
     def make_statement(self, index, place, simple):

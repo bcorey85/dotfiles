@@ -40,7 +40,7 @@ WORK_HOOKS = ("scripts/bash-safety-gate.sh", "scripts/block-credential-read.sh",
 HOOK_INPUT_LIB_MODULES = (
     "hook_input.py", "script_utils.py", "script_core.py",
     "script_state_io.py", "import_guard.py", "gate_refusal.py",
-    "shell_command.py", "shell_options.py", "shell_directory.py", "shell_quoting.py", "code_text.py",
+    "code_text.py",
     "command_words.py", "launched_command.py", "git_subcommand_options.py", "bash_ast.py", "bash_ast_steps.py",
     "bash_ast_words.py", "bash_ast_walk.py", "tree_sitter_xml.py",
 )

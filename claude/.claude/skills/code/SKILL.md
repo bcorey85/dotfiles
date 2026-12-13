@@ -21,7 +21,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
 **End the run only at a STOP below.** Everywhere else, take the next reversible step that follows from the task (a dispatch, a re-run, a read, a coder edit in scope) and report it afterward. Never end the run to ask leave for such a step or only to report progress: a coder dispatch, a re-run, a write and a confirmation are all reversible. Before a step that cannot be undone or that leaves this machine, STOP: name the step and say that `/code resume` runs it. When two paths are both defensible, take the one closer to the plan and name it in the report.
 
-**Files & stops.** A coder makes every code edit and structural plan edit; use `python3 ~/.claude/scripts/code/plan_edit.py` for a one-line `## Plan Deviations` entry or a `## Phase Status` tick. You write only `<run folder>/stop.md` and `<run folder>/run-notes.txt`. Every STOP writes `<run folder>/stop.md` and ends with `To go on: /code resume <plan path> <your feedback>` (absolute plan path, or `To go on: /code resume <your feedback>` with no plan file). Each ask a stop puts to the user carries its context: what the code does now, what the finding wants changed and why, what changes for behavior or the plan, and your recommendation with its reason. Read the packet's finding text and the diff to write it. A choice listed without that context is not an ask; rule it yourself by the plan, or name what you need to know.
+**Files & stops.** A coder makes every code edit and structural plan edit; use `python3 ~/.claude/scripts/code/plan_edit.py` for a one-line `## Plan Deviations` entry or a `## Phase Status` tick. You write only files in `<run folder>`: `stop.md`, `run-notes.txt`, `phase-base` and the files the review loop names. Every STOP writes `<run folder>/stop.md` and ends with `To go on: /code resume <plan path> <your feedback>` (absolute plan path, or `To go on: /code resume <your feedback>` with no plan file). Each ask a stop puts to the user carries its context: what the code does now, what the finding wants changed and why, what changes for behavior or the plan, and your recommendation with its reason. Read the packet's finding text and the diff to write it. A choice listed without that context is not an ask; rule it yourself by the plan, or name what you need to know.
 
 **Word rulings.** Without a plan file, use the run notes. With a plan file:
 
@@ -117,7 +117,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it.
 
    The coder's prompt holds no stage or commit step; a commit the task asks for becomes the phase-end commit subject.
 
-4. **After the coder's dispatch**: dispatch the coder in the foreground, so the Agent call returns its report. Then, for every phase, a pure move or rename too:
+4. **After the coder's dispatch**: dispatch the coder in the foreground, so the Agent call returns its report (an id alone: wait per fork-runner's § Waiting on an Agent). Then, for every phase, a pure move or rename too:
 
    a. **Plan impact.** The coder's report must hold the fixed form below, or the line `PLAN-IMPACT: none`:
 

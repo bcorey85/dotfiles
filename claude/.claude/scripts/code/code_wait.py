@@ -5,7 +5,8 @@
     code_wait.py review <repo> -- <review_driver.py flags, without --repo and --state>
     code_wait.py review <repo>
 
-Nested Agent calls in a fork return at once, and a fork that ends its turn hands back, so the fork waits here instead.
+A nested Agent call in a fork that returns only an agent id (a background launch) has no report yet, and a fork
+that ends its turn hands back, so the fork waits here instead.
 `review` with flags starts review_driver.py outside this call's process tree, so the harness's kill of a stopped Bash
 call does not reach it, with `--repo <repo>` and `--state` in the run folder (`<git dir>/code-phase`), its stdout in
 `review-result.json` and its stderr in `review-driver.log` there, and a watcher that writes its exit status to

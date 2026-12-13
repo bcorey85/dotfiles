@@ -163,6 +163,13 @@ class ForkClosePassTests(unittest.TestCase):
                 self.assert_both_block(str(self.plan), "Phase 2", "/close-branch to its end with the Skill tool",
                                        "dispatch a coder to set `- [ ] Phase 2` back")
 
+    def test_a_close_pass_the_fork_ticked_itself_with_no_close_branch_call_is_sent_back(self):
+        self.write_plan()
+        tick = ft.tool_record("Bash", {"command": f"python3 ~/.claude/scripts/code/plan_edit.py tick {self.plan} 2"},
+                              cwd=str(self.root))
+        self.write_fork(tick, ft.result_record("toolu_1", "ticked Phase 2"))
+        self.assert_both_block(str(self.plan), "Phase 2", "/close-branch to its end with the Skill tool")
+
     def test_an_event_with_no_agent_id_reads_the_fork_id_from_the_transcript_name(self):
         self.write_plan()
         self.write_coder(tick_edit(self.plan))

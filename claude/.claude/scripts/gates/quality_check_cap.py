@@ -104,9 +104,11 @@ TEE_TO_FILE = re.compile("^tee(" + WS + "+-a)?" + WS + "+[^-" + SP + "]")
 STDOUT_TO_FILE = re.compile("(^|" + WS + ")[1&]?>>?" + WS + "*(?!/dev/null(" + WS + "|$))[^&|;<>" + SP + "]")
 # The second line of a run record whose output went through tail, head, grep or rg and was not kept in a file.
 CUT_MARK = "cut"
-DENY_TAIL = (" If it still fails after that batch fix, stop and ask the user. To repeat a check on purpose, run it in "
-             "one loop over two or more values, `for i in 1 2 3; do <check>; done`. If you believe this block is "
-             "wrong, stop and tell the user what you were about to run.")
+# A subagent cannot reach the user: it hands the failure to its caller.
+REPORT_STOP = "stop retrying: a subagent hands the failure to its caller, and the main session tells the user"
+DENY_TAIL = (f" If it still fails after that batch fix, {REPORT_STOP}. To repeat a check on purpose, run it in one "
+             "loop over two or more values, `for i in 1 2 3; do <check>; done`. If you believe this block is wrong, "
+             f"{REPORT_STOP}, naming the command you were about to run.")
 DENY_TEXT = ("' already ran this session and nothing has been edited since. Re-running unchanged code cannot "
              "produce a different result. Read that run's whole output, fix every failure in one batch, then run "
              f"it once more with its output redirected to {CHECK_LOG} and read the WHOLE log." + DENY_TAIL)
@@ -653,7 +655,7 @@ def main():
         return 0
     if state["tool"] == "Bash" and state["event"] == "PreToolUse":
         hook_input.emit_decision("deny", f"[quality-check-cap] internal error (exit {internal}) — failing closed. "
-                                         "Report this to the user.")
+                                         f"{REPORT_STOP[0].upper()}{REPORT_STOP[1:]}.")
         return 0
     return internal
 

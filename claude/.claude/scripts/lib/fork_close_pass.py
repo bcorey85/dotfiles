@@ -1,9 +1,10 @@
 """fork_close_pass.py: whether a /code run ended on a close pass it ticked without running /close-branch, or with a
 counted criteria box still open.
 
-A tick is a coder's Edit, in a transcript whose meta file names this fork as parent, whose old_string holds
-`[ ] Phase N` and whose new_string holds `[x] Phase N`, on a file that is a plan now whose phase N is a close pass
-(lib/close_pass_boxes) and is ticked now. A plan that is gone or a phase that is open now is no tick. The fork
+A tick is the fork's own `plan_edit.py tick <plan> <N>` call (read by lib/fork_review), or a coder's Edit, in a
+transcript whose meta file names this fork as parent, whose old_string holds `[ ] Phase N` and whose new_string holds
+`[x] Phase N`; either counts only on a file that is a plan now whose phase N is a close pass (lib/close_pass_boxes)
+and is ticked now. A plan that is gone or a phase that is open now is no tick. The fork
 review's record of the fork's own Skill calls decides whether /close-branch ran. A tick made by an earlier run is in
 no child of this fork, so it is not judged. Keeps no state file.
 
@@ -129,10 +130,17 @@ def ticked_close_passes(ticks):
     return found
 
 
-def reason_for_run(fork_transcript, fork_id, ran_close_branch):
-    """The reason text for the run, None when it holds none. ran_close_branch is the fork review's record of whether
-    the fork's own calls include a Skill call of /close-branch."""
-    ticked = ticked_close_passes(run_ticks(fork_transcript, fork_id))
+def fork_ticks(review):
+    """The Ticks of the fork's own plan_edit.py tick calls, as the fork review read them."""
+    return [Tick(tick.plan, tick.phase) for segment in review.segments for tick in segment.ticks if tick.phase]
+
+
+def reason_for_run(fork_transcript, fork_id, review):
+    """The reason text for the run, None when it holds none. `review` is the fork review's read of the fork's own
+    calls: its tick calls, and whether they include a Skill call of /close-branch."""
+    ticks = dict.fromkeys(fork_ticks(review) + run_ticks(fork_transcript, fork_id))
+    ticked = ticked_close_passes(list(ticks))
+    ran_close_branch = review.ran_close_branch
     if not ticked:
         return None
 
@@ -180,7 +188,7 @@ def close_pass_reason(hook):
         if not fork.review.is_code_run:
             return None
         fork_id = fork_id_of(hook, fork.transcript_path)
-        return reason_for_run(fork.transcript_path, fork_id, fork.review.ran_close_branch)
+        return reason_for_run(fork.transcript_path, fork_id, fork.review)
     except OSError as error:
         transcript_path = fork_review.transcript_path_of(hook)
         print(f"fork-close-pass: skipped, cannot read {transcript_path}: {error}", file=sys.stderr)

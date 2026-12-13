@@ -48,7 +48,10 @@ elif agent == "spec-leak-check":
         print(json.dumps({"result": msg}))
 elif agent == "spec-research":
     (task_dir / "02-research.md").write_text("# Research: A and B\\n")
-    print(json.dumps({"result": "docs/plans/demo/02-research.md written"}))
+    if mode == "research_turn_cap":
+        print(json.dumps({"subtype": "error_max_turns", "is_error": False, "result": "partial"}))
+    else:
+        print(json.dumps({"subtype": "success", "result": "docs/plans/demo/02-research.md written"}))
 """
 
 
@@ -121,6 +124,12 @@ class TestGoalBlindResearch(unittest.TestCase):
         self.assertEqual([c["agent"] for c in calls], ["spec-questions", "spec-leak-check"])
         self.assertIn("not run (leak unresolved)", proc.stdout)
 
+
+    def test_a_research_reply_that_stopped_at_its_turn_cap_is_not_reported_written(self):
+        proc, calls = self._run(mode="research_turn_cap")
+        self.assertNotEqual(proc.returncode, 0, msg=proc.stdout)
+        self.assertEqual(calls[-1]["agent"], "spec-research")
+        self.assertIn("error_max_turns", proc.stdout + proc.stderr)
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@
 
 You run the review loop yourself: you dispatch the reviewers and the fix coder with the Agent tool, read their reports,
 run the checks, and decide each step. You never edit code or tests yourself. Dispatch every agent in the foreground
-(omit `run_in_background`), so its Agent call returns its report. Dispatch a fresh agent for every step; never continue
+(omit `run_in_background`), so its Agent call returns its report; an id alone is waited on per `~/.claude/skills/_shared/fork-runner.md` § Waiting on an Agent. Dispatch a fresh agent for every step; never continue
 an earlier reviewer or coder.
 
 ## Inputs
@@ -319,7 +319,7 @@ finding gets no row:
   WARNINGS|NEEDS CHANGES>`.
 - Each finding: `~/.claude/skills/review/log-review-finding kind=finding 'root=<repo>' lane=<lane> scope=<scope>
   iter=<round> gate=<reviewer> disposition=<fix|ask|nit> class=<class> 'file=<path>' line=<n>
-  actioned=<fixed|skipped_fp|ask|none> level=<level> rule_id=<rule_id> 'desc=<title>'`, plus `source=round` on a fix.
+  actioned=<fixed|skipped_fp|ask|none> level=<level> rule_id=<rule_id>`, plus `source=round` on a fix.
 - Each ruled ask: the same call again with `finding_id=<the id its ask row printed> actioned=ask
   ask_outcome=<accepted|rejected> ask_decided_by=<session|user>`.
 

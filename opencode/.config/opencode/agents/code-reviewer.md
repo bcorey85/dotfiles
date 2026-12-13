@@ -63,7 +63,9 @@ Flag these:
 
 If the dispatch passed a handoff block (file list + per-file change descriptions + tests-run + flagged + prior-findings), use that scope directly. Do not re-discover via `git diff`.
 
-If no handoff was passed, run `git diff --name-only HEAD`, `git diff --cached --name-only`, and `git ls-files --others --exclude-standard` and union the results.
+Otherwise, when the prompt names a base and files (`Inspect git diff <base> ... in: <files>`), they are the scope: diff against that base, even on a branch with nothing uncommitted.
+
+With neither, run `git diff --name-only HEAD`, `git diff --cached --name-only`, and `git ls-files --others --exclude-standard` and union the results.
 
 If `prior-findings` is in the handoff, your **primary job** is to verify each prior finding:
 

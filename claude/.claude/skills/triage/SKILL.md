@@ -46,7 +46,7 @@ Stop the moment you can name them.
 | --- | --- | --- |
 | **XS** | One value, string, flag, or line. Files already named. | `/code +fast` |
 | **S** | One file or one layer. No new interface. | `/code` |
-| **M** | Several files, interfaces already exist, approach is obvious. | `/code` (`+deep` if intertwined) |
+| **M** | Several files, interfaces already exist, approach is obvious. | `/code` |
 | **L** | Crosses layers, or a new data/API shape, or an unresolved design fork. | `/eng-spec` + depth (below) |
 | **XL** | Migration, or the ask is really several features wearing one ticket. | Split first, then `/eng-spec` + depth per piece |
 | **?** | Bug whose root cause is unknown. | `/debug` first, re-triage after |

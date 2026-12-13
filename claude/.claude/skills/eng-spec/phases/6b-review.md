@@ -50,8 +50,8 @@ diff and what it touches, not a fresh read.
 20b. **Log each round.** One run row:
     `~/.claude/skills/review/log-review-finding kind=run lane=eng-spec scope=standalone iter=<round> gate=plan-reviewer n_findings=<n> "result=<PASS|PASS WITH WARNINGS|NEEDS CHANGES>"`
 
-    One finding row per blocker and GAP, never an `ALT`:
-    `~/.claude/skills/review/log-review-finding kind=finding lane=eng-spec scope=standalone iter=<round> gate=plan-reviewer disposition=fix class=<correctness|test-gap|security|perf|other> 'file=unlocated' line=0 actioned=fixed level=<must-fix|should-fix|nit> 'desc=<gist>'`
+    One finding row per blocker and GAP, never an `ALT`; `actioned` is `fixed` (repaired), `deferred` (open) or `none` (ruled out):
+    `~/.claude/skills/review/log-review-finding kind=finding lane=eng-spec scope=standalone iter=<round> gate=plan-reviewer disposition=fix class=<correctness|test-gap|security|perf|other> 'file=unlocated' line=0 actioned=<fixed|deferred|none> level=<must-fix|should-fix|nit>`
 
 21. **Log the plan.** One row, once, now that the plan is final:
 

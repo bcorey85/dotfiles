@@ -74,7 +74,7 @@ if [[ "$model" == *opus* ]]; then
     echo "is a 'model: opus' line in the agent file's own frontmatter."
     echo "Use 'haiku' (read-only/lookup) or 'sonnet' (fan-out implementation) at the call site."
   } >&2
-  reason="Agent call sets model containing 'opus' at the call site. Call-site Opus is forbidden — add a 'model: opus' pin in the agent file frontmatter instead."
+  reason="Agent call sets model containing 'opus' at the call site, and call-site opus is forbidden. Dispatch again with no model, so the agent file's own pin applies, or with model 'sonnet' or 'haiku'."
   deny "$reason"
 fi
 if [[ "$model" == *inherit* ]]; then
@@ -85,7 +85,7 @@ if [[ "$model" == *inherit* ]]; then
     echo "When the dispatching session is on Opus this silently fans out Opus subagents."
     echo "Use 'haiku' (read-only/lookup) or 'sonnet' (fan-out implementation) at the call site."
   } >&2
-  reason="Agent call sets model containing 'inherit' at the call site. 'inherit' resolves to the dispatching session's model at runtime, silently fanning out Opus subagents."
+  reason="Agent call sets model containing 'inherit' at the call site. 'inherit' resolves to the dispatching session's model at runtime, silently fanning out Opus subagents. Dispatch again with no model, so the agent file's own pin applies, or with model 'sonnet' or 'haiku'."
   deny "$reason"
 fi
 shopt -u nocasematch
@@ -129,5 +129,5 @@ fi
   echo "      model: \"haiku\"  - read-only / lookup work"
   echo "      model: \"sonnet\" - fan-out implementation or analysis"
 } >&2
-reason="Agent call to subagent_type='${subagent}' has no model pin. No 'model:' frontmatter found in the agent file (or the file does not exist). Add a 'model:' line to the agent frontmatter or pass an explicit model at the call site."
+reason="Agent call to subagent_type='${subagent}' has no model pin: its agent file has no 'model:' line, or there is no agent file, so it would run on the dispatching session's model. Dispatch again with an explicit model: 'haiku' for read-only lookups, 'sonnet' for implementation or analysis."
 deny "$reason"

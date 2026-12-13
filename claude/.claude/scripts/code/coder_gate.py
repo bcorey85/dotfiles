@@ -13,7 +13,8 @@
                                   the gate, prints the failing tests and output tails, and exits 1 with a last line
                                   that tells the caller to send that output to the coder and run `finish` again.
                                   After MAX_DENIES failing runs of the same gate it prints the failures, deletes the
-                                  gate and exits 0, so the review handoff lists the failure under `flagged`.
+                                  gate and exits 0 with a line that says the failure is no pass: the caller carries
+                                  each failing command and its result until a later check covers it.
   coder_gate.py hook              PreToolUse hook on SubagentHandback. With CLAUDE_CODE_SESSION_ID set, `set` also
                                   writes a pointer to its gate file; when the event's session_id has a pointer, the
                                   hook reads that gate and runs it in the repo root it was set in (the file is gone:
@@ -23,10 +24,10 @@
                                   every later coder hand-back of that session with that gate until `clear` or
                                   MAX_GATE_AGE_SECONDS.
                                   A code-fork (agent type code-fork) is not a coder: the hook blocks its hand-back
-                                  while its transcript shows a coder dispatch with no review and no stop.md write
-                                  after it (fork_review.py), or a close pass its coders ticked with no /close-branch
-                                  call in the run or with a counted criteria box open (fork_close_pass.py), and reads
-                                  no gate file.
+                                  while its transcript shows a coder dispatch with neither a finished review nor an
+                                  incomplete stop after it (fork_review.py), or a close pass its coders ticked with no
+                                  /close-branch call in the run or with a counted criteria box open
+                                  (fork_close_pass.py), and reads no gate file.
   coder_gate.py bash-hook         PreToolUse hook on Bash: blocks detected Bash writes into the work tree by a
                                   coder or code-fork. Only a coder is subject to the whole-package check.
 
@@ -406,8 +407,9 @@ def finish_gate():
 
     if finish["result"] == "cap":
         print(failure_text(report.failures))
-        print(f"coder gate: still failing after {MAX_DENIES} sends to the coder; the review handoff lists it under "
-              "`flagged`.")
+        print(f"coder gate: still failing after {MAX_DENIES} sends to the coder. This is no pass: carry each failing "
+              "command above, with its result, as a failing check into the review loop and the phase's stop, until a "
+              "later check covers it.")
     gate_file.unlink()
     gate_file.with_suffix(".lock").unlink(missing_ok=True)
     remove_session_pointer(os.environ.get("CLAUDE_CODE_SESSION_ID"), gate_file)

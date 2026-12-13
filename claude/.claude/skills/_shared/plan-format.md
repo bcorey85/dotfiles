@@ -107,9 +107,9 @@ Header links: whichever upstream artifacts exist. Do not invent links.
 
 ## Acceptance Criteria
 
-<!-- Omit when the ticket has no behavioral criteria. Written by user + main thread after final, BEFORE any coder — never later, never by the satisfying agent. -->
+<!-- Omit when the ticket has no behavioral criteria. Drafted by `spec-criteria` and signed off by the user after final, BEFORE any coder — never later, never by the satisfying agent. -->
 
-The criteria live in `acceptance-criteria.md` beside the plan as prose with stable ids, written by Phase 7.5. Name the file here and nothing more — never restate the criteria, never copy their ids into code.
+The criteria live in `acceptance-criteria.md` beside the plan as prose with stable ids, written in `/eng-spec` Phase 6 step 17. Name the file here and nothing more — never restate the criteria, never copy their ids into code.
 
 - **Criteria file**: `acceptance-criteria.md` beside the plan
 
@@ -137,7 +137,7 @@ List the test files the phase adds or changes too, if any — the coder writes t
 ### Success Criteria
 
 A phase that delivers an AC states the behavior in its own
-words here — never the AC's id. The closing Verify phase is what maps
+words here — never the AC's id. The Close pass is what maps
 criteria to tests.
 
 #### Automated Verification:

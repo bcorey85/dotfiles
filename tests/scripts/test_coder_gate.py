@@ -168,7 +168,7 @@ class CoderGateEnvironmentTests(unittest.TestCase):
 
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertIn("still-broken", done.stdout)
-        self.assertIn("flagged", done.stdout)
+        self.assertIn("This is no pass: carry each failing command", done.stdout)
         self.assertFalse((self.repo / ".git/coder-gate.json").exists())
 
     def test_the_hook_denies_a_command_that_needs_a_variable_the_gate_was_not_given(self):

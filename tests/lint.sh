@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The one lint entry point: tests/run.sh and a coder both call it.
 #   bash tests/lint.sh                 the whole lint of the suite
-#   bash tests/lint.sh <file.py>...    only those files: ruff check, C901 complexity gate (for toolkit scripts),
-#                                      toolkit_lint, and test_quality; other arguments are skipped
+#   bash tests/lint.sh <file.py>...    only those files: ruff check, toolkit_lint and test_quality, plus C901
+#                                      and duplicates touching the named toolkit scripts; other arguments are skipped
 # The whole lint is the ruff rules in ruff.toml, the repo-wide C901 complexity gate across all toolkit scripts,
 # toolkit_lint.py (owner rules, hook safety, scripts/CLAUDE.md hygiene, dead scripts, per-folder line ratchet),
 # test_quality.py, and duplicate_code.py. A failing run ends with `lint failed: <step> (<count>), ...`,
@@ -120,4 +120,7 @@ if [ "${#givenGatedFiles[@]}" -gt 0 ]; then
 fi
 runPythonLint "toolkit lint" "$repoRoot/tests/toolkit_lint.py" "${givenFiles[@]}"
 runPythonLint "test quality" "$repoRoot/tests/test_quality.py" "${givenFiles[@]}"
+if [ "${#givenGatedFiles[@]}" -gt 0 ]; then
+    runPythonLint "duplicate code" "$repoRoot/tests/duplicate_code.py" "${givenGatedFiles[@]}"
+fi
 finish

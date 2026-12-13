@@ -621,6 +621,8 @@ def scan_target(target_scan, target, depth):
     for prerequisite in makefile.all_prerequisites(target):
         if makefile.has_rule(prerequisite):
             scan_target(target_scan, prerequisite, depth + 1)
+        elif scan.extra_whole and not (makefile_key[0] / prerequisite).is_file():
+            scan.note("unresolved")
 
     directory = makefile_key[0]
     for recipe_command in makefile.recipe_commands(target):

@@ -19,6 +19,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder)
 import code_wait
 import coder_report
 import format_files
+import full_check_receipt
 import harness_call
 import loop_credit
 import merge_free_base
@@ -648,6 +649,16 @@ def parse_args(argv):
     return args
 
 
+def record_phase_result(payload, repo, scope, plan, phase, base):
+    """Mark the completion only after a clean scoped review; never write publication credit here."""
+    if scope != "phase" or not plan or not phase or payload.get("reason") not in CREDITED_REASONS:
+        return
+    if payload.get("blocker") or payload.get("open"):
+        return
+    if not full_check_receipt.record_phase_completion(repo, plan, phase, base):
+        payload["blocker"] = "phase review has no current targeted check evidence"
+
+
 def main(argv=None):
     args = parse_args(argv)
     repo = os.path.abspath(args.repo)
@@ -711,6 +722,8 @@ def main(argv=None):
     if criteria is not None and not scope:
         payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, opts, result)
     review = state_review(state_path)
+    record_phase_result(payload, repo, scope, saved.get("plan", plan), saved.get("phase_name", args.phase),
+                        reviewed_base)
     if scope:
         payload["credit"] = loop_credit.CLOSE_CHECK_REQUIRED
     else:

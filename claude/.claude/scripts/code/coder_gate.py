@@ -434,13 +434,28 @@ def command_directory(command, repo_root):
     return repo_root
 
 
-def fill_files(command, repo_root, *, base="HEAD"):
+def scoped_file_names(command, repo_root, directory, paths):
+    root, folder = pathlib.Path(repo_root), pathlib.Path(directory)
+    package = folder / "package.json" if "js" in check_scope.runner_family(command) else None
+    names = []
+    for name in paths:
+        path = root / name
+        if not path.is_relative_to(folder):
+            continue
+        if package and script_utils.nearest_file_upward(path.parent, "package.json", root) != package:
+            continue
+        names.append(str(path.relative_to(folder)))
+    return names
+
+
+def fill_files(command, repo_root, *, base="HEAD", paths=None):
     # Returns the command with each {files}, {tests} or {jest-tests} filled, or None when a placeholder keeps no file.
     if not FILES_PLACEHOLDER.search(command):
         return command
 
     directory = command_directory(command, repo_root)
-    changed_file_list = changed_files(directory, base)
+    changed_file_list = (changed_files(directory, base) if paths is None
+                         else scoped_file_names(command, repo_root, directory, paths))
 
     filled_command = command
     for match in FILES_PLACEHOLDER.finditer(command):

@@ -94,10 +94,20 @@ class PlanEditAndRelayCountsTests(unittest.TestCase):
                             "--base", base, "--plan", str(plan), "--phase", "1",
                             "--log", str(self.root / ".git/targeted.log"))
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        before_review = self._run(PLAN_EDIT, "tick", str(plan), "1")
+        self.assertNotEqual(before_review.returncode, 0)
+        marked = self._run(CODE_DIR.parent / "review/loop_credit.py", "record-phase", str(self.root),
+                           "--base", base, "--plan", str(plan), "--phase", "1", "--reason", "no_actionable_findings")
+        self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
+        source = self.root / "app.py"
+        source.write_text("value = 2\n")
+        stale = self._run(PLAN_EDIT, "tick", str(plan), "1")
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertEqual(plan.read_text(), SAMPLE_PLAN)
+        source.write_text("value = 1\n")
         tick = self._run(PLAN_EDIT, "tick", str(plan), "1")
         self.assertEqual(tick.returncode, 0, tick.stdout + tick.stderr)
         self.assertFalse((self.root / ".git/full-check/receipts.jsonl").exists())
-
 
     def test_plan_edit_adds_deviation_ticks_phase_and_refuses_bad_edits(self):
         plan = self.root / "spec.md"

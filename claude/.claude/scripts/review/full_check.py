@@ -680,13 +680,14 @@ def local_targeted_commands(repo, commands, source):
             kept.append(command)
     return kept
 
-def run_targeted_steps(repo, commands, args, base, env, left_out):
+def run_targeted_steps(repo, commands, args, base, env, left_out, run_id):
     """Judge each command separately under one deadline and keep a single combined log."""
     deadline = time.monotonic() + args.timeout
     log = pathlib.Path(args.log).resolve()
     log.parent.mkdir(parents=True, exist_ok=True)
     tested = False
     tree = full_check_receipt.current_tree(repo, log)
+    head = full_check_receipt.current_head(repo)
     git_dir = script_utils.git_path(repo, ".")
     with tempfile.NamedTemporaryFile(dir=git_dir) as scratch, log.open("wb") as output:
         for command in commands:
@@ -705,10 +706,11 @@ def run_targeted_steps(repo, commands, args, base, env, left_out):
                 print(tail)
                 return status
             tested |= result == PASSED and check_scope.runs_tests(command)
-            if full_check_receipt.current_tree(repo, log) != tree:
+            if (not tree or not head or full_check_receipt.current_tree(repo, log) != tree
+                    or full_check_receipt.current_head(repo) != head):
                 print("targeted check: the command changed the checked tree")
                 return 1
-    full_check_receipt.write_targeted_evidence(repo, log, tree, base, args.plan, args.phase, tested)
+    full_check_receipt.write_targeted_evidence(repo, run_id, log, tree, base, args.plan, args.phase, tested)
     return 0
 
 def run_targeted(args, parser, source):
@@ -719,6 +721,7 @@ def run_targeted(args, parser, source):
     base = script_utils.git_output(repo, "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{commit}}")
     if not base:
         parser.error("--targeted requires --base to name a commit")
+    run_id = full_check_receipt.start_targeted_evidence(repo)
     try:
         env = gate_env.repo_check_env(repo, args.plan)
         commands = gate_commands.changed_gate_commands(repo, base, args.plan or gate_commands.NO_PLAN, args.phase, env)
@@ -731,14 +734,14 @@ def run_targeted(args, parser, source):
         for entry in left_out:
             print("expected red: " + expected_red.entry_text(entry))
         tree = full_check_receipt.current_tree(repo, args.log)
-        full_check_receipt.write_targeted_evidence(repo, args.log, tree, base, args.plan, args.phase, False)
+        full_check_receipt.write_targeted_evidence(repo, run_id, args.log, tree, base, args.plan, args.phase, False)
         return 0
     for command in commands:
         if any(operator not in {"", "&&"} for operator, _ in shell_command.split_command_steps(command)):
             parser.error(f"targeted check steps must propagate failure with &&: {command}")
         if sum(check_scope.step_runs_tests(words) for words in shell_command.resolved_command_words(command)) > 1:
             parser.error(f"list each targeted test command separately: {command}")
-    return run_targeted_steps(repo, commands, args, base, env, left_out)
+    return run_targeted_steps(repo, commands, args, base, env, left_out, run_id)
 
 
 def main(argv, source=suites_on_github.DEFAULT_SOURCE):

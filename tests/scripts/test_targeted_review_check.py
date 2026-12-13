@@ -1,4 +1,5 @@
 """Publication regressions for the changed-path review check."""
+import json
 import os
 import pathlib
 import subprocess
@@ -56,4 +57,5 @@ class TargetedReviewCheckTest(unittest.TestCase):
         output = self.log.read_text()
         self.assertIn("1 tests in 1 files, 0 failed", output)
         self.assertIn("no tests ran", output)
-        self.assertFalse((self.repo / ".git/full-check/targeted-evidence.jsonl").exists())
+        evidence = (self.repo / ".git/full-check/targeted-evidence.jsonl").read_text().splitlines()
+        self.assertFalse(json.loads(evidence[-1]).get("tested"))

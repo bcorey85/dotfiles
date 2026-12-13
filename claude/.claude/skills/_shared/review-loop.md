@@ -297,6 +297,11 @@ A row the writer refuses: fix that row and rerun only it.
 
 ## The result
 
+For a nonempty phase with a plan, when the loop ends done with no blocker or open finding, run `python3
+~/.claude/scripts/review/loop_credit.py record-phase '<repo>' --base <base> --plan '<plan>' --phase <N> --reason
+<reason>`. This enables the phase tick without granting branch credit. A nonzero exit is a blocker; report its
+output.
+
 After a successful close check, if the loop ends `action: done` with no blocker and no open finding, run `python3
 ~/.claude/scripts/review/loop_credit.py record '<repo>' --base <base> --reason <reason> --scope <scope> --reviewers <names>`.
 Use the space-separated reviewer names sent across all rounds from `<state>` (one name per role, no lens suffix),

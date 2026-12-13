@@ -105,7 +105,18 @@ def main(argv=None):
     rec.add_argument("--reviewers", nargs="+", choices=(
         "none", "code-reviewer", "test-reviewer", "docs-reviewer", "domain-language-reviewer", "smell-reviewer",
     ))
+    phase = sub.add_parser("record-phase", help="Mark a clean phase review without recording branch credit.")
+    phase.add_argument("repo")
+    phase.add_argument("--plan", required=True)
+    phase.add_argument("--phase", required=True)
+    phase.add_argument("--base", required=True)
+    phase.add_argument("--reason", required=True)
     args = parser.parse_args(argv)
+    if args.command == "record-phase":
+        valid = args.reason in CREDITED_REASONS and full_check_receipt.record_phase_completion(
+            args.repo, args.plan, args.phase, args.base)
+        print(json.dumps({"phase_review": "recorded" if valid else "no clean review with current targeted evidence"}))
+        return 0 if valid else 1
     if bool(args.scope) != bool(args.reviewers):
         parser.error("--scope and --reviewers go together")
     review = None

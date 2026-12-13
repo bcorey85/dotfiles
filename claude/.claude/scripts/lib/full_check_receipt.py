@@ -358,14 +358,24 @@ def latest_targeted_evidence(repo):
     return rows[-1] if rows else {}
 
 
-def write_targeted_evidence(repo, log, tree, base, plan, phase, tested):
+def start_targeted_evidence(repo):
+    """Invalidate prior targeted evidence before a new attempt can fail or be interrupted."""
+    path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
+    run_id = uuid.uuid4().hex
+    if path:
+        script_utils.append_jsonl(path, {"run_id": run_id})
+    return run_id
+
+
+def write_targeted_evidence(repo, run_id, log, tree, base, plan, phase, tested):
     """Record completed targeted verification separately from full-check receipts."""
     log = str(pathlib.Path(log).resolve())
     path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
     if path and tree:
         note_tree = notes_free_tree(repo, base, log) if plan and phase else None
         script_utils.append_jsonl(path, {
-            "run_id": uuid.uuid4().hex, "tree": tree, "log": log, "tested": tested,
+            "run_id": run_id, "tree": tree, "log": log, "tested": tested,
+            "head": current_head(repo),
             "base": base, "plan": str((pathlib.Path(repo) / plan).resolve()) if plan else None, "phase": phase,
             "notes_tree": note_tree, "at": datetime.datetime.now(datetime.timezone.utc).timestamp(),
         })
@@ -374,15 +384,34 @@ def write_targeted_evidence(repo, log, tree, base, plan, phase, tested):
 def targeted_tested_tree(repo, run_id_before):
     row = latest_targeted_evidence(repo)
     return bool(row.get("tested") and row.get("tree") and row["run_id"] != run_id_before
+                and row.get("head") == current_head(repo)
                 and row["tree"] == current_tree(repo, row["log"]))
 
 
-def phase_check_completed(repo, plan, phase, base, started):
-    """Only a targeted result on the current phase tree can support its hand-back."""
+def current_phase_evidence(repo, plan, phase, base, started=0):
+    """Find the latest check evidence only if it covers the current phase tree."""
     row = latest_targeted_evidence(repo)
-    return bool(row.get("plan") == str(plan) and row.get("phase") == phase and row.get("base") == base
+    if (row.get("plan") == str(plan) and row.get("phase") == phase and row.get("base") == base
                 and isinstance(row.get("at"), (int, float)) and row["at"] >= started
-                and row.get("notes_tree") and row["notes_tree"] == notes_free_tree(repo, base, row["log"]))
+                and row.get("notes_tree") and row["notes_tree"] == notes_free_tree(repo, base, row["log"])):
+        return row
+    return None
+
+
+def record_phase_completion(repo, plan, phase, base):
+    """Bind a clean phase-review decision to its exact targeted-check attempt, not to branch credit."""
+    row = current_phase_evidence(repo, (pathlib.Path(repo) / plan).resolve(), phase, base)
+    path = script_utils.git_path(repo, "code-phase/targeted-review.json")
+    if not row or not path:
+        return False
+    script_utils.write_json_atomically(path, {"run_id": row["run_id"]})
+    return True
+
+
+def phase_review_completed(repo, plan, phase, base, started):
+    row = current_phase_evidence(repo, plan, phase, base, started)
+    path = script_utils.git_path(repo, "code-phase/targeted-review.json")
+    return bool(row and path and script_utils.read_json_object(path).get("run_id") == row["run_id"])
 
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the

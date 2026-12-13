@@ -551,7 +551,8 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None, *, include_chang
             by_package.setdefault(package_dir, []).append(path)
 
     listed_tests = [command for command in listed if takes_listed_test_command(command, repo_dir)
-                    and not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
+                    and (not include_changed_tests or not memory_cap_scope.whole_verification_command(
+                        command, str(repo_dir)))]
     listed_families = set().union(*(test_command_families(command) for command in listed_tests))
     derives_js_tests = include_changed_tests or not listed_families & {"js", UNKNOWN_FAMILY}
     derives_python_tests = include_changed_tests or not listed_families & {"python", UNKNOWN_FAMILY}
@@ -594,29 +595,35 @@ def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
     if paths is None:
         return derive_gate_commands(repo_dir, phase_section, env), has_section
     tests = [path for path in plan_format.named_paths(phase_section, repo_dir)
-             if is_runnable_test_file(path, counts_jest_tests_folder=True, discovers_django_tests=True)
+             if is_runnable_test_file(path, counts_jest_tests_folder=True)
+             or is_runnable_test_file(path, discovers_django_tests=True)
              or (path.endswith(".rs") and "tests" in pathlib.PurePosixPath(path).parts)]
     covered_paths = list(dict.fromkeys([*paths, *tests]))
     commands = derive_gate_commands_for(repo_dir, covered_paths, listed_commands(repo_dir, phase_section), env,
                                         include_changed_tests=True)
-    return commands, has_section
+    from coder_gate import fill_files
+
+    filled = [fill_files(command, str(repo_dir), paths=covered_paths) for command in commands]
+    return list(filter(None, filled)), has_section
 
 
 def go_test_commands(repo_dir, paths):
     """Use the current-package test command for each changed package inside a Go module."""
     packages = dict.fromkeys((repo_dir / path).parent for path in paths
                              if path.endswith(".go") and nearest_directory_with(repo_dir, path, "go.mod"))
-    return [f"cd {shlex.quote(str(package.relative_to(repo_dir)))} && go test ." for package in packages]
+    return [f"cd {shlex.quote(str(package.relative_to(repo_dir)))} && go test ."
+            for package in packages if any(package.glob("*.go"))]
 
 
 def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
     """Derive test and lint commands for the actual diff, without running a whole check."""
     from coder_gate import fill_files
 
-    paths = script_utils.changed_files(repo_dir, base)
+    changed = script_utils.changed_files(repo_dir, base, with_deleted=True)
+    paths = [path for path in changed if (repo_dir / path).is_file()]
     commands, _ = plan_gate_commands(repo_dir, plan, phase, env, paths=paths)
-    commands = list(dict.fromkeys([*commands, *go_test_commands(repo_dir, paths)]))
-    commands = filter(None, (fill_files(command, str(repo_dir), base=base) for command in commands))
+    commands = list(dict.fromkeys([*commands, *go_test_commands(repo_dir, changed)]))
+    commands = filter(None, (fill_files(command, str(repo_dir), paths=paths) for command in commands))
     return [command for command in commands if not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
 
 

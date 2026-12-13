@@ -43,6 +43,7 @@ import review_core
 import review_loop_plan
 import script_utils
 from code_run_names import AFTER_CODER_VERB, DRIVER_FLAGS_MARK, PHASE_START_VERB, REVIEW_RUNS_LINE
+from loop_credit import CLOSE_CHECK_REQUIRED
 from plan_format import SPEC_FILE_NAME
 from review_driver import CREDIT_RECORDED, model_for_role
 from review_scope_names import SCOPE_PHASE
@@ -270,7 +271,7 @@ def stop_reasons(result):
     if result.get("open"):
         reasons.append(f"{len(result['open'])} open finding(s)")
     credit = result.get("credit")
-    if credit != CREDIT_RECORDED and result.get("reason") != review_core.EMPTY_DIFF:
+    if credit not in {CREDIT_RECORDED, CLOSE_CHECK_REQUIRED} and result.get("reason") != review_core.EMPTY_DIFF:
         reasons.append(f"credit: {credit}")
     return reasons
 

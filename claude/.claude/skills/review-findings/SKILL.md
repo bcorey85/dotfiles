@@ -21,10 +21,10 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End 
    `<stamp>` is this run's `date -u +%Y%m%dT%H%M%SZ`; the findings and loop-end files carry it, so a second run never overwrites them. Write a fresh `<state>` whose first lines hold `<stamp>`, `<base>`, the lane, the PR number the findings came with, each seeded finding's `comment_id`, and whether the args say the user reported the findings; a resume reads them from there. Write the findings to `<run folder>/seeded-findings-<stamp>.json`:
 
    ```json
-   {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>", "user_reported": true}]}
+   {"findings": [{"file": "<repo-relative path>", "line": 1, "severity": "fix", "title": "<short title>", "detail": "<detail>", "level": "<must-fix|should-fix|nit>", "rule_id": "<core:M3|code:S1|...>", "class": "<bug|smell|...>", "user_reported": true, "stage": "<pr-human|cc>"}]}
    ```
 
-   Grade each new finding by `~/.claude/skills/_shared/severity-core.md`. Take them from the args: a findings file, `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), PR comments, a `/review` report, or findings the caller pasted. Every finding needs `user_reported`: `true` for a user-reported defect, `false` otherwise (including a new requirement or change of direction).
+   Grade each new finding by `~/.claude/skills/_shared/severity-core.md`. Take them from the args: a findings file, `/cc` entries (`path`, `line`, `body`, `id` — highest priority, user-authored), PR comments, a `/review` report, or findings the caller pasted. Every finding needs `user_reported`: `true` for a user-reported defect, `false` otherwise (including a new requirement or change of direction). Set `stage` `pr-human` on a finding a person found reading the PR; seed stamps PR comments itself and gives `cc` to a finding with no stage.
 
    - When `/pr-comments` already seeded the supplied JSON in `<repo>`, copy it unchanged to `<run folder>/seeded-findings-<stamp>.json`. Keep its original credit and line stamps; do not reseed it.
    - For new findings, run `python3 ~/.claude/scripts/review/fix_loop_end.py seed --repo "<repo>" --findings "<run folder>/seeded-findings-<stamp>.json"`, with `--pr-comments <file>` when the args carry the fetch output. On exit 2, fix the input and rerun. If the seed reports `failed`, carry the stamped file through the loop and report the failure in step 2.
@@ -40,7 +40,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End 
    - `no-review`: `<round budget>` 1; else 2.
    - `+fast`: coder model `haiku`.
 
-2. **Handle the loop's result block** when it ends. In either stop below, include any `HELPER TRIAL:` lines from the block, outside the findings.
+2. **Handle the loop's result block** when it ends. In either stop below, include the combined `HELPER TRIAL:` line if present, outside the findings.
    - `action: ask`: write each ask (id, `file:line`, title, detail) and each `strays` line that is not `none` to the stop file and STOP. Never rule a user-handed ask yourself.
    - `action: done`: write `<run folder>/loop-end-<stamp>.json` from the result block and `<state>`, then run each of these that applies; a failure never blocks:
 

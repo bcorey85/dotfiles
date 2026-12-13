@@ -13,6 +13,10 @@ Three modes, picked by the first argument:
 
 The skill works on a repo with no glossary file. Never require one, and never write one outside `setup`.
 
+For every entry you propose or write, name the domain concept and the ambiguity the entry resolves: competing
+names, distinct domain meanings or a meaning a reader could not infer. Apply this test to actions too. Leave
+out ordinary English, framework vocabulary and implementation details. `Avoid` applies only to the listed meaning.
+
 ## Find the glossary
 
 Search the repo for `glossary.md`, any case, skipping `node_modules`, `vendor`, `.git` and build output:
@@ -30,7 +34,7 @@ Write every entry you add to an existing glossary in that file's own format, nev
 3. Answer in one of four ways, with `file:line` evidence:
    - **Defined**: quote the entry, and name where the code uses it.
    - **Alias**: the term is a listed alias of another; name the canonical term to use.
-   - **In code, not in glossary**: give its meaning from the code that defines it, and offer to add the entry.
+   - **In code, not in glossary**: give its meaning from the defining code. Offer an entry only if it meets the test above.
    - **Nowhere**: say so, and name the closest existing terms, so a new name does not duplicate one.
 
 No glossary file: answer from the code alone, say no glossary exists, and offer `setup`.
@@ -46,12 +50,7 @@ Otherwise, scan the code for domain words, in this order:
 3. Business logic: service and module names, the verbs in their public functions (`approve`, `settle`, `void`).
 4. Words in the README, `docs/`, and UI strings.
 
-The glossary is shared vocabulary, not a map of how the code works. Keep a word only when the repo already names
-its concept more than one way, or the word itself means more than one thing, or a reader could not guess its meaning
-from the name. Keep the verbs for the system's actions (start an agent, stop a call, rule on an ask) to the same
-test. Drop framework and generic words (`handler`, `utils`, `data`, `manager`), implementation details and words
-everyone already reads one way. Use an Explore subagent for the sweep on a large repo, and read the defining code
-yourself for each kept word.
+Use an Explore subagent for the sweep on a large repo. Read the defining code yourself for each kept word.
 
 Write `docs/glossary.md`: one `##` heading per domain area, named for the part of the business it covers, and under it
 one `###` heading per term, sorted A to Z. Never a Markdown table:
@@ -82,7 +81,7 @@ Avoid: "pay out" (also the refund flow)
 1. ...
 ```
 
-- Kind: noun, verb, adjective, state or event. A noun and its verb are two entries.
+- Kind: noun, verb, adjective, state or event. Give a verb its own entry only if it passes the same test as a noun.
 - Name the defining symbol and its file, never a line number. A term defined in prose names the file and its section
   heading. A term a whole module defines names the file alone.
 - One plain sentence that says what the thing is, read from the code, never guessed from the name. Never say how the
@@ -100,9 +99,8 @@ Then leave a breadcrumb, only when this run created the glossary: append these l
 ```
 ## Domain language
 
-Domain terms live in `docs/glossary.md`. Use its canonical names, never an alias it lists. Before you use a term
-you are unsure of, look it up there. Never coin a domain term, or add one to code, docs or the glossary, without
-the user's approval.
+Use the canonical names in `docs/glossary.md` for the concepts they define. Look up an uncertain term before
+using it. Never coin a domain term, or add one to code, docs or the glossary, without the user's approval.
 ```
 
 Skip it when the file already points at the glossary. No `CLAUDE.md` exists: do not create one, and say so in the report.
@@ -120,8 +118,10 @@ Find concepts the code names more than one way, and names that mean more than on
 - **Stale entry**: a glossary term the code no longer uses, a symbol or file an entry names that is gone, or a listed
   alias the code still uses.
 
-Confirm each item by reading the defining code at both names: two names count as drift only when they hold the same
-concept. Count each name's uses.
+Trace the value or action between the defining code and its callers. Count uses by meaning, not spelling.
+For competing names show where both denote the same concept; for an overloaded name show both domain meanings.
+Group inflections of a term together. Exclude intended audience labels and externally fixed keys.
+For a stale entry check the referenced source.
 
 Output, worst first (most uses split across names):
 

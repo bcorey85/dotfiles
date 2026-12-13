@@ -18,7 +18,7 @@ Run from the repo root. If the caller supplied `base=<ref>`, append `--base <ref
 python3 ~/.claude/skills/refactor/scripts/refactor_flow.py branch-prep
 ```
 
-Note the base it prints as `<base>`. Then run, in one response:
+Note the base it prints as `<base>`. Unless already read this task or blinded, also run `python3 ~/.claude/scripts/tools/toolkit_brief.py`. Keep the weekly notes to yourself; continue on empty output or error. Then run, in one response:
 
 ```bash
 python3 ~/.claude/scripts/code/concentration.py <base>
@@ -53,11 +53,13 @@ Merge the two reports, the hygiene and concentration findings and your own findi
 
 An `ask` that cuts or changes a ticket AC goes to the user, not to the coder. Other blocking asks take their proposed change; non-blocking asks defer.
 
+With a plan and blocking items, give each coder the plan's terms as `~/.claude/skills/_shared/review-loop.md` Step 5 specifies. On error stop before dispatch.
+
 Dispatch `coder` ONCE with the blocking list (split into two sequential `coder` dispatches only when the blocking list exceeds **12 items** or spans **>8 files**). Each coder runs the tests for the files it changed. With no blocking items, skip the coder.
 
 ## Step 4: the review loop over the whole branch
 
-Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>`, `<scope>` `branch-exit`, the plan when one exists, and the ticket, task dir or plan from `## Arguments` below as `<criteria>`. Its lane is `verify`. Use `<run folder>/close-review-loop.md` (`git rev-parse --path-format=absolute --git-path code-phase`) as its `<state>`. Make no repo edit until it ends. Then read its result block and act:
+Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>`, `<scope>` `branch-exit`, **close check** enabled, the plan when one exists, and the ticket, task dir or plan from `## Arguments` below as `<criteria>`. Its lane is `verify`. Use `<run folder>/close-review-loop.md` (`git rev-parse --path-format=absolute --git-path code-phase`) as its `<state>`. Give it any `HELPER TRIAL:` lines from the finder and coders as caller observations, never notes. Make no repo edit until it ends. Then read its result block and act:
 
 - `action: ask`: put each ask to the user, record the ruling in the plan's decision log (`03-decisions.md` or `## Plan Deviations`), apply it in the loop's state, and go on at the loop's Step 6.
 - A blocker, a failing check or an open finding: an open item; put its text under Open items.
@@ -108,7 +110,7 @@ Print one recap, assembled from what you already hold. Never dispatch an agent f
 
 ### Change map                    (from git diff --stat)
 ### Close pass                    (findings by reviewer: fixed / shown wrong / deferred / ask; the loop's rounds, check, credit and criteria result; deferred close-pass rows)
-### Helper search                 (HELPER TRIAL: lines from the finder, coders and loop, if any; not findings)
+### Helper search                 (the loop’s combined HELPER TRIAL: line, if any; not findings)
 ### Criteria changes              (each sign-off line rg printed: the AC, what changed, who signed, when)
 ### Concentration                 (largest module and branch counts, and the Diff split line)
 ### Deferred findings             (deferred_findings.py's line as printed, or each row triaged fixed / stale / carried)

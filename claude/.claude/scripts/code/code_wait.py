@@ -5,7 +5,8 @@
     code_wait.py review <repo> -- <review_driver.py flags, without --repo and --state>
     code_wait.py review <repo>
 
-Nested Agent calls in a fork return at once, and a fork that ends its turn hands back, so the fork waits here instead.
+A nested Agent call in a code-fork that returns only an agent id (a background dispatch) has no report yet, and a
+code-fork that ends its turn hands back, so the code-fork waits here instead.
 `review` with flags starts review_driver.py outside this call's process tree, so the harness's kill of a stopped Bash
 call does not reach it, with `--repo <repo>` and `--state` in the run folder (`<git dir>/code-phase`), its stdout in
 `review-result.json` and its stderr in `review-driver.log` there, and a watcher that writes its exit status to
@@ -38,6 +39,7 @@ import plan_impact
 import process_group
 import script_utils
 import session_registry
+from code_run_names import NO_REPORT, STILL_WORKING
 from harness_limits import BACKGROUND_AFTER_SECONDS
 
 # Stay under both the harness's BACKGROUND_AFTER_SECONDS (180 s) and a subagent's Bash tool timeout
@@ -51,8 +53,6 @@ SETTLE_POLL_SECONDS = 0.25
 # How long a driver that looks ended is given for its watcher to write the exit record.
 EXIT_RECORD_WAIT_SECONDS = 2
 EXIT_RECORD_POLL_SECONDS = 0.05
-STILL_WORKING = "Still working. Run the same command again."
-NO_REPORT = "The agent finished with no report."
 PLAN_IMPACT_REFUSED = "PLAN-IMPACT-REFUSED:"
 PLAN_IMPACT_STOP = "PLAN-IMPACT-STOP:"
 PLAN_IMPACT_ASKED_KEY = "plan_impact_asked"
@@ -63,7 +63,6 @@ IMPACT_STOP = "stop"
 IMPACT_NO_REPORT = "no-report"
 AGENT_ID = re.compile(r"a[0-9a-f]{16}")
 AGENT_ID_FORM = "the agentId an Agent call returned: `a` and 16 hex digits"
-PHASE_DIR_NAME = "code-phase"
 # One JSON file per agent id: the report line an agent wait printed last. Agent ids are global and the fork's cwd is
 # not fixed, so the record sits outside any repo.
 AGENT_REPORTS_DIR = pathlib.Path.home() / ".claude" / "state" / "agent-reports"
@@ -198,7 +197,7 @@ def checked_agent_id(word):
 
 def phase_dir_or_none(repo):
     """<git dir>/code-phase, which stays right in a linked worktree, where .git is a file; None when git cannot say."""
-    return script_utils.git_path(repo, PHASE_DIR_NAME)
+    return script_utils.git_path(repo, code_run_names.RUN_FOLDER_NAME)
 
 
 def phase_dir(repo):

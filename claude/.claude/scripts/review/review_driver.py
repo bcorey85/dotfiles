@@ -19,6 +19,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder)
 import code_wait
 import coder_report
 import format_files
+import full_check_receipt
 import harness_call
 import loop_credit
 import merge_free_base
@@ -112,7 +113,10 @@ def run_fix_step(harness, repo, action, opts, tmpdir, state_path):
         f"{check.get('log')}.\nThe end of its output:\n{check.get('tail')}"]
     list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
-    prompt = review_loop_plan.fix_prompt(repo, finding_texts, action, list_dir, agents_dir=agents_dir)
+    try:
+        prompt = review_loop_plan.fix_prompt(repo, finding_texts, action, list_dir, agents_dir=agents_dir)
+    except (OSError, plan_format.PlanFormatError) as error:
+        sys.exit(f"review_driver: {error}")
     exit_if_checkout_held(repo)
     report = invoke_harness(
         harness,
@@ -250,6 +254,7 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
     return last_next
 
 
+
 def start_action(
     harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None,
     lane=None, scope=None,
@@ -261,7 +266,10 @@ def start_action(
     exit_if_checkout_held(repo)
     if resume and os.path.isfile(state_path):
         format_review_files(repo, state_path)
-        _, step = run_core("check-final", "--state", state_path)
+        resume_args = ["check-final", "--state", state_path]
+        if scope and check_cmd:
+            resume_args += ["--check", check_cmd]
+        _, step = run_core(*resume_args)
         return step["next"]
     start_args = ["start", "--repo", repo, "--base", base_ref, "--state", state_path, "--max-rounds", str(max_rounds)]
     optional = (("--check", check_cmd), ("--notes", notes), ("--plan", plan), ("--phase", phase))
@@ -516,34 +524,23 @@ def start_base(repo, base):
     whose tree a recorded credit matches, else the branch's merge base with the default branch, else HEAD."""
     if base is not None:
         return resolved_base(repo, base).used
-    branch_base = review_credit.review_base(repo)
-    reviewed = review_credit.last_reviewed_commit(repo)
-    if reviewed:
-        try:
-            used = resolved_base(repo, reviewed).used
-        except LaunchError as error:
-            conflict = error.__cause__
-            if not isinstance(conflict, merge_free_base.MergeConflictError) or not branch_base:
-                raise
-            print(f"review_driver: No --base was given: the newest reviewed commit {reviewed} cannot be folded "
-                  f"({str(conflict).rstrip('.')}); reviewing every change since {branch_base}, the branch's merge "
-                  "base with the default branch (the whole branch).", file=sys.stderr)
-            return resolved_base(repo, branch_base).used
-        print(f"review_driver: No --base was given: reviewing every change since {reviewed}, the newest commit "
-              "whose tree was reviewed.", file=sys.stderr)
-        return used
-    if branch_base:
-        print(f"review_driver: No --base was given: reviewing every change since {branch_base}, the branch's merge "
-              "base with the default branch (the whole branch).", file=sys.stderr)
-        return resolved_base(repo, branch_base).used
-    return "HEAD"
+    try:
+        used, reason = review_credit.standalone_base(repo)
+    except (merge_free_base.MergeConflictError, merge_free_base.MergeBaseGitError, OSError) as error:
+        raise LaunchError(f"{error} Nothing was launched.") from error
+    if used is None:
+        return "HEAD"
+    print(f"review_driver: No --base was given: {reason}", file=sys.stderr)
+    return used
 
 
-def full_check_command(repo, state_path, base, plan, phase, ci_gate):
+def full_check_command(repo, state_path, base, plan, phase, ci_gate, *, targeted=False):
     """The shell command that runs full_check.py for this review. `base` is the folded base, or None when the caller
     gave no --base."""
     log_file = os.path.join(os.path.dirname(state_path), FULL_CHECK_LOG_NAME)
     argv = [sys.executable, FULL_CHECK, repo, "--log", log_file]
+    if targeted:
+        argv.append("--targeted")
     if base:
         argv += ["--base", base]
     if plan and phase:
@@ -575,13 +572,14 @@ def parse_args(argv):
     )
     parser.add_argument("--state", required=True)
     check_group = parser.add_mutually_exclusive_group()
-    check_group.add_argument("--check", default=None)
+    check_group.add_argument("--check", default=None, help="custom verification command for an unscoped run")
     check_group.add_argument(
         "--full-check",
         action="store_true",
-        help="run full_check.py as the check command, with this run's base, plan and phase",
+        help="run full_check.py (targeted when --scope is set), with this run's base, plan and phase",
     )
-    parser.add_argument("--ci-gate", default=None, help="with --full-check: a CI run the user ruled is the test gate")
+    parser.add_argument("--ci-gate", default=None,
+                        help="with unscoped --full-check: a CI run the user ruled is the test gate")
     notes_group = parser.add_mutually_exclusive_group()
     notes_group.add_argument("--notes", default=None)
     notes_group.add_argument("--notes-file", default=None, help="a file whose text is the caller notes")
@@ -621,7 +619,7 @@ def parse_args(argv):
     parser.add_argument(
         "--criteria",
         default=None,
-        help="a ticket, task dir or plan: after a clean loop, plan-verifier checks its criteria and logs its verdicts",
+        help="a ticket, task dir or plan: verify criteria after a clean unscoped loop; scoped runs defer to close",
     )
     parser.add_argument(
         "--lane",
@@ -640,6 +638,23 @@ def parse_args(argv):
     if args.ci_gate and not args.full_check:
         parser.error("--ci-gate needs --full-check")
     return args
+
+
+def record_phase_result(payload, repo, scope, plan, phase, base, saved):
+    """Mark the completion only after a clean scoped review; never write publication credit here."""
+    if scope != "phase" or not plan or not phase or payload.get("reason") not in CREDITED_REASONS:
+        return
+    if saved.get("phase") == "done" and not saved.get("final_check_due"):
+        current = full_check_receipt.phase_review_completed(
+            repo, (pathlib.Path(repo) / plan).resolve(), phase, base, 0,
+        )
+        if not current:
+            payload["blocker"] = "the previous phase review no longer covers the targeted check; review again"
+        return
+    if payload.get("blocker") or payload.get("open"):
+        return
+    if not full_check_receipt.record_phase_completion(repo, plan, phase, base):
+        payload["blocker"] = "phase review has no current targeted check evidence"
 
 
 def main(argv=None):
@@ -665,8 +680,16 @@ def main(argv=None):
     except LaunchError as error:
         print(f"review_driver: {error}", file=sys.stderr)
         return 2
+    saved = review_core.load_state(state_path) if resume else {}
+    scope = saved.get("review_scope") if resume else args.scope
     check_cmd = args.check
-    if args.full_check:
+    if scope:
+        if args.check:
+            sys.exit("review_driver: scoped reviews derive their targeted check; omit --check")
+        check_cmd = full_check_command(repo, state_path, saved.get("base_commit", base),
+                                       saved.get("plan", plan), saved.get("phase_name", args.phase), None,
+                                       targeted=True)
+    elif args.full_check:
         folded_base = base if args.base else None
         check_cmd = full_check_command(repo, state_path, folded_base, plan, args.phase, args.ci_gate)
     opts = {
@@ -692,14 +715,21 @@ def main(argv=None):
         resume=resume,
         findings_path=args.findings,
         lane=args.lane,
-        scope=args.scope,
+        scope=scope,
     )
     reviewed_base = state_base_commit(state_path)
     payload = dict(result)
-    if criteria is not None:
+    if criteria is not None and not scope:
         payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, opts, result)
     review = state_review(state_path)
-    payload["credit"] = record_review_credit(result, repo, reviewed_base, args.harness, criteria is not None, review)
+    record_phase_result(payload, repo, scope, saved.get("plan", plan), saved.get("phase_name", args.phase),
+                        reviewed_base, saved)
+    if scope:
+        payload["credit"] = loop_credit.CLOSE_CHECK_REQUIRED
+    else:
+        payload["credit"] = record_review_credit(
+            result, repo, reviewed_base, args.harness, criteria is not None, review,
+        )
     print(json.dumps(payload, indent=2))
     return 0
 

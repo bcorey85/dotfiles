@@ -218,34 +218,10 @@ def matches_prefix(words, prefix):
     return True
 
 
-def pytest_testpaths(repo_dir):
-    # The directories the repo's pytest config names as `testpaths`: pytest.ini, pyproject.toml
-    # [tool.pytest.ini_options], tox.ini [pytest] and setup.cfg [tool:pytest]. Empty when none names any.
-    from pytest_config import pytest_options  # Loaded here: the hooks that import this module must start fast.
-
-    testpaths = set()
-    for options in pytest_options(repo_dir):
-        value = options.get("testpaths", [])
-        names = value.split() if isinstance(value, str) else [name for name in value if isinstance(name, str)]
-        testpaths |= {os.path.normpath(name) for name in names}
-    return testpaths
-
-
 def test_root_directories(repo_dir):
-    # The paths that a test path may name to run the whole suite: the folders or files the pytest
-    # `testpaths` name (globs expanded), else the top-level `tests` folder when it is a folder in the repo.
-    repo_path = pathlib.Path(repo_dir)
-    testpaths = pytest_testpaths(repo_dir)
-    if not testpaths:
-        return {"tests"} if (repo_path / "tests").is_dir() else set()
+    from pytest_config import configured_test_roots
 
-    roots = set()
-    for testpath in testpaths:
-        if os.path.isabs(testpath):
-            continue
-        matches = repo_path.glob(testpath)
-        roots |= {os.path.normpath(match.relative_to(repo_path)) for match in matches if match.exists()}
-    return roots
+    return configured_test_roots(repo_dir)
 
 
 def direct_check_scope(words, cwd=None):
@@ -289,14 +265,20 @@ def direct_check_scope(words, cwd=None):
 def check_run_scope(words, prefix, cwd):
     # "targeted" or "whole" for a command that starts with one of CHECK_RUN_PREFIXES, as direct_check_scope reads it.
     leave_out_flags = LEAVES_OUT_FLAGS["ruff"] if prefix == ["ruff", "check"] else CHECK_RUN_LEAVES_OUT_FLAGS
-    roots = test_root_directories(cwd) if cwd is not None and prefix in PYTEST_RUN_PREFIXES else frozenset()
-    named_roots = {os.path.normpath(word) for word in words[len(prefix):]} & roots
+    pytest_run = prefix in PYTEST_RUN_PREFIXES
+    args = words[len(prefix):]
+    if pytest_run:
+        from pytest_config import pytest_scope_args
+
+        args = pytest_scope_args(args)
+    roots = test_root_directories(cwd) if cwd is not None and pytest_run else frozenset()
+    named_roots = {os.path.normpath(word) for word in args} & roots
     # Naming one root of several leaves the others out, so the roots are no scope only when all are named.
     roots = roots if named_roots == roots else frozenset()
     # A word that starts with a selection flag has its value attached (`-kfoo`, `--testNamePattern=foo`); the
     # space form already reads its value as a scope word.
     selection_flags = () if prefix == ["ruff", "check"] else SELECTION_VALUE_FLAGS
-    scope_words = [word for word in words[len(prefix):]
+    scope_words = [word for word in args
                   if word.startswith(CHANGED_FILES_FLAGS) or word.startswith(selection_flags)
                   or word.split("=", 1)[0] in leave_out_flags
                   or not (word.startswith("-") or word == "run" or word in WHOLE_PACKAGE_PATHS
@@ -426,7 +408,8 @@ def runs_only_ignored_tests(cargo_words):
 
 class CheckScan:
     # What a command line runs: the widest scope found, and the make recipe commands that run a whole suite.
-    def __init__(self):
+    def __init__(self, extra_whole=None):
+        self.extra_whole = extra_whole
         self.scope = "none"
         self.whole_recipes = []
         self.visited_depths = {}
@@ -484,7 +467,7 @@ def scan_command(command, cwd, scan, depth=0, recipe=None):
     for words in simple_command_list:
         written_command = shlex.join(words)
         command_words = without_assignments(words)
-        assigned_names = {word.split("=", 1)[0] for word in words[:len(words) - len(command_words)]}
+        assigned_names = dropped_assignment_names(words, command_words)
         words = command_words
         moved_cwd = cwd_after_cd(words, cwd)
         if moved_cwd is not None:
@@ -553,7 +536,7 @@ def scan_words(simple_command, scan, assigned_names=frozenset()):
         scan_make(simple_command._replace(words=words), scan)
         return
 
-    scope = direct_check_scope(words, simple_command.cwd)
+    scope = "whole" if scan.extra_whole and scan.extra_whole(words) else direct_check_scope(words, simple_command.cwd)
     scan.note(scope)
     if scope == "whole" and simple_command.recipe:
         scan.whole_recipes.append((*simple_command.recipe, simple_command.written_command))
@@ -610,14 +593,16 @@ def scan_target(target_scan, target, depth):
     for prerequisite in makefile.all_prerequisites(target):
         if makefile.has_rule(prerequisite):
             scan_target(target_scan, prerequisite, depth + 1)
+        elif scan.extra_whole and not (makefile_key[0] / prerequisite).is_file():
+            scan.note("unresolved")
 
     directory = makefile_key[0]
     for recipe_command in makefile.recipe_commands(target):
         scan_command(recipe_command, directory, scan, depth, (target_scan.make_call, target))
 
 
-def scanned_command(command, cwd):
-    scan = CheckScan()
+def scanned_command(command, cwd, *, extra_whole=None):
+    scan = CheckScan(extra_whole)
     scan_command(command, cwd, scan)
     return scan
 
@@ -881,6 +866,14 @@ def cargo_test_arguments(words):
     return cargo_words[1:] if cargo_words[:1] == ["test"] else None
 
 
+def cargo_test_runs(command):
+    # (the words after `cargo test`, the option words before any `--`) for each `cargo test` step of the command.
+    for words in step_words_after_wrappers(command):
+        arguments = cargo_test_arguments(words)
+        if arguments is not None:
+            yield arguments, options_before_separator(arguments)
+
+
 def names_test_filter(command):
     # True when the command names which tests to run: a filter flag, or a `cargo test` with a name or any word after
     # `--`. A cargo option's value (`-p core`) is no filter.
@@ -888,13 +881,9 @@ def names_test_filter(command):
         return True
 
     cargo_value_flags = RUNNER_VALUE_FLAGS["cargo"] | RUNNER_SELECTOR_VALUE_FLAGS["cargo"]
-    for words in step_words_after_wrappers(command):
-        arguments = cargo_test_arguments(words)
-        if arguments is None:
-            continue
+    for arguments, option_words in cargo_test_runs(command):
         if "--" in arguments[:-1]:
             return True
-        option_words = options_before_separator(arguments)
         run_words = without_flag_values(option_words, cargo_value_flags)
         if any(not word.startswith("-") for word in run_words):
             return True
@@ -944,12 +933,7 @@ def names_cargo_test_target(command):
     # True when a `cargo test` in the command names a test target for the repeat cap: --lib, --doc, --test, --bin,
     # --example or --bench with a name, or a test-name filter. A run of a whole workspace, of every target kind, of a
     # chosen crate (-p) or with no scope is a full suite. Words after `--` are the test binary's, not a target.
-    for words in step_words_after_wrappers(command):
-        arguments = cargo_test_arguments(words)
-        if arguments is None:
-            continue
-
-        option_words = options_before_separator(arguments)
+    for _arguments, option_words in cargo_test_runs(command):
         if CARGO_WHOLE_TREE_FLAGS & set(option_words):
             continue
 

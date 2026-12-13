@@ -39,7 +39,7 @@ Write `<task-dir>/acceptance-criteria.md`:
 ```markdown
 # Acceptance Criteria — <slug>
 
-> Written before implementation. The closing Verify phase reconciles these
+> Written before implementation. The Close pass reconciles these
 > against the test suite.
 
 - **AC1** — <one sentence: observable behavior, in the user's words>

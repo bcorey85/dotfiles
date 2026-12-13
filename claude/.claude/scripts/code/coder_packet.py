@@ -1,6 +1,6 @@
 """Coder packet for one plan phase. Usage: coder_packet.py <plan> <phase number> [--gate-evidence "<text>"]
 
-Prints the coder packet that /code puts in the coder's prompt, verbatim: the plan line ranges to read, the acceptance
+Prints the scripted phase's coder packet: the plan's domain language, the plan line ranges to read, the acceptance
 criteria, the existing files the phase names, the new files it names, one existing sibling per new file, the
 files outside the sibling's directory that the sibling imports, and the rest of any test helper directory among
 them. The coder reads all of it in its first response and does not explore. When the coder gate is set for the repo,
@@ -14,6 +14,7 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib")]
 import coder_gate
+import domain_language
 import plan_format
 import script_utils
 from source_paths import SCRIPT_SUFFIXES, is_runnable_test_file
@@ -232,6 +233,7 @@ plan_path = display_path(plan, repository_root)
 plan_ranges = [f"- {plan_path} lines {phase_start + 1}-{phase_end} (Phase {phase_argument})"]
 plan_ranges += [
     f"- {plan_path} lines {start}-{end} ({title}, cited by the phase)" for title, start, end in cited_shared_sections
+    if title != domain_language.CONTRACT_HEADING
 ]
 plan_ranges += [
     f"- {plan_path} lines {start}-{end} (Phase {cited_id}, cited by Phase {phase_argument})"
@@ -256,9 +258,15 @@ if gate_path.exists():
 else:
     check_rule = "4. Run the phase's checks once, after all edits, as your directives say."
 
-gate_evidence_opening = gate_evidence_text(sys.argv, plan_file_lines)
+opening = gate_evidence_text(sys.argv, plan_file_lines)
+try:
+    terms = domain_language.coder_requirements(plan)
+except (OSError, plan_format.PlanFormatError) as error:
+    sys.exit(f"coder-packet: {error}")
+if terms:
+    opening += f"{terms}\n\n"
 
-print(f"""{gate_evidence_opening}Packet for Phase {phase_argument}. Paths are relative to {repository_root}.
+print(f"""{opening}Packet for Phase {phase_argument}. Paths are relative to {repository_root}.
 
 Plan text to read:
 {chr(10).join(plan_ranges)}

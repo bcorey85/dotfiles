@@ -69,7 +69,8 @@ def domain_language_rows(plan_lines, plan_path):
     failure = domain_language.contract_section_failure(plan_lines, plan)
     rows = [failure] if failure else []
     for source in standing_rulings.ruling_sources(plan):
-        rows += domain_language.ruling_line_failures(source)
+        _, failures = domain_language.word_rulings(source)
+        rows.extend(failures)
     return rows
 
 

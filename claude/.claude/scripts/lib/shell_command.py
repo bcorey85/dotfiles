@@ -47,7 +47,6 @@ from launched_command import (
     docker_environment_values,
     docker_forwarded_variables,
     docker_set_variables,
-    launched_arguments,
     launched_command,
     names_code_runner,
     nested_code_text,
@@ -245,29 +244,6 @@ def paren_depth_change(step):
     return unquoted.count("(") - unquoted.count(")")
 
 
-def and_steps(command):
-    """The stripped steps of a command joined only by &&, or None when it joins its steps with any other operator at
-    the top level. A parenthesised subshell is one step: an operator inside it (`(cd web && npm test)`, also a `;`,
-    `|` or `||`) stays in that step."""
-    steps = []
-    depth = 0
-    for operator, step in split_command_steps(command):
-        if depth > 0:
-            steps[-1] += operator + step
-        elif operator in ("", "&&"):
-            steps.append(step)
-        else:
-            return None
-        depth = max(0, depth + paren_depth_change(step))
-    return [step.strip() for step in steps]
-
-
-def and_steps_or_whole(command):
-    """The stripped && steps of a command, or the stripped command as the one step when it joins its steps with any
-    other operator."""
-    return and_steps(command) or [command.strip()]
-
-
 def substitution_bounds(text):
     """(start, end) of the text inside each outermost `$(...)` and backtick pair in text that is not in single quotes,
     a comment or after a backslash; one inside double quotes counts. A span that never closes runs to the end of the
@@ -441,7 +417,6 @@ __all__ = [
     "is_redirect_word",
     "is_short_cluster",
     "kept_outside_redirections",
-    "launched_arguments",
     "launched_command",
     "names_code_runner",
     "nested_code_text",

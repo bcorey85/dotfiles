@@ -1,6 +1,6 @@
 # Refactor finder rows
 
-One plain Bash call per row; no `$HOME`, variable or `$(...)`; single-quote each path and each free-text value (`'desc=<one line>'`), and write no `'` inside it. A writer that refuses a row says why: fix that row and rerun only it. Check each value list against the writers' own vocabulary (`--help`) before writing it.
+One plain Bash call per row; no `$HOME`, variable or `$(...)`; single-quote each path and each free-text value (`'file=<path>'`), and write no `'` inside it. A writer that refuses a row says why: fix that row and rerun only it. Check each value list against the writers' own vocabulary (`--help`) before writing it.
 
 ## Run row
 
@@ -10,7 +10,7 @@ The `Run row:` command the prep printed plus `lane=<eng-spec|code|other> n_findi
 
 One per finder finding:
 
-`~/.claude/skills/review/log-review-finding kind=finding lane=<lane> scope=<the run row's scope> iter=0 gate=<the run row's gate> disposition=<fix|ask|nit> class=<…> 'file=<path>' line=<n, 0 when none> actioned=<fixed|skipped_fp|deferred|ask|none> 'desc=<one line>' [level=<must-fix|should-fix|nit>] [rule_id=<pack>:<rule>]`
+`~/.claude/skills/review/log-review-finding kind=finding lane=<lane> scope=<the run row's scope> iter=0 gate=<the run row's gate> disposition=<fix|ask|nit> class=<…> 'file=<path>' line=<n, 0 when none> actioned=<fixed|skipped_fp|deferred|ask|none> [level=<must-fix|should-fix|nit>] [rule_id=<pack>:<rule>]`
 
 Add `level` and `rule_id` only when you graded the finding by `~/.claude/skills/_shared/severity-core.md`; otherwise omit both.
 

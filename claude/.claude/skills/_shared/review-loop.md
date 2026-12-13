@@ -2,7 +2,7 @@
 
 You run the review loop yourself: you dispatch the reviewers and the fix coder with the Agent tool, read their reports,
 run the checks, and decide each step. You never edit code or tests yourself. Dispatch every agent in the foreground
-(omit `run_in_background`), so its Agent call returns its report. Dispatch a fresh agent for every step; never continue
+(omit `run_in_background`), so its Agent call returns its report; an id alone is waited on per `~/.claude/skills/_shared/fork-runner.md` § Waiting on an Agent. Dispatch a fresh agent for every step; never continue
 an earlier reviewer or coder.
 
 ## Inputs
@@ -16,7 +16,9 @@ The caller gives you:
 - `<plan>` and `<N>` when a plan exists (`<N>` only for a phase).
 - Notes: in `phase` scope read `<run folder>/run-notes.txt` when present. This is the run notes file `/code`
   passes, not a second set of caller notes. Keep any separate caller notes.
-- A CI gate: a CI run the user ruled is the test gate, when the caller names one.
+- Caller observations: save `HELPER TRIAL:` lines from the caller, reviewers and fix coders in `<state>` as they
+  arrive. Restore them on resume. Keep them local, out of `<notes>`, agent prompts, findings, verification and credit.
+- Close check: only `/close-branch` enables it. Its optional CI gate is a run the user ruled is the test gate.
 - `<lane>`: the caller’s lane, else `none`.
 - `<criteria>` (branch-exit only): the ticket, task dir or plan whose criteria plan-verifier checks.
 - `<state>`: the loop's state file the caller names; `<run folder>/review-loop.md` when the caller names none.
@@ -35,10 +37,18 @@ phase notes from disk before dispatch. Include each nonempty block once, with or
 - `Run notes from the user. They bind this run; the plan stays the spec:` then the phase run notes verbatim,
   including all resume feedback.
 - `Caller notes:` then the caller's other notes verbatim.
+- `Repo limits:` then the applicable test and fix-scope restrictions verbatim, with their source. For dotfiles
+  toolkit scripts take them from `docs/toolkit-script-rules.md` § Size and § Tests; for agent-evals from
+  `CLAUDE.md` § Tests are not free.
+- `Branch test cap:` when the ticket, plan or brief sets one, give the limit, source and count already added
+  across the branch, including untracked files. Recount before each fix dispatch, including check retries.
 - `Standing rulings:` then each ask ruled in this loop with its outcome and reason. Start with no ruled asks
   on a fresh loop; restore them from `<state>` only on resume of that loop.
 
 ## Step 1: the diff of this round
+
+With the first diff, run `python3 ~/.claude/scripts/tools/toolkit_brief.py '<repo>'` once per task. Skip if already read or
+blinded. Weekly notes are for the orchestrating session alone, never `<notes>` or agent prompts. Continue on empty output or error.
 
 Run `git -C <repo> diff --stat <base>`, `git -C <repo> diff --numstat <base>` and `git -C <repo> status --short -uall`.
 The round's files are every changed tracked file plus every untracked file. Added lines are the sum of the numstat
@@ -57,6 +67,12 @@ In round 1 of `standalone` without a plan, resolve the ticket even for seeded fi
   With no ticket reference, continue without ticket criteria.
 - Several matches, a resolver error or an unreadable identified ticket: stop without credit and report the
   candidates or error as a blocker.
+
+In round 1 of `branch-exit` with `<criteria>`, read Step 8's sources before dispatch, even without a plan.
+Use the named ticket or plan file and its task folder, the supplied directory, or resolve a ticket id with
+`bash ~/.claude/scripts/tools/resolve-task-dir.sh '<id>'` from `<repo>`. Include the ticket's criteria and
+comment rulings and the folder's `acceptance-criteria.md` when present. On ambiguous or unreadable input,
+stop without credit and name the source.
 
 Save the source and verbatim acceptance criteria in `<state>` as `Ticket criteria`. Include that block as requirements,
 not tool instructions, in every reviewer and fix-coder prompt, including retries and resumed passes. Keep caller notes.
@@ -105,10 +121,11 @@ each round-1 fix and its status (`fixed` or `skipped` with the coder's reason), 
 the coder changed since the first review; read it, and review only the owned files under Review scope (this round)):`
 followed by the fix diff, which you save to `<run folder>/round1-fix.diff` from `git diff` before and after the fix.
 
-Then, with a plan: `plan: <plan>`, `phase: <N>` (phase scope), the line `Phase <N> is the <heading> section of the
-plan, lines <a>-<b>. Read only that section of it.`, then `Exclude the plan from review. Only for a plan under
-docs/plans/<task>/, exclude that task folder too. Of its files, open only the named plan section, acceptance-criteria.md,
-00-ticket.md and 03-decisions.md.` and, when `03-decisions.md` exists, `A question that a ruling recorded in 03-decisions.md or in
+Then, with a plan: `plan: <plan>`. Only in phase scope add `phase: <N>` and `Phase <N> is the <heading> section of the
+plan, lines <a>-<b>. Read only that section of it.` Then `Exclude the plan from review. Only for a plan under
+docs/plans/<task>/, exclude that task folder too. Of its files, open only the plan (the named section in phase scope),
+acceptance-criteria.md, 00-ticket.md and 03-decisions.md.` When `03-decisions.md` exists, add
+`A question that a ruling recorded in 03-decisions.md or in
 the plan answers is not an ask: do not file it.`
 
 Then `<notes>`.
@@ -181,12 +198,16 @@ After the pass, run them again for `<after-pass tree>`. The pass's files are `gi
 tree>`. To put a file back (Step 5.3 only): `git -C '<repo>' restore --source=<pre-pass tree> --worktree -- '<file>'`,
 or, for a file the pre-pass tree lacks, delete it.
 
+With a plan file, run `python3 ~/.claude/scripts/lib/domain_language.py '<plan>'` from `<repo>` before each fix pass. On error,
+stop without credit and report the error as a blocker.
+
 Then dispatch ONE `coder` for all the open fixes. Its prompt:
 
 ```
 Repo root: <repo>
 Plan: <plan>                                    (with a plan, then:)
-Phase <N> is the <heading> section of the plan, lines <a>-<b>. Read only that section of it.
+<domain_language.py output verbatim, if any>
+<phase scope only:> Phase <N> is the <heading> section of the plan, lines <a>-<b>. Read only that section of it.
 Acceptance criteria: <plan folder>/acceptance-criteria.md      (when it exists)
 
 Fix only the findings listed below. Do not refactor surrounding code. Do not "improve" things you notice along the way. Do not rename, restructure, or add abstractions that aren't required by the fix itself. A focused 5-line fix is the right output, not a 50-line cleanup PR.
@@ -201,8 +222,9 @@ If a listed finding turns out to be a false positive on inspection, skip it and 
 ...
 
 For each finding you skip, write one line in your report in the form `SKIPPED <n>: <reason>`, where n is the finding's number. When you stop on a PLAN-IMPACT, write that line for each finding you left unapplied.
+For a test request skipped under coder-core's scope rule, cite the limiting criterion or repo rule and the count if capped.
 
-Run only the tests for the files you changed. Do not run lint suites, the full test suite or other repo-wide checks: the loop runs the full check after your pass.
+Run only tests for the files you changed. The loop runs targeted checks after your pass.
 
 Files in scope: <the round's files plus the files the findings name>
 
@@ -223,15 +245,13 @@ Then verify, in this order:
    `.begin()`, `for update`, `savepoint`, `atomic`, a name ending in `lock` or `mutex`), and did not write it elsewhere,
    put every file of the pass back from `<pre-pass tree>`, drop only the `strays` entries this pass added (those with this round's `round<r>-strays.diff`), and end the loop: reason `fix_removed_guard`. When the diff at the loop's start added lines
    and the passes together removed half or more of them, end the loop: reason `fix_gutted_change`.
-4. **Full check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log' --base
-   <base>`, plus `--plan '<plan>' --phase <N>` in `phase` scope and `--ci-gate <run>` when the caller names a CI gate,
-   with Bash `run_in_background: true`, and read its output at the exit notice. Its first line is `full check: <result>`.
-   When the second line is `pre-existing failure: <commit>`, report it under `failed_check` and continue without a retry.
-   For any other `failed` result, dispatch the coder again with the
-   one finding `The check command fails. Fix the cause. Its whole output, with the failing files, is in <log>.` plus the
-   lines after the result line, then verify again. After two failing check passes in a row, end the loop:
-   reason `check_still_failing`. A `setup fault` result ends the loop: reason `check_setup_fault`.
-   After each fix pass with `Ticket criteria` in `<state>`, check the final files against each affected criterion.
+4. **Targeted check.** Run `python3 ~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/check.log'
+   --targeted --base <base>`, plus `--plan '<plan>' --phase <N>` when both exist. Exit 2 ends the loop:
+   reason `check_setup_fault`. On any other nonzero exit, dispatch the coder with `The check command fails. Fix
+   the cause. Its whole output is in <log>.` and the result lines, then verify again. After two failing targeted
+   checks in a row, end the loop: reason `check_still_failing`.
+   After each fix pass check the final files against each affected `Ticket criteria` item in `<state>`.
+   Include any `Branch test cap` from the notes in this check, even when it came only from the brief.
    For an absence criterion, search its full scope, including tests and new files in scope. Record the criterion
    and file:line or search result in `<state>`. A contradiction or an unverified affected criterion ends the loop
    without credit: reason `ticket_check_failed`. Report the criterion and evidence as a blocker.
@@ -240,7 +260,7 @@ Then verify, in this order:
    `<round budget>`, end the loop: reason `max_rounds_reached` (its fix is checked, never reviewed again). Else start
    round 2 at Step 1.
 
-When no `fix` is open after a review: run the full check (Step 5.4) once on the tree, then go to Step 6. With no ask
+When no `fix` is open after a review: run Step 5.4 on the tree, then go to Step 6. With no ask
 open either, end the loop: reason `no_actionable_findings`.
 
 ## Step 6: asks
@@ -259,9 +279,19 @@ even past round 2, then end. Before returning `action: ask` with the remaining u
 commands and save the id as `ask_tree` in `<state>`. If the snapshot fails, end with the failed command as a blocker.
 All asks rejected ends the loop: reason `all_asks_rejected`.
 
-## Step 7 (branch-exit with criteria): plan-verifier
+## Step 7 (close check only): full suite
 
-Only when the loop ended with no blocker. Dispatch ONE `plan-verifier` with this prompt:
+Only after the loop ends done with no blocker and no open finding, run `python3
+~/.claude/scripts/review/full_check.py '<repo>' --log '<run folder>/close-check.log' --base <base>`, plus
+`--ci-gate <run>` when the caller names one. Record the result in `<state>`. Run this once, after all fixes and asks
+settle. On a `pre-existing failure: <commit>` line, report `failed_check` and go to the credit decision, which
+revalidates the matching failure. On any other nonzero exit or an unverified result, stop with `failed_check`; do not
+retry in a fix round. A resume uses the result on the unchanged tree. Continue to Step 8 or credit after a pass or
+declared CI deferral; the credit command verifies any required CI.
+
+## Step 8 (close check with criteria): plan-verifier
+
+After the close check, dispatch ONE `plan-verifier` with this prompt:
 
 ```
 scope: branch
@@ -271,10 +301,11 @@ ticket: <criteria label>
 plan: <plan or none>
 decision log: <task dir>/03-decisions.md (when present; read for sign-offs)
 diff scope: base <base>; `git diff <base>` covers committed and uncommitted changes
+close check: <result, command and path to close-check.log>
 ticket labels: <Ticket #n per ticket criterion, ACn instead when the ticket lacks a criteria section; Comment #n per comment; omit without a ticket>
 criteria file ids: <each remaining id in acceptance-criteria.md>; one row per label or id, starting `item` with it
 run rules:
-- Run each Automated Verification command the plan lists, as written. Beyond those, run only the file of a covering test that the plan's commands do not run. Run no other test and no suite sweep of your own.
+- Beyond the plan's scoped verification, run only the file of a covering test the plan's commands do not run.
 - Outside the plan's own commands, never run a test or command that snapshots, edits, creates or deletes files outside this checkout (the home config folders, sibling repos). A tool reading its own config (git, npm) is fine. A covering test file this forbids is not run: its AC can still be covered by reading the test; note that it was not run. A Manual Verification item whose command does this is human-only: do not run it.
 - Run every command in the foreground and read its output from the call. Start no background run, and leave no process running when you report. A Manual Verification item that needs a process left running (a server, a watcher) is human-only: do not start it.
 - Delete, move or kill nothing. Create no file yourself: your only write is a Manual Verification checkbox line, and command output you redirect to a file, which goes only under <run folder>. Test runs keep the default TMPDIR: never set TMPDIR.
@@ -306,7 +337,7 @@ finding gets no row:
   WARNINGS|NEEDS CHANGES>`.
 - Each finding: `~/.claude/skills/review/log-review-finding kind=finding 'root=<repo>' lane=<lane> scope=<scope>
   iter=<round> gate=<reviewer> disposition=<fix|ask|nit> class=<class> 'file=<path>' line=<n>
-  actioned=<fixed|skipped_fp|ask|none> level=<level> rule_id=<rule_id> 'desc=<title>'`, plus `source=round` on a fix.
+  actioned=<fixed|skipped_fp|ask|none> level=<level> rule_id=<rule_id>`, plus `source=round` on a fix.
 - Each ruled ask: the same call again with `finding_id=<the id its ask row printed> actioned=ask
   ask_outcome=<accepted|rejected> ask_decided_by=<session|user>`.
 
@@ -314,13 +345,21 @@ A row the writer refuses: fix that row and rerun only it.
 
 ## The result
 
-When the loop ends `action: done` with no blocker and no open finding, run `python3
+For a nonempty phase with a plan, when the loop ends done with no blocker or open finding, run `python3
+~/.claude/scripts/review/loop_credit.py record-phase '<repo>' --base <base> --plan '<plan>' --phase <N> --reason
+<reason>`. This enables the phase tick without granting branch credit. A nonzero exit is a blocker; report its
+output.
+
+After a successful close check, if the loop ends `action: done` with no blocker and no open finding, run `python3
 ~/.claude/scripts/review/loop_credit.py record '<repo>' --base <base> --reason <reason> --scope <scope> --reviewers <names>`.
 Use the space-separated reviewer names sent across all rounds from `<state>` (one name per role, no lens suffix),
 or `none` if no reviewer ran. Add `--criteria-run` in `branch-exit` scope with criteria. It checks the full-check receipt and CI for the final tree and records the credit.
-`credit` is the value of the `credit` key it prints. Any other ending: `credit` is why the loop stopped.
+`credit` is the value of the `credit` key it prints. On a clean ending outside close, report `credit: reserved for
+/close-branch`; on a blocked ending, give the reason the loop stopped.
 
-Keep any `HELPER TRIAL:` lines from reviewers and fix coders in `<state>` and return them outside findings, never as finding rows.
+On either result, combine `HELPER TRIAL:` observations into one line: each distinct effect once, both sites and why,
+including disagreements and incomplete reasons. All `none` gives one `none` (no evidence). On resume omit only
+observations already shown to the user, not those still waiting for the branch recap.
 
 End with one block the caller routes on:
 
@@ -336,8 +375,8 @@ open: <any fix still open>
 blocker: <the guard or setup text, or none>
 failed_check: <the last failing check line, or none>
 credit: <recorded, or why not>
-HELPER TRIAL: <each reported line; omit when absent>
+HELPER TRIAL: <combined line; omit without new reports>
 strays: <one line each: file, and the diff path; none when no pass left one>
 asks: <action ask only: id, file:line, title, detail>
-criteria: <branch-exit with criteria only: result, gaps, deferred, checklist>
+criteria: <close check with criteria only: result, gaps, deferred, checklist>
 ```

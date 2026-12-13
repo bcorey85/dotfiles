@@ -1,6 +1,6 @@
 """Which file paths count as source: not a test, a lockfile or a generated file. The one owner of the two test-file
 rules every gate reads: `is_test_path` (the file belongs to the tests) and `is_runnable_test_file` (a test runner
-can take it alone as a target). It also owns `is_index_file` (a folder's re-export file) and `is_style_file` (a
+can take it alone as a target). It also owns `is_index_file` (an index filename) and `is_style_file` (a
 stylesheet), which simplify slicing leaves out of its counts. It also owns the check-part path kinds
 `is_package_path` (JS/TS/CSS/HTML/JSON), `is_shared_path` (HTML and JSON, which both kinds of code read) and
 `is_python_path` (.py and Python project config), which check discovery narrows the full check by, and
@@ -23,7 +23,7 @@ PYTHON_CONFIG_NAMES = {"pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", 
 
 
 def is_index_file(path):
-    """Whether the file only re-exports a folder's contents: index.<script> or __init__.py."""
+    """Match the basename against INDEX_NAMES without checking whether the file only re-exports."""
     return path.rsplit("/", 1)[-1] in INDEX_NAMES
 
 
@@ -177,19 +177,28 @@ def module_of(path):
     return str(pathlib.PurePosixPath(path).parent)
 
 
+def changed_test_paths(repo, base):
+    """The sorted test paths the work tree of `repo` changes against `base`, untracked files included; None when git
+    fails."""
+    import script_core
+
+    changed = script_core.diff_paths(repo, "--end-of-options", base, "--")
+    untracked = script_core.untracked_paths(repo)
+    if changed is None or untracked is None:
+        return None
+    changed.update(untracked)
+    return sorted(path for path in changed if is_test_path(path))
+
+
 if __name__ == "__main__":
     import argparse
     import json
-
-    import script_core
 
     parser = argparse.ArgumentParser(description="List changed test paths, including untracked files, as JSON.")
     parser.add_argument("repo")
     parser.add_argument("--base", required=True)
     args = parser.parse_args()
-    changed = script_core.diff_paths(args.repo, "--end-of-options", args.base, "--")
-    untracked = script_core.untracked_paths(args.repo)
-    if changed is None or untracked is None:
+    tests = changed_test_paths(args.repo, args.base)
+    if tests is None:
         parser.error(f"cannot list changed tests in {args.repo} against {args.base}; check the repo and base")
-    changed.update(untracked)
-    print(json.dumps(sorted(path for path in changed if is_test_path(path))))
+    print(json.dumps(tests))

@@ -210,6 +210,13 @@ class SeedAndEscapeTest(unittest.TestCase):
         self.assertIn(stamped["line_commit"], self.git("for-each-ref", "refs/review-snapshots"))
         self.assertEqual(stamped["findings"][0]["stage"], "cc")
 
+    def test_seed_keeps_the_stage_a_finding_names_and_stamps_cc_only_when_it_names_none(self):
+        self.write_findings([{**finding_item(line=1), "stage": "pr-human"}, finding_item(line=2)])
+        done = self.seed()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        stamped = json.loads(self.findings_path.read_text())
+        self.assertEqual([item["stage"] for item in stamped["findings"]], ["pr-human", "cc"])
+
     def test_a_replaced_credit_still_counts_if_it_qualified_at_seed(self):
         self.write_findings([finding_item()])
         self.write_state([])

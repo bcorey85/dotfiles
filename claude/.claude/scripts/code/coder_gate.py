@@ -13,7 +13,7 @@
                                   the gate, prints the failing tests and output tails, and exits 1 with a last line
                                   that tells the caller to send that output to the coder and run `finish` again.
                                   After MAX_DENIES failing runs of the same gate it prints the failures, deletes the
-                                  gate and exits 0, so the review handoff lists the failure under `flagged`.
+                                  gate, exits 0, and says the failure is no pass until a later check covers it.
   coder_gate.py hook              PreToolUse hook on SubagentHandback. With CLAUDE_CODE_SESSION_ID set, `set` also
                                   writes a pointer to its gate file; when the event's session_id has a pointer, the
                                   hook reads that gate and runs it in the repo root it was set in (the file is gone:
@@ -23,10 +23,10 @@
                                   every later coder hand-back of that session with that gate until `clear` or
                                   MAX_GATE_AGE_SECONDS.
                                   A code-fork (agent type code-fork) is not a coder: the hook blocks its hand-back
-                                  while its transcript shows a coder dispatch with no review and no stop.md write
-                                  after it (fork_review.py), or a close pass its coders ticked with no /close-branch
-                                  call in the run or with a counted criteria box open (fork_close_pass.py), and reads
-                                  no gate file.
+                                  while its transcript shows a coder dispatch with neither a finished review nor an
+                                  incomplete stop after it (fork_review.py), or a close pass its coders ticked with no
+                                  /close-branch call in the run or with a counted criteria box open
+                                  (fork_close_pass.py), and reads no gate file.
   coder_gate.py bash-hook         PreToolUse hook on Bash: blocks detected Bash writes into the work tree by a
                                   coder or code-fork. Only a coder is subject to the whole-package check.
 
@@ -73,8 +73,6 @@ never blocks the call or counts toward the cap, a run whose only failures are co
 import json
 import os
 import pathlib
-import re
-import shlex
 import sys
 import time
 
@@ -89,7 +87,6 @@ import import_guard
 guarded_tool = "SubagentHandback" if sys.argv[1:2] == ["hook"] else "Bash"
 release_import_guard = import_guard.guard("coder-gate", __name__, tool=guarded_tool)
 import check_output
-import check_scope
 import collision_retry
 import file_lock
 import fork_close_pass
@@ -98,7 +95,6 @@ import gate_env
 import hook_input
 import memory_cap_scope
 import script_utils
-import shell_command
 import worktree_snapshot
 from agent_names import FORK_AGENT_TYPE
 from ansi_text import strip_ansi
@@ -109,10 +105,9 @@ from check_output import (
     tail_with_failing_tests,
 )
 from check_scope import names_django_test_run, scanned_command
-from coder_gate_commands import retry_stale_vitest, vitest_run_without_module_cache
+from coder_gate_commands import command_directory, fill_files, retry_stale_vitest, vitest_run_without_module_cache
 from repo_file_writes import repo_file_writes
 from script_utils import changed_files
-from source_paths import is_runnable_test_file
 
 USAGE = "usage: coder_gate.py set [--env NAME=value]... <command>... | summary | clear | finish | hook | bash-hook"
 MAX_DENIES = 3
@@ -142,7 +137,6 @@ WHOLE_PACKAGE_REASON = ("This command runs a whole test suite, lints a whole pac
 SHELL_WRITE_REASON = ("This command writes {paths} through the shell, which skips the Write and Edit gates. Write "
                       "or change a repo file with Write or Edit, and move a tracked one with git mv; put a scratch "
                       "file in your scratchpad.")
-FILES_PLACEHOLDER = re.compile(r"\{(files|tests|jest-tests)(?::([^{}]*))?\}")
 # What a command did at the gate. A coder's stored "commands" map holds {command: {"outcome": ..., "detail": ...}} for
 # each command that did not pass: the detail is the output tail of a timeout or setup-fault, the missing-path line of a
 # command error, else "".
@@ -219,42 +213,29 @@ def write_session_pointer(session_id, gate_file):
 
 
 def read_session_pointer(session_id):
-    # The pointer dict of the session, or None when there is no session id or no pointer.
+    # Return the path even after clear: a missing target must not fall back to a different checkout's gate.
     # Fail-open: a pointer that cannot be read is reported on stderr and the cwd's gate is used, as with no pointer.
     pointer = script_utils.read_session_state(
         session_pointer_dir(), session_id, "coder-gate: unreadable session pointer")
     if pointer is None:
         return None
-
     if not isinstance(pointer.get("gateFile"), str):
         print(f"coder-gate: session pointer {session_pointer_path(session_id)} has no gateFile", file=sys.stderr)
         return None
-    return pointer
+    return pathlib.Path(pointer["gateFile"])
 
 
-def remove_session_pointer(session_id, gate_file):
-    # Removes the session's pointer when it names this gate file.
-    pointer = read_session_pointer(session_id)
-    if pointer is None:
-        return
-
-    if pathlib.Path(pointer["gateFile"]) != pathlib.Path(gate_file).resolve():
-        return
-    session_pointer_path(session_id).unlink(missing_ok=True)
-
-
-def hook_gate_file(event):
-    # The gate file the hand-back hook reads: the one the session's last `set` named. When that file is gone the
-    # gate was cleared, so the hook allows (None) and never reads the cwd's gate. Only with no usable pointer does
-    # it use the gate of the event's cwd.
-    pointer = read_session_pointer(event.get("session_id"))
-    if pointer is None:
-        return gate_path(event.get("cwd") or ".")
-
-    gate_file = pathlib.Path(pointer["gateFile"])
-    if not gate_file.exists():
+def read_gate(gate_file):
+    # Only a missing gate is a pass, including when clear raced the reader. Corrupt state must still block.
+    if gate_file is None:
         return None
-    return gate_file
+    try:
+        gate = json.loads(gate_file.read_text())
+    except FileNotFoundError:
+        return None
+    if not isinstance(gate, dict):
+        raise ValueError(f"{gate_file}: expected a gate object")
+    return gate
 
 
 def whole_recipe_lines(scan):
@@ -298,7 +279,7 @@ def set_gate(commands, gate_assignments=()):
     if refused_lines:
         sys.exit("coder-gate: refused. These commands run a whole test suite, lint a whole package or run a build:\n"
                  + "\n".join(refused_lines) + "\nName the test files, test names or lint paths that the phase "
-                 "changes, or use {files} or {tests}. The review loop runs the full check command once, at its end.")
+                 "changes, or use {files} or {tests}. The full check runs at /close-branch.")
 
     try:
         environment = script_utils.environment_from_assignments(gate_assignments)
@@ -317,93 +298,50 @@ def joined_commands(coder, outcome):
     return ", ".join(details) or "none"
 
 
-def print_gate_summary():
-    # Prints each coder's last result and returns True, or prints "none set" and returns False.
-    gate_file = gate_path(".")
-    if gate_file is None or not gate_file.exists():
-        print("coder gate: none set")
-        return False
+def command_lists_text(coder):
+    # Each outcome's label with the coder's commands of that outcome, in CLEAR_COMMAND_OUTCOMES order.
+    return ", ".join(f"{label}: {joined_commands(coder, outcome)}" for outcome, label in CLEAR_COMMAND_OUTCOMES)
 
-    gate = json.loads(gate_file.read_text())
+
+def report_gate(verb):
+    # Finish acts as clear unless no coder handed back through the hook.
+    gate_file = gate_path(".")
+    gate = read_gate(gate_file)
+    if gate is None:
+        print("coder gate: none set")
+        return
+    if verb == "finish" and not gate["coders"]:
+        return finish_gate(gate_file, gate)
+
     for coder in gate["coders"].values():
-        command_lists = ", ".join(f"{label}: {joined_commands(coder, outcome)}"
-                                  for outcome, label in CLEAR_COMMAND_OUTCOMES)
-        print(f"coder gate: {coder['result']} after {coder['runs']} run(s), {command_lists}")
+        print(f"coder gate: {coder['result']} after {coder['runs']} run(s), {command_lists_text(coder)}")
     if not gate["coders"]:
         print("coder gate: never ran, no coder handed back through it")
-    return True
+    if verb != "summary":
+        delete_gate(gate_file)
 
 
-def clear_gate():
-    if not print_gate_summary():
-        return
-
-    gate_file = gate_path(".")
+def delete_gate(gate_file):
     gate_file.unlink()
     gate_file.with_suffix(".lock").unlink(missing_ok=True)
-    remove_session_pointer(os.environ.get("CLAUDE_CODE_SESSION_ID"), gate_file)
+    session_id = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if read_session_pointer(session_id) == gate_file.resolve():
+        session_pointer_path(session_id).unlink(missing_ok=True)
 
 
 FINISH_KEY = "finish"
 
 
-def _finish_under_lock(gate_file, checked_gate):
-    # The report of the run, or None when the gate was cleared or set again during the lock wait.
-    lock_path = gate_file.with_suffix(".lock")
-    with file_lock.hold_exclusive(lock_path, GATE_BUDGET_SECONDS):
-        try:
-            gate = json.loads(gate_file.read_text())
-        except FileNotFoundError:
-            return None
-        if gate["setAt"] != checked_gate["setAt"]:
-            return None
-
-        started = time.time()
-        (failures, skipped, timed_out, not_started), restored = run_commands_restoring(gate, GATE_BUDGET_SECONDS)
-        seconds = round(time.time() - started)
-        sorted_failures = sort_failures(failures, gate["repoRoot"])
-        real_failures, setup_faults, command_errors = sorted_failures
-        earlier = gate.get(FINISH_KEY, {})
-        finish = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
-                  "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
-        if restored:
-            finish["restored"] = restored
-        outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
-        _apply_outcome(finish, outcome)
-        gate[FINISH_KEY] = finish
-        script_utils.write_text_atomically(gate_file, json.dumps(gate, indent=1))
-        counts = GateCounts(len(real_failures), len(timed_out), len(setup_faults), len(not_started))
-        return GateRunReport(gate, finish, seconds, counts, real_failures)
-
-
-def finish_gate():
+def finish_gate(gate_file, checked_gate):
     # Exit 1 only when the coder never handed back through the hook and the stored commands fail now.
-    gate_file = gate_path(".")
-    if gate_file is None or not gate_file.exists():
-        print("coder gate: none set")
-        return
-
-    try:
-        checked_gate = json.loads(gate_file.read_text())
-    except FileNotFoundError:
-        print("coder gate: none set")
-        return
-
-    if checked_gate["coders"]:
-        clear_gate()
-        return
-
-    report = _finish_under_lock(gate_file, checked_gate)
+    report = _run_gate_under_lock(gate_file, checked_gate, agent_id=None)
     if report is None:
         print("coder gate: none set")
         return
 
     finish = report.coder
-    log_gate_run(report.gate, finish, report.seconds, report.counts)
-    command_lists = ", ".join(f"{label}: {joined_commands(finish, outcome)}"
-                              for outcome, label in CLEAR_COMMAND_OUTCOMES)
     print(f"coder gate: no coder handed back through the hook; ran the stored commands: {finish['result']} after "
-          f"{finish['runs']} run(s), {command_lists}{restored_note(finish)}")
+          f"{finish['runs']} run(s), {command_lists_text(finish)}{restored_note(finish)}")
     if finish["result"] == "deny":
         print(failure_text(report.failures))
         print("The coder ended without handing back through the gate, and these checks fail. SendMessage this output "
@@ -412,49 +350,9 @@ def finish_gate():
 
     if finish["result"] == "cap":
         print(failure_text(report.failures))
-        print(f"coder gate: still failing after {MAX_DENIES} sends to the coder; the review handoff lists it under "
-              "`flagged`.")
-    gate_file.unlink()
-    gate_file.with_suffix(".lock").unlink(missing_ok=True)
-    remove_session_pointer(os.environ.get("CLAUDE_CODE_SESSION_ID"), gate_file)
-
-
-def command_directory(command, repo_root):
-    # A leading `cd <dir> &&` or `cd <dir> ;`, or a package manager's folder flag (`pnpm -C <dir>`,
-    # `npm --prefix <dir>`, `yarn --cwd <dir>`), sets the directory that {files} or {tests} is relative to.
-    words = shell_command.closed_segment_words(command)
-    if words is None:
-        return repo_root
-    if len(words) >= 3 and words[0] == "cd" and words[2] in ("&&", ";"):
-        return str((pathlib.Path(repo_root) / words[1]).resolve())
-
-    flag_folder, _ = check_scope.package_command_folder(shell_command.without_assignments(words))
-    if flag_folder:
-        return str((pathlib.Path(repo_root) / flag_folder).resolve())
-    return repo_root
-
-
-def fill_files(command, repo_root):
-    # Returns the command with each {files}, {tests} or {jest-tests} filled, or None when a placeholder keeps no file.
-    if not FILES_PLACEHOLDER.search(command):
-        return command
-
-    directory = command_directory(command, repo_root)
-    changed_file_list = changed_files(directory)
-
-    filled_command = command
-    for match in FILES_PLACEHOLDER.finditer(command):
-        keeps_only_tests = match.group(1) != "files"
-        counts_jest_tests_folder = match.group(1) == "jest-tests"
-        suffixes = tuple(suffix for suffix in (match.group(2) or "").split(",") if suffix)
-        kept_files = [name for name in changed_file_list
-                      if (not suffixes or name.endswith(suffixes))
-                      and (not keeps_only_tests or is_runnable_test_file(name, counts_jest_tests_folder))]
-        if not kept_files:
-            return None
-        quoted_files = " ".join(shlex.quote(name) for name in kept_files)
-        filled_command = filled_command.replace(match.group(0), quoted_files, 1)
-    return filled_command
+        print(f"coder gate: still failing after {MAX_DENIES} sends to the coder. This is no pass: carry each failing "
+              "command above and its result as a failing check until a later check covers it.")
+    delete_gate(gate_file)
 
 
 CommandRun = namedtuple("CommandRun", ["failures", "skipped", "timed_out", "not_started"])
@@ -699,21 +597,7 @@ def log_gate_run(gate, coder, seconds, counts):
     append_gate_log(row)
 
 
-GateRunReport = namedtuple("GateRunReport", ["gate", "coder", "seconds", "counts", "failures"])
-
-
-def _read_unexpired_gate(gate_file):
-    # The stored gate, or None when it is gone or older than MAX_GATE_AGE_SECONDS.
-    # Fail-open: a gate that does not exist, or that a clear removed since the path was built (clear takes no lock),
-    # leaves nothing to run, so the hand-back goes through.
-    try:
-        checked_gate = json.loads(gate_file.read_text())
-    except FileNotFoundError:
-        return None
-
-    if time.time() - checked_gate["setAt"] > MAX_GATE_AGE_SECONDS:
-        return None
-    return checked_gate
+GateRunReport = namedtuple("GateRunReport", ["coder", "seconds", "counts", "failures"])
 
 
 def _apply_outcome(coder, outcome):
@@ -730,47 +614,48 @@ def _apply_outcome(coder, outcome):
     coder["denies"] += 1
 
 
-def _run_stored_gate(gate, event, hook_started):
-    # Runs the gate's commands for the coder of the event, stores the coder's result in the gate and reports the run.
-    budget_seconds = GATE_BUDGET_SECONDS - (time.monotonic() - hook_started)
+def _run_stored_gate(gate, budget_seconds, earlier):
+    # Runs the gate's commands and reports the run. The run's record carries over only the run and deny counts of
+    # `earlier`; a record stored in an older format loses its old command lists.
     started = time.time()
     (failures, skipped, timed_out, not_started), restored = run_commands_restoring(gate, budget_seconds)
     seconds = round(time.time() - started)
 
     sorted_failures = sort_failures(failures, gate["repoRoot"])
     real_failures, setup_faults, command_errors = sorted_failures
-
-    # Only the run and deny counts carry over; a coder stored in an older format loses its old command lists.
-    agent_id = event.get("agent_id") or "unknown"
-    earlier = gate["coders"].get(agent_id, {})
-    coder = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
-             "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
+    record = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
+              "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
     if restored:
-        coder["restored"] = restored
+        record["restored"] = restored
     outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
-    _apply_outcome(coder, outcome)
-    gate["coders"][agent_id] = coder
+    _apply_outcome(record, outcome)
     counts = GateCounts(len(real_failures), len(timed_out), len(setup_faults), len(not_started))
-    return GateRunReport(gate, coder, seconds, counts, real_failures)
+    return GateRunReport(record, seconds, counts, real_failures)
 
 
-def _run_gate_under_lock(gate_file, checked_gate, event, hook_started):
-    # The report of the run, or None when the gate was cleared or set again during the lock wait.
+def _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started=None):
+    # The report of the run, or None when the gate was cleared or set again during the lock wait. A coder's run is
+    # stored under its agent id; agent_id None is the `finish` run, stored under FINISH_KEY. A hook run's budget
+    # counts from hook_started, so the lock wait comes off it; a finish run gets the whole budget.
     lock_path = gate_file.with_suffix(".lock")
     with file_lock.hold_exclusive(lock_path, GATE_BUDGET_SECONDS):
 
         # Fail-open: a gate cleared, or set again (new setAt) during the lock wait, is not the gate
         # that was checked above, so the hand-back goes through.
-        try:
-            gate = json.loads(gate_file.read_text())
-        except FileNotFoundError:
-            return None
-        if gate["setAt"] != checked_gate["setAt"]:
+        gate = read_gate(gate_file)
+        if gate is None or gate["setAt"] != checked_gate["setAt"]:
             return None
 
-        report = _run_stored_gate(gate, event, hook_started)
+        budget_seconds = GATE_BUDGET_SECONDS
+        if hook_started is not None:
+            budget_seconds -= time.monotonic() - hook_started
+        records = gate if agent_id is None else gate["coders"]
+        record_key = FINISH_KEY if agent_id is None else agent_id
+        report = _run_stored_gate(gate, budget_seconds, records.get(record_key, {}))
+        records[record_key] = report.coder
         script_utils.write_text_atomically(gate_file, json.dumps(gate, indent=1))
-        return report
+    log_gate_run(gate, report.coder, report.seconds, report.counts)
+    return report
 
 
 def close_pass_reason_or_none(event):
@@ -798,21 +683,17 @@ def run_hook():
     if event.get("agent_type") != "coder":
         return
 
-    gate_file = hook_gate_file(event)
-    if gate_file is None:
-        return
-
     # The age check runs before the lock, so a coder that the gate does not cover never waits on the lock. The
     # gate is read again under the lock: a coder that held it may have written its result.
-    checked_gate = _read_unexpired_gate(gate_file)
-    if checked_gate is None:
+    gate_file = read_session_pointer(event.get("session_id")) or gate_path(event.get("cwd") or ".")
+    checked_gate = read_gate(gate_file)
+    if checked_gate is None or time.time() - checked_gate["setAt"] > MAX_GATE_AGE_SECONDS:
         return
 
-    report = _run_gate_under_lock(gate_file, checked_gate, event, hook_started)
+    agent_id = event.get("agent_id") or "unknown"
+    report = _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started)
     if report is None:
         return
-
-    log_gate_run(report.gate, report.coder, report.seconds, report.counts)
 
     if report.coder["result"] == "deny":
         hook_input.emit_decision("deny", denial(report.failures) + restored_note(report.coder))
@@ -878,14 +759,8 @@ def main():
         env_assignments, commands = _parse_set_arguments(sys.argv[2:])
         set_gate(commands, env_assignments)
         return
-    if verb == "summary":
-        print_gate_summary()
-        return
-    if verb == "clear":
-        clear_gate()
-        return
-    if verb == "finish":
-        finish_gate()
+    if verb in ("summary", "clear", "finish"):
+        report_gate(verb)
         return
     if verb == "hook":
         hook_input.run_gate(run_hook)

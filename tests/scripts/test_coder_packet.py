@@ -43,6 +43,24 @@ class CoderPacketTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(PACKET), str(self.repo / "plan.md"), phase_number, *flag_words],
                               cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=60)
 
+    def test_uncited_phase_gets_the_agreed_terms_without_the_rest_of_the_decision_log(self):
+        (self.repo / "03-decisions.md").write_text(
+            "Keep the old layout.\nWord ruling by user at 2026-12-10: use `draftId`\n"
+            "```\nWord ruling by example at 2026-12-10: use `sampleId`\n```\n")
+        plan = ("## Domain Language\n\n| Concept | Use | Retired | Output word | Contract-bound keys |\n"
+                "| --- | --- | --- | --- | --- |\n| Unpublished post | draft | | Draft | post_id |\n\n"
+                + PLAN_WITH_A_DOTTED_PHASE_FIRST + "\n## Plan Deviations\n"
+                "- Word ruling by user at 2026-12-12: use `Publish`, not `Send` in output\n")
+
+        result = self.packet(plan, WHOLE_ID)
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("| Unpublished post | draft | | Draft | post_id |", result.stdout)
+        self.assertIn("use `draftId`", result.stdout)
+        self.assertIn("use `Publish`, not `Send` in output", result.stdout)
+        self.assertNotIn("sampleId", result.stdout)
+        self.assertNotIn("Keep the old layout", result.stdout)
+
     def test_gate_evidence_opens_the_packet_with_the_release_as_the_caller_gave_it(self):
         evidence = "the user, 2026-10-31: go ahead with phase 6"
 

@@ -173,12 +173,12 @@ def read_text_lines(path):
 def changed_files(directory, base="HEAD", with_deleted=False):
     """Sorted paths git shows changed against base, relative to directory: tracked changes (deletions excluded unless
     `with_deleted`) plus untracked files that .gitignore does not hide."""
-    diff_args = ["diff", "--name-only", "--relative"]
+    diff_args = ["diff", "--name-only", "--relative", "-z"]
     if not with_deleted:
         diff_args.append("--diff-filter=d")
     tracked_files = git_output(directory, *diff_args, base) or ""
     untracked = untracked_paths(directory) or []
-    names = [name for name in tracked_files.split("\n") if name]
+    names = [name for name in tracked_files.split("\0") if name]
     return sorted(set(names + untracked))
 
 

@@ -162,7 +162,7 @@ class CoderGateEnvironmentTests(unittest.TestCase):
 
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertIn("still-broken", done.stdout)
-        self.assertIn("flagged", done.stdout)
+        self.assertIn("This is no pass: carry each failing command", done.stdout)
         self.assertFalse((self.repo / ".git/coder-gate.json").exists())
 
     def test_the_hook_denies_a_command_that_needs_a_variable_the_gate_was_not_given(self):
@@ -708,7 +708,7 @@ class ForkHandbackTests(unittest.TestCase):
         self.assertIn(f"ticked the close pass of {plan}", output["permissionDecisionReason"])
 
     def test_code_fork_handback_after_a_stop_md_write_passes(self):
-        self.transcript.write_text(fork_transcript.fixture_text_with(fork_transcript.stop_write_record()))
+        self.transcript.write_text(fork_transcript.fixture_text_with(*fork_transcript.stop_write_records()))
 
         done = self.fork_hook()
 

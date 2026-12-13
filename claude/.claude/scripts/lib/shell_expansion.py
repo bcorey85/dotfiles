@@ -1,11 +1,8 @@
 """What zsh expands in a raw command word: glob characters, glob qualifiers, brace lists, a leading
-`=command`, unescaped `$` and backtick substitutions outside single quotes, and a leading `~`. Also the redirect target
-words of a command text."""
+`=command`, unescaped `$` and backtick substitutions outside single quotes, and a leading `~`."""
 import re
 
-from code_text import SPC
 from shell_command import (
-    REDIRECT_OPERATOR,
     WORD_END_CHARACTERS,
     substitution_bounds,
     without_substitution_bodies,
@@ -90,34 +87,9 @@ def has_attached_glob_syntax(step):
     return False
 
 
-_REDIRECT_OPENER = re.compile(REDIRECT_OPERATOR + SPC + "*")
-
-
-def redirect_target_words(text, extra_hidden=()):
-    """The raw word after each `>` operator outside quotes and outside a `$(...)` or backtick span in text (a span's
-    own text is read on its own), quotes and escapes kept, as the shell reads it:
-    a blank, operator or `(` ends it only outside quotes, an escape and a `$(...)` or backtick span. A word that a
-    `(` ends carries that `(`, so unquoted_expanding_word sees a glob qualifier. A `>` with no word (`>(cmd)`) gives
-    none. extra_hidden holds positions where an operator is not one (arithmetic)."""
-    hidden = quoted_positions(text, unclosed_is_quoted=False)
-    substitution_positions = _substitution_positions(text)
-    hidden.update(substitution_positions)
-    words = []
-    for opener in unquoted_matches(_REDIRECT_OPENER, text, set(extra_hidden) | substitution_positions):
-        start = opener.end()
-        end = start
-        while end < len(text) and (end in hidden or text[end] not in WORD_END_CHARACTERS):
-            end += 1
-        if end == start:
-            continue
-        ends_in_paren = text[end:end + 1] == "("
-        words.append(text[start:end] + ("(" if ends_in_paren else ""))
-    return words
-
-
 def cut_at_glob_qualifier(word):
-    """The raw word cut at its first unquoted glob-qualifier `(`, keeping that `(` as the marker redirect_target_words
-    gives; the word itself when it holds none. The parser also stops a target at that `(`."""
+    """The raw word cut at its first unquoted glob-qualifier `(`, keeping that `(` as the marker of a
+    qualifier; the word itself when it holds none. The parser also stops a target at that `(`."""
     hidden = _substitution_positions(word)
     qualifiers = unquoted_matches(_GLOB_QUALIFIER, word, hidden)
     if not qualifiers:

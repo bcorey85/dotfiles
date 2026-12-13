@@ -12,8 +12,9 @@ Because the diff is taken against `merge-base(base_ref, HEAD)`:
 
 State: `~/.claude/state/review-gate/credits.json` (`reviewed_tree.review_gate_dir()`).
 
-CLI (checks credit without writing credit records):
+CLI (neither command writes credit records):
   review_credit.py check  <repo> [--base REF] [--worktree]
+  review_credit.py standalone-base <repo>   -> {"base": "<commit>", "reason": "..."}
 """
 import argparse
 import datetime
@@ -27,6 +28,7 @@ import file_lock
 import git_calls
 import iso_time
 import local_check
+import merge_free_base
 import notes_paths
 import reviewed_tree
 import script_utils
@@ -246,12 +248,12 @@ def review_base(repo_dir, timeout=GIT_TIMEOUT_SECONDS):
     return compute_merge_base(top, default_ref, timeout=timeout)
 
 
-def last_reviewed_commit(repo_dir, timeout=GIT_TIMEOUT_SECONDS):
+def last_reviewed_commit(repo_dir, timeout=GIT_TIMEOUT_SECONDS, *, branch_base=None):
     """The newest first-parent commit between the branch's merge base and HEAD whose tree a recorded credit matches;
-    None with no credit row, no merge base or no such commit."""
+    None with no credit row, no merge base or no such commit. `branch_base` is the already resolved merge base."""
     if not credit_rows(repo_dir):
         return None
-    base = review_base(repo_dir, timeout=timeout)
+    base = branch_base or review_base(repo_dir, timeout=timeout)
     if base is None:
         return None
     listed = script_utils.git_output(repo_dir, "rev-list", "--first-parent", f"{base}..HEAD", timeout=timeout)
@@ -260,6 +262,28 @@ def last_reviewed_commit(repo_dir, timeout=GIT_TIMEOUT_SECONDS):
         if checked.status == CREDIT_MATCHED:
             return commit
     return None
+
+
+def standalone_base(repo_dir):
+    """(Folded commit, explanation) for a new standalone review, or (None, problem) without a branch base.
+    A conflict folding the reviewed commit widens the review to the whole branch. Other fold failures propagate."""
+    branch_base = review_base(repo_dir)
+    if branch_base is None:
+        return None, f"no merge base with the default branch in {repo_dir}"
+
+    reviewed = last_reviewed_commit(repo_dir, branch_base=branch_base)
+    fallback = ""
+    if reviewed:
+        try:
+            folded = merge_free_base.merge_free_base(repo_dir, reviewed)
+        except merge_free_base.MergeConflictError as error:
+            fallback = f"the newest reviewed commit {reviewed} cannot be folded ({str(error).rstrip('.')}); "
+        else:
+            return folded, f"reviewing every change since {reviewed}, the newest commit whose tree was reviewed."
+
+    folded = merge_free_base.merge_free_base(repo_dir, branch_base)
+    return folded, (f"{fallback}reviewing every change since {branch_base}, the branch's merge base with the "
+                    "default branch (the whole branch).")
 
 
 def credit_rows(repo_dir):
@@ -403,18 +427,31 @@ def check_credit(repo_dir, *, base_ref=None, target="HEAD", timeout=GIT_TIMEOUT_
 
 
 def _build_parser():
-    parser = argparse.ArgumentParser(description="Check harness-agnostic merge-base review credit.")
+    parser = argparse.ArgumentParser(description="Check review credit or find the diff base for a standalone review.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     chk = sub.add_parser("check", help="Check whether a repo's code paths match a recorded review credit.")
     chk.add_argument("repo", help="Path inside the git repository.")
     chk.add_argument("--base", default=None, help="Override base ref to measure merge-base from.")
     chk.add_argument("--worktree", action="store_true", help="Fingerprint the working tree instead of HEAD.")
+    base = sub.add_parser("standalone-base", help="Print the diff base for a new standalone review as JSON.")
+    base.add_argument("repo", help="Path inside the git repository.")
     return parser
 
 
 def main(argv=None):
-    args = _build_parser().parse_args(argv)
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "standalone-base":
+        try:
+            base, reason = standalone_base(args.repo)
+        except (merge_free_base.MergeConflictError, merge_free_base.MergeBaseGitError, OSError) as error:
+            parser.error(str(error))
+        if base is None:
+            parser.error(f"{reason}; pass an explicit base=<ref> to /review")
+        print(json.dumps({"base": base, "reason": reason}))
+        return 0
+
     target = None if args.worktree else "HEAD"
     result = check_credit(args.repo, base_ref=args.base, target=target)
     payload = {"status": result.status, "problem": result.problem, "credit": result.record}

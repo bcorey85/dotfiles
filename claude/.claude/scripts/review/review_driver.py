@@ -516,27 +516,14 @@ def start_base(repo, base):
     whose tree a recorded credit matches, else the branch's merge base with the default branch, else HEAD."""
     if base is not None:
         return resolved_base(repo, base).used
-    branch_base = review_credit.review_base(repo)
-    reviewed = review_credit.last_reviewed_commit(repo)
-    if reviewed:
-        try:
-            used = resolved_base(repo, reviewed).used
-        except LaunchError as error:
-            conflict = error.__cause__
-            if not isinstance(conflict, merge_free_base.MergeConflictError) or not branch_base:
-                raise
-            print(f"review_driver: No --base was given: the newest reviewed commit {reviewed} cannot be folded "
-                  f"({str(conflict).rstrip('.')}); reviewing every change since {branch_base}, the branch's merge "
-                  "base with the default branch (the whole branch).", file=sys.stderr)
-            return resolved_base(repo, branch_base).used
-        print(f"review_driver: No --base was given: reviewing every change since {reviewed}, the newest commit "
-              "whose tree was reviewed.", file=sys.stderr)
-        return used
-    if branch_base:
-        print(f"review_driver: No --base was given: reviewing every change since {branch_base}, the branch's merge "
-              "base with the default branch (the whole branch).", file=sys.stderr)
-        return resolved_base(repo, branch_base).used
-    return "HEAD"
+    try:
+        used, reason = review_credit.standalone_base(repo)
+    except (merge_free_base.MergeConflictError, merge_free_base.MergeBaseGitError, OSError) as error:
+        raise LaunchError(f"{error} Nothing was launched.") from error
+    if used is None:
+        return "HEAD"
+    print(f"review_driver: No --base was given: {reason}", file=sys.stderr)
+    return used
 
 
 def full_check_command(repo, state_path, base, plan, phase, ci_gate):

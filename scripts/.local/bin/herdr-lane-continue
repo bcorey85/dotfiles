@@ -36,8 +36,20 @@ import pathlib
 import sys
 from typing import NamedTuple
 
-# The stowed link resolves into the dotfiles checkout, whose toolkit lib reads transcripts.
-toolkit_lib = pathlib.Path(__file__).resolve().parents[3] / "claude" / ".claude" / "scripts" / "lib"
+# The stowed link resolves into the dotfiles checkout, whose agent-toolkit submodule lib reads transcripts.
+_repo_root = pathlib.Path(__file__).resolve().parents[3]
+toolkit_lib = next(
+    (
+        p
+        for p in (
+            _repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib",
+            _repo_root / "claude" / ".claude" / "scripts" / "lib",
+            pathlib.Path.home() / ".claude" / "scripts" / "lib",
+        )
+        if p.is_dir()
+    ),
+    _repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib",
+)
 sys.path.insert(0, str(toolkit_lib))
 import claude_pane_screen
 import cut_off_turn

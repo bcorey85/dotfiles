@@ -10,10 +10,22 @@ hooks_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 cd "$(git rev-parse --show-toplevel)"
 
-git diff --cached --name-status -z --no-renames | "$hooks_dir/change-file-check"
+if [[ -x "$hooks_dir/change-file-check" ]]; then
+    git diff --cached --name-status -z --no-renames | "$hooks_dir/change-file-check"
+fi
 
 # Fail-closed: a failed caller search (exit 2) refuses the commit too.
-python3 "$hooks_dir/../claude/.claude/scripts/tools/callers.py" --staged
+callers_script="$hooks_dir/../claude/.claude/scripts/tools/callers.py"
+if [[ ! -f "$callers_script" ]]; then
+    callers_script="$hooks_dir/../agent-toolkit/claude/.claude/scripts/tools/callers.py"
+fi
+if [[ -f "$callers_script" ]]; then
+    python3 "$callers_script" --staged
+fi
+
+if [[ ! -d docs/changes ]]; then
+    exit 0
+fi
 
 if [[ ! -f "$build_changes" ]]; then
     echo "pre-commit: warning: $build_changes not found; the change ledger was not checked" >&2

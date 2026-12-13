@@ -19,11 +19,12 @@ print_info "Creating symlinks with stow..."
 DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 cd "$DOTFILES_DIR"
 
-# pi writes a per-machine deviceId into its stowed settings.json; .gitattributes
-# runs this filter so git never stores it.
-git config filter.pi-settings.clean "jq 'del(.deviceId)'"
-git config filter.pi-settings.smudge cat
-print_success "git filter pi-settings set"
+# Keep plain `git pull` updating both dotfiles and the agent-toolkit submodule
+# cleanly even when global pull.rebase=true is set.
+git config submodule.recurse true
+git config pull.rebase false
+git config pull.ff only
+print_success "git submodule pull settings configured"
 
 # Backup existing configs
 if [ -d ~/.config/nvim ] && [ ! -L ~/.config/nvim ]; then
@@ -72,14 +73,12 @@ mkdir -p ~/.config/tuios/config.d
 # agy writes config.json, mcp_config.json and projects/ into ~/.gemini/config
 # itself, so create the directory first so stow links only tracked files.
 mkdir -p ~/.gemini/config
-
-# agy saves settings.json as a real file over the stow link; fold it back before stowing.
 mkdir -p ~/.gemini/antigravity-cli
+
 FAILED=""
-"$DOTFILES_DIR/scripts/.local/bin/agy-settings-fold" || FAILED="$FAILED agy-settings-fold"
 
 # Stow configs — common packages for all platforms
-PACKAGES="nvim scripts zsh claude gemini opencode omp pi ghostty kanata starship git lazygit herdr tuios zed ripgrep"
+PACKAGES="nvim scripts zsh opencode omp ghostty kanata starship git lazygit herdr tuios zed ripgrep"
 
 # Arch-only packages
 if [ "$PLATFORM" = "arch" ]; then
@@ -116,6 +115,57 @@ for pkg in $PACKAGES; do
     fi
     rm -f /tmp/stow-$pkg.err
 done
+
+# Stow the agent-toolkit submodule when checked out (optional so unauthenticated
+# clones without --recurse-submodules still stow host packages cleanly).
+TOOLKIT_DIR="$DOTFILES_DIR/agent-toolkit"
+if [ -e "$TOOLKIT_DIR/.git" ]; then
+    # pi writes a per-machine deviceId into its stowed settings.json; .gitattributes
+    # runs this filter so git never stores it.
+    git -C "$TOOLKIT_DIR" config filter.pi-settings.clean "jq 'del(.deviceId)'"
+    git -C "$TOOLKIT_DIR" config filter.pi-settings.smudge cat
+    print_success "agent-toolkit git filter pi-settings set"
+
+    # agy saves settings.json as a real file over the stow link; fold it back before stowing.
+    "$TOOLKIT_DIR/scripts/.local/bin/agy-settings-fold" || FAILED="$FAILED agy-settings-fold"
+
+    # Remove old dotfiles/{claude,gemini,pi,scripts} symlinks before stowing from agent-toolkit.
+    for old_link in \
+        "$HOME/.claude" \
+        "$HOME/.pi" \
+        "$HOME/.local/bin/agent-cost" \
+        "$HOME/.local/bin/agy-settings-fold" \
+        "$HOME/.local/bin/lane-status" \
+        "$HOME/.local/lib/agent-script-cap.zsh" \
+        "$HOME/.gemini/antigravity-cli/settings.json" \
+        "$HOME/.gemini/config"/*; do
+        if [ -L "$old_link" ]; then
+            link_target="$(readlink -f "$old_link" 2>/dev/null || true)"
+            case "$link_target" in
+                "$DOTFILES_DIR"/claude/*|"$DOTFILES_DIR"/gemini/*|"$DOTFILES_DIR"/pi/*|"$DOTFILES_DIR"/scripts/*)
+                    rm -f "$old_link"
+                    ;;
+            esac
+            raw_target="$(readlink "$old_link" 2>/dev/null || true)"
+            case "$raw_target" in
+                *dotfiles/claude/*|*dotfiles/gemini/*|*dotfiles/pi/*|*dotfiles/scripts/*)
+                    rm -f "$old_link"
+                    ;;
+            esac
+        fi
+    done
+
+    for pkg in claude gemini pi scripts; do
+        if stow -d "$TOOLKIT_DIR" -t "$HOME" -R "$pkg" 2>/tmp/stow-toolkit-$pkg.err; then
+            print_success "stowed agent-toolkit/$pkg"
+        else
+            FAILED="$FAILED agent-toolkit/$pkg"
+            print_error "stow agent-toolkit/$pkg failed:"
+            sed 's/^/    /' /tmp/stow-toolkit-$pkg.err
+        fi
+        rm -f /tmp/stow-toolkit-$pkg.err
+    done
+fi
 
 if [ -n "$FAILED" ]; then
     print_error "Unstowed packages:$FAILED"

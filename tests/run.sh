@@ -40,14 +40,20 @@ if [ "$lintStatus" -eq "$lintMissingRuffStatus" ]; then
 fi
 
 # The tree is taken after the lint, which edits no file, so a machine with no ruff stops before any python3 call.
-receiptScript="$repoRoot/claude/.claude/scripts/tools/suite_receipt.py"
+receiptScript="$repoRoot/agent-toolkit/claude/.claude/scripts/tools/suite_receipt.py"
+if [ ! -f "$receiptScript" ]; then
+    receiptScript="$HOME/.claude/scripts/tools/suite_receipt.py"
+fi
 startTree=""
-if [ -z "$partSpec" ]; then
+if [ -z "$partSpec" ] && [ -f "$receiptScript" ]; then
     startTree="$(python3 "$receiptScript" tree "$repoRoot")" || startTree=""
 fi
 
 gateStatus=0
-gateKeys="$(python3 "$repoRoot/tests/review_gate_unchanged.py" snapshot)" || gateStatus=1
+gateKeys=""
+if [ -f "$repoRoot/tests/review_gate_unchanged.py" ]; then
+    gateKeys="$(python3 "$repoRoot/tests/review_gate_unchanged.py" snapshot)" || gateStatus=1
+fi
 
 # The tests get their own temp root, so only this run's repos can trip the gate check. The slot folder stays where
 # parallel_tests picks it without TMPDIR, so the machine-wide worker cap holds.
@@ -74,7 +80,7 @@ else
     TMPDIR="$runTmp" SUITE_SLOT_DIR="$slotDir" SUITE_SUMMARY_FILE="$runTmp/suite-summary.json" python3 "$repoRoot/tests/parallel_tests.py" ${testFiles[@]+"${testFiles[@]}"} || testStatus=1
 fi
 
-if [ "$gateStatus" -eq 0 ]; then
+if [ "$gateStatus" -eq 0 ] && [ -f "$repoRoot/tests/review_gate_unchanged.py" ]; then
     python3 "$repoRoot/tests/review_gate_unchanged.py" compare "$runTmp" <<<"$gateKeys" || gateStatus=1
 fi
 

@@ -195,15 +195,36 @@ class Side:
                 probes[name] = self.run_probe(module_name, function_name, kind, command)
                 if self.is_new and not readable and name in SIDE_HOLD_PROBES:
                     probe_tags[name] = ["unread-held-for-p8"]
-        if not self.is_new and self.cli_error_tree(command):
+            if self.is_new and self.quality_segment_error_tree(command):
+                probe_tags["quality_check_cap.collect_command_steps"] = ["cli-error-tree"]
+        if self.cli_error_tree(command):
             tags.append("cli-error-tree")
         return {"readable": readable, "reason": reason, "tags": tags, "probe_tags": probe_tags, "probes": probes}
 
     def cli_error_tree(self, command):
+        """The old side's tree is missing, or the new side's tree ends on the zero-width ERROR it adds for an error
+        tree-sitter reports only outside the XML (agent-evals #169)."""
         grammar_path = getattr(self.bash_ast, "bash_grammar_path", None)
         if grammar_path is None or grammar_path() is None:
             return False
-        return self.bash_ast.parse_bash(command) is None
+        root = self.bash_ast.parse_bash(command)
+        if not self.is_new:
+            return root is None
+        if root is None or not root.children:
+            return False
+        last_child = root.children[-1]
+        return last_child.kind == "ERROR" and last_child.start == last_child.end == root.end
+
+    def quality_segment_error_tree(self, command):
+        """True when quality_check_cap still cuts the command into steps by text and one step's tree carries the
+        #169 marker: the old side now reads that cut step as a tree, the new side falls back to its word splitter."""
+        quality_check_cap = self.module("quality_check_cap")
+        if not hasattr(quality_check_cap, "split_command_steps"):
+            return False
+        steps = self.guarded(lambda: quality_check_cap.split_command_steps(quality_check_cap.shell_code(command)))
+        if not isinstance(steps, list):
+            return False
+        return any(self.cli_error_tree(segment.strip()) for _operator, segment in steps)
 
 
 def side_main(arguments):
@@ -398,7 +419,8 @@ def leading_blanks(command):
 
 
 def changed_tags(probe, command, old_row, new_row, old_value, new_value):
-    tags = list(old_row["tags"]) + old_row["probe_tags"].get(probe, []) + new_row["probe_tags"].get(probe, [])
+    tags = list(old_row["tags"]) + list(new_row["tags"])
+    tags += old_row["probe_tags"].get(probe, []) + new_row["probe_tags"].get(probe, [])
     is_text = isinstance(old_value, str) and isinstance(new_value, str)
     if probe == "memory_cap_scope.capped_command" and is_text and new_value == leading_blanks(command) + old_value:
         tags.append("capped-leading-blanks")

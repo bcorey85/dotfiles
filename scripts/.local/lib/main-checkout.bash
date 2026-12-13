@@ -24,6 +24,28 @@ is_worktree_top() {
     [ "$(cd -P "$top_level" && pwd)" = "$(cd -P "$1" && pwd)" ]
 }
 
+is_bare_repo_root() {
+    [ "$(git -C "$1" rev-parse --is-bare-repository 2>/dev/null)" = "true" ]
+}
+
+# Print the repository root of worktree $1: either its main non-bare checkout, or its bare
+# repository directory (when the repo uses a bare-repo worktree layout). Still refuses a repo
+# whose first entry is missing or a separate-git-dir non-worktree.
+worktree_repo_root_of() {
+    local wt="$1" listing first_entry next_line
+    listing=$(git -C "$wt" worktree list --porcelain) || fail "could not list the worktrees of $wt; nothing changed"
+    first_entry=$(sed -n '1s/^worktree //p' <<<"$listing")
+    next_line=$(sed -n 2p <<<"$listing")
+    if [ -n "$first_entry" ] && [ "$next_line" = "bare" ] && [ -d "$first_entry" ]; then
+        printf '%s\n' "$first_entry"
+        return 0
+    fi
+    if [ -z "$first_entry" ] || ! is_worktree_top "$first_entry"; then
+        fail "the main checkout of $wt is bare, missing or not a work tree; nothing changed"
+    fi
+    printf '%s\n' "$first_entry"
+}
+
 # Print the main checkout of worktree $1. The first `worktree` entry is the main checkout; a bare
 # repo lists `bare` after it. A repo with a separate git dir or a submodule lists the git dir
 # itself, which has no work tree. Stops when the entry is bare, missing or not a work tree.

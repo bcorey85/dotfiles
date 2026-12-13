@@ -13,6 +13,7 @@ from script_core import (
     SUBAGENT_NAME_PREFIX,
     GitCallError,
     blob_at_commit,
+    branch_worktree,
     commits_since,
     committed_text,
     configured_value,

@@ -1,0 +1,93 @@
+"""Tests for git-bare-clone and bare-repo layout integration."""
+
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import toolkit_paths
+
+SCRIPT = toolkit_paths.REPO_ROOT / "scripts" / ".local" / "bin" / "git-bare-clone"
+
+
+def run_git(cwd, *args):
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={
+            **os.environ,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_SYSTEM": "/dev/null",
+        },
+    )
+
+
+class GitBareCloneTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = pathlib.Path(scratch.name)
+        self.origin = self.root / "origin.git"
+        run_git(self.root, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        seed = self.root / "seed"
+        run_git(self.root, "clone", "-q", str(self.origin), str(seed))
+        (seed / "README.md").write_text("hello\n")
+        run_git(seed, "add", "README.md")
+        run_git(seed, "commit", "-q", "-m", "initial")
+        run_git(seed, "push", "-q", "origin", "main")
+
+    def test_clone_creates_bare_layout_and_protects_default_worktree(self):
+        if str(toolkit_paths.LIB_DIR) not in sys.path:
+            sys.path.insert(0, str(toolkit_paths.LIB_DIR))
+        import git_calls
+        import script_core
+
+        target = self.root / "demo"
+        result = subprocess.run([str(SCRIPT), str(self.origin), str(target)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((target / ".bare").is_dir())
+        self.assertEqual((target / ".git").read_text().strip(), "gitdir: ./.bare")
+        self.assertEqual((target / "main" / "README.md").read_text(), "hello\n")
+
+        fetch_spec = run_git(target, "config", "--get", "remote.origin.fetch").stdout.strip()
+        self.assertEqual(fetch_spec, "+refs/heads/*:refs/remotes/origin/*")
+        self.assertEqual(script_core.branch_worktree(target / "main", "main"), (target / "main").resolve())
+
+        # Default-branch worktree reads as a main checkout; feature worktree reads as linked.
+        self.assertFalse(git_calls.is_linked_git_folder(str(target / "main")))
+        feature = target / "fix-bug"
+        run_git(target, "worktree", "add", "-q", "-b", "fix/bug", str(feature), "main")
+        self.assertTrue(git_calls.is_linked_git_folder(str(feature)))
+
+    def test_convert_preserves_gitignored_files_and_refuses_dirty_repo(self):
+        repo = self.root / "existing"
+        run_git(self.root, "clone", "-q", str(self.origin), str(repo))
+        (repo / ".gitignore").write_text(".env\n")
+        run_git(repo, "add", ".gitignore")
+        run_git(repo, "commit", "-q", "-m", "ignore env")
+        (repo / ".env").write_text("SECRET=1\n")
+
+        # Dirty tracked file must be refused.
+        (repo / "README.md").write_text("dirty\n")
+        refused = subprocess.run([str(SCRIPT), "--convert", str(repo)], capture_output=True, text=True)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("uncommitted or untracked", refused.stderr)
+
+        run_git(repo, "checkout", "--", "README.md")
+        converted = subprocess.run([str(SCRIPT), "--convert", str(repo)], capture_output=True, text=True)
+        self.assertEqual(converted.returncode, 0, converted.stderr)
+        self.assertTrue((repo / ".bare").is_dir())
+        self.assertEqual((repo / "main" / ".env").read_text(), "SECRET=1\n")
+        self.assertEqual((repo / "main" / "README.md").read_text(), "hello\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

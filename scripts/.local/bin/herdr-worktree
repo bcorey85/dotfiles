@@ -276,7 +276,7 @@ fi
 
 checkout=$(git rev-parse --show-toplevel 2>/dev/null) \
     || { echo "herdr-worktree: not inside a git repo" >&2; exit 1; }
-main_checkout=$(main_checkout_of "$checkout")
+main_checkout=$(worktree_repo_root_of "$checkout")
 
 base_given="$base"
 if [ -z "$base" ]; then
@@ -308,11 +308,25 @@ else
     suffix="${suffix#fix/}"
     suffix="${suffix//\//-}"
 fi
-worktree_parent=$(dirname "$main_checkout")
-repo=$(basename "$main_checkout")
-worktree="$worktree_parent/$repo-$suffix"
-[ ! -e "$worktree" ] || worktree="$worktree_parent/$repo-${branch//\//-}"
-[ ! -e "$worktree" ] || { echo "herdr-worktree: $worktree already exists" >&2; exit 1; }
+if is_bare_repo_root "$main_checkout"; then
+    if [ "$(basename "$main_checkout")" = ".bare" ]; then
+        worktree_parent=$(dirname "$main_checkout")
+    else
+        worktree_parent="$main_checkout"
+    fi
+    repo=$(basename "$worktree_parent")
+    worktree="$worktree_parent/$suffix"
+    [ ! -e "$worktree" ] || worktree="$worktree_parent/${branch//\//-}"
+    [ ! -e "$worktree" ] || { echo "herdr-worktree: $worktree already exists" >&2; exit 1; }
+    label="$repo-$(basename "$worktree")"
+else
+    worktree_parent=$(dirname "$main_checkout")
+    repo=$(basename "$main_checkout")
+    worktree="$worktree_parent/$repo-$suffix"
+    [ ! -e "$worktree" ] || worktree="$worktree_parent/$repo-${branch//\//-}"
+    [ ! -e "$worktree" ] || { echo "herdr-worktree: $worktree already exists" >&2; exit 1; }
+    label="$(basename "$worktree")"
+fi
 
 claude_session=""
 if [ -n "$fork" ]; then
@@ -333,8 +347,6 @@ if [ -n "$claimant" ]; then
         fail "branch $branch is already claimed by session $claim_owner"
     fi
 fi
-
-label="$(basename "$worktree")"
 
 base_branch=""
 if [ "$base" = HEAD ]; then
@@ -376,10 +388,14 @@ fi
 # A gitignored .python-version is missing from a new worktree, and the gates need
 # the main checkout's pin there. A tracked file is checked out already and git
 # does not call it ignored, so only an untracked ignored pin gets the link.
+python_version_dir="$main_checkout"
+if is_bare_repo_root "$main_checkout"; then
+    python_version_dir="$checkout"
+fi
 if [ ! -e "$worktree/.python-version" ] && [ ! -L "$worktree/.python-version" ] \
-    && [ -f "$main_checkout/.python-version" ] && git -C "$worktree" check-ignore -q .python-version; then
-    ln -s "$main_checkout/.python-version" "$worktree/.python-version"
-    echo "herdr-worktree: linked .python-version from $main_checkout" >&2
+    && [ -f "$python_version_dir/.python-version" ] && git -C "$worktree" check-ignore -q .python-version; then
+    ln -s "$python_version_dir/.python-version" "$worktree/.python-version"
+    echo "herdr-worktree: linked .python-version from $python_version_dir" >&2
 fi
 
 # A new worktree has no node_modules, so install node dependencies for each

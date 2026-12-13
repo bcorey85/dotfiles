@@ -615,12 +615,18 @@ def stop_message(stop, lane, main_checkout):
     return str(stop)
 
 
-def lane_main_checkout(lane):
-    """The main checkout of the repo that holds the lane, read from its git common dir."""
+def lane_main_checkout(lane, base=DEFAULT_BASE):
+    """The main checkout of the repo that holds the lane, read from its git common dir.
+    For a bare repo, returns the worktree checked out to `base`."""
     checkout = script_utils.main_checkout_dir(lane)
-    if checkout is None or checkout.is_bare:
+    if checkout is None:
         raise LandError(f"{lane} is not a worktree of a repo with a main checkout")
-    return str(checkout.folder.resolve())
+    if not checkout.is_bare:
+        return str(checkout.folder.resolve())
+    base_worktree = script_utils.branch_worktree(lane, base)
+    if base_worktree is None:
+        raise LandError(f"{lane} is in a bare repo with no worktree checked out on {base}")
+    return str(base_worktree.resolve())
 
 
 def read_land_lane_arguments(argv):
@@ -654,7 +660,7 @@ def main(argv):
     rerun_command = shlex.join(rerun_words)
     main_checkout = None
     try:
-        main_checkout = lane_main_checkout(lane)
+        main_checkout = lane_main_checkout(lane, args.base)
         landed = land(lane, main_checkout, args.remote, args.base, test_source=test_source_for(args.local_tests))
     except LandError as stop:
         print(f"land_lane: {stop_message(stop, lane, main_checkout)}")

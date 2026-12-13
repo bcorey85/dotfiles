@@ -172,7 +172,15 @@ def parse_stash_subject(subject):
 def read_stashes(main_dir):
     listed = git(main_dir, "stash", "list", "--format=%P%x09%gs")
     if listed.returncode != 0:
-        return None
+        is_bare = git(main_dir, "rev-parse", "--is-bare-repository")
+        if is_bare.returncode != 0 or is_bare.stdout.strip() != "true":
+            return None
+        has_stash = git(main_dir, "rev-parse", "--verify", "--quiet", "refs/stash")
+        if has_stash.returncode != 0:
+            return []
+        listed = git(main_dir, "log", "-g", "--format=%P%x09%gs", "refs/stash")
+        if listed.returncode != 0:
+            return None
     stashes = []
     for line in listed.stdout.splitlines():
         parents, _, subject = line.partition("\t")

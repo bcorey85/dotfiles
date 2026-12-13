@@ -137,6 +137,25 @@ def main_checkout_dir(repo):
     return MainCheckout(common_path, True)
 
 
+def branch_worktree(repo, branch):
+    """The non-bare worktree checked out to `branch` in the repository holding `repo`, or None when none is."""
+    output = git_output(repo, "worktree", "list", "--porcelain")
+    if not output:
+        return None
+    target_ref = f"refs/heads/{branch}"
+    current_path = None
+    is_bare = False
+    for line in [*output.splitlines(), ""]:
+        if line.startswith("worktree "):
+            current_path = line[len("worktree ") :]
+            is_bare = False
+        elif line == "bare":
+            is_bare = True
+        elif line == f"branch {target_ref}" and current_path and not is_bare:
+            return pathlib.Path(current_path)
+    return None
+
+
 def first_nonempty_line(text_file):
     """The first line of the file that holds text, stripped, or "" when it holds none."""
     for line in text_file.read_text(errors="replace").splitlines():

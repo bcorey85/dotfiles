@@ -278,9 +278,23 @@ run rules:
 - Outside the plan's own commands, never run a test or command that snapshots, edits, creates or deletes files outside this checkout (the home config folders, sibling repos). A tool reading its own config (git, npm) is fine. A covering test file this forbids is not run: its AC can still be covered by reading the test; note that it was not run. A Manual Verification item whose command does this is human-only: do not run it.
 - Run every command in the foreground and read its output from the call. Start no background run, and leave no process running when you report. A Manual Verification item that needs a process left running (a server, a watcher) is human-only: do not start it.
 - Delete, move or kill nothing. Create no file yourself: your only write is a Manual Verification checkbox line, and command output you redirect to a file, which goes only under <run folder>. Test runs keep the default TMPDIR: never set TMPDIR.
+Return only one JSON object, without fences or prose. Its `rows` array holds one object per verdict with
+`item`, `verdict`, `evidence` and the other fields in your Output Format. With no criteria in scope return:
+{"rows":[],"not_applicable":true}
 ```
 
-Save its report to `<run folder>/verifier-report.md` and run `python3 ~/.claude/scripts/lib/verifier_rows.py record --repo '<repo>' --base <base> --criteria '<criteria>' --report '<run folder>/verifier-report.md'`. Pass the original `<criteria>` input. Take the verdict and counts from the JSON: `NA` means no criteria were in scope. Use the verifier report and criteria sources for gap and deferred details and the human-only checklist. If `record` exits nonzero, put its stderr under Open items; do not treat the error as `NA`.
+Save the reply verbatim to `<run folder>/verifier-report.json`. Run this with the original `<criteria>` input:
+
+```bash
+python3 ~/.claude/scripts/lib/verifier_rows.py record --repo '<repo>' --base <base> --criteria '<criteria>' --report '<run folder>/verifier-report.json'
+```
+
+If `record` rejects the report format, ask that verifier once to return the same verdicts as complete JSON.
+Save and record its reply verbatim. Never reconstruct verdicts yourself.
+
+On any remaining error return stderr as a blocker for Open items, not `NA`. On success take the verdict and
+counts from stdout (`NA` means no criteria in scope). Use the report and criteria sources for gap and deferred
+details and the human-only checklist.
 
 ## Rows
 

@@ -584,9 +584,9 @@ class RecordVerbTest(RowsBase):
         "| AC3: Third thing | done | `tests/test_c.py:30` |\n"
     )
 
-    def record(self, *extra, text=None):
+    def record(self, *extra, text=None, criteria="docs/plans/LED-9-thing"):
         report = self.write("report.md", self.REPORT if text is None else text)
-        argv = ["record", "--repo", str(self.repo), "--base", self.base, "--criteria", "docs/plans/LED-9-thing",
+        argv = ["record", "--repo", str(self.repo), "--base", self.base, "--criteria", criteria,
                 "--report", str(report), *extra]
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -635,6 +635,17 @@ class RecordVerbTest(RowsBase):
         row = json.loads(done.stdout)
         self.assertEqual(row["criteria"], "none")
         self.assertIn("criteria_state", row["failed"])
+
+    def test_record_checks_the_json_verdict_against_the_named_ticket_not_the_branch_ticket(self):
+        self.task_dir()
+        ticket = "docs/plans/export/00-ticket.md"
+        self.write(ticket, "## Done when\n- The export retains the header\n")
+        reply = self.reply([done_row("Ticket #1", "The export retains the header")])
+
+        code, printed = self.record(criteria=ticket, text=json.dumps(reply))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(printed), {"criteria": "PASS", "gaps": 0, "deferred": 0})
 
     def test_record_turns_a_markdown_report_into_rows_and_a_state_result(self):
         self.task_dir()

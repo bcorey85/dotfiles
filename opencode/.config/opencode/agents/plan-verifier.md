@@ -104,6 +104,9 @@ Run what the terminal can drive, including browser checks, and record the result
 
 ## Output Format
 
+When the dispatch requests JSON, follow `~/.claude/agents/plan-verifier.md` § Output Format instead of the
+Markdown report below, including for a run with no criteria.
+
 ```
 ## Plan Reconciliation — branch — <plan path>
 

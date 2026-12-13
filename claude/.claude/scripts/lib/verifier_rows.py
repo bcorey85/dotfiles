@@ -3,7 +3,7 @@
 
 Library: resolve_inputs, verifier_prompt, record_verdict, checklist; review/review_driver.py --criteria calls them.
 CLI: verifier_rows.py record --repo <repo> --base <commit> --criteria <ticket|dir|plan> --report <file> [--branch <b>]
-  Turns a plan-verifier markdown report into plan-verifier rows and stores the verdict in the branch's state.
+  Records the verifier's JSON reply or a legacy Markdown report and stores the verdict in the branch's state.
   `--branch` defaults to the branch of the checkout. Prints {"criteria": <result>, "gaps": n, "deferred": m}.
   Exit 0 done, 2 bad input, 4 write failure or branch unresolved (rows marked failed=["branch"]).
 """
@@ -179,25 +179,21 @@ def log_text(text, limit=200):
 
 # ---------- inputs ----------
 
-def against_cwd(value):
-    """`value` as an absolute path when it is relative and names something in the current directory; else as given
-    (a ticket id or a repo-relative name for the resolver)."""
-    if not value or pathlib.Path(value).is_absolute():
-        return value
-    candidate = pathlib.Path.cwd() / value
-    return str(candidate) if candidate.exists() else value
-
-
-def folder_of_plan_file(target, top):
-    """The plan folder when `target` is an existing file named `spec.md` or `plan.md`; else `target` unchanged."""
+def criteria_target(target, top):
+    """Give the directory resolver a folder for a ticket or plan file. Never let an explicit ticket path
+    fall through to the branch's ticket, or select a different ticket in the same folder."""
     if not target:
         return target
-    candidate = pathlib.Path(target)
-    if not candidate.is_absolute():
-        candidate = top / candidate
-    if candidate.is_file() and candidate.name in plan_format.PLAN_FILE_NAMES:
+    candidate = top.absolute() / target
+    if candidate.name.endswith(plan_format.TICKET_FILE_NAME):
+        if not candidate.is_file() or plan_format.ticket_beside(candidate) != candidate:
+            raise CriteriaError(f"{candidate}: not the ticket of this task directory")
         return str(candidate.parent)
-    return target
+    if not candidate.exists() and pathlib.Path(target).exists():
+        candidate = pathlib.Path.cwd() / target
+    if candidate.name in plan_format.PLAN_FILE_NAMES and candidate.is_file():
+        return str(candidate.parent)
+    return str(candidate) if candidate.is_dir() else target
 
 
 def ticket_only_steps(ticket_path):
@@ -234,7 +230,7 @@ def resolve_files(top, target):
     """(mode, ticket path|None, plan path|None) for `target`. Exit 3 of the resolver asks which; exit 4 gives the
     ticket-only steps."""
     resolver = script_utils.toolkit_script("RESOLVE_TASK_DIR_SCRIPT", "scripts/tools/resolve-task-dir.sh")
-    done = run(["bash", resolver, folder_of_plan_file(against_cwd(target), top)], cwd=top)
+    done = run(["bash", resolver, criteria_target(target, top)], cwd=top)
     output = done.stdout.strip()
     code = done.returncode
     if code == 3:
@@ -257,7 +253,7 @@ def resolve_files(top, target):
 
 
 def resolve_inputs(repo, target):
-    """The CriteriaInputs for `target` (a ticket id, a task dir, or a plan file; empty means the branch's ticket).
+    """The CriteriaInputs for `target` (ticket id or file, task dir, or plan file; empty means the branch's ticket).
     Every source is read here, so a bad file fails before any model runs. Raises CriteriaError."""
     top = pathlib.Path(repo)
     try:
@@ -416,12 +412,18 @@ def reply_rows(reply):
     if not isinstance(reply, dict):
         raise CriteriaError("the plan-verifier reply is not a JSON object")
     if isinstance(reply.get("rows"), list):
+        if not isinstance(reply.get("not_applicable", False), bool):
+            raise CriteriaError("`not_applicable` must be a boolean")
         rows = [dict(row) if isinstance(row, dict) else row for row in reply["rows"]]
         for index, row in enumerate(rows):
             if not isinstance(row, dict) or row.get("verdict") not in VERDICTS or not row.get("item"):
                 raise CriteriaError(f"row {index} needs `item` and a verdict in {', '.join(VERDICTS)}")
+            if not isinstance(row.get("evidence"), str):
+                raise CriteriaError(f"row {index} needs `evidence` as text")
+            if not isinstance(row.get("signoff", ""), str):
+                raise CriteriaError(f"row {index}: `signoff` must be text")
             row["item"] = str(row["item"])
-        collapsed =verifier_report.collapse_split_labels(rows)
+        collapsed = verifier_report.collapse_split_labels(rows)
         return collapsed, reply.get("not_applicable") is True
     if isinstance(reply.get("text"), str):
         try:
@@ -720,13 +722,28 @@ def checklist_lines(inputs, rows, hotspot_paths):
 
 # ---------- record ----------
 
+def report_reply(path):
+    """Accept JSON under the old .md name, but never interpret a broken .json file as Markdown
+    or take an N/A marker from it."""
+    text = read_source(path, "report")
+    if pathlib.Path(path).suffix != ".json" and not text.lstrip().startswith("{"):
+        return {"text": text}
+    try:
+        reply = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise CriteriaError(f"{path}:{error.lineno}: expected one JSON object with `rows`: {error.msg}") from error
+    if not isinstance(reply, dict) or not isinstance(reply.get("rows"), list):
+        raise CriteriaError(f"{path}: expected one JSON object with a `rows` array")
+    return reply
+
+
 def record_report(args):
     """Record the verdict of the report `args` names; returns (the printed counts, the BranchChoice used)."""
     top = str(pathlib.Path(args.repo).resolve())
     inputs = resolve_inputs(top, args.criteria)
-    report = read_source(args.report, "report")
+    reply = report_reply(args.report)
     choice = BranchChoice(args.branch, None) if args.branch else branch_for_rows(top)
-    record = record_verdict(top, choice.name, args.base, inputs, {"text": report},
+    record = record_verdict(top, choice.name, args.base, inputs, reply,
                             report_id=str(pathlib.Path(args.report).resolve()))
     counts = {"criteria": record.result, "gaps": len(record.gaps), "deferred": len(record.deferred)}
     return counts, choice
@@ -735,11 +752,12 @@ def record_report(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     verbs = parser.add_subparsers(dest="verb", required=True)
-    record = verbs.add_parser("record", help="log the plan-verifier rows of a markdown report and store the verdict")
+    record = verbs.add_parser("record", help="log the plan-verifier rows and store the verdict")
     record.add_argument("--repo", required=True)
     record.add_argument("--base", required=True)
-    record.add_argument("--criteria", required=True, help="a ticket, plan folder or plan; empty finds the branch's")
-    record.add_argument("--report", required=True, help="a file holding the plan-verifier's markdown report")
+    record.add_argument("--criteria", required=True, help="ticket id, ticket file (absolute or repo-relative), "
+                        "plan folder or plan; empty finds the branch's ticket")
+    record.add_argument("--report", required=True, help="verifier JSON object with rows, or a legacy Markdown report")
     record.add_argument("--branch", default=None, help="default: the branch of the checkout")
     args = parser.parse_args(argv)
     try:

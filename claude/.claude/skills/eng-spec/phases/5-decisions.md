@@ -1,4 +1,4 @@
-# Phase 5: Design resolution — one recommendation list, drill-downs on request, logged as it lands
+# Phase 5: Design resolution — one decision walk, logged as it lands
 
 ## Open the ledger first
 
@@ -55,16 +55,17 @@
     `03-decisions.md`. **Never reconstruct a resolved decision from memory, and
     never re-ask one that is already ticked.**
 
-14. **Recommend the whole queue in one message, then let the user drill in.**
+14. **Show the whole open queue in one message.**
     - **Never `AskUserQuestion` here, and never walk the queue one item at a time.**
     - **Before the list:** do the reading each recommendation needs, so every line
       rests on research, not a guess. An item whose area `02-research.md` does not
       cover gets researched first, or marked `needs research` with no
       recommendation.
-    - **Recommendation list, one message.** One numbered line per unticked queue
-      item, in queue order, covering every item:
-      - Each item is a short block with labelled lines, never meaning carried by
-        bold alone:
+    - **Decision list.** Start with the open count, then show a numbered block
+      per unticked item in queue order. State dependencies up front: “D3 only
+      applies if D1 keeps history.”
+      - Keep the recommendation-first format for routine items and headless
+        runs. Use labelled lines, never meaning carried by bold alone:
 
         ```
         **Q7. When a person is marked gone**
@@ -79,17 +80,28 @@
       - Prefix ⚠ on any line that needs the user's own call: the scope gate below,
         a cut or narrowing of an AC, a credential or data-retention consequence, or
         a recommendation you hold weakly. Say why in the line.
-      - Never present an open question that has no recommendation as if it had
-        one; mark it `needs answer from <who>`.
-    - End with: "Name numbers to dig into, or say accept the rest."
+      - For an interactive item that already needs the user's answer about the
+        intended outcome, show concrete contrasting outcomes, then ask what
+        should happen without recommending yet. Mark questions without a
+        recommendation `needs answer from <who>`.
+    - Invite one numbered reply: answer, name items to dig into, give another
+      outcome, say unsure, delegate, defer, or say “accept the rest.”
+    - For an outcome answer, reflect the intent and what it changes for
+      correction before recommending. Use the reply to skip inapplicable
+      follow-ups and clarify open outcome choices that could change the plan.
+    - In step 13, distinguish stated intent, accepted advice, inference and
+      delegation. Keep deferred items open; resolve inapplicable ones as
+      `not applicable` with the reason, not as approved.
+      When pausing, show the saved ledger path and next open item.
     - **Drill-down, per item the user names:** what the decision is and why it is
       live, every option with its real cost and what it makes worse, your
       recommendation stated last.
     - Several drill-downs named at once → one message, one section each.
     - Expect a question back, not a choice; follow it freely. Wait after each
       drill-down.
-    - **"Accept the rest"** accepts every recommendation the user has not named,
-      except ⚠ lines: each ⚠ line needs its own explicit yes.
+    - **"Accept the rest"** accepts unnamed, applicable recommendations only,
+      never a neutral question. Each ⚠ line still needs its own explicit yes;
+      delegation does not waive it.
     - Log each accepted item as its own four-field block (step 13); its Reasoning
       names the user, the date, and that the user accepted the recommendation from
       the list.

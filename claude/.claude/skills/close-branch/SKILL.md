@@ -53,6 +53,8 @@ Merge the two reports, the hygiene and concentration findings and your own findi
 
 An `ask` that cuts or changes a ticket AC goes to the user, not to the coder. Other blocking asks take their proposed change; non-blocking asks defer.
 
+With a plan and blocking items, give each coder the plan's terms as `~/.claude/skills/_shared/review-loop.md` Step 5 specifies. On error stop before dispatch.
+
 Dispatch `coder` ONCE with the blocking list (split into two sequential `coder` dispatches only when the blocking list exceeds **12 items** or spans **>8 files**). Each coder runs the tests for the files it changed. With no blocking items, skip the coder.
 
 ## Step 4: the review loop over the whole branch

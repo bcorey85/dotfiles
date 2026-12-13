@@ -42,7 +42,7 @@ One paragraph on what this accomplishes.
 
 ## Domain Language
 
-<!-- Skip when the repo tracks no glossary. Read the glossary in its own format. One row per concept the ticket touches; leave Retired blank when no alternative is ruled out. No concept touched: `None: <reason>`. -->
+<!-- Skip without a tracked glossary. Read it in its own format. One row per touched domain concept; no concepts: `None: <reason>`. Check the definition and a caller where they exist. Fill Use from the ruling or glossary, otherwise from existing code. Keep output labels and fixed keys in their own columns. Leave Retired blank unless ruled out. -->
 
 | Concept | Use | Retired | Output word | Contract-bound keys |
 | ------- | --- | ------- | ----------- | ------------------- |

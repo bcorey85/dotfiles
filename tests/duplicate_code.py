@@ -3,6 +3,7 @@
 token clone between two places.
 
   duplicate_code.py            check; exit 1 on any repeat
+  duplicate_code.py FILE...    compare against the same corpus, fail only on repeats involving a named file
   --root DIR                   the repo to check (default: the tree this file sits in)
 
 jscpd runs through npx at a pinned version. Without npx the clone check is skipped with a note, as run.sh skips ruff."""
@@ -104,7 +105,7 @@ def scan_dirs(root):
     return [str(directory.relative_to(root)) for directory in candidate_dirs if directory.is_dir()]
 
 
-def jscpd_clones(root):
+def jscpd_clones(root, selected=None):
     """One "fileA:start-end and fileB:start-end" line per jscpd clone at its default thresholds, leaving out clones
     that are only import lines; None when npx is missing."""
     if shutil.which("npx") is None:
@@ -124,6 +125,8 @@ def jscpd_clones(root):
 
     clones = []
     for pair in pairs:
+        if selected and selected.isdisjoint(os.path.relpath(site.path, root) for site in pair.sites):
+            continue
         # Both sides hold the same tokens, so one side of only imports makes the clone imports; jscpd's line span on
         # the other side can reach past them.
         if any(is_import_preamble(root, site) for site in pair.sites):
@@ -136,12 +139,15 @@ def jscpd_clones(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parent.parent)
+    parser.add_argument("files", nargs="*", type=pathlib.Path)
     arguments = parser.parse_args()
     root = arguments.root.resolve()
+    selected = {os.path.relpath(path.resolve(), root) for path in arguments.files}
 
-    repeats = [f"def {name} is defined in {', '.join(paths)}" for name, paths in same_name_functions(root).items()]
+    repeats = [f"def {name} is defined in {', '.join(paths)}" for name, paths in same_name_functions(root).items()
+               if not selected or not selected.isdisjoint(paths)]
 
-    clones = jscpd_clones(root)
+    clones = jscpd_clones(root, selected)
     if clones is None:
         print("npx not installed: jscpd clone check skipped", file=sys.stderr)
     else:

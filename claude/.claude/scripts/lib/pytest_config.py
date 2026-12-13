@@ -70,7 +70,7 @@ def pytest_testpaths(repo_dir):
     return testpaths
 
 
-def test_root_directories(repo_dir):
+def configured_test_roots(repo_dir):
     # The paths that a test path may name to run the whole suite: the folders or files the pytest
     # `testpaths` name (globs expanded), else the top-level `tests` folder when it is a folder in the repo.
     repo_path = pathlib.Path(repo_dir)

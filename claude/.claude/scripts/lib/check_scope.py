@@ -231,9 +231,9 @@ def matches_prefix(words, prefix):
 
 
 def test_root_directories(repo_dir):
-    from pytest_config import test_root_directories as configured_roots
+    from pytest_config import configured_test_roots
 
-    return configured_roots(repo_dir)
+    return configured_test_roots(repo_dir)
 
 
 def direct_check_scope(words, cwd=None):

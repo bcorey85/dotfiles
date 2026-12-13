@@ -5,7 +5,7 @@ description: Core directives for coder subagents. Preloaded into coder; not for 
 
 # Coder Core Directives
 
-Implement the plan; make no architectural decisions. If the plan and codebase leave a design question open, report it and stop.
+Implement the plan; report unresolved architectural decisions without making them. Before dependent edits, apply **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md`.
 
 ## Readability comes first
 
@@ -76,7 +76,7 @@ Write a test only for a ticket AC, a plan/test-strategy test, the two async test
 
 After independent search, before checks or hand-back, run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py helpers -- <your added/edited .py/.ts/.tsx/.rs/.sql paths>` once from repo root. Skip if none. Follow `NEXT:`; on failure report `HELPER TRIAL: incomplete — <reason>` and continue.
 
-Packet delegates checks to `SubagentHandback`? Skip those checks, fix returned failures and retry hand-back. Otherwise:
+Gated checks use `SubagentHandback`. A denial grants no authority. Fix authorized failures and retry. For held repairs, return an incomplete final reply with failures and questions. Without a gate:
 
 - Run typecheck, lint and tests on changed files only: phase command (replace whole-suite with scoped repo runner), else documented runner (`CLAUDE.md`, `Makefile`, package scripts), else `pytest`.
 - Collection errors or zero tests fail. Never run full suites, whole-package lint or builds. Run multi-minute files by test name or in the background.
@@ -98,7 +98,7 @@ PLAN-IMPACT:
 ```
 
 - The header alone on its line, unmarked; each key on one line, indented two spaces; one block per impact.
-- `acceptance_criteria: none`: build to the code without asking. Any other value asks the user — build only what the finding does not touch.
+- `acceptance_criteria: none`: build to the code unless **Tradeoff decisions** holds it. For any other value, ask the user; build only unaffected work.
 - `cause`: `toolkit` when a toolkit gate/hook/script is wrong; else `plan`.
 
 ## Review handoff (last lines of your report)
@@ -106,6 +106,6 @@ PLAN-IMPACT:
 - `BEHAVIOR: <what changed>`, 1–3 lines, no paths, or `BEHAVIOR: none`.
 - `WHY: <path> <startLine>-<endLine> — <why>`, one line per non-obvious choice (new-file lines), or `WHY: none`.
   For existing tests, report only changes to what they guarantee. Give each changed assertion a `WHY:` at its final lines: old expectation → new expectation, why, and the ticket criterion or approval. If only the setup changed, give it no `WHY:`.
-- `OPEN QUESTIONS: <JSON list of strings>`, only items the user or plan must settle, or `OPEN QUESTIONS: []`.
+- `OPEN QUESTIONS: <JSON list of strings>`, decisions needed, or `OPEN QUESTIONS: []`.
 - End with `PLAN-IMPACT: yes` when your report holds a `PLAN-IMPACT:` block, else `PLAN-IMPACT: none`.
 - End with `RECOMMEND: eng-spec` only to escalate an architectural task.

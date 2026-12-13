@@ -41,7 +41,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End 
    - `+fast`: coder model `haiku`.
 
 2. **Handle the loop's result block** when it ends. In either stop below, include the combined `HELPER TRIAL:` line if present, outside the findings.
-   - `action: ask`: write each ask (id, `file:line`, title, detail) and each `strays` line that is not `none` to the stop file and STOP. Never rule a user-handed ask yourself.
+   - `action: ask`: write each ask (id, `file:line`, title, detail) plus blockers, failed checks and nonempty `strays` to the stop file and STOP. Never rule a user-handed ask yourself.
    - `action: done`: write `<run folder>/loop-end-<stamp>.json` from the result block and `<state>`, then run each of these that applies; a failure never blocks:
 
      ```json
@@ -63,7 +63,7 @@ Read `~/.claude/skills/_shared/fork-runner.md` whole first and follow it. **End 
 3. **End the run.** Per `fork-runner.md`, make the stop file your final reply. A STOP that waits on the user (an `ask`, a `blocker`, an unresolved `failed_check`, or `open` findings) ends with `To go on: /review findings= resume <your feedback>`; a finished run with `credit: recorded` has no `To go on:` line.
 
 4. **Resume** (the text after `findings=` starts with `resume`; the rest is the user's reply to the stop file). Read the stop file and `<state>`; `<stamp>`, `<base>`, the lane, the PR number, the `comment_id`s and the user-reported flag are the ones `<state>` holds.
-   - The loop stopped on `action: ask`: apply each ruling to its ask in `<state>` (accept: it becomes a fix; reject: it stays as is), then go on at the review loop's Step 6 with the rulings made, and go on at step 2.
+   - The loop stopped on `action: ask`: go to the review loop's Step 6 with the rulings, then step 2. Leave the saved state untouched until Step 6 checks the tree.
    - The loop ended `action: done` and the reply gives new fix findings: start a new run at step 1 with a new `<stamp>`.
    - The reply reports a defect only for logging: copy the last loop-end JSON to a new `<stamp>` and set its `findings` to `[]`; no fix ran for this defect. Write only the new defect to its paired findings JSON and seed it in `<repo>`. Run step 2's `escape` with the new loop-end JSON, then end with the last stop.
    - The reply reports no defect or finding: start no loop and log nothing.

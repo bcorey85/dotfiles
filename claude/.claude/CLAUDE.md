@@ -14,6 +14,8 @@ Only the main session hands the user a command. A subagent never writes a comman
 
 In zsh, `path` is tied to `PATH`: never name a shell variable `path`. Assigning it (`path=…` or `for path in …`) replaces the command search path, and later commands fail with "command not found". Name the variable for what it holds, such as `log_file`.
 
+Clone new repos with `git-bare-clone <url> [dir]` so worktrees live inside `<dir>/<worktree>` instead of sibling folders; in a bare-layout repo, place manual `git worktree add` targets inside `<dir>/<name>`.
+
 ## Quality Checks
 
 - The user never waits on tests or lint. Before you hand the user an install command, run the full suite and lint yourself on the files it installs, and do not say done until they pass. The install command only writes files: it never runs tests or lint.

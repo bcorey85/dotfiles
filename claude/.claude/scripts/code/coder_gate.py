@@ -73,8 +73,6 @@ never blocks the call or counts toward the cap, a run whose only failures are co
 import json
 import os
 import pathlib
-import re
-import shlex
 import sys
 import time
 
@@ -89,7 +87,6 @@ import import_guard
 guarded_tool = "SubagentHandback" if sys.argv[1:2] == ["hook"] else "Bash"
 release_import_guard = import_guard.guard("coder-gate", __name__, tool=guarded_tool)
 import check_output
-import check_scope
 import collision_retry
 import file_lock
 import fork_close_pass
@@ -98,7 +95,6 @@ import gate_env
 import hook_input
 import memory_cap_scope
 import script_utils
-import shell_command
 import worktree_snapshot
 from agent_names import FORK_AGENT_TYPE
 from ansi_text import strip_ansi
@@ -109,10 +105,9 @@ from check_output import (
     tail_with_failing_tests,
 )
 from check_scope import names_django_test_run, scanned_command
-from coder_gate_commands import retry_stale_vitest, vitest_run_without_module_cache
+from coder_gate_commands import command_directory, fill_files, retry_stale_vitest, vitest_run_without_module_cache
 from repo_file_writes import repo_file_writes
 from script_utils import changed_files
-from source_paths import is_runnable_test_file
 
 USAGE = "usage: coder_gate.py set [--env NAME=value]... <command>... | summary | clear | finish | hook | bash-hook"
 MAX_DENIES = 3
@@ -142,7 +137,6 @@ WHOLE_PACKAGE_REASON = ("This command runs a whole test suite, lints a whole pac
 SHELL_WRITE_REASON = ("This command writes {paths} through the shell, which skips the Write and Edit gates. Write "
                       "or change a repo file with Write or Edit, and move a tracked one with git mv; put a scratch "
                       "file in your scratchpad.")
-FILES_PLACEHOLDER = re.compile(r"\{(files|tests|jest-tests)(?::([^{}]*))?\}")
 # What a command did at the gate. A coder's stored "commands" map holds {command: {"outcome": ..., "detail": ...}} for
 # each command that did not pass: the detail is the output tail of a timeout or setup-fault, the missing-path line of a
 # command error, else "".
@@ -298,7 +292,7 @@ def set_gate(commands, gate_assignments=()):
     if refused_lines:
         sys.exit("coder-gate: refused. These commands run a whole test suite, lint a whole package or run a build:\n"
                  + "\n".join(refused_lines) + "\nName the test files, test names or lint paths that the phase "
-                 "changes, or use {files} or {tests}. The review loop runs the full check command once, at its end.")
+                 "changes, or use {files} or {tests}. The full check runs at /close-branch.")
 
     try:
         environment = script_utils.environment_from_assignments(gate_assignments)
@@ -417,44 +411,6 @@ def finish_gate():
     gate_file.unlink()
     gate_file.with_suffix(".lock").unlink(missing_ok=True)
     remove_session_pointer(os.environ.get("CLAUDE_CODE_SESSION_ID"), gate_file)
-
-
-def command_directory(command, repo_root):
-    # A leading `cd <dir> &&` or `cd <dir> ;`, or a package manager's folder flag (`pnpm -C <dir>`,
-    # `npm --prefix <dir>`, `yarn --cwd <dir>`), sets the directory that {files} or {tests} is relative to.
-    words = shell_command.closed_segment_words(command)
-    if words is None:
-        return repo_root
-    if len(words) >= 3 and words[0] == "cd" and words[2] in ("&&", ";"):
-        return str((pathlib.Path(repo_root) / words[1]).resolve())
-
-    flag_folder, _ = check_scope.package_command_folder(shell_command.without_assignments(words))
-    if flag_folder:
-        return str((pathlib.Path(repo_root) / flag_folder).resolve())
-    return repo_root
-
-
-def fill_files(command, repo_root):
-    # Returns the command with each {files}, {tests} or {jest-tests} filled, or None when a placeholder keeps no file.
-    if not FILES_PLACEHOLDER.search(command):
-        return command
-
-    directory = command_directory(command, repo_root)
-    changed_file_list = changed_files(directory)
-
-    filled_command = command
-    for match in FILES_PLACEHOLDER.finditer(command):
-        keeps_only_tests = match.group(1) != "files"
-        counts_jest_tests_folder = match.group(1) == "jest-tests"
-        suffixes = tuple(suffix for suffix in (match.group(2) or "").split(",") if suffix)
-        kept_files = [name for name in changed_file_list
-                      if (not suffixes or name.endswith(suffixes))
-                      and (not keeps_only_tests or is_runnable_test_file(name, counts_jest_tests_folder))]
-        if not kept_files:
-            return None
-        quoted_files = " ".join(shlex.quote(name) for name in kept_files)
-        filled_command = filled_command.replace(match.group(0), quoted_files, 1)
-    return filled_command
 
 
 CommandRun = namedtuple("CommandRun", ["failures", "skipped", "timed_out", "not_started"])

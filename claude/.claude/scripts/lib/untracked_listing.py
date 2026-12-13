@@ -1,8 +1,12 @@
 """The untracked files of a work tree, each read as numbered text lines or marked with why it is not text."""
+import base64
+import os
 from typing import NamedTuple
 
 import change_added_ranges
 import script_utils
+
+MAX_SNAPSHOT_BYTES = 256 * 1024
 
 
 class UntrackedListError(Exception):
@@ -28,3 +32,28 @@ def classify_untracked(root, name):
     """One untracked file, with its lines when it is a regular UTF-8 text file."""
     read = change_added_ranges.read_untracked(root, name)
     return UntrackedFile(name, read.lines, read.kind)
+
+
+def snapshot_untracked(repo, paths):
+    snap = {}
+    for rel_path in paths:
+        abs_path = os.path.join(repo, rel_path)
+        if not os.path.isfile(abs_path) or os.path.getsize(abs_path) > MAX_SNAPSHOT_BYTES:
+            continue
+        with open(abs_path, "rb") as handle:
+            snap[rel_path] = base64.b64encode(handle.read()).decode("ascii")
+    return snap
+
+
+def restore_deleted_untracked(repo, snapshot, fix_targets):
+    restored = []
+    for rel_path, encoded in snapshot.items():
+        if rel_path in fix_targets:
+            continue
+        abs_path = os.path.join(repo, rel_path)
+        if os.path.exists(abs_path):
+            continue
+        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+        script_utils.write_text_atomically(abs_path, base64.b64decode(encoded))
+        restored.append(rel_path)
+    return sorted(restored)

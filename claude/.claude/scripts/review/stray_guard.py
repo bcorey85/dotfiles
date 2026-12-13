@@ -212,13 +212,13 @@ def put_back_strays(state, state_path, strays, check_log, pass_tree):
     stray_diff = None
     tested = None
     if state.get("check_cmd"):
-        run_id_before = full_check_receipt.latest_run_id(repo)
+        run_ids = full_check_receipt.check_run_ids(repo)
         # Saved first: a killed or crashed check must not lose the edits the put-back removes.
         stray_diff = save_tree_diff(state, state_path, accepted, pass_tree, "stray-put-back", strays)
         put_back_paths(repo, accepted, strays)
         check_result = run_check_cmd(repo, state["check_cmd"], state["round"], check_log)
-        tested = full_check_receipt.run_tested_tree(repo, run_id_before)
-    if check_result is not None and check_result["exit_code"] == 0 and tested is not False:
+        tested = full_check_receipt.review_test_evidence(repo, run_ids, state.get("review_scope"))
+    if check_result is not None and check_result["exit_code"] == 0 and tested:
         return check_result, stray_diff, [], None
     touched, diff_path = put_back_pass(state, state_path, pass_tree)
     return check_result, None, touched, diff_path

@@ -476,7 +476,7 @@ def scan_command(command, cwd, scan, depth=0, recipe=None):
     for words in simple_command_list:
         written_command = shlex.join(words)
         command_words = without_assignments(words)
-        assigned_names = {word.split("=", 1)[0] for word in words[:len(words) - len(command_words)]}
+        assigned_names = dropped_assignment_names(words, command_words)
         words = command_words
         moved_cwd = cwd_after_cd(words, cwd)
         if moved_cwd is not None:
@@ -862,6 +862,14 @@ def cargo_test_arguments(words):
     return cargo_words[1:] if cargo_words[:1] == ["test"] else None
 
 
+def cargo_test_runs(command):
+    # (the words after `cargo test`, the option words before any `--`) for each `cargo test` step of the command.
+    for words in _ast_step_words(command):
+        arguments = cargo_test_arguments(words)
+        if arguments is not None:
+            yield arguments, options_before_separator(arguments)
+
+
 def names_test_filter(command):
     # True when the command names which tests to run: a filter flag, or a `cargo test` with a name or any word after
     # `--`. A cargo option's value (`-p core`) is no filter.
@@ -869,13 +877,9 @@ def names_test_filter(command):
         return True
 
     cargo_value_flags = RUNNER_VALUE_FLAGS["cargo"] | RUNNER_SELECTOR_VALUE_FLAGS["cargo"]
-    for words in _ast_step_words(command):
-        arguments = cargo_test_arguments(words)
-        if arguments is None:
-            continue
+    for arguments, option_words in cargo_test_runs(command):
         if "--" in arguments[:-1]:
             return True
-        option_words = options_before_separator(arguments)
         run_words = without_flag_values(option_words, cargo_value_flags)
         if any(not word.startswith("-") for word in run_words):
             return True
@@ -925,12 +929,7 @@ def names_cargo_test_target(command):
     # True when a `cargo test` in the command names a test target for the repeat cap: --lib, --doc, --test, --bin,
     # --example or --bench with a name, or a test-name filter. A run of a whole workspace, of every target kind, of a
     # chosen crate (-p) or with no scope is a full suite. Words after `--` are the test binary's, not a target.
-    for words in _ast_step_words(command):
-        arguments = cargo_test_arguments(words)
-        if arguments is None:
-            continue
-
-        option_words = options_before_separator(arguments)
+    for _arguments, option_words in cargo_test_runs(command):
         if CARGO_WHOLE_TREE_FLAGS & set(option_words):
             continue
 

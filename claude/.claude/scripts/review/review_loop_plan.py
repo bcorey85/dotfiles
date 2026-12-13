@@ -299,8 +299,7 @@ def repo_plan(repo, plan):
 
 
 def fix_plan_lines(repo, plan, phase):
-    """The fix coder's lines naming the plan, the phase's section and the criteria, which bound what a fix may
-    remove; [] with no plan."""
+    """The fix coder's plan, phase, binding terms and criteria; [] with no plan."""
     if not plan:
         return []
     plan = repo_plan(repo, plan)
@@ -308,6 +307,11 @@ def fix_plan_lines(repo, plan, phase):
     read_line = plan_read_line(repo, plan, phase)
     if read_line:
         lines.append(read_line)
+    plan_path = pathlib.Path(repo) / plan
+    if plan_path.is_file():
+        terms = domain_language.coder_requirements(plan_path)
+        if terms:
+            lines.append(terms)
     folder = plan_format.plan_folder(plan)
     if not folder:
         return lines

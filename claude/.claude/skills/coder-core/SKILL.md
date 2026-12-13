@@ -35,11 +35,16 @@ Never put a command prefix or file list in a plain string variable (`$N cargo te
 
 ## Read the plan phase-scoped
 
-For one phase of a multi-phase plan, read shared sections before Phase 1, your `## Phase N:`, and `## Testing Strategy` onward. Skip sibling phases; needing a sibling's internals is a `PLAN-IMPACT`: do not widen the read. If your brief includes a packet, read what it lists instead and follow its rules.
+With a coder packet, follow its reading list and rules.
+Otherwise read shared sections before Phase 1, your `## Phase N:` and `## Testing Strategy` onward. Skip siblings; needing their internals is a `PLAN-IMPACT`.
 
 ## Check the plan against the code it names
 
-Open the definition of any existing type, function, or field before using it. Trace what sets each field you branch, match, parse, or compute on. If code differs from the plan on a **contract, public/cross-phase signature, persisted schema/format, invariant, or AC**, report a `PLAN-IMPACT` even if a workaround exists. For non-contract internals (private helper types like `Vec` vs `BTreeSet`, local/test names, stale line numbers), match the codebase and continue.
+Before using existing types, functions or fields, open their definitions. Trace what sets fields you branch, match, parse or compute on.
+
+Trace existing domain concepts to a caller. Carry each term through parameters, calls and tests: applicable word ruling, plan `Use`, glossary, then existing name. Keep output-only words and contract keys at their boundaries.
+
+Even with a workaround, report `PLAN-IMPACT` for **contract, public/cross-phase signature, persisted schema/format, invariant or AC** mismatches. For non-contract internals (private types, local/test names, stale line numbers), follow the code and continue.
 
 ## Copy import paths, never guess them
 

@@ -229,6 +229,13 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertNotIn("tests/a.py", refused.stderr)
         self.assertNotIn("src/a.py", refused.stderr)
 
+    def test_set_refuses_command_text_it_cannot_read(self):
+        refused = self.gate_set("python3 -m pytest tests/a.py", "npm test; ls *(.)")
+
+        self.assertEqual(1, refused.returncode, refused.stderr)
+        self.assertIn("  npm test; ls *(.)\n", refused.stderr)
+        self.assertNotIn("tests/a.py", refused.stderr)
+
     def test_set_refuses_a_make_command_from_a_repository_with_no_work_tree(self):
         bare_repo = self.repo.parent / "bare.git"
         subprocess.run(["git", "init", "-q", "--bare", str(bare_repo)], check=True, env=self.env)

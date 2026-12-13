@@ -38,6 +38,8 @@ READ_PROBES = frozenset(UNREADABLE_VALUES) | {AND_STEP_PROBE}
 SCOPE_RANK = {"none": 0, "targeted": 1, "unresolved": 2, "whole": 3}
 # tree-sitter-bash 0.25.1 reads a redirect between a heredoc's opener and a pipe on that line as an ERROR.
 HEREDOC_REDIRECT_PIPE = re.compile(r"<<-?\s*['\"]?\w+['\"]?[^\n|]*[<>]&?\d*\s*\|")
+# Valid zsh that tree-sitter-bash 0.25.1 rejects: `$=NAME`, a bare `==` word, a glob qualifier such as `*(N)`, `>!`.
+ZSH_VALID_FORMS = re.compile(r"\$=\w|(?:^|\s)==(?:\s|$)|[*?\]]\([A-Za-z.@/^]{1,3}\)|>>?!")
 SUBSTITUTION_NODES = frozenset({"command_substitution", "process_substitution"})
 SUBSTITUTION_TAG = "reads-substitution"
 HEREDOC_TAG = "heredoc-body-data"
@@ -542,6 +544,8 @@ def changed_tags(probe, command, old_row, new_row, old_value, new_value):
         tags.append("unread-docstring-value")
         if HEREDOC_REDIRECT_PIPE.search(command):
             tags.append("grammar-heredoc-redirect-pipe")
+        if ZSH_VALID_FORMS.search(command):
+            tags.append("grammar-zsh-valid")
     if probe == AND_STEP_PROBE and and_steps_only_recut(old_value, new_value):
         tags.append("and-steps-outer")
     if probe in READ_PROBES and new_row["readable"]:
@@ -759,7 +763,10 @@ def entry_class(entry, label):
 
 
 def worst_class(class_names):
-    return "regression" if "regression" in class_names else class_names[0]
+    for ranked in ("regression", "grammar-bug"):
+        if ranked in class_names:
+            return ranked
+    return class_names[0]
 
 
 def group_class(group, classes):

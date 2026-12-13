@@ -98,13 +98,14 @@ import script_utils
 import worktree_snapshot
 from agent_names import FORK_AGENT_TYPE
 from ansi_text import strip_ansi
+from bash_ast import read_command
 from check_output import (
     is_django_settings_fault,
     is_setup_fault,
     missing_path,
     tail_with_failing_tests,
 )
-from check_scope import names_django_test_run, scanned_command
+from check_scope import is_readable, names_django_test_run, scanned_command
 from coder_gate_commands import command_directory, fill_files, retry_stale_vitest, vitest_run_without_module_cache
 from repo_file_writes import repo_file_writes
 from script_utils import changed_files
@@ -134,6 +135,8 @@ SESSION_POINTER_DIR = ".claude/coder-gate-sessions"
 WHOLE_PACKAGE_REASON = ("This command runs a whole test suite, lints a whole package or runs a build. Run the "
                         "typecheck, and lint and tests for only the files you changed. The review loop runs the full "
                         "check once, at its end.")
+UNREADABLE_REASON = ("This command text cannot be read as bash, so the gate cannot tell what it runs. Rewrite it in "
+                     "plain bash syntax.")
 SHELL_WRITE_REASON = ("This command writes {paths} through the shell, which skips the Write and Edit gates. Write "
                       "or change a repo file with Write or Edit, and move a tracked one with git mv; put a scratch "
                       "file in your scratchpad.")
@@ -244,11 +247,28 @@ def whole_recipe_lines(scan):
             for make_call, target, recipe_command in dict.fromkeys(scan.whole_recipes)]
 
 
+def refusal_kind(command, scan):
+    # "unreadable" for text that does not parse as bash, "whole" for a whole suite, lint or build, else None.
+    if not is_readable(command):
+        return "unreadable"
+    if scan.runs_whole():
+        return "whole"
+    return None
+
+
+def unreadable_text(command):
+    detail = read_command(command).unreadable_reason
+    return f"{UNREADABLE_REASON} ({detail})"
+
+
 def whole_package_reason(command, cwd):
-    # The refusal text for a command that runs a whole suite, else None.
+    # The refusal text for a command that runs a whole suite or cannot be read, else None.
     scan = scanned_command(command, cwd)
-    if not scan.runs_whole():
+    kind = refusal_kind(command, scan)
+    if kind is None:
         return None
+    if kind == "unreadable":
+        return unreadable_text(command)
 
     recipe_lines = whole_recipe_lines(scan)
     if not recipe_lines:
@@ -269,13 +289,18 @@ def set_gate(commands, gate_assignments=()):
     if repo_root is None:
         sys.exit("coder-gate: set must run inside a git work tree")
     refused_lines = []
+    unreadable_lines = []
     for command in commands:
         scan = scanned_command(command, repo_root)
-        if not scan.runs_whole():
-            continue
-
-        refused_lines.append(f"  {command}")
-        refused_lines.extend(f"    {recipe_line}" for recipe_line in whole_recipe_lines(scan))
+        kind = refusal_kind(command, scan)
+        if kind == "unreadable":
+            unreadable_lines.append(f"  {command}")
+        elif kind == "whole":
+            refused_lines.append(f"  {command}")
+            refused_lines.extend(f"    {recipe_line}" for recipe_line in whole_recipe_lines(scan))
+    if unreadable_lines:
+        sys.exit("coder-gate: refused. These command texts cannot be read as bash; rewrite them in plain bash "
+                 "syntax:\n" + "\n".join(unreadable_lines))
     if refused_lines:
         sys.exit("coder-gate: refused. These commands run a whole test suite, lint a whole package or run a build:\n"
                  + "\n".join(refused_lines) + "\nName the test files, test names or lint paths that the phase "
@@ -712,7 +737,7 @@ def run_bash_hook():
 
     command = str((event.get("tool_input") or {}).get("command", ""))
     cwd = event.get("cwd") or "."
-    # A crash here fails closed (run_gate exits 2). A missing bash parser fails open: no write is seen.
+    # A crash here fails closed (run_gate exits 2). Only the write check fails open on a missing parser.
     written_paths = repo_file_writes(command, cwd)
     if written_paths:
         log_bash_deny(cwd, "shell-write-deny")

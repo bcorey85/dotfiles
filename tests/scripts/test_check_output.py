@@ -71,6 +71,8 @@ VERDICT_ROWS = [
      check_output.FAILED_EXIT_ZERO, full_check.FAILED_EXIT_ZERO, "failed"),
     ("a tail with a line count of a log that holds a failing summary", "tail -n 50 run.log", 0,
      "1 failed, 2 passed in 0.1s", check_output.FAILED_EXIT_ZERO, full_check.FAILED_EXIT_ZERO, "failed"),
+    ("unreadable text with no test run shown", "npm test; ls *(.)", 0, "no tests ran", check_output.NO_TESTS_RAN,
+     full_check.UNVERIFIED, "setup-fault"),
     ("a timeout", "pytest tests/", None, "", check_output.NOT_RUN, full_check.NOT_RUN_TIMEOUT, "timeout"),
 ]
 COARSE_OUTCOME = {check_output.PASSED: PASS, check_output.FAILED: NOT_PASS, check_output.FAILED_EXIT_ZERO: NOT_PASS,

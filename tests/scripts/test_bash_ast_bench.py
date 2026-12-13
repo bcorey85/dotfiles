@@ -32,8 +32,42 @@ class SubstitutionExplainsTest(unittest.TestCase):
         self.assertFalse(bench.substitution_explains(probe, row(True), row(False), True, False))
 
 
+class ValidZshClassTest(unittest.TestCase):
+    PROBE = "check_scope.runs_tests"
+
+    def group_class_for(self, command):
+        bench = load_bench()
+        old_row = {"tags": [], "probe_tags": {}, "readable": True}
+        new_row = {"tags": [], "probe_tags": {}, "readable": False}
+        tags = bench.changed_tags(self.PROBE, command, old_row, new_row, True, False)
+        group = {"id": GROUP_ID, "category": "differ", "tags": tags, "hashes": ["h"]}
+        classes = {"rules": {
+            "unread-docstring-value": {"class": "bug-fix", "note": "t"},
+            "grammar-zsh-valid": {"class": "grammar-bug", "note": "t"}}}
+        return bench.group_class(group, classes)
+
+    def test_valid_zsh_that_the_grammar_rejects_is_a_grammar_bug_not_a_bug_fix(self):
+        for command in ("parallel_tests.py $=f", "{ pytest; echo == x; }"):
+            with self.subTest(command=command):
+                self.assertEqual(self.group_class_for(command), "grammar-bug")
+
+    def test_unreadable_text_without_a_valid_zsh_form_stays_a_bug_fix(self):
+        self.assertEqual(self.group_class_for("pytest && && x"), "bug-fix")
+
+
 class AndStepsOnlyRecutTest(unittest.TestCase):
     OLD_STEP = "cd /x && for f in a b; do pytest $f; done"
+
+    def test_new_steps_that_are_other_commands_than_the_old_step_are_no_recut(self):
+        bench = load_bench()
+        new = [["cd /y", "none"], ["for f in a b; do pytest $f; done", "targeted"]]
+        self.assertFalse(bench.and_steps_only_recut([[self.OLD_STEP, "targeted"]], new))
+
+    def test_two_old_steps_merged_into_one_new_step_with_the_widest_scope_are_a_recut(self):
+        bench = load_bench()
+        old = [["for f in a b; do pytest $f; done", "targeted"], ["echo ok", "none"]]
+        new = [["for f in a b; do pytest $f; done && echo ok", "targeted"]]
+        self.assertTrue(bench.and_steps_only_recut(old, new))
 
     def test_one_old_step_that_is_cut_into_its_and_steps_is_a_recut_when_the_widest_scope_is_kept(self):
         bench = load_bench()

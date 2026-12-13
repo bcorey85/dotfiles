@@ -404,6 +404,7 @@ def run(repo, check_command, log, timeout, env=None, on_start=None, base=None, l
         # that passed keeps the receipt. No summary at all leaves the verdict to the exit code.
         ran_no_test = verdict == check_output.NO_TESTS_RAN and passed_test_count(output) == 0
         allows_check_only = not check_scope.runs_tests(check_command) if targeted else in_ci
+        allows_check_only = allows_check_only and check_scope.is_readable(check_command)
         result, result_tail = clean_exit_result(verdict, output, tail, bool(all_summaries), allows_check_only,
                                                 ran_no_test)
         satisfied = result != FAILED_EXIT_ZERO and not ran_no_test

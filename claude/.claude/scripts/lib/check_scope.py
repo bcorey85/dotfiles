@@ -5,7 +5,7 @@ test filter (names_test_filter) or a cargo test target (names_cargo_test_target)
 whole test suite, lint or build, a targeted run, or none (command_check_scope). A whole run of a runner in
 RUNNER_VALUE_FLAGS reads none, not whole. A make target or a docker exec or run call is judged by the commands it
 runs (make is read from the Makefile text; a NAME=value argument, a missing Makefile or a missing target makes the
-coder gate and a full-check receipt let the call through, and make -n, -q, -t or -h runs no
+scope "unresolved", which the coder gate refuses; make -n, -q, -t or -h runs no
 recipe line except one marked `+` or one that names `$(MAKE)`, which is not judged). Runner wrappers (poetry,
 pipenv or uv run, env, timeout and the like) are peeled first, so the command they run is the one judged."""
 import os
@@ -460,7 +460,7 @@ def scan_command(command, cwd, scan, depth=0, recipe=None):
     # recipe is (the make call, the target) while the command is a line of a make recipe.
     simple_command_list = simple_command_words(command)
     if simple_command_list is None:
-        # The text cannot be read. Let the command through.
+        # The text cannot be read: the scope is unresolved.
         scan.note("unresolved")
         return
 
@@ -609,8 +609,8 @@ def scanned_command(command, cwd, *, extra_whole=None):
 
 def command_check_scope(command, cwd):
     # "whole" when the command runs a whole test suite, lint or build, "targeted" when it runs one on named files,
-    # "unresolved" when what it runs cannot be read from the text (the coder gate and the full-check receipt both let
-    # it through), else "none". A make target or docker exec is judged by the commands it runs.
+    # "unresolved" when what it runs cannot be read from the text (the coder gate refuses it), else "none". A make
+    # target or docker exec is judged by the commands it runs.
     return scanned_command(command, cwd).scope
 
 
@@ -654,6 +654,11 @@ def and_step_scopes(command, cwd):
 def runs_whole_check(command, cwd):
     # True when the command runs a whole test suite, lint or build.
     return scanned_command(command, cwd).runs_whole()
+
+
+def is_readable(command):
+    # False when the text cannot be parsed, so nothing can be said about what it runs.
+    return simple_command_words(command) is not None
 
 
 def runs_cargo_clippy(command):

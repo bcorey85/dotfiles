@@ -529,7 +529,7 @@ def _destinations(node, operator):
 
 
 def _parse_substitution(source, start, limit):
-    """The node of the substitution that opens at byte `start` and closes before `limit`, parsed on its own, else None."""
+    """The node of the substitution that opens at byte `start` and closes before `limit`, parsed alone, else None."""
     closer = b"`" if source.startswith(b"`", start) else b")"
     end = source.find(closer, start + 1, limit)
     while end >= 0:
@@ -698,22 +698,31 @@ class _Reader:
             self.add_simple(body, place, redirects, node, gap_words)
         else:
             self.walk_item(body, place)
-            self.attach_redirect_words([r for r in redirects if r.kind == "redirect"])
+            file_redirects = [r for r in redirects if r.kind == "redirect"]
+            self.attach_redirect_words(file_redirects, body.kind == "list")
             self.walk_heredoc_bodies(redirects, place)
         for heredoc in (r for r in redirects if r.kind == "heredoc"):
             self.walk_followers(heredoc, place)
 
-    def attach_redirect_words(self, redirects):
+    def attach_redirect_words(self, redirects, binds_to_last):
         # A redirect over a whole list owns the words after its target; they are the last command's words.
+        # In a list, the redirect itself binds to the last command only, as the shell reads it.
         scan = self.read_redirects(redirects)
-        if not scan.words or self.last_direct < 0:
+        if self.last_direct < 0:
             return
         last = self.statements[self.last_direct]
-        self.statements[self.last_direct] = last._replace(
-            words=last.words + tuple(w.text for w in scan.words),
-            raw_words=last.raw_words + tuple(w.raw for w in scan.words),
-            word_nodes=last.word_nodes + tuple(w.node for w in scan.words),
+        words = tuple(w.text for w in scan.words)
+        raw_words = tuple(w.raw for w in scan.words)
+        word_nodes = tuple(w.node for w in scan.words)
+        last = last._replace(
+            words=last.words + words, raw_words=last.raw_words + raw_words, word_nodes=last.word_nodes + word_nodes
         )
+        if binds_to_last:
+            end = max([last.span.end, *(r.span.end for r in scan.redirects)])
+            last = last._replace(
+                redirects=last.redirects + tuple(scan.redirects), span=Span(last.span.start, end)
+            )
+        self.statements[self.last_direct] = last
 
     def walk_heredoc_bodies(self, redirects, place):
         for heredoc in (r for r in redirects if r.kind == "heredoc"):

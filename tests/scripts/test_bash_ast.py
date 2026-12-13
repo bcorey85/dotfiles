@@ -252,6 +252,20 @@ class ClosersJoinedTest(ReadCommandCase):
         self.assertEqual(expected, parsed.statements[1].words)
         self.assertEqual(("git", "branch", "--show-current"), parsed.statements[2].words)
 
+    def test_a_redirect_after_a_list_binds_to_the_last_command_only(self):
+        cases = {
+            "a && b > f": [[], ["f"]],
+            "a || b > f": [[], ["f"]],
+            "S=/t && b > f 2>&1": [[], ["f", "1"]],
+            "S=1 && b | c > f": [[], [], ["f"]],
+            "true && S=1 && b > f": [[], [], ["f"]],
+        }
+        for command, expected in cases.items():
+            with self.subTest(command):
+                parsed = self.read(command)
+                targets = [[r.target for r in s.redirects] for s in parsed.statements]
+                self.assertEqual(expected, targets)
+
     def test_a_group_closer_behind_an_ampersand_leaves_the_statement_in_the_background(self):
         parsed = self.read("{ a & } && b")
         self.assertEqual([True, False], [s.background for s in parsed.statements])

@@ -18,6 +18,7 @@ import script_utils
 PERSONAL_GATE_ENV_FILE = pathlib.Path("~/.claude/gate-env.json")
 PERSONAL_GATE_ENV_VAR = "CLAUDE_GATE_ENV_FILE"
 PYTHON_VERSION_FILE = ".python-version"
+VENV_FOLDERS = (".venv", "venv")
 NODE_MANIFEST_NAMES = ("pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json")
 
 

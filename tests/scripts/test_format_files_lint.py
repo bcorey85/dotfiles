@@ -36,7 +36,7 @@ class PreCommitExcludeTest(unittest.TestCase):
         self.calls = pathlib.Path(scratch.name) / "ruff-calls.txt"
         ruff = self.bin / "ruff"
         # `ruff check` fails here, so each check that runs is a lint problem.
-        ruff.write_text(FAKE_RUFF.format(calls=self.calls).replace("|| exit 0", "|| exit 1"))
+        ruff.write_text(FAKE_RUFF.format(calls=self.calls, version="0.15.12").replace("|| exit 0", "|| exit 1"))
         ruff.chmod(0o755)
         patcher = mock.patch.dict(os.environ, {"PATH": str(self.bin)})
         patcher.start()

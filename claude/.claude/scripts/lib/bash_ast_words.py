@@ -1,16 +1,26 @@
 """Words of a Bash AST command: the kinds that form a command word, `$'...'` decoding and unquoting a word node."""
+
 import re
 
 REDIRECT_KINDS = frozenset({"file_redirect", "heredoc_redirect", "herestring_redirect", "redirected_statement"})
-COMMAND_WORD_KINDS = frozenset({
-    "word", "string", "raw_string", "ansi_c_string", "concatenation",
-    "simple_expansion", "expansion", "command_substitution", "process_substitution", "number",
-})
+COMMAND_WORD_KINDS = frozenset(
+    {
+        "word",
+        "string",
+        "raw_string",
+        "ansi_c_string",
+        "concatenation",
+        "simple_expansion",
+        "expansion",
+        "command_substitution",
+        "process_substitution",
+        "number",
+    }
+)
 SUBSTITUTION_KINDS = frozenset({"command_substitution", "process_substitution"})
 ANSI_C_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|.)", re.DOTALL)
 MAX_CODE_POINT = 0x10FFFF
-ANSI_C_SINGLE = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r", "t": "\t",
-                 "v": "\v"}
+ANSI_C_SINGLE = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v"}
 
 
 def decode_ansi_c_escape(found):
@@ -56,7 +66,7 @@ def _text_with_substitutions(node, replacement):
     pieces = []
     cursor = 0
     for substitution in outer_substitutions(node.children):
-        pieces.append(raw[cursor:substitution.start - node.start])
+        pieces.append(raw[cursor : substitution.start - node.start])
         pieces.append(replacement.encode("utf-8"))
         cursor = substitution.end - node.start
     pieces.append(raw[cursor:])

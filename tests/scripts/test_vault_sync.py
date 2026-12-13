@@ -1,4 +1,5 @@
 """vault-sync refuses to commit when a rebase, merge, or conflict is in progress."""
+
 import os
 import pathlib
 import subprocess
@@ -20,14 +21,17 @@ class VaultSyncConflictGuardTest(unittest.TestCase):
         subprocess.run(["git", "add", "note.md"], cwd=self.repo, check=True)
         subprocess.run(["git", *GIT_IDENTITY, "commit", "-q", "-m", "init"], cwd=self.repo, check=True)
         self.git_dir = pathlib.Path(
-            subprocess.run(["git", "rev-parse", "--git-dir"], cwd=self.repo, capture_output=True, text=True,
-                           check=True).stdout.strip())
+            subprocess.run(
+                ["git", "rev-parse", "--git-dir"], cwd=self.repo, capture_output=True, text=True, check=True
+            ).stdout.strip()
+        )
         if not self.git_dir.is_absolute():
             self.git_dir = self.repo / self.git_dir
 
     def head_sha(self):
-        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True,
-                              check=True).stdout.strip()
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True, check=True
+        ).stdout.strip()
 
     def test_refuses_to_commit_while_rebase_or_merge_marker_exists(self):
         before_sha = self.head_sha()
@@ -51,8 +55,9 @@ class VaultSyncConflictGuardTest(unittest.TestCase):
 
                 self.assertNotEqual(finished.returncode, 0)
                 self.assertEqual(self.head_sha(), before_sha)
-                status = subprocess.run(["git", "status", "--porcelain"], cwd=self.repo, capture_output=True,
-                                        text=True, check=True).stdout
+                status = subprocess.run(
+                    ["git", "status", "--porcelain"], cwd=self.repo, capture_output=True, text=True, check=True
+                ).stdout
                 self.assertIn(" M note.md", status)
 
 

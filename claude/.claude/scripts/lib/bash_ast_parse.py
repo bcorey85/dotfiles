@@ -1,4 +1,5 @@
 """Load tree-sitter-bash (in-process wheel primary, CLI fallback) and turn its tree into `BashNode`s."""
+
 import functools
 import os
 import subprocess
@@ -35,6 +36,7 @@ def _python_parser():
     try:
         import tree_sitter
         import tree_sitter_bash
+
         _PY_PARSER = tree_sitter.Parser(tree_sitter.Language(tree_sitter_bash.language()))
     except (ImportError, OSError):
         _PY_PARSER = None
@@ -49,6 +51,7 @@ def bash_grammar_path():
         dirs.append(Path(override))
     try:
         import pwd
+
         dirs.append(Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "share" / "tree-sitter" / "lib")
     except (ImportError, KeyError):
         pass
@@ -70,12 +73,19 @@ def _normalize_kind(kind):
 def _ts_to_node(ts_node, source_bytes, field=""):
     children = tuple(
         _ts_to_node(c, source_bytes, ts_node.field_name_for_child(i) or "")
-        for i, c in enumerate(ts_node.children) if c.is_named
+        for i, c in enumerate(ts_node.children)
+        if c.is_named
     )
     tokens = tuple((c.type, c.start_byte, c.end_byte) for c in ts_node.children if not c.is_named)
-    text = source_bytes[ts_node.start_byte:ts_node.end_byte].decode("utf-8", errors="replace")
+    text = source_bytes[ts_node.start_byte : ts_node.end_byte].decode("utf-8", errors="replace")
     return BashNode(
-        _normalize_kind(ts_node.type), ts_node.start_byte, ts_node.end_byte, text, field, children, tokens,
+        _normalize_kind(ts_node.type),
+        ts_node.start_byte,
+        ts_node.end_byte,
+        text,
+        field,
+        children,
+        tokens,
     )
 
 
@@ -140,7 +150,9 @@ def _parse_via_cli(source_bytes):
         try:
             proc = subprocess.run(
                 [cli, "parse", "--lib-path", str(grammar), "--lang-name", "bash", "--xml", str(script_file)],
-                capture_output=True, text=True, timeout=tree_sitter_xml.TREE_SITTER_TIMEOUT_SECONDS,
+                capture_output=True,
+                text=True,
+                timeout=tree_sitter_xml.TREE_SITTER_TIMEOUT_SECONDS,
                 stdin=subprocess.DEVNULL,
             )
         except (subprocess.TimeoutExpired, OSError):

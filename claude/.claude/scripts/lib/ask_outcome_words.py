@@ -18,4 +18,3 @@ RELAYED_BY_FLAG = "--relayed-by"
 # the user's words.
 RETIRED_QUOTE_FLAG = "--quote"
 RELAY_USAGE = f"{RELAYED_BY_FLAG} <session name or id>"
-

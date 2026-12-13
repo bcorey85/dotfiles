@@ -1,4 +1,5 @@
 """Checks for jsonc_text.py, the reader of JSON that holds comments and trailing commas."""
+
 import json
 import sys
 import unittest

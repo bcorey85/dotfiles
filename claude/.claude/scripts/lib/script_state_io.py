@@ -10,6 +10,16 @@ import uuid
 from collections import namedtuple
 
 from script_core import (
+    TRANSCRIPT_TAIL_BYTES,
+    git_output,
+    last_nonblank_line,
+    nearest_existing_folder,
+    one_line,
+    subagent_transcript_path,
+    transcript_tail_lines,
+    write_text_atomically,
+)
+from script_text import (
     CONVERSATION_RECORD_TYPES,
     FILE_NAME,
     FINDING_QUOTED_SPAN,
@@ -19,16 +29,8 @@ from script_core import (
     PATH_LINE,
     PATH_TEXT,
     SKILL_BASE_MARKER,
-    TRANSCRIPT_TAIL_BYTES,
     TRANSCRIPT_UNREADABLE,
-    git_output,
-    last_nonblank_line,
     line_suffix,
-    nearest_existing_folder,
-    one_line,
-    subagent_transcript_path,
-    transcript_tail_lines,
-    write_text_atomically,
 )
 
 
@@ -249,11 +251,13 @@ def frontmatter_skills(agent_text):
     for index, line in enumerate(lines):
         if not line.startswith("skills:"):
             continue
-        inline_value = line[len("skills:"):].strip()
+        inline_value = line[len("skills:") :].strip()
         if inline_value:
-            raise ValueError(f"`skills:` frontmatter has the inline value {inline_value!r}; expected a block list "
-                             "of `  - name` lines")
-        return _block_list_items(lines[index + 1:])
+            raise ValueError(
+                f"`skills:` frontmatter has the inline value {inline_value!r}; expected a block list "
+                "of `  - name` lines"
+            )
+        return _block_list_items(lines[index + 1 :])
     return []
 
 
@@ -496,10 +500,6 @@ def first_absolute_path(text):
     return path
 
 
-
-
-
-
 def is_git_ignored(path, timeout_seconds=2):
     """True only when git reports path (a file that may not exist yet) as ignored. A tracked file is never ignored,
     whatever a .gitignore pattern says. A path outside a repo, a git that cannot run, times out or errors all give
@@ -508,10 +508,6 @@ def is_git_ignored(path, timeout_seconds=2):
     folder = nearest_existing_folder(real_path)
     answer = git_output(folder, "check-ignore", "-q", "--", real_path, timeout=timeout_seconds)
     return answer is not None
-
-
-
-
 
 
 def move_aside(folder, name, previous_name, caller):
@@ -527,8 +523,6 @@ def move_aside(folder, name, previous_name, caller):
         os.replace(current_file, previous_file)
     except OSError as error:
         print(f"{caller}: could not move {current_file} to {previous_file}: {error}", file=sys.stderr)
-
-
 
 
 def append_jsonl(path, row):
@@ -670,8 +664,11 @@ def directory_relative_to(root_directory, directory):
 def next_numbered_dir(parent):
     """The path of the next free numbered subfolder of parent (a pathlib.Path): one above the highest folder
     name there made only of ASCII decimal digits, or 1 when there is none. Creates nothing."""
-    taken = [int(folder.name) for folder in parent.glob("*")
-             if folder.is_dir() and folder.name.isascii() and folder.name.isdecimal()]
+    taken = [
+        int(folder.name)
+        for folder in parent.glob("*")
+        if folder.is_dir() and folder.name.isascii() and folder.name.isdecimal()
+    ]
     return parent / str(max(taken, default=0) + 1)
 
 

@@ -9,6 +9,7 @@ Verifies every common hand-off failure mode without mutating the working tree:
 
 Exit 0 when every requested check passes; exit 1 with actionable failure lines otherwise.
 """
+
 import argparse
 import os
 import pathlib
@@ -111,8 +112,7 @@ def check_push_conflicts(repo, remote="origin", remote_branch=None, *, no_fetch=
         lines = [line.strip() for line in merged.stdout.splitlines() if line.strip()]
         # Line 0 is the tree OID; subsequent non-empty lines before blank/CONFLICT messages are conflicted paths.
         conflicts = [
-            line for line in lines[1:]
-            if not line.startswith("CONFLICT ") and not line.startswith("Auto-merging ")
+            line for line in lines[1:] if not line.startswith("CONFLICT ") and not line.startswith("Auto-merging ")
         ]
         conflict_list = ", ".join(conflicts) if conflicts else "unknown files"
         return [f"push: merge/rebase against {upstream} would conflict in: {conflict_list}"]

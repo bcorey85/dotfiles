@@ -1,4 +1,5 @@
 """Tests for merge_free_base.py, the review base that leaves out what merge commits brought in."""
+
 import pathlib
 import subprocess
 import sys
@@ -13,8 +14,12 @@ import merge_free_base
 
 
 def git(repo, *args):
-    done = subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                          capture_output=True, text=True, check=True)
+    done = subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     return done.stdout.strip()
 
 

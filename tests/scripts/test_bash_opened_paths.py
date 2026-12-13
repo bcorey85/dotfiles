@@ -1,4 +1,5 @@
 """Tests for lib/bash_opened_paths.py: the files the reader steps of a Bash command open."""
+
 import sys
 import unittest
 import unittest.mock
@@ -21,10 +22,20 @@ class BashOpenedPathsTests(unittest.TestCase):
         self.assertEqual(opened, [])
 
     def test_which_operands_a_reader_opens(self):
-        cases = {"head -n 5 /f": ["/f"], "sed -i s/a/b/ /f": [], "cat /d/*.py": [], "cat rel.py": [],
-                 "sed -n 1,5p /f": ["/f"], "sed -Ei s/a/b/ /f": [], "sed -ri s/a/b/ /f": [],
-                 "sed -ni 5p /f": [], "sed -e5p /f": ["/f"], "sed --expression=5p /f": ["/f"],
-                 "head -qn 5 /f": ["/f"], "tail -fn 20 /f": ["/f"]}
+        cases = {
+            "head -n 5 /f": ["/f"],
+            "sed -i s/a/b/ /f": [],
+            "cat /d/*.py": [],
+            "cat rel.py": [],
+            "sed -n 1,5p /f": ["/f"],
+            "sed -Ei s/a/b/ /f": [],
+            "sed -ri s/a/b/ /f": [],
+            "sed -ni 5p /f": [],
+            "sed -e5p /f": ["/f"],
+            "sed --expression=5p /f": ["/f"],
+            "head -qn 5 /f": ["/f"],
+            "tail -fn 20 /f": ["/f"],
+        }
         for command, expected in cases.items():
             with self.subTest(command=command):
                 opened = bash_opened_paths.bash_opened_paths(command, None)
@@ -38,9 +49,14 @@ class BashOpenedPathsTests(unittest.TestCase):
                 self.assertEqual(opened, expected)
 
     def test_a_path_operand_is_no_sed_script_option(self):
-        cases = {"sed -n 5p /home/me/test.py": ["/home/me/test.py"], "sed 5p rel/file.py": ["/w/rel/file.py"],
-                 "sed -n 5p -- /e/f": ["/e/f"], "sed -e 5p /e/f /g/h": ["/e/f", "/g/h"],
-                 "sed -f s.sed /e/f": ["/e/f"], "sed -e 5p -- /f": ["/f"]}
+        cases = {
+            "sed -n 5p /home/me/test.py": ["/home/me/test.py"],
+            "sed 5p rel/file.py": ["/w/rel/file.py"],
+            "sed -n 5p -- /e/f": ["/e/f"],
+            "sed -e 5p /e/f /g/h": ["/e/f", "/g/h"],
+            "sed -f s.sed /e/f": ["/e/f"],
+            "sed -e 5p -- /f": ["/f"],
+        }
         for command, expected in cases.items():
             with self.subTest(command=command):
                 opened = bash_opened_paths.bash_opened_paths(command, "/w")

@@ -1,4 +1,5 @@
 """The zshrc keeps the real `ls` inside Claude Code's Bash tool and aliases it everywhere else."""
+
 import os
 import pathlib
 import shutil

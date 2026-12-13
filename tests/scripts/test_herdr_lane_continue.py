@@ -1,5 +1,6 @@
 """Runs herdr-lane-continue against a stub herdr-api, its own home, state and config folders, and synthetic
 transcripts."""
+
 import fcntl
 import json
 import os
@@ -54,8 +55,13 @@ def user_line(text):
 
 
 def assistant_line(text, stop="end_turn", uuid="a1"):
-    return json.dumps({"type": "assistant", "uuid": uuid, "message": {
-        "role": "assistant", "stop_reason": stop, "content": [{"type": "text", "text": text}]}})
+    return json.dumps(
+        {
+            "type": "assistant",
+            "uuid": uuid,
+            "message": {"role": "assistant", "stop_reason": stop, "content": [{"type": "text", "text": text}]},
+        }
+    )
 
 
 CUT_OFF_TURN = [user_line("go"), assistant_line("Working", stop="tool_use")]
@@ -74,17 +80,29 @@ class HerdrLaneContinueTest(unittest.TestCase):
             folder.mkdir(parents=True)
         write_stub(self.stub_dir / "herdr-api", STUB_HERDR_API)
         self.agents = []
-        self.env = {**os.environ, "HOME": str(self.home), "XDG_STATE_HOME": str(self.state),
-                    "CLAUDE_CONFIG_DIR": str(self.config), "STATE_DIR": str(self.root),
-                    "PATH": f"{self.stub_dir}:{os.environ['PATH']}"}
+        self.env = {
+            **os.environ,
+            "HOME": str(self.home),
+            "XDG_STATE_HOME": str(self.state),
+            "CLAUDE_CONFIG_DIR": str(self.config),
+            "STATE_DIR": str(self.root),
+            "PATH": f"{self.stub_dir}:{os.environ['PATH']}",
+        }
         self.env.pop("TUIOS_SOCKET", None)
 
     def add_lane(self, name, session_id=""):
         worktree = self.root / name
         worktree.mkdir()
-        lane = {"name": name, "worktree": str(worktree), "main_checkout": str(self.root), "branch": name,
-                "brief": "work", "session_id": session_id, "reports_to": "",
-                "started_at": "2026-11-29T08:00:00-06:00"}
+        lane = {
+            "name": name,
+            "worktree": str(worktree),
+            "main_checkout": str(self.root),
+            "branch": name,
+            "brief": "work",
+            "session_id": session_id,
+            "reports_to": "",
+            "started_at": "2026-11-29T08:00:00-06:00",
+        }
         (self.state / "herdr-lanes" / f"{name}.json").write_text(json.dumps(lane))
         return worktree
 
@@ -92,8 +110,13 @@ class HerdrLaneContinueTest(unittest.TestCase):
         """A claude pane in `cwd` running `session_id`, whose transcript holds the `turn` lines."""
         if pane_id is None:
             pane_id = f"p{len(self.agents)}"
-        agent = {"agent": "claude", "pane_id": pane_id, "cwd": str(cwd), "agent_status": status,
-                 "agent_session": {"value": session_id}}
+        agent = {
+            "agent": "claude",
+            "pane_id": pane_id,
+            "cwd": str(cwd),
+            "agent_status": status,
+            "agent_session": {"value": session_id},
+        }
         self.agents.append(agent)
         (self.root / "agents.json").write_text(json.dumps({"result": {"agents": self.agents}}))
         if turn is not None:
@@ -110,8 +133,9 @@ class HerdrLaneContinueTest(unittest.TestCase):
     def run_command(self, *args):
         if not (self.root / "agents.json").exists():
             (self.root / "agents.json").write_text(json.dumps({"result": {"agents": []}}))
-        return subprocess.run([str(HERDR_LANE_CONTINUE), *args], capture_output=True, text=True, env=self.env,
-                              timeout=60)
+        return subprocess.run(
+            [str(HERDR_LANE_CONTINUE), *args], capture_output=True, text=True, env=self.env, timeout=60
+        )
 
     def listing(self):
         """The list lines of a run, by lane; the outcome lines after them are left out."""
@@ -152,8 +176,9 @@ class HerdrLaneContinueTest(unittest.TestCase):
         timer = threading.Timer(20, release.touch)
         timer.start()
         self.addCleanup(timer.cancel)
-        process = subprocess.Popen([str(HERDR_LANE_CONTINUE)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   text=True, env=self.env)
+        process = subprocess.Popen(
+            [str(HERDR_LANE_CONTINUE)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env
+        )
         self.addCleanup(process.kill)
 
         first_lines = [process.stdout.readline().rstrip("\n"), process.stdout.readline().rstrip("\n")]
@@ -234,8 +259,10 @@ class HerdrLaneContinueTest(unittest.TestCase):
         finished = self.run_command()
 
         self.assertEqual(1, finished.returncode)
-        self.assertEqual(["alpha: cut off", "beta: cut off", "alpha: not prompted (herdr refused the prompt)",
-                          "beta: prompted"], finished.stdout.splitlines())
+        self.assertEqual(
+            ["alpha: cut off", "beta: cut off", "alpha: not prompted (herdr refused the prompt)", "beta: prompted"],
+            finished.stdout.splitlines(),
+        )
         self.assertEqual({"s-beta": "a1"}, self.prompted_state())
 
     def test_a_send_keeps_the_other_sessions_in_the_state(self):
@@ -261,8 +288,10 @@ class HerdrLaneContinueTest(unittest.TestCase):
         holds_text = "its input line holds text or is not shown"
         screens = {
             "a login line": ("Login expired · Please run /login\n> \n", "its login expired"),
-            "the reset prompt": ("Your usage limit has reset\nPress enter to continue\n> \n",
-                                 "it shows the usage limit reset prompt"),
+            "the reset prompt": (
+                "Your usage limit has reset\nPress enter to continue\n> \n",
+                "it shows the usage limit reset prompt",
+            ),
             "typed text": ("> half a draft\n", holds_text),
             "no input line": ("just output\n", holds_text),
         }
@@ -282,11 +311,26 @@ class HerdrLaneContinueTest(unittest.TestCase):
         self.assertEqual([], self.prompts())
 
     def test_question_pending_interrupted_and_api_error_are_not_prompted(self):
-        interrupted = json.dumps({"type": "user", "uuid": "u2", "message": {
-            "role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}})
-        api_error = json.dumps({"type": "assistant", "uuid": "a2", "isApiErrorMessage": True, "message": {
-            "role": "assistant", "stop_reason": None, "model": cut_off_turn.SYNTHETIC_MODEL,
-            "content": [{"type": "text", "text": "API Error: overloaded"}]}})
+        interrupted = json.dumps(
+            {
+                "type": "user",
+                "uuid": "u2",
+                "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]},
+            }
+        )
+        api_error = json.dumps(
+            {
+                "type": "assistant",
+                "uuid": "a2",
+                "isApiErrorMessage": True,
+                "message": {
+                    "role": "assistant",
+                    "stop_reason": None,
+                    "model": cut_off_turn.SYNTHETIC_MODEL,
+                    "content": [{"type": "text", "text": "API Error: overloaded"}],
+                },
+            }
+        )
         turns = {
             "question pending": [user_line("go"), assistant_line("Which one?")],
             "interrupted": [user_line("go"), assistant_line("Working", stop="tool_use"), interrupted],
@@ -330,8 +374,9 @@ class HerdrLaneContinueTest(unittest.TestCase):
         done = self.run_command()
 
         self.assertEqual(0, done.returncode, done.stderr)
-        self.assertEqual(["cut: cut off", "herdr-lane-continue: under tuios nothing is prompted"],
-                         done.stdout.splitlines())
+        self.assertEqual(
+            ["cut: cut off", "herdr-lane-continue: under tuios nothing is prompted"], done.stdout.splitlines()
+        )
         self.assertEqual([], self.prompts())
 
     def test_a_held_lock_exits_2_and_prompts_nothing(self):
@@ -349,8 +394,12 @@ class HerdrLaneContinueTest(unittest.TestCase):
     def test_a_corrupt_state_file_prints_the_list_exits_2_and_prompts_nothing(self):
         self.add_cut_off_lane("cut")
         state_file = self.state / "herdr-lane-continue.prompted"
-        contents = {"not json": b"{nope", "a list": b"[]", "a non-text value": b'{"s-cut": 3}',
-                    "not UTF-8": b'{"a": "\xff"}'}
+        contents = {
+            "not json": b"{nope",
+            "a list": b"[]",
+            "a non-text value": b'{"s-cut": 3}',
+            "not UTF-8": b'{"a": "\xff"}',
+        }
         for label, content in contents.items():
             with self.subTest(label):
                 state_file.write_bytes(content)
@@ -432,8 +481,9 @@ class HerdrLaneContinueTest(unittest.TestCase):
         timer = threading.Timer(20, release.touch)
         timer.start()
         self.addCleanup(timer.cancel)
-        process = subprocess.Popen([str(HERDR_LANE_CONTINUE)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   text=True, env=self.env)
+        process = subprocess.Popen(
+            [str(HERDR_LANE_CONTINUE)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env
+        )
         self.addCleanup(process.kill)
 
         process.stdout.readline()
@@ -461,7 +511,9 @@ class HerdrLaneContinueTest(unittest.TestCase):
 
         self.assertEqual(
             cut_off_turn.PROMPT_MARKER + " The herdr server restarted and your last turn was cut off. "
-            "If work remains, go on from where it stopped. This answers no question and approves nothing.", text)
+            "If work remains, go on from where it stopped. This answers no question and approves nothing.",
+            text,
+        )
 
     def test_the_prompt_holds_no_git_word_and_no_yes_word(self):
         text = self.sent_prompt_text().lower()

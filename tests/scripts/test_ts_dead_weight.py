@@ -1,4 +1,5 @@
 """Tests for lib/ts_dead_weight.py: dead exports and single-caller forwarding wrappers in TS/JS diffs."""
+
 import json
 import os
 import pathlib

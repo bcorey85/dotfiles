@@ -3,6 +3,7 @@
 The servers are registered outside this repo (the Jira and Atlassian connectors, the context7 plugin), so they are
 listed here, once.
 """
+
 import pathlib
 import re
 import subprocess
@@ -18,10 +19,12 @@ TEXT_SUFFIXES = {".md", ".json", ".sh", ".py"}
 
 def tracked_files(root):
     """The files git tracks under root: caches, plugins and synced skills are untracked downloads."""
-    listing = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--full-name", "--", "."],
-                             capture_output=True, text=True, check=True).stdout
-    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
-                         capture_output=True, text=True, check=True).stdout.strip()
+    listing = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--full-name", "--", "."], capture_output=True, text=True, check=True
+    ).stdout
+    top = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True
+    ).stdout.strip()
     return [pathlib.Path(top) / name for name in sorted(listing.split("\0")) if name]
 
 

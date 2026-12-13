@@ -9,6 +9,7 @@ run one deterministic push path with zero bash-string parsing.
 Usage:
   push_branch.py <repo> [--expected-branch NAME] [--remote origin] [--base REF] [--no-pull] [--dry-run]
 """
+
 import argparse
 import json
 import pathlib
@@ -41,6 +42,7 @@ class PushBranchError(Exception):
 
 class PushDecision(NamedTuple):
     """Eligibility result for pushing a branch."""
+
     allowed: bool
     reason: str
     reminder: str = ""
@@ -89,13 +91,17 @@ def stale_credit_reminder(top, base_ref):
     """Explain a mismatch without substituting another tree or base for the one being pushed."""
     work_tree = review_credit.check_credit(top, base_ref=base_ref, target=None)
     if work_tree.status == review_credit.CREDIT_MATCHED:
-        return ("review credit matches the work tree, not HEAD; inspect git status --short and files "
-                f"changed by the check. Settle what belongs in the commit before rerunning {CREDIT_STEP}")
+        return (
+            "review credit matches the work tree, not HEAD; inspect git status --short and files "
+            f"changed by the check. Settle what belongs in the commit before rerunning {CREDIT_STEP}"
+        )
     if base_ref:
         recorded = review_credit.check_credit(top)
         if recorded.record is not None:
-            return (f"HEAD matches review credit against {recorded.record['base_ref']}, not --base {base_ref}; "
-                    f"verify the base and run {CREDIT_STEP} base=<ref> against the intended base before merge")
+            return (
+                f"HEAD matches review credit against {recorded.record['base_ref']}, not --base {base_ref}; "
+                f"verify the base and run {CREDIT_STEP} base=<ref> against the intended base before merge"
+            )
     return f"no matching review credit for HEAD; check what the full check rewrote and run {CREDIT_STEP} before merge"
 
 
@@ -137,10 +143,12 @@ def _integrate_remote_branch(top, remote, branch):
     if dirty is None:
         raise PushBranchError(f"git status failed in {top}")
     if dirty:
-        raise PushBranchError(f"the work tree has uncommitted changes and {remote}/{branch} moved: "
-                              "commit your work, then rerun")
-    local_merges = script_utils.git_output(top, "rev-list", "--merges", f"{tracking}..HEAD",
-                                           timeout=GIT_TIMEOUT_SECONDS)
+        raise PushBranchError(
+            f"the work tree has uncommitted changes and {remote}/{branch} moved: commit your work, then rerun"
+        )
+    local_merges = script_utils.git_output(
+        top, "rev-list", "--merges", f"{tracking}..HEAD", timeout=GIT_TIMEOUT_SECONDS
+    )
     integrate = ["merge", "--no-edit"] if local_merges else ["rebase", "--no-autostash"]
     script_utils.run_or_raise(["git", "-C", str(top), *integrate, tracking], PushBranchError, check=True)
 
@@ -153,8 +161,12 @@ def rerun_branch_row(top, branch):
         if not base:
             return
 
-        done = subprocess.run([sys.executable, str(LOG_BRANCH_ROW), "--repo", str(top), "--base", str(base)],
-                              capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            [sys.executable, str(LOG_BRANCH_ROW), "--repo", str(top), "--base", str(base)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     except OSError as error:
         print(f"push_branch: branch row not refreshed: {error}", file=sys.stderr)
         return
@@ -179,8 +191,16 @@ def branch_refresh_problem(done):
     return f"{outcome}: {'; '.join(reason.splitlines())}"
 
 
-def push_branch(repo_dir, *, remote=DEFAULT_REMOTE, base_ref=None, no_pull=False, dry_run=False,
-                suites_source=suites_on_github.DEFAULT_SOURCE, expected_branch=None):
+def push_branch(
+    repo_dir,
+    *,
+    remote=DEFAULT_REMOTE,
+    base_ref=None,
+    no_pull=False,
+    dry_run=False,
+    suites_source=suites_on_github.DEFAULT_SOURCE,
+    expected_branch=None,
+):
     """Run the protected-branch check, optional integrate, eligibility judgment, and push. Returns a
     JSON-serializable dict."""
     top = script_utils.repo_root(repo_dir, timeout=GIT_TIMEOUT_SECONDS)
@@ -238,8 +258,14 @@ def _push_branch_parser():
 def main(argv=None):
     args = _push_branch_parser().parse_args(argv)
     try:
-        result = push_branch(args.repo, remote=args.remote, base_ref=args.base,
-                             no_pull=args.no_pull, dry_run=args.dry_run, expected_branch=args.expected_branch)
+        result = push_branch(
+            args.repo,
+            remote=args.remote,
+            base_ref=args.base,
+            no_pull=args.no_pull,
+            dry_run=args.dry_run,
+            expected_branch=args.expected_branch,
+        )
     except PushBranchError as error:
         print(json.dumps({"allowed": False, "pushed": False, "reason": str(error)}, sort_keys=True))
         return 1

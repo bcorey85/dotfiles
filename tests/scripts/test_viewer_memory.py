@@ -1,4 +1,5 @@
 """The review viewer's memory cap lib, sourced in bash with stubbed system commands."""
+
 import os
 import shutil
 import subprocess
@@ -50,8 +51,14 @@ class ViewerMemoryTest(unittest.TestCase):
             self.fail("locale en_US.UTF-8 is not installed: the non-ASCII digit cases cannot test the digit class")
 
     def test_cap_suffixes_k_m_g(self):
-        cases = {"512M": "536870912", "4K": "4096", "2G": "2147483648",
-                 "010M": "10485760", "09K": "9216", "08G": "8589934592"}
+        cases = {
+            "512M": "536870912",
+            "4K": "4096",
+            "2G": "2147483648",
+            "010M": "10485760",
+            "09K": "9216",
+            "08G": "8589934592",
+        }
         for value, expected in cases.items():
             with self.subTest(value=value):
                 result = run_bash("viewer_memory_max_bytes", {"HUNK_REVIEW_MEMORY_MAX": value})
@@ -68,8 +75,7 @@ class ViewerMemoryTest(unittest.TestCase):
     def test_non_ascii_digit_cap_value_is_refused(self):
         self.require_en_us_locale()
         value = "\N{ARABIC-INDIC DIGIT ONE}G"
-        result = run_bash("viewer_memory_checked",
-                          {"HUNK_REVIEW_MEMORY_MAX": value, "LC_ALL": "en_US.UTF-8"})
+        result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": value, "LC_ALL": "en_US.UTF-8"})
         self.assertEqual(result.returncode, 1, f"{value!r} accepted")
         self.assertIn("HUNK_REVIEW_MEMORY_MAX=", result.stderr)
         self.assertIn("expected digits then K, M or G", result.stderr)
@@ -91,9 +97,12 @@ class ViewerMemoryTest(unittest.TestCase):
 
     def test_digit_limit_per_suffix_is_exact(self):
         cases = {
-            "9" * 15 + "K": 0, "9" * 16 + "K": 1,
-            "9" * 12 + "M": 0, "9" * 13 + "M": 1,
-            "9" * 9 + "G": 0, "9" * 10 + "G": 1,
+            "9" * 15 + "K": 0,
+            "9" * 16 + "K": 1,
+            "9" * 12 + "M": 0,
+            "9" * 13 + "M": 1,
+            "9" * 9 + "G": 0,
+            "9" * 10 + "G": 1,
             "0000" + "9" * 9 + "G": 0,
         }
         for value, expected_status in cases.items():
@@ -114,8 +123,9 @@ class ViewerMemoryTest(unittest.TestCase):
     def test_non_ascii_digit_restart_window_is_refused(self):
         self.require_en_us_locale()
         value = "\N{ARABIC-INDIC DIGIT THREE}"
-        result = run_bash("viewer_memory_checked",
-                          {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": value, "LC_ALL": "en_US.UTF-8"})
+        result = run_bash(
+            "viewer_memory_checked", {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": value, "LC_ALL": "en_US.UTF-8"}
+        )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(f"HUNK_REVIEW_RESTART_WINDOW_SECONDS={value}", result.stderr)
         self.assertIn("expected digits", result.stderr)
@@ -130,20 +140,25 @@ class ViewerMemoryTest(unittest.TestCase):
                 self.assertNotIn("expected digits", result.stderr)
 
     def test_both_bad_values_are_named_in_one_run(self):
-        result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": "1T",
-                                                    "HUNK_REVIEW_RESTART_WINDOW_SECONDS": "soon"})
+        result = run_bash(
+            "viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": "1T", "HUNK_REVIEW_RESTART_WINDOW_SECONDS": "soon"}
+        )
         self.assertEqual(result.returncode, 1)
         self.assertIn("HUNK_REVIEW_MEMORY_MAX=1T", result.stderr)
         self.assertIn("HUNK_REVIEW_RESTART_WINDOW_SECONDS=soon", result.stderr)
 
     def test_restart_window_of_18_digits_with_leading_zeros_is_accepted(self):
-        result = run_bash("viewer_memory_checked && echo $viewer_restart_window_seconds",
-                          {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": "00" + "9" * 18})
+        result = run_bash(
+            "viewer_memory_checked && echo $viewer_restart_window_seconds",
+            {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": "00" + "9" * 18},
+        )
         self.assertEqual(result.stdout.strip(), "9" * 18, result.stderr)
 
     def test_leading_zero_restart_window_is_read_as_decimal(self):
-        result = run_bash("viewer_memory_checked && echo $((viewer_restart_window_seconds + 1))",
-                          {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": "09"})
+        result = run_bash(
+            "viewer_memory_checked && echo $((viewer_restart_window_seconds + 1))",
+            {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": "09"},
+        )
         self.assertEqual(result.stdout.strip(), "10", result.stderr)
 
     def prefix_with(self, with_bus, env_extra=None, uname="Linux", commands=("systemd-run", "systemctl")):
@@ -192,7 +207,8 @@ class ViewerMemoryTest(unittest.TestCase):
                 bash_result = self.prefix_with(**options)
                 bash_available = bash_result.stdout.split() != ["0"]
                 python_available = self.python_cap_available(
-                    options.get("uname", "Linux"), options.get("commands", both), options.get("env_extra"))
+                    options.get("uname", "Linux"), options.get("commands", both), options.get("env_extra")
+                )
                 self.assertEqual(python_available, bash_available, f"{label}: {bash_result.stderr}")
 
     def test_only_bash_cap_check_needs_systemctl(self):
@@ -207,17 +223,29 @@ class ViewerMemoryTest(unittest.TestCase):
         """cap_available() with the platform, PATH commands and runtime dir that prefix_with set up."""
         runtime_dir = (env_extra or {}).get("XDG_RUNTIME_DIR", str(self.tmp / "runtime"))
         platform = "linux" if uname == "Linux" else "darwin"
-        with mock.patch.object(memory_cap_scope.sys, "platform", platform), \
-                mock.patch.object(memory_cap_scope.shutil, "which",
-                                  lambda name: f"/stub/{name}" if name in commands else None), \
-                mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime_dir}):
+        with (
+            mock.patch.object(memory_cap_scope.sys, "platform", platform),
+            mock.patch.object(
+                memory_cap_scope.shutil, "which", lambda name: f"/stub/{name}" if name in commands else None
+            ),
+            mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime_dir}),
+        ):
             return memory_cap_scope.cap_available()
 
     def test_prefix_is_the_systemd_run_scope_with_a_bus(self):
         result = self.prefix_with(with_bus=True, env_extra={"HUNK_REVIEW_MEMORY_MAX": "512M"})
         words = result.stdout.split("\n")[1:-1]
-        expected = ["systemd-run", "--user", "--scope", "--quiet", "--unit=lane-unit",
-                    "-p", "MemoryMax=512M", "-p", "MemorySwapMax=0"]
+        expected = [
+            "systemd-run",
+            "--user",
+            "--scope",
+            "--quiet",
+            "--unit=lane-unit",
+            "-p",
+            "MemoryMax=512M",
+            "-p",
+            "MemorySwapMax=0",
+        ]
         self.assertEqual(words, expected, result.stderr)
 
     def scope_read(self, result_text):
@@ -225,14 +253,19 @@ class ViewerMemoryTest(unittest.TestCase):
         result_file.write_text((result_text or "") + "\n")
         log_file = self.tmp / "systemctl.log"
         # reset-failed deletes the result file, as a real reset clears the scope: a show after it reads nothing.
-        show_command = (f'[ -f "{result_file}" ] && cat "{result_file}"' if result_text is not None
-                        else "echo show failed >&2; exit 1")
-        write_stub(self.stubs / "systemctl",
-                   f'case "$*" in\n'
-                   f'  "--user show lane-unit.scope -p Result --value") {show_command} ;;\n'
-                   f'  "--user reset-failed lane-unit.scope") echo "$*" >> "{log_file}"; '
-                   f'rm "{result_file}"; echo reset noise >&2 ;;\n'
-                   f'  *) echo "unexpected systemctl call: $*" >&2; exit 64 ;;\nesac\n')
+        show_command = (
+            f'[ -f "{result_file}" ] && cat "{result_file}"'
+            if result_text is not None
+            else "echo show failed >&2; exit 1"
+        )
+        write_stub(
+            self.stubs / "systemctl",
+            f'case "$*" in\n'
+            f'  "--user show lane-unit.scope -p Result --value") {show_command} ;;\n'
+            f'  "--user reset-failed lane-unit.scope") echo "$*" >> "{log_file}"; '
+            f'rm "{result_file}"; echo reset noise >&2 ;;\n'
+            f'  *) echo "unexpected systemctl call: $*" >&2; exit 64 ;;\nesac\n',
+        )
         run = run_bash("viewer_scope_was_oom_killed lane-unit", path_prefix=str(self.stubs))
         log = log_file.read_text() if log_file.exists() else ""
         return run, log

@@ -28,8 +28,9 @@ def removed_counts(added, current_added, fix_added=None):
 def gutted_after(old_texts, new_texts, current_texts):
     """(removed by file, whether gutted) for changes from old_texts to new_texts, once the tree holds current_texts."""
     added = {path: change_removal.added_lines(old_texts.get(path, ""), text) for path, text in new_texts.items()}
-    current_added = {path: change_removal.added_lines(old_texts.get(path, ""), text)
-                     for path, text in current_texts.items()}
+    current_added = {
+        path: change_removal.added_lines(old_texts.get(path, ""), text) for path, text in current_texts.items()
+    }
     removed = removed_counts(added, current_added)
     return removed, change_removal.is_gutted(added, removed)
 
@@ -407,11 +408,17 @@ class RemovalBlockerTest(unittest.TestCase):
         self.assertNotIn("again with edits", change_removal.removal_blocker(added, removed, 0))
 
     def test_the_blocker_names_the_counts_and_the_files_that_lost_the_most(self):
-        added = {"a.py": Counter({f"a{n}": 1 for n in range(10)}), "b.py": Counter({f"b{n}": 1 for n in range(4)}),
-                 "c.py": Counter({"c0": 1, "c1": 1})}
+        added = {
+            "a.py": Counter({f"a{n}": 1 for n in range(10)}),
+            "b.py": Counter({f"b{n}": 1 for n in range(4)}),
+            "c.py": Counter({"c0": 1, "c1": 1}),
+        }
         removed = {"a.py": 6, "b.py": 3, "c.py": 1}
 
         blocker = change_removal.removal_blocker(added, removed)
 
-        self.assertEqual("the fix passes removed 10 of the 16 source lines the change under review adds; "
-                         "most lost in a.py (6), b.py (3), c.py (1)", blocker)
+        self.assertEqual(
+            "the fix passes removed 10 of the 16 source lines the change under review adds; "
+            "most lost in a.py (6), b.py (3), c.py (1)",
+            blocker,
+        )

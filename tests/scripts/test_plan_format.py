@@ -55,9 +55,10 @@ class PlanFormatPathCharsTest(unittest.TestCase):
 class SectionShapeTest(unittest.TestCase):
     def test_template_items_carry_phase_text_checked_state_and_line(self):
         items = parse(TEMPLATE)
-        self.assertEqual([(i["phase"], i["text"], i["checked"], i["line"]) for i in items],
-                         [("1", "open the page", False, 7), ("1", "ticked item", True, 8),
-                          ("2", "read the contract", False, 14)])
+        self.assertEqual(
+            [(i["phase"], i["text"], i["checked"], i["line"]) for i in items],
+            [("1", "open the page", False, 7), ("1", "ticked item", True, 8), ("2", "read the contract", False, 14)],
+        )
 
     def test_heading_qualifier_is_returned_with_each_item(self):
         items = parse(TEMPLATE)
@@ -65,33 +66,47 @@ class SectionShapeTest(unittest.TestCase):
         self.assertIn("human-only", items[2]["heading"])
 
     def test_an_unmarked_item_is_run_by_an_agent_and_agent_verified_marks_in_any_case_do_not_make_it_human_only(self):
-        text = ("## Queue\n\n#### Manual Verification (agent-driven):\n\n- [ ] look at it\n"
-                "- [x] ran the suite (agent-verified: exit 0)\n- [ ] wrapped\n  agent-verified on the second line\n"
-                "- [ ] Agent-Verified in other case\n- [ ] **Agent-verified**: ran it\n- [ ] Agent-verified. Ran it.\n")
+        text = (
+            "## Queue\n\n#### Manual Verification (agent-driven):\n\n- [ ] look at it\n"
+            "- [x] ran the suite (agent-verified: exit 0)\n- [ ] wrapped\n  agent-verified on the second line\n"
+            "- [ ] Agent-Verified in other case\n- [ ] **Agent-verified**: ran it\n- [ ] Agent-verified. Ran it.\n"
+        )
         self.assertEqual([i["humanOnly"] for i in parse(text)], [False, False, False, False, False, False])
 
     def test_an_item_is_verified_when_checked_or_when_an_agent_item_is_marked_agent_verified(self):
-        text = ("## Queue\n\n#### Manual Verification:\n\n- [ ] not run\n- [x] ticked\n- [ ] Agent-Verified: ran it\n"
-                "- [ ] wrapped\n  agent-verified on the second line\n- [x] human-only but ticked\n")
+        text = (
+            "## Queue\n\n#### Manual Verification:\n\n- [ ] not run\n- [x] ticked\n- [ ] Agent-Verified: ran it\n"
+            "- [ ] wrapped\n  agent-verified on the second line\n- [x] human-only but ticked\n"
+        )
         self.assertEqual([i["verified"] for i in parse(text)], [False, True, True, True, True])
 
     def test_human_only_in_the_heading_or_the_item_text_in_any_case_makes_the_item_human_only(self):
-        text = ("## Queue\n\n#### Manual Verification (human-only, Brandon):\n\n- [ ] read it\n"
-                "- [ ] **Agent-verified**: but heading says otherwise\n\n"
-                "## Sort\n\n#### Manual Verification:\n\n- [ ] run it\n- [ ] Human-Only: judge the layout\n"
-                "- [ ] wrapped\n  (human-only) on the second line\n")
+        text = (
+            "## Queue\n\n#### Manual Verification (human-only, Brandon):\n\n- [ ] read it\n"
+            "- [ ] **Agent-verified**: but heading says otherwise\n\n"
+            "## Sort\n\n#### Manual Verification:\n\n- [ ] run it\n- [ ] Human-Only: judge the layout\n"
+            "- [ ] wrapped\n  (human-only) on the second line\n"
+        )
         self.assertEqual([i["humanOnly"] for i in parse(text)], [True, True, False, True, True])
 
     def test_plain_bullets_numbered_steps_and_indented_lines_fold_into_items(self):
-        text = ("## Phase 3: x\n\n#### Manual Verification (agent-driven on each machine):\n\n"
-                "In a temp root:\n\n"
-                "1. Pipe a row.\n2. Run `ledger load`.\n"
-                "- These two numbers are equal:\n  - `ledger yield`\n  - `ledger query`\n"
-                "- [ ] wrapped\n  second line\n\nExpected: one row.\n")
+        text = (
+            "## Phase 3: x\n\n#### Manual Verification (agent-driven on each machine):\n\n"
+            "In a temp root:\n\n"
+            "1. Pipe a row.\n2. Run `ledger load`.\n"
+            "- These two numbers are equal:\n  - `ledger yield`\n  - `ledger query`\n"
+            "- [ ] wrapped\n  second line\n\nExpected: one row.\n"
+        )
         items = parse(text)
-        self.assertEqual([i["text"] for i in items],
-                         ["Pipe a row.", "Run `ledger load`.",
-                          "These two numbers are equal: - `ledger yield` - `ledger query`", "wrapped second line"])
+        self.assertEqual(
+            [i["text"] for i in items],
+            [
+                "Pipe a row.",
+                "Run `ledger load`.",
+                "These two numbers are equal: - `ledger yield` - `ledger query`",
+                "wrapped second line",
+            ],
+        )
         self.assertTrue(all(not i["checked"] for i in items))
 
     def test_not_applicable_lines_are_accepted_and_yield_no_item(self):
@@ -116,8 +131,10 @@ class SectionShapeTest(unittest.TestCase):
     def test_a_level_3_section_parses_with_its_phase(self):
         text = "## Phase 1: x\n\n### Manual Verification (human-only):\n\n- [ ] look at it\n- [x] done one\n"
         items = parse(text)
-        self.assertEqual([(i["phase"], i["text"], i["checked"], i["humanOnly"]) for i in items],
-                         [("1", "look at it", False, True), ("1", "done one", True, True)])
+        self.assertEqual(
+            [(i["phase"], i["text"], i["checked"], i["humanOnly"]) for i in items],
+            [("1", "look at it", False, True), ("1", "done one", True, True)],
+        )
 
     def test_a_level_3_section_under_a_level_3_phase_heading_keeps_the_phase(self):
         self.assertEqual(["2"], [i["phase"] for i in parse("### Phase 2: x\n\n### Manual Verification\n\n- [ ] a\n")])
@@ -127,8 +144,10 @@ class SectionShapeTest(unittest.TestCase):
             with self.subTest(stopper=stopper):
                 text = f"### Manual Verification:\n\n- [ ] one\n\n{stopper}\n\n- [ ] not an item\n"
                 self.assertEqual(["one"], [i["text"] for i in parse(text)])
-        text = ("### Manual Verification:\n\n- [ ] one\n\n#### Notes\n\nplain prose\n\n"
-                "## Phase 2: y\n\n#### Manual Verification:\n\n- [ ] two\n")
+        text = (
+            "### Manual Verification:\n\n- [ ] one\n\n#### Notes\n\nplain prose\n\n"
+            "## Phase 2: y\n\n#### Manual Verification:\n\n- [ ] two\n"
+        )
         self.assertEqual([("one", None), ("two", "2")], [(i["text"], i["phase"]) for i in parse(text)])
 
     def test_a_list_item_under_a_deeper_sub_heading_inside_a_section_fails_with_its_line(self):
@@ -139,8 +158,10 @@ class SectionShapeTest(unittest.TestCase):
         self.assertIn("Automated Verification", str(caught.exception))
 
     def test_a_nested_manual_section_does_not_deepen_the_open_section_so_a_later_sub_heading_item_fails(self):
-        text = ("### Manual Verification\n\n- [ ] a\n\n#### Manual Verification (human-only)\n\n- [ ] b\n\n"
-                "#### Notes\n\n- [ ] c\n")
+        text = (
+            "### Manual Verification\n\n- [ ] a\n\n#### Manual Verification (human-only)\n\n- [ ] b\n\n"
+            "#### Notes\n\n- [ ] c\n"
+        )
         with self.assertRaises(plan_format.PlanFormatError) as caught:
             parse(text)
         self.assertTrue(str(caught.exception).startswith("plan.md:11:"), str(caught.exception))
@@ -213,8 +234,15 @@ class PhaseSectionsTest(unittest.TestCase):
         self.assertEqual([(self.ONE, 0, 1), (self.TWO, 1, 3)], [(i, s["start"], s["end"]) for i, s in spans])
 
     def test_a_section_stays_open_across_its_own_level_success_groups_and_ends_at_the_next_other_heading(self):
-        spans, _ = self.spans(f"### Phase {self.ONE}: a", "### Automated Verification", "x", "### Manual Verification",
-                              "y", "### Notes", "z")
+        spans, _ = self.spans(
+            f"### Phase {self.ONE}: a",
+            "### Automated Verification",
+            "x",
+            "### Manual Verification",
+            "y",
+            "### Notes",
+            "z",
+        )
         self.assertEqual([(self.ONE, 0, 5)], [(i, s["start"], s["end"]) for i, s in spans])
 
     def test_a_heading_inside_a_fenced_block_starts_no_section(self):
@@ -241,13 +269,16 @@ class PhaseSectionsTest(unittest.TestCase):
         self.assertEqual([], plan["failures"])
 
     def test_phase_status_line_formats_a_real_plan_can_use(self):
-        lines = ["## Phase Status", "",
-                 "- [ ] Phase 6C2: Deep id (risk: low).",
-                 "- [X] Phase 7 — capital X and em dash (risk: high)",
-                 "- [ ] Phase 8. Period after number (risk: Low)",
-                 "-  [ ]  Phase  9:  Extra spaces (risk: low)",
-                 "* [ ] Phase 10 – En dash and star bullet",
-                 "- [ ] Phase 11: No risk tag"]
+        lines = [
+            "## Phase Status",
+            "",
+            "- [ ] Phase 6C2: Deep id (risk: low).",
+            "- [X] Phase 7 — capital X and em dash (risk: high)",
+            "- [ ] Phase 8. Period after number (risk: Low)",
+            "-  [ ]  Phase  9:  Extra spaces (risk: low)",
+            "* [ ] Phase 10 – En dash and star bullet",
+            "- [ ] Phase 11: No risk tag",
+        ]
         entries = plan_format.parse_plan_with_closing_phases(lines)["entries"]
         self.assertEqual(["6C2", "7", "8", "9", "10", "11"], [e["number"] for e in entries])
         self.assertEqual(["low", "high", "low", "low", "high", "high"], [e["risk"] for e in entries])
@@ -264,31 +295,53 @@ class PhaseSectionsTest(unittest.TestCase):
 
     def test_parse_plan_fails_a_status_entry_with_no_section_closing_phases_included(self):
         lines = ["## Phase Status", f"- [ ] Phase {self.ONE}: build", f"- [ ] Phase {self.TWO}: Recap", ""]
+
         def closing(title):
             return "/close-branch" if title.startswith("Recap") else None
+
         plan = plan_format.parse_plan(lines, closing)
-        self.assertEqual([(1, "missing-section"), (2, "missing-section")],
-                         [(f["line"] - 1, f["kind"]) for f in plan["failures"]])
+        self.assertEqual(
+            [(1, "missing-section"), (2, "missing-section")], [(f["line"] - 1, f["kind"]) for f in plan["failures"]]
+        )
         self.assertEqual([None, "/close-branch"], [e["closing"] for e in plan["entries"]])
 
     def test_parse_plan_fails_a_section_the_status_list_does_not_name(self):
-        lines = ["## Phase Status", f"- [ ] Phase {self.ONE}: build", f"## Phase {self.ONE}: build",
-                 f"## Phase {self.TWO}: extra"]
+        lines = [
+            "## Phase Status",
+            f"- [ ] Phase {self.ONE}: build",
+            f"## Phase {self.ONE}: build",
+            f"## Phase {self.TWO}: extra",
+        ]
         plan = plan_format.parse_plan(lines)
         self.assertEqual(["section-without-status"], [f["kind"] for f in plan["failures"]])
         self.assertEqual(4, plan["failures"][0]["line"])
 
 
-REAL_MOVED_LINE = ("- [-] Phase 11: Work Mac runs (risk: high) — moved to LED-16 "
-                   "(`docs/tickets/LED-16-work-mac-rollout.md`), per agent-ledger-1d 2026-10-20; see Plan Deviations")
-REAL_DEVIATION = ("- 2026-10-20: Phase 11 (work Mac runs) moves to a new ticket, LED-16. Ruled by agent-ledger-1d, "
-                  "delegated by Brandon 2026-10-20. Brandon's words, 2026-10-20: \"do i NEED to do all this now\"")
+REAL_MOVED_LINE = (
+    "- [-] Phase 11: Work Mac runs (risk: high) — moved to LED-16 "
+    "(`docs/tickets/LED-16-work-mac-rollout.md`), per agent-ledger-1d 2026-10-20; see Plan Deviations"
+)
+REAL_DEVIATION = (
+    "- 2026-10-20: Phase 11 (work Mac runs) moves to a new ticket, LED-16. Ruled by agent-ledger-1d, "
+    'delegated by Brandon 2026-10-20. Brandon\'s words, 2026-10-20: "do i NEED to do all this now"'
+)
 
 
 class MovedPhaseTest(unittest.TestCase):
     def plan(self, status_line=REAL_MOVED_LINE, deviations=("## Plan Deviations", "", REAL_DEVIATION)):
-        lines = ["## Phase Status", "", "- [x] Phase 10: Runs (risk: low)", status_line, "",
-                 "## Phase 10: Runs", "text", "", "## Phase 11: Work Mac runs — moved to LED-16", "handed off", ""]
+        lines = [
+            "## Phase Status",
+            "",
+            "- [x] Phase 10: Runs (risk: low)",
+            status_line,
+            "",
+            "## Phase 10: Runs",
+            "text",
+            "",
+            "## Phase 11: Work Mac runs — moved to LED-16",
+            "handed off",
+            "",
+        ]
         return plan_format.parse_plan(lines + list(deviations))
 
     def kinds(self, plan):
@@ -319,30 +372,55 @@ class MovedPhaseTest(unittest.TestCase):
         self.assertEqual(["moved-without-deviation"], self.kinds(plan))
         self.assertEqual(4, plan["failures"][0]["line"])
         detail = plan["failures"][0]["detail"]
-        self.assertIn("the sign-off for the move in Plan Deviations (who and when), and name Phase 11 and LED-16 in "
-                      "the same line.", detail)
+        self.assertIn(
+            "the sign-off for the move in Plan Deviations (who and when), and name Phase 11 and LED-16 in "
+            "the same line.",
+            detail,
+        )
         self.assertNotIn("user's", detail)
 
     def test_a_moved_phase_may_have_no_section_of_its_own(self):
-        lines = ["## Phase Status", "", "- [x] Phase 10: Runs (risk: low)", REAL_MOVED_LINE, "",
-                 "## Phase 10: Runs", "text", "", "## Plan Deviations", "", REAL_DEVIATION]
+        lines = [
+            "## Phase Status",
+            "",
+            "- [x] Phase 10: Runs (risk: low)",
+            REAL_MOVED_LINE,
+            "",
+            "## Phase 10: Runs",
+            "text",
+            "",
+            "## Plan Deviations",
+            "",
+            REAL_DEVIATION,
+        ]
         plan = plan_format.parse_plan(lines)
         self.assertNotIn("11", plan["sections"])
         self.assertEqual([], plan["failures"])
 
     def test_an_open_phase_with_no_section_still_fails(self):
-        lines = ["## Phase Status", "", "- [ ] Phase 10: Runs (risk: low)", "- [ ] Phase 11: Mac runs", "",
-                 "## Phase 10: Runs", "text"]
+        lines = [
+            "## Phase Status",
+            "",
+            "- [ ] Phase 10: Runs (risk: low)",
+            "- [ ] Phase 11: Mac runs",
+            "",
+            "## Phase 10: Runs",
+            "text",
+        ]
         plan = plan_format.parse_plan(lines)
         self.assertEqual(["missing-section"], self.kinds(plan))
 
     def test_an_entry_that_does_not_name_the_phase_and_the_moved_to_key_in_one_line_does_not_record_the_move(self):
-        tick_entry = ("- 2026-10-21 (Phase 11): marked done with `tick`, outside the coder, review and verification "
-                     "steps of /code.")
+        tick_entry = (
+            "- 2026-10-21 (Phase 11): marked done with `tick`, outside the coder, review and verification "
+            "steps of /code."
+        )
         cases = [
             ("a tick entry that names the phase", [tick_entry]),
-            ("phase and key on two lines", ["- 2026-10-20: Phase 11 is deferred.",
-                                            "- 2026-10-20: the rollout goes to LED-16."]),
+            (
+                "phase and key on two lines",
+                ["- 2026-10-20: Phase 11 is deferred.", "- 2026-10-20: the rollout goes to LED-16."],
+            ),
             ("a longer key", ["- 2026-10-20: Phase 11 moves to LED-160."]),
             ("another key", ["- 2026-10-20: Phase 11 moves to LED-17."]),
             ("a key with a prefix", ["- 2026-10-20: Phase 11 moves to XLED-16."]),
@@ -354,29 +432,49 @@ class MovedPhaseTest(unittest.TestCase):
                 self.assertIn("LED-16", plan["failures"][0]["detail"])
 
     def test_a_phase_id_that_starts_with_p_is_named_by_the_id_or_by_phase_and_the_id(self):
-        lines = ["## Phase Status", "", "- [x] Phase P3: Runs", "- [-] Phase P4: Mac runs — moved to LED-16", "",
-                 "## Phase P3: Runs", "text", "", "## Plan Deviations", ""]
-        for entry, expected in (("- 2026-10-20: P4 moves to LED-16.", []),
-                                ("- 2026-10-20: Phase P4 moves to LED-16.", []),
-                                ("- 2026-10-20: Phase 4 moves to LED-16.", ["moved-without-deviation"]),
-                                ("- 2026-10-20: PP4 moves to LED-16.", ["moved-without-deviation"]),
-                                ("- 2026-10-20: P40 moves to LED-16.", ["moved-without-deviation"]),
-                                ("- 2026-10-20: P3 moves to LED-16.", ["moved-without-deviation"])):
+        lines = [
+            "## Phase Status",
+            "",
+            "- [x] Phase P3: Runs",
+            "- [-] Phase P4: Mac runs — moved to LED-16",
+            "",
+            "## Phase P3: Runs",
+            "text",
+            "",
+            "## Plan Deviations",
+            "",
+        ]
+        for entry, expected in (
+            ("- 2026-10-20: P4 moves to LED-16.", []),
+            ("- 2026-10-20: Phase P4 moves to LED-16.", []),
+            ("- 2026-10-20: Phase 4 moves to LED-16.", ["moved-without-deviation"]),
+            ("- 2026-10-20: PP4 moves to LED-16.", ["moved-without-deviation"]),
+            ("- 2026-10-20: P40 moves to LED-16.", ["moved-without-deviation"]),
+            ("- 2026-10-20: P3 moves to LED-16.", ["moved-without-deviation"]),
+        ):
             with self.subTest(entry=entry):
                 plan = plan_format.parse_plan([*lines, entry])
                 self.assertEqual(expected, self.kinds(plan))
 
     def test_an_entry_that_names_another_phase_does_not_count(self):
-        for entry in ("- 2026-10-20: Phase 1 moves to LED-16.", "- 2026-10-20: Phase 110 moves to LED-16.",
-                      "- 2026-10-20: Phase 11.2 moves to LED-16.", "- 2026-10-20: TOP11 moves to LED-16."):
+        for entry in (
+            "- 2026-10-20: Phase 1 moves to LED-16.",
+            "- 2026-10-20: Phase 110 moves to LED-16.",
+            "- 2026-10-20: Phase 11.2 moves to LED-16.",
+            "- 2026-10-20: TOP11 moves to LED-16.",
+        ):
             with self.subTest(entry=entry):
                 plan = self.plan(deviations=("## Plan Deviations", "", entry))
                 self.assertEqual(["moved-without-deviation"], self.kinds(plan))
 
     def test_an_entry_names_the_phase_as_phase_or_p_in_a_bullet_or_a_numbered_item(self):
-        for entry in ("1. **Phase 11 moved to LED-16** (2026-10-20).", "- P11 moved to LED-16.",
-                      "- **2026-10-20, Phase 11 (work Mac runs).** Moved to LED-16.",
-                      "- 2026-10-20: moved Phase 11 to LED-16.", "- P11, moved to LED-16."):
+        for entry in (
+            "1. **Phase 11 moved to LED-16** (2026-10-20).",
+            "- P11 moved to LED-16.",
+            "- **2026-10-20, Phase 11 (work Mac runs).** Moved to LED-16.",
+            "- 2026-10-20: moved Phase 11 to LED-16.",
+            "- P11, moved to LED-16.",
+        ):
             with self.subTest(entry=entry):
                 plan = self.plan(deviations=("## Plan Deviations", "", entry))
                 self.assertEqual([], plan["failures"])
@@ -393,22 +491,47 @@ class MovedPhaseTest(unittest.TestCase):
                 self.assertEqual(["moved-without-deviation"], self.kinds(self.plan(deviations=deviations)))
 
     def test_moved_phases_lists_only_the_dash_marked_entries_of_a_plan_text(self):
-        text = "\n".join(["## Phase Status", "- [ ] Phase 1: a", REAL_MOVED_LINE, "- [x] Phase 2: b", "",
-                          "## Plan Deviations", REAL_DEVIATION])
+        text = "\n".join(
+            [
+                "## Phase Status",
+                "- [ ] Phase 1: a",
+                REAL_MOVED_LINE,
+                "- [x] Phase 2: b",
+                "",
+                "## Plan Deviations",
+                REAL_DEVIATION,
+            ]
+        )
         self.assertEqual([("11", "LED-16")], [(e["number"], e["movedTo"]) for e in plan_format.moved_phases(text)])
         self.assertEqual([], plan_format.moved_phases("no phase status here"))
 
     def test_moved_phases_raises_with_the_name_and_line_for_a_moved_line_with_no_key(self):
-        text = "\n".join(["## Phase Status", "- [ ] Phase 1: a", "- [-] Phase 2: b — deferred", "",
-                          "## Plan Deviations", "- Phase 2 deferred."])
+        text = "\n".join(
+            [
+                "## Phase Status",
+                "- [ ] Phase 1: a",
+                "- [-] Phase 2: b — deferred",
+                "",
+                "## Plan Deviations",
+                "- Phase 2 deferred.",
+            ]
+        )
         with self.assertRaises(plan_format.PlanFormatError) as caught:
             plan_format.moved_phases(text, "spec.md")
         self.assertTrue(str(caught.exception).startswith("spec.md:3:"), str(caught.exception))
         self.assertIn("moved to <KEY>", str(caught.exception))
 
     def test_moved_phases_raises_with_the_name_and_line_for_a_moved_line_no_deviation_records(self):
-        text = "\n".join(["## Phase Status", "- [ ] Phase 1: a", "- [-] Phase 2: b — moved to LED-16", "",
-                          "## Plan Deviations", "- 2026-10-21 (Phase 2): marked done with `tick`."])
+        text = "\n".join(
+            [
+                "## Phase Status",
+                "- [ ] Phase 1: a",
+                "- [-] Phase 2: b — moved to LED-16",
+                "",
+                "## Plan Deviations",
+                "- 2026-10-21 (Phase 2): marked done with `tick`.",
+            ]
+        )
         with self.assertRaises(plan_format.PlanFormatError) as caught:
             plan_format.moved_phases(text, "spec.md")
         self.assertTrue(str(caught.exception).startswith("spec.md:3:"), str(caught.exception))
@@ -416,18 +539,28 @@ class MovedPhaseTest(unittest.TestCase):
 
     def test_open_and_done_lines_are_unmoved(self):
         entries, failures = plan_format.phase_status_entries(
-            ["## Phase Status", "- [ ] Phase 1: a", "- [x] Phase 2: b", "- [X] Phase 3: c",
-             "- [-] Phase 4: d — moved to LED-16"], lambda title: None)
+            [
+                "## Phase Status",
+                "- [ ] Phase 1: a",
+                "- [x] Phase 2: b",
+                "- [X] Phase 3: c",
+                "- [-] Phase 4: d — moved to LED-16",
+            ],
+            lambda title: None,
+        )
         self.assertEqual([], failures)
-        self.assertEqual([(False, False), (False, True), (False, True), (True, False)],
-                         [(e["moved"], e["done"]) for e in entries[:4]])
+        self.assertEqual(
+            [(False, False), (False, True), (False, True), (True, False)],
+            [(e["moved"], e["done"]) for e in entries[:4]],
+        )
         self.assertEqual([True, False, False, False], [e["open"] for e in entries])
 
 
 CRITERION_TEXT = "The cache reuses the stored value"
 CRITERIA_WITH_TICKET_NOT_CARRIED = "# Acceptance Criteria\n\n- **AC1** — The cache may reuse a stored value\n"
-SPEC_WITH_RULING = (f'# Plan\n\n## Plan Deviations\n\n- 2026-11-10: Ticket #1 "{CRITERION_TEXT}" reworded. '
-                    "The session ruled it.\n")
+SPEC_WITH_RULING = (
+    f'# Plan\n\n## Plan Deviations\n\n- 2026-11-10: Ticket #1 "{CRITERION_TEXT}" reworded. The session ruled it.\n'
+)
 
 
 class CriteriaOwnerTest(unittest.TestCase):
@@ -460,9 +593,14 @@ class CriteriaOwnerTest(unittest.TestCase):
             "hitl": (issue.format(n=1, labels=" labels: hitl, method"), plan_format.CRITERIA_OWNER_USER),
             "no hitl": (issue.format(n=1, labels=" labels: chore"), plan_format.CRITERIA_OWNER_SESSION),
             "no labels": (issue.format(n=1, labels=""), plan_format.CRITERIA_OWNER_SESSION),
-            "one hitl among several": (issue.format(n=1, labels=" labels: chore") + "\n"
-                                       + issue.format(n=2, labels=" labels: hitl") + "\n"
-                                       + issue.format(n=3, labels=""), plan_format.CRITERIA_OWNER_USER),
+            "one hitl among several": (
+                issue.format(n=1, labels=" labels: chore")
+                + "\n"
+                + issue.format(n=2, labels=" labels: hitl")
+                + "\n"
+                + issue.format(n=3, labels=""),
+                plan_format.CRITERIA_OWNER_USER,
+            ),
         }
         for name, (source_lines, expected) in cases.items():
             with self.subTest(name):
@@ -552,37 +690,53 @@ class CriteriaOwnerTest(unittest.TestCase):
 
     def test_a_session_owned_reworded_criterion_with_a_ruling_line_passes_drift(self):
         failures = plan_format.ac_drift_failures(
-            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n", CRITERIA_WITH_TICKET_NOT_CARRIED, SPEC_WITH_RULING,
-            owner=plan_format.CRITERIA_OWNER_SESSION)
+            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n",
+            CRITERIA_WITH_TICKET_NOT_CARRIED,
+            SPEC_WITH_RULING,
+            owner=plan_format.CRITERIA_OWNER_SESSION,
+        )
 
         self.assertEqual(failures, [])
 
     def test_a_ruling_line_naming_the_criterion_one_way_passes_drift(self):
         by_ticket_number = "# Plan\n\n## Plan Deviations\n\n- 2026-11-10: Ticket #1 reworded. The session ruled it.\n"
         by_quoted_text = (
-            f'# Plan\n\n## Plan Deviations\n\n- 2026-11-10: "{CRITERION_TEXT}" reworded. The session ruled it.\n')
+            f'# Plan\n\n## Plan Deviations\n\n- 2026-11-10: "{CRITERION_TEXT}" reworded. The session ruled it.\n'
+        )
         for label, spec in (("ticket number", by_ticket_number), ("quoted text", by_quoted_text)):
             with self.subTest(label):
                 failures = plan_format.ac_drift_failures(
-                    f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n", CRITERIA_WITH_TICKET_NOT_CARRIED, spec,
-                    owner=plan_format.CRITERIA_OWNER_SESSION)
+                    f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n",
+                    CRITERIA_WITH_TICKET_NOT_CARRIED,
+                    spec,
+                    owner=plan_format.CRITERIA_OWNER_SESSION,
+                )
 
                 self.assertEqual(failures, [])
 
     def test_the_same_ruling_line_on_a_user_owned_ticket_still_fails(self):
         failures = plan_format.ac_drift_failures(
-            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n", CRITERIA_WITH_TICKET_NOT_CARRIED, SPEC_WITH_RULING,
-            owner=plan_format.CRITERIA_OWNER_USER)
+            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n",
+            CRITERIA_WITH_TICKET_NOT_CARRIED,
+            SPEC_WITH_RULING,
+            owner=plan_format.CRITERIA_OWNER_USER,
+        )
 
         self.assertEqual(len(failures), 1)
-        self.assertIn("no AC in the criteria file carries this wording and no sign-off names it. Copy it verbatim "
-                      "into one AC, or record the user's sign-off (who and when) naming it", failures[0])
+        self.assertIn(
+            "no AC in the criteria file carries this wording and no sign-off names it. Copy it verbatim "
+            "into one AC, or record the user's sign-off (who and when) naming it",
+            failures[0],
+        )
         self.assertNotIn("ruling", failures[0])
 
     def test_a_session_owned_reworded_criterion_without_a_ruling_asks_for_the_sessions_ruling(self):
         failures = plan_format.ac_drift_failures(
-            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n", CRITERIA_WITH_TICKET_NOT_CARRIED, "# Plan\n",
-            owner=plan_format.CRITERIA_OWNER_SESSION)
+            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n",
+            CRITERIA_WITH_TICKET_NOT_CARRIED,
+            "# Plan\n",
+            owner=plan_format.CRITERIA_OWNER_SESSION,
+        )
 
         self.assertEqual(len(failures), 1)
         self.assertIn("add a line under `## Plan Deviations` that holds `ruling` and names `Ticket #1`", failures[0])
@@ -591,16 +745,22 @@ class CriteriaOwnerTest(unittest.TestCase):
     def test_a_sign_off_line_naming_the_criterion_still_passes_on_a_session_owned_ticket(self):
         spec = f'# Plan\n\n## Plan Deviations\n\n- 2026-11-10: Ticket #1 "{CRITERION_TEXT}" reworded; sign-off by x.\n'
         failures = plan_format.ac_drift_failures(
-            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n", CRITERIA_WITH_TICKET_NOT_CARRIED, spec,
-            owner=plan_format.CRITERIA_OWNER_SESSION)
+            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n",
+            CRITERIA_WITH_TICKET_NOT_CARRIED,
+            spec,
+            owner=plan_format.CRITERIA_OWNER_SESSION,
+        )
 
         self.assertEqual(failures, [])
 
     def test_a_ruled_line_that_names_no_criterion_does_not_clear_session_owned_drift(self):
         spec = "# Plan\n\n## Plan Deviations\n\n- 2026-11-10: Something else was ruled on.\n"
         failures = plan_format.ac_drift_failures(
-            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n", CRITERIA_WITH_TICKET_NOT_CARRIED, spec,
-            owner=plan_format.CRITERIA_OWNER_SESSION)
+            f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n",
+            CRITERIA_WITH_TICKET_NOT_CARRIED,
+            spec,
+            owner=plan_format.CRITERIA_OWNER_SESSION,
+        )
 
         self.assertEqual(len(failures), 1)
 
@@ -613,13 +773,18 @@ class CriteriaOwnerTest(unittest.TestCase):
         self.assertEqual(plan_format.spec_ac_failures(spec), [])
 
 
-STANDING_LINE = ('Standing ruling by Pat at 2026-11-19: every criterion reword follows one rule covers: rewords')
-OWNER_LINES_LINE = ("Standing ruling by the orchestrating session at 2026-11-22: owner lines in the scripts "
-                    "CLAUDE.md need no ask covers: owner-lines")
-CRITERIA_NAMING_TICKET = ("# Acceptance Criteria\n\n- **AC1** — The cache may reuse a stored value (Ticket #1, "
-                          "reworded)\n")
-REWORD_IMPACT = ("PLAN-IMPACT:\n  assumed: AC1 as worded\n  found: the cache may reuse\n"
-                 "  changes: the wording moves\n  kind: reword\n  acceptance_criteria: AC1\n  cause: plan")
+STANDING_LINE = "Standing ruling by Pat at 2026-11-19: every criterion reword follows one rule covers: rewords"
+OWNER_LINES_LINE = (
+    "Standing ruling by the orchestrating session at 2026-11-22: owner lines in the scripts "
+    "CLAUDE.md need no ask covers: owner-lines"
+)
+CRITERIA_NAMING_TICKET = (
+    "# Acceptance Criteria\n\n- **AC1** — The cache may reuse a stored value (Ticket #1, reworded)\n"
+)
+REWORD_IMPACT = (
+    "PLAN-IMPACT:\n  assumed: AC1 as worded\n  found: the cache may reuse\n"
+    "  changes: the wording moves\n  kind: reword\n  acceptance_criteria: AC1\n  cause: plan"
+)
 
 
 class StandingRulingTest(unittest.TestCase):
@@ -634,8 +799,17 @@ class StandingRulingTest(unittest.TestCase):
 
         rulings = standing_rulings.standing_rulings(self.plan)
 
-        self.assertEqual(rulings, [{"who": "Pat", "at": "2026-11-19",
-                                    "summary": "every criterion reword follows one rule", "covers": "rewords"}])
+        self.assertEqual(
+            rulings,
+            [
+                {
+                    "who": "Pat",
+                    "at": "2026-11-19",
+                    "summary": "every criterion reword follows one rule",
+                    "covers": "rewords",
+                }
+            ],
+        )
 
     def test_a_well_formed_line_in_the_decision_log_beside_the_plan_parses(self):
         self.plan.write_text("# Plan\n")
@@ -674,10 +848,10 @@ class StandingRulingTest(unittest.TestCase):
 
     def test_a_malformed_line_raises_naming_the_file_the_line_and_the_form(self):
         malformed = {
-            "covers cuts": 'Standing ruling by Pat at 2026-11-19: x covers: cuts',
+            "covers cuts": "Standing ruling by Pat at 2026-11-19: x covers: cuts",
             "no summary": "Standing ruling by Pat at 2026-11-19 covers: rewords",
             "quoted words": 'Standing ruling by Pat at 2026-11-19: "x" covers: rewords',
-            "bad date": 'Standing ruling by Pat at yesterday: x covers: rewords',
+            "bad date": "Standing ruling by Pat at yesterday: x covers: rewords",
         }
         for label, line in malformed.items():
             with self.subTest(label):
@@ -702,8 +876,9 @@ class StandingRulingTest(unittest.TestCase):
     def test_a_criterion_no_ac_names_still_fails_with_the_ruling(self):
         ticket = f"## Acceptance Criteria\n\n- {CRITERION_TEXT}\n"
 
-        failures = plan_format.ac_drift_failures(ticket, CRITERIA_WITH_TICKET_NOT_CARRIED, "# Plan\n",
-                                                 rewords_ruled=True)
+        failures = plan_format.ac_drift_failures(
+            ticket, CRITERIA_WITH_TICKET_NOT_CARRIED, "# Plan\n", rewords_ruled=True
+        )
 
         self.assertEqual(len(failures), 1)
 
@@ -718,7 +893,7 @@ class StandingRulingTest(unittest.TestCase):
     def test_a_malformed_line_in_the_decision_log_raises_naming_that_file_and_line(self):
         self.plan.write_text(f"# Plan\n\n## Plan Deviations\n\n- {STANDING_LINE}\n")
         decisions = self.folder / "03-decisions.md"
-        decisions.write_text('# Decisions\n\nStanding ruling by Pat at yesterday: x covers: rewords\n')
+        decisions.write_text("# Decisions\n\nStanding ruling by Pat at yesterday: x covers: rewords\n")
 
         with self.assertRaises(plan_format.PlanFormatError) as raised:
             standing_rulings.standing_rulings(self.plan)
@@ -730,11 +905,15 @@ class StandingRulingTest(unittest.TestCase):
         no_id = REWORD_IMPACT.replace("AC1", "none")
         no_kind = REWORD_IMPACT.replace("  kind: reword\n", "")
         kindless = no_kind.replace("AC1", "AC2")
-        cases = {"reword": (REWORD_IMPACT, True), "cut": (cut, False), "no kind": (no_kind, False),
-                 "no id": (no_id, False),
-                 "reword and cut": (f"{REWORD_IMPACT}\n\n{cut}", False),
-                 "reword and no kind": (f"{REWORD_IMPACT}\n\n{kindless}", False),
-                 "two rewords": (f"{REWORD_IMPACT}\n\n{REWORD_IMPACT.replace('AC1', 'AC2')}", True)}
+        cases = {
+            "reword": (REWORD_IMPACT, True),
+            "cut": (cut, False),
+            "no kind": (no_kind, False),
+            "no id": (no_id, False),
+            "reword and cut": (f"{REWORD_IMPACT}\n\n{cut}", False),
+            "reword and no kind": (f"{REWORD_IMPACT}\n\n{kindless}", False),
+            "two rewords": (f"{REWORD_IMPACT}\n\n{REWORD_IMPACT.replace('AC1', 'AC2')}", True),
+        }
         for label, (text, expected) in cases.items():
             with self.subTest(label):
                 self.assertEqual(standing_rulings.impact_rewords_criterion(plan_impact.read(text)), expected)
@@ -844,7 +1023,7 @@ class AcQuotesTest(unittest.TestCase):
 
     def test_plan_ac_quotes_ticket_with_a_bad_criteria_heading_raises_an_error_naming_the_ticket(self):
         ticket_path = self.folder / "00-ticket.md"
-        ticket_path.write_text("# T\n\n## Acceptance Criterion Notes\n\n- says \"x y\"\n")
+        ticket_path.write_text('# T\n\n## Acceptance Criterion Notes\n\n- says "x y"\n')
 
         with self.assertRaises(plan_format.PlanFormatError) as raised:
             plan_format.plan_ac_quotes(self.plan)
@@ -859,8 +1038,9 @@ class RealPlansTest(unittest.TestCase):
     def plan_paths(self):
         found = set()
         for root in ("plans", "eng-specs"):
-            found.update(glob.glob(str(pathlib.Path.home() / "dev" / "*" / "docs" / root / "**" / "*.md"),
-                                   recursive=True))
+            found.update(
+                glob.glob(str(pathlib.Path.home() / "dev" / "*" / "docs" / root / "**" / "*.md"), recursive=True)
+            )
         return sorted(found)
 
     def test_every_real_plan_parses(self):
@@ -873,8 +1053,10 @@ class RealPlansTest(unittest.TestCase):
                 items = plan_format.manual_verification(pathlib.Path(path).read_text(errors="replace"), path)
                 item_count += len(items)
                 self.assertTrue(all(item["line"] > 0 and item["text"] for item in items))
-        print(f"parsed {len(paths)} of {len(paths)} real plan files, {item_count} Manual Verification items",
-              file=sys.stderr)
+        print(
+            f"parsed {len(paths)} of {len(paths)} real plan files, {item_count} Manual Verification items",
+            file=sys.stderr,
+        )
 
     def test_every_real_plan_folder_s_ac_quotes_parse(self):
         paths = sorted(glob.glob(str(pathlib.Path.home() / "dev" / "*" / "docs" / "plans" / "*" / "spec.md")))
@@ -923,7 +1105,11 @@ class RealPlansOptInTest(unittest.TestCase):
         sweep_env.update(HOME=str(self.home), **environment)
         return subprocess.run(
             [sys.executable, "-m", "unittest", "test_plan_format.RealPlansTest"],
-            cwd=pathlib.Path(__file__).parent, env=sweep_env, capture_output=True, text=True, check=False,
+            cwd=pathlib.Path(__file__).parent,
+            env=sweep_env,
+            capture_output=True,
+            text=True,
+            check=False,
         )
 
     def test_the_default_run_skips_a_broken_real_plan(self):
@@ -986,9 +1172,13 @@ class AutomatedVerificationRowsTest(unittest.TestCase):
                 self.assertEqual([(1, "- [ ] a `x`")], plan_format.automated_verification_rows(lines))
 
     def test_a_misworded_verification_heading_raises_with_its_file_line_and_the_expected_heading(self):
-        for heading in ("#### Automated Verfication Steps (verif)", "#### Verification (automated)",
-                        "#### automated verification checks", "##### Automated Verfication Steps (verif)",
-                        "### Verification (automated)"):
+        for heading in (
+            "#### Automated Verfication Steps (verif)",
+            "#### Verification (automated)",
+            "#### automated verification checks",
+            "##### Automated Verfication Steps (verif)",
+            "### Verification (automated)",
+        ):
             with self.subTest(heading=heading):
                 lines = ["text", heading, "- [ ] a `x`"]
 
@@ -1006,8 +1196,10 @@ class AutomatedVerificationRowsTest(unittest.TestCase):
 
                 rows = plan_format.automated_verification_rows(lines, strict=strict)
 
-                self.assertEqual([(1, "- [ ] a `x`"), (2, "- [ ] `make test`"), (3, "- [ ] `make lint`"),
-                                  (4, "- [ ] `make b`")], rows)
+                self.assertEqual(
+                    [(1, "- [ ] a `x`"), (2, "- [ ] `make test`"), (3, "- [ ] `make lint`"), (4, "- [ ] `make b`")],
+                    rows,
+                )
 
     def test_a_plain_n_a_list_item_is_read_as_an_n_a_item(self):
         for item in ("- N/A — docs only", "- N/A: recap only", "- N/A. No gates."):
@@ -1019,8 +1211,15 @@ class AutomatedVerificationRowsTest(unittest.TestCase):
                 self.assertTrue(plan_format.NO_AUTOMATED_CHECK.match(line))
 
     def test_indented_lines_and_items_outside_the_section_are_not_plain_list_items(self):
-        lines = ["- `make test`", "#### Automated Verification:", "- [ ] a `x`", "  - Done: ran it", "   1. step",
-                 "#### Manual Verification:", "- open the page"]
+        lines = [
+            "- `make test`",
+            "#### Automated Verification:",
+            "- [ ] a `x`",
+            "  - Done: ran it",
+            "   1. step",
+            "#### Manual Verification:",
+            "- open the page",
+        ]
 
         self.assertEqual([(2, "- [ ] a `x`")], plan_format.automated_verification_rows(lines, strict=True))
         self.assertEqual([], plan_format.plain_verification_item_warnings(lines))
@@ -1040,8 +1239,12 @@ class AutomatedVerificationRowsTest(unittest.TestCase):
         self.assertEqual([], plan_format.automated_verification_rows(lines))
 
     def test_other_level_four_headings_are_not_misworded_verification_headings(self):
-        for heading in ("#### Manual Verification:", "#### Manual Verification (cannot be automated):",
-                        "#### Success Criteria", "#### Automated tests"):
+        for heading in (
+            "#### Manual Verification:",
+            "#### Manual Verification (cannot be automated):",
+            "#### Success Criteria",
+            "#### Automated tests",
+        ):
             with self.subTest(heading=heading):
                 lines = [heading, "- [ ] a `x`"]
                 self.assertEqual([], plan_format.automated_verification_rows(lines, strict=True))
@@ -1054,8 +1257,10 @@ class AutomatedVerificationRowsTest(unittest.TestCase):
 
 class GateEnvTest(unittest.TestCase):
     def test_gate_env_text_names_the_variables_and_says_where_to_put_them(self):
-        self.assertEqual("gate-env: A=1 B=2\n(Put these variables before every test, check or build command you run.)",
-                         plan_format.gate_env_text(["A=1", "B=2"]))
+        self.assertEqual(
+            "gate-env: A=1 B=2\n(Put these variables before every test, check or build command you run.)",
+            plan_format.gate_env_text(["A=1", "B=2"]),
+        )
 
     def test_gate_env_text_is_empty_when_there_are_no_variables(self):
         self.assertEqual("", plan_format.gate_env_text([]))
@@ -1067,23 +1272,32 @@ class GateEnvTest(unittest.TestCase):
         self.assertEqual([], plan_format.gate_env("#### Automated Verification:\n\n- [ ] a `cargo test`\n"))
 
     def test_shell_and_prose_spans_of_real_plans_give_no_variables(self):
-        spans = ["n=$(ledger count) && test \"$n\" = 3", "S=...; cargo test", "PATH=/x/bin:$PATH cargo test",
-                 "T=$(find . -name x) cargo test", "src=index pass=done"]
+        spans = [
+            'n=$(ledger count) && test "$n" = 3',
+            "S=...; cargo test",
+            "PATH=/x/bin:$PATH cargo test",
+            "T=$(find . -name x) cargo test",
+            "src=index pass=done",
+        ]
         plan = "#### Automated Verification:\n\n" + "".join(f"- [ ] **T**: sees `{span}` here\n" for span in spans)
 
         self.assertEqual([], plan_format.gate_env(plan))
 
     def test_an_item_the_coder_never_runs_gives_no_variables(self):
-        items = ["- [ ] **CI-verified**: the pipeline runs `FULL_E2E=1 npm test`",
-                 "- [ ] Human-only: open the page, then `SHOW_ALL=1 npm start`",
-                 "- [ ] N/A - docs only, no `DOCS_ONLY=1 make docs`"]
+        items = [
+            "- [ ] **CI-verified**: the pipeline runs `FULL_E2E=1 npm test`",
+            "- [ ] Human-only: open the page, then `SHOW_ALL=1 npm start`",
+            "- [ ] N/A - docs only, no `DOCS_ONLY=1 make docs`",
+        ]
         for item in items:
             with self.subTest(item=item):
                 self.assertEqual([], plan_format.gate_env("#### Automated Verification:\n\n" + item + "\n"))
 
     def test_an_item_that_is_run_still_gives_its_variables_beside_one_that_is_not(self):
-        plan = ("#### Automated Verification:\n\n- [ ] **CI-verified**: runs `FULL_E2E=1 npm test`\n"
-                "- [ ] **Unit**: `QUICK=1 npm test`\n")
+        plan = (
+            "#### Automated Verification:\n\n- [ ] **CI-verified**: runs `FULL_E2E=1 npm test`\n"
+            "- [ ] **Unit**: `QUICK=1 npm test`\n"
+        )
 
         self.assertEqual(["QUICK=1"], plan_format.gate_env(plan))
 
@@ -1094,14 +1308,23 @@ class GateEnvTest(unittest.TestCase):
         self.assertIsNotNone(plan_format.NO_AUTOMATED_CHECK.match("- [ ] **Test-verified**: N/A on the machines."))
 
     def test_an_item_runs_no_command_when_it_says_n_a_or_is_left_to_ci_or_a_person(self):
-        for item in ("- [ ] N/A - docs only", "- [x] none", "- [ ] **Test-verified**: N/A on the machines.",
-                     "- [ ] **CI-verified**: the pipeline runs `npm test`", "- [ ] Human-only: look at the page"):
+        for item in (
+            "- [ ] N/A - docs only",
+            "- [x] none",
+            "- [ ] **Test-verified**: N/A on the machines.",
+            "- [ ] **CI-verified**: the pipeline runs `npm test`",
+            "- [ ] Human-only: look at the page",
+        ):
             with self.subTest(item=item):
                 self.assertTrue(plan_format.runs_no_command(item))
 
     def test_an_agent_run_item_is_tagged_in_any_case_with_or_without_a_bold_label(self):
-        for item in ("- [ ] **Agent-run**: time the import on the real data",
-                     "- [ ] Agent-run: run it on the live home", "- [x] agent-run: done", "- [ ] **AGENT-RUN**: x"):
+        for item in (
+            "- [ ] **Agent-run**: time the import on the real data",
+            "- [ ] Agent-run: run it on the live home",
+            "- [x] agent-run: done",
+            "- [ ] **AGENT-RUN**: x",
+        ):
             with self.subTest(item=item):
                 self.assertEqual("agent-run", plan_format.deferred_verification_tag(item))
                 self.assertTrue(plan_format.runs_no_command(item))
@@ -1112,8 +1335,11 @@ class GateEnvTest(unittest.TestCase):
         self.assertEqual([], plan_format.gate_env(plan))
 
     def test_an_item_with_a_command_runs_it_even_when_it_mentions_ci_or_n_a_later(self):
-        for item in ("- [ ] **Unit**: `npm test`, not CI-verified", "- [ ] **Check**: `make check` (N/A on mac)",
-                     "- [ ] `RUN x`"):
+        for item in (
+            "- [ ] **Unit**: `npm test`, not CI-verified",
+            "- [ ] **Check**: `make check` (N/A on mac)",
+            "- [ ] `RUN x`",
+        ):
             with self.subTest(item=item):
                 self.assertFalse(plan_format.runs_no_command(item))
 
@@ -1166,8 +1392,10 @@ class ClosingPhaseHelpersTest(unittest.TestCase):
         self.assertEqual("/test-audit", plan_format.closing_skill("test audit"))
         self.assertEqual("/close-branch verify", plan_format.closing_skill("Verify pass"))
         self.assertEqual("/close-branch", plan_format.closing_skill("Recap"))
-        self.assertEqual("/close-branch",
-                         plan_format.closing_skill("Close pass — /close-branch parallel review, one fix (risk: high)"))
+        self.assertEqual(
+            "/close-branch",
+            plan_format.closing_skill("Close pass — /close-branch parallel review, one fix (risk: high)"),
+        )
         self.assertIsNone(plan_format.closing_skill("Verify pass for the orders API"))
         self.assertIsNone(plan_format.closing_skill("Close pass for the orders API"))
         self.assertIsNone(plan_format.closing_skill("Build it"))
@@ -1175,8 +1403,8 @@ class ClosingPhaseHelpersTest(unittest.TestCase):
     def test_the_closing_phases_are_recognised_by_their_titles(self):
         closing = [(entry["number"], entry["closing"]) for entry in self.entries()]
         self.assertEqual(
-            [("1", None), ("2", None), ("3", "/refactor +deep"), ("4", "/close-branch verify"), ("5", None)],
-            closing)
+            [("1", None), ("2", None), ("3", "/refactor +deep"), ("4", "/close-branch verify"), ("5", None)], closing
+        )
 
     def test_closing_phases_with_sections_have_no_failures(self):
         plan = plan_format.parse_plan(CLOSING_PLAN.split("\n"), plan_format.closing_skill)
@@ -1191,7 +1419,7 @@ class ClosingPhaseHelpersTest(unittest.TestCase):
         lines = CLOSING_PLAN.split("\n")
         first, last = plan_format.phase_line_range(lines, "1")
         self.assertEqual("## Phase 1: Build", lines[first - 1])
-        self.assertEqual(plan_format.phase_text(lines, "1"), "\n".join(lines[first - 1:last]))
+        self.assertEqual(plan_format.phase_text(lines, "1"), "\n".join(lines[first - 1 : last]))
         self.assertIsNone(plan_format.phase_line_range(lines, "9"))
 
     def test_the_plan_folder_is_the_plans_own_folder_and_no_folder_for_a_plan_with_none(self):
@@ -1217,8 +1445,10 @@ class PlanFileEditTest(unittest.TestCase):
     def test_a_deviation_makes_its_section_before_the_references(self):
         plan_format.append_deviation(self.plan_path, ["- 2026-10-24: Phase 2 waits."])
         lines = self.plan_path.read_text().split("\n")
-        self.assertEqual(["## Plan Deviations", "", "- 2026-10-24: Phase 2 waits.", "", "## References"],
-                         lines[lines.index("## Plan Deviations"):lines.index("## References") + 1])
+        self.assertEqual(
+            ["## Plan Deviations", "", "- 2026-10-24: Phase 2 waits.", "", "## References"],
+            lines[lines.index("## Plan Deviations") : lines.index("## References") + 1],
+        )
 
     def test_a_deviation_joins_the_end_of_the_section_the_plan_has(self):
         self.plan_path.write_text("## Plan Deviations\n\n- first\n\n## References\n")
@@ -1228,8 +1458,10 @@ class PlanFileEditTest(unittest.TestCase):
     def test_a_section_heading_inside_a_code_fence_does_not_end_the_deviations_section(self):
         self.plan_path.write_text("## Plan Deviations\n\n- first\n\n```\n## sample\n```\n\n## References\n")
         plan_format.append_deviation(self.plan_path, ["- second"])
-        self.assertEqual("## Plan Deviations\n\n- first\n\n```\n## sample\n```\n\n- second\n\n## References\n",
-                         self.plan_path.read_text())
+        self.assertEqual(
+            "## Plan Deviations\n\n- first\n\n```\n## sample\n```\n\n- second\n\n## References\n",
+            self.plan_path.read_text(),
+        )
 
     def test_a_deviation_goes_to_the_end_when_the_plan_has_no_references(self):
         self.plan_path.write_text("## Phase 1: a\n\ntext\n")
@@ -1253,22 +1485,41 @@ class PlanFileEditTest(unittest.TestCase):
             plan_format.append_deviation(folder, ["- note"])
 
     def test_a_ruling_entry_names_the_phase_decision_owner_ruling_and_disagreement(self):
-        entry = plan_format.ruling_deviation("2", "Adopt plan change", "Pat Signer", "2026-10-25 09:30",
-                                             "use the  new\ntable", "assumed: one table\nfound: two")
-        self.assertEqual(["- 2026-10-25 (Phase 2): Adopt plan change. Ruled by Pat Signer at 2026-10-25 09:30.", "",
-                          "  The ruling: use the new table", "", "  The disagreement:", "  assumed: one table",
-                          "  found: two"], entry)
+        entry = plan_format.ruling_deviation(
+            "2",
+            "Adopt plan change",
+            "Pat Signer",
+            "2026-10-25 09:30",
+            "use the  new\ntable",
+            "assumed: one table\nfound: two",
+        )
+        self.assertEqual(
+            [
+                "- 2026-10-25 (Phase 2): Adopt plan change. Ruled by Pat Signer at 2026-10-25 09:30.",
+                "",
+                "  The ruling: use the new table",
+                "",
+                "  The disagreement:",
+                "  assumed: one table",
+                "  found: two",
+            ],
+            entry,
+        )
 
     def test_a_ruling_entry_with_no_phase_leaves_the_phase_out(self):
-        entry = plan_format.ruling_deviation(None, "Keep plan as written", "the session, not the user",
-                                             "2026-10-25 09:30", "keep it", "found: two")
-        self.assertEqual("- 2026-10-25: Keep plan as written. Ruled by the session, not the user at 2026-10-25 09:30.",
-                         entry[0])
+        entry = plan_format.ruling_deviation(
+            None, "Keep plan as written", "the session, not the user", "2026-10-25 09:30", "keep it", "found: two"
+        )
+        self.assertEqual(
+            "- 2026-10-25: Keep plan as written. Ruled by the session, not the user at 2026-10-25 09:30.", entry[0]
+        )
 
 
 class ManualFormatHelpersTest(unittest.TestCase):
-    GOOD = ("## Phase 1: a\n\n#### Manual Verification:\n\n- [ ] open it\n\n## Phase 2: b\n\n"
-            "#### Manual Verification:\n\n- [ ] read it\n")
+    GOOD = (
+        "## Phase 1: a\n\n#### Manual Verification:\n\n- [ ] open it\n\n## Phase 2: b\n\n"
+        "#### Manual Verification:\n\n- [ ] read it\n"
+    )
     BAD = "## Phase 1: a\n\n#### Manual Verification:\n\n- [ ] open it\n| a | b |\n"
 
     def test_a_section_that_parses_has_no_failure_message(self):
@@ -1283,9 +1534,18 @@ class ManualFormatHelpersTest(unittest.TestCase):
 
     def test_cited_phases_lists_the_phases_a_phase_reuses_directly_and_through_another(self):
         plan_lines = [
-            "## Phase 1: First", "", "Mutants: a, b.", "",
-            "## Phase 2: Second", "", "same as Phase 1.", "",
-            "## Phase 3: Third", "", "same as Phase 2.", "",
+            "## Phase 1: First",
+            "",
+            "Mutants: a, b.",
+            "",
+            "## Phase 2: Second",
+            "",
+            "same as Phase 1.",
+            "",
+            "## Phase 3: Third",
+            "",
+            "same as Phase 2.",
+            "",
         ]
 
         cited = plan_format.cited_phases(plan_lines, "3", "\n".join(plan_lines[8:]))
@@ -1300,17 +1560,35 @@ class CriteriaIdsTest(unittest.TestCase):
         self.assertEqual(plan_format.criterion_ids_in(text), ["AC1"])
 
 
-RULING_ENTRY = plan_format.ruling_deviation(3, "Keep plan as written", "the session, not the user",
-                                            "2026-11-11 03:17", "kept\n  as written", "path:1 the finding")
-SIGNOFF_PLAN = "\n".join([
-    "# Plan", "", "A sign-off is mentioned here, outside the log.", "", "## Plan Deviations", "",
-    *RULING_ENTRY, "",
-    "- 2026-11-10: AC1 narrowed. Ruled by the orchestrating session x,",
-    "  not the user, 2026-11-10.",
-    "- AC5 cut: user sign-off, Brandon, 2026-11-10.",
-    "- Rulings by x, 2026-11-13, on the items:", "- an entry with no mark", "", "## Phase 1: x", "",
-    "Ruled by nobody here.",
-])
+RULING_ENTRY = plan_format.ruling_deviation(
+    3,
+    "Keep plan as written",
+    "the session, not the user",
+    "2026-11-11 03:17",
+    "kept\n  as written",
+    "path:1 the finding",
+)
+SIGNOFF_PLAN = "\n".join(
+    [
+        "# Plan",
+        "",
+        "A sign-off is mentioned here, outside the log.",
+        "",
+        "## Plan Deviations",
+        "",
+        *RULING_ENTRY,
+        "",
+        "- 2026-11-10: AC1 narrowed. Ruled by the orchestrating session x,",
+        "  not the user, 2026-11-10.",
+        "- AC5 cut: user sign-off, Brandon, 2026-11-10.",
+        "- Rulings by x, 2026-11-13, on the items:",
+        "- an entry with no mark",
+        "",
+        "## Phase 1: x",
+        "",
+        "Ruled by nobody here.",
+    ]
+)
 
 
 class SignoffLinesTest(unittest.TestCase):
@@ -1320,8 +1598,7 @@ class SignoffLinesTest(unittest.TestCase):
     def test_every_entry_form_of_a_deviations_section_is_found_and_other_sections_are_not(self):
         lines = SIGNOFF_PLAN.splitlines()
         entry_start = lines.index(RULING_ENTRY[0]) + 1
-        expected = [entry_start, entry_start + 2, entry_start + 7, entry_start + 8, entry_start + 9,
-                    entry_start + 10]
+        expected = [entry_start, entry_start + 2, entry_start + 7, entry_start + 8, entry_start + 9, entry_start + 10]
 
         self.assertEqual(self.numbers(SIGNOFF_PLAN), expected)
 
@@ -1378,20 +1655,27 @@ class SignoffLinesTest(unittest.TestCase):
         self.assertEqual(self.numbers(text), [5, 6])
 
     def test_adopted_decided_cut_and_signed_off_forms_are_found(self):
-        forms = ["- Phase 1: moved. Adopted by the session, 2026-11-19.",
-                 "- Phase 2: kept; decided by the session.",
-                 "Phase 3: dropped; decided by the lane session.",
-                 "- AC1 cut by the lane session, 2026-11-10.",
-                 "- AC2 reworded by the lane session.",
-                 "- Brandon Corey signed off the cut, 2026-11-10.",
-                 "- Phase 1 ruling (AC1, owner plan, session, 2026-11-13)"]
+        forms = [
+            "- Phase 1: moved. Adopted by the session, 2026-11-19.",
+            "- Phase 2: kept; decided by the session.",
+            "Phase 3: dropped; decided by the lane session.",
+            "- AC1 cut by the lane session, 2026-11-10.",
+            "- AC2 reworded by the lane session.",
+            "- Brandon Corey signed off the cut, 2026-11-10.",
+            "- Phase 1 ruling (AC1, owner plan, session, 2026-11-13)",
+        ]
         for form in forms:
             with self.subTest(form=form):
                 self.assertEqual(self.numbers(self.deviation_plan(form)), [5])
 
     def test_nested_rulings_under_a_rulings_by_header_are_all_found(self):
-        text = self.deviation_plan("- Rulings by agent, 2026-11-13, on the items:", "  - Cut the first: reason",
-                                   "    wrapped.", "  - Replaced the second.", "- an entry with no mark")
+        text = self.deviation_plan(
+            "- Rulings by agent, 2026-11-13, on the items:",
+            "  - Cut the first: reason",
+            "    wrapped.",
+            "  - Replaced the second.",
+            "- an entry with no mark",
+        )
 
         self.assertEqual(self.numbers(text), [5, 6, 7, 8])
 
@@ -1464,10 +1748,14 @@ class CriteriaSectionsTest(unittest.TestCase):
         self.assertIn(f"t.md:{line_number}:", str(raised.exception))
 
     def test_every_same_level_section_yields_its_items_numbered_in_document_order(self):
-        level_2 = ("# T\n\n## Done when\n\n- a1\n- a2\n\n## Context\n\nWords here.\n\n## Done when\n\n- b1\n\n---\n\n"
-                   "After the rule.\n\n## Done when\n\n- c1\n")
-        level_3 = ("# T\n\n## Item A\n\n### Done when\n\n- a1\n- a2\n\n### Notes\n\nWords here.\n\n## Item B\n\n"
-                   "### Done when\n\n- b1\n\n---\n\n## Item C\n\n### Done when\n\n- c1\n")
+        level_2 = (
+            "# T\n\n## Done when\n\n- a1\n- a2\n\n## Context\n\nWords here.\n\n## Done when\n\n- b1\n\n---\n\n"
+            "After the rule.\n\n## Done when\n\n- c1\n"
+        )
+        level_3 = (
+            "# T\n\n## Item A\n\n### Done when\n\n- a1\n- a2\n\n### Notes\n\nWords here.\n\n## Item B\n\n"
+            "### Done when\n\n- b1\n\n---\n\n## Item C\n\n### Done when\n\n- c1\n"
+        )
         expected = [(1, "Ticket #1", "a1"), (2, "Ticket #2", "a2"), (3, "Ticket #3", "b1"), (4, "Ticket #4", "c1")]
         for level, text in (("level 2", level_2), ("level 3", level_3)):
             with self.subTest(level=level):
@@ -1476,12 +1764,15 @@ class CriteriaSectionsTest(unittest.TestCase):
     def test_a_prose_section_beside_a_bullet_section_is_read_by_its_own_rule(self):
         text = "# T\n\n## Done when\n\nA prose criterion\nover two lines.\n\n## Acceptance Criteria\n\n- bullet one\n"
 
-        self.assertEqual([(1, "Ticket #1", "A prose criterion over two lines."), (2, "Ticket #2", "bullet one")],
-                         self.read(text))
+        self.assertEqual(
+            [(1, "Ticket #1", "A prose criterion over two lines."), (2, "Ticket #2", "bullet one")], self.read(text)
+        )
 
     def test_a_level_3_section_under_another_level_2_heading_is_not_read_beside_a_level_2_section(self):
-        text = ("# T\n\n## Done when\n\n- top one\n\n## Other\n\n### Acceptance Criteria\n\n- sub one\n\n"
-                "## Requirements\n\n- top two\n")
+        text = (
+            "# T\n\n## Done when\n\n- top one\n\n## Other\n\n### Acceptance Criteria\n\n- sub one\n\n"
+            "## Requirements\n\n- top two\n"
+        )
 
         self.assertEqual([(1, "Ticket #1", "top one"), (2, "Ticket #2", "top two")], self.read(text))
 
@@ -1490,11 +1781,17 @@ class CriteriaSectionsTest(unittest.TestCase):
             "later section of indented items": ("## Done when\n\n- a\n\n## Acceptance Criteria\n\n  - b\n  - c\n", 7),
             "later section of indented prose": ("## Done when\n\n- a\n\n## Acceptance Criteria\n\n  prose\n", 7),
             "later section of indented bullet before a top-level one": (
-                "## Done when\n\n- a\n\n## Acceptance Criteria\n\n  - b\n- c\n", 7),
+                "## Done when\n\n- a\n\n## Acceptance Criteria\n\n  - b\n- c\n",
+                7,
+            ),
             "later section of indented prose before a top-level item": (
-                "## Done when\n\n- a\n\n## Acceptance Criteria\n\n  prose\n- c\n", 7),
-            "middle section between filled ones": ("## Done when\n\n- a\n\n## Done when\n\n  - b\n\n"
-                                                   "## Acceptance Criteria\n\n- c\n", 7),
+                "## Done when\n\n- a\n\n## Acceptance Criteria\n\n  prose\n- c\n",
+                7,
+            ),
+            "middle section between filled ones": (
+                "## Done when\n\n- a\n\n## Done when\n\n  - b\n\n## Acceptance Criteria\n\n- c\n",
+                7,
+            ),
         }
         for shape, (text, line_number) in sections.items():
             with self.subTest(shape=shape):

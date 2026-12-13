@@ -1,4 +1,5 @@
 """lib/lane_entries.py: the lane file grammar and its writes."""
+
 import json
 import os
 import pathlib
@@ -46,8 +47,16 @@ class LaneEntriesTest(unittest.TestCase):
         return file
 
     def good_entry(self, name="one"):
-        return {"name": name, "worktree": str(self.root), "main_checkout": str(self.root), "branch": "b",
-                "brief": "x", "session_id": "", "reports_to": "", "started_at": "2026-11-22T10:00:00+00:00"}
+        return {
+            "name": name,
+            "worktree": str(self.root),
+            "main_checkout": str(self.root),
+            "branch": "b",
+            "brief": "x",
+            "session_id": "",
+            "reports_to": "",
+            "started_at": "2026-11-22T10:00:00+00:00",
+        }
 
     def test_a_base_commit_is_stored_only_when_given_and_must_be_a_full_commit_id(self):
         self.assertNotIn("base_commit", self.add("plain"))
@@ -157,12 +166,24 @@ class LaneEntriesTest(unittest.TestCase):
             ("wrong type", "one", json.dumps(wrong_type), "branch"),
             ("stem mismatch", "other", json.dumps(self.good_entry("one")), "name"),
             ("relative worktree", "one", json.dumps(dict(self.good_entry(), worktree="rel/dir")), "worktree"),
-            ("started_at without offset", "one", json.dumps(dict(self.good_entry(), started_at="2026-11-22T10:00:00")),
-             "started_at"),
-            ("started_at impossible date", "one",
-             json.dumps(dict(self.good_entry(), started_at="2026-13-40T10:00:00+00:00")), "started_at"),
-            ("started_at trailing newline", "one",
-             json.dumps(dict(self.good_entry(), started_at="2026-11-22T10:00:00+00:00\n")), "started_at"),
+            (
+                "started_at without offset",
+                "one",
+                json.dumps(dict(self.good_entry(), started_at="2026-11-22T10:00:00")),
+                "started_at",
+            ),
+            (
+                "started_at impossible date",
+                "one",
+                json.dumps(dict(self.good_entry(), started_at="2026-13-40T10:00:00+00:00")),
+                "started_at",
+            ),
+            (
+                "started_at trailing newline",
+                "one",
+                json.dumps(dict(self.good_entry(), started_at="2026-11-22T10:00:00+00:00\n")),
+                "started_at",
+            ),
             ("name trailing newline", "one", json.dumps(self.good_entry("one\n")), "name"),
             ("invalid JSON", "one", "{not json", "(file)"),
             ("not an object", "one", "[]", "(file)"),
@@ -297,8 +318,9 @@ class LaneEntriesTest(unittest.TestCase):
     def test_orchestrator_is_stored_only_when_given(self):
         self.assertNotIn("orchestrator", self.add("plain"))
         worktree = self.make_worktree("owned")
-        owned = lane_entries.add_entry("owned", worktree, str(self.root / "main"), "b", "x", "boss",
-                                       orchestrator="sid-a")
+        owned = lane_entries.add_entry(
+            "owned", worktree, str(self.root / "main"), "b", "x", "boss", orchestrator="sid-a"
+        )
         self.assertEqual("sid-a", lane_entries.entry("owned")["orchestrator"])
         self.assertEqual(owned, lane_entries.entry("owned"))
 

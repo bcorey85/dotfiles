@@ -1,4 +1,5 @@
 """Checks for stop_block.py, which builds the line a Stop hook prints to block."""
+
 import json
 import sys
 import unittest

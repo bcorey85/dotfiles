@@ -13,6 +13,7 @@ Enforces:
 
 Exit 0 when clean, 1 when violations are found.
 """
+
 import ast
 import pathlib
 import re
@@ -176,7 +177,9 @@ def check_unreferenced_scripts(repo_root):
     scripts_dir = repo_root / "claude" / ".claude" / "scripts"
     tracked = subprocess.run(
         ["git", "-C", str(repo_root), "ls-files"],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if tracked.returncode != 0:
         return []
@@ -200,10 +203,7 @@ def check_unreferenced_scripts(repo_root):
             tokens = {script.name}
             if script.suffix == ".py":
                 tokens.add(script.stem)
-            referenced = any(
-                other_rel != rel and any(tok in text for tok in tokens)
-                for other_rel, text in searchable
-            )
+            referenced = any(other_rel != rel and any(tok in text for tok in tokens) for other_rel, text in searchable)
             if not referenced:
                 violations.append((1, "TL008", f"{rel}: zero references across repo"))
     return violations

@@ -1,5 +1,6 @@
 """Step relations over a `ParsedCommand`: which statement may be skipped, runs in the background, surely ran, or sits in
 a pipeline. `bash_ast` re-exports every name here, so callers import them from `bash_ast`."""
+
 import itertools
 import re
 from typing import NamedTuple
@@ -111,7 +112,7 @@ def pipeline_of(parsed, index):
         low -= 1
     while high + 1 < len(positions) and is_piped(parsed.statements[positions[high + 1]]):
         high += 1
-    return tuple(parsed.statements[position] for position in positions[low:high + 1])
+    return tuple(parsed.statements[position] for position in positions[low : high + 1])
 
 
 def next_in_pipeline(parsed, index):
@@ -124,6 +125,7 @@ def next_in_pipeline(parsed, index):
 
 class OuterStep(NamedTuple):
     """One top-level step of a command: its first statement, its text and the span of that text."""
+
     first: object
     text: str
     span: object
@@ -149,7 +151,7 @@ def outer_steps(parsed):
         else:
             open_compound = None
             span = statement.span
-        steps.append(OuterStep(statement, parsed.text[span.start:span.end], span))
+        steps.append(OuterStep(statement, parsed.text[span.start : span.end], span))
     return steps
 
 
@@ -190,7 +192,7 @@ def _texts_between_joins(text, steps):
         join = JOINING_AND.search(text, previous.span.end, step.span.start)
         if join is None:
             return None
-        before_join = text[start:join.start()]
+        before_join = text[start : join.start()]
         texts.append(before_join.strip())
         start = join.end()
     last = text[start:].strip()

@@ -112,7 +112,8 @@ def came_from_role(entry, role):
 def run_row_args(state, role):
     """The logger words of the run row for one reviewer role of the round just recorded."""
     round_entries = [
-        entry for entry in state["findings"]
+        entry
+        for entry in state["findings"]
         if entry["round"] == state["round"] and not entry.get("seeded") and came_from_role(entry, role)
     ]
     return [
@@ -136,8 +137,10 @@ def metrics_args(state):
     result = worst_result(entries)
     if state.get("done_reason") == review_core.EMPTY_DIFF:
         result = review_row_vocab.RESULT_NOT_DISPATCHED
-    levels = {level: count_where(entries, lambda entry, wanted=level: entry.get("level") == wanted)
-              for level in review_row_vocab.LEVELS}
+    levels = {
+        level: count_where(entries, lambda entry, wanted=level: entry.get("level") == wanted)
+        for level in review_row_vocab.LEVELS
+    }
     return [
         *lane_words(state),
         f"fix={count_where(entries, lambda entry: disposition_of(entry) == FIX_DISPOSITION)}",

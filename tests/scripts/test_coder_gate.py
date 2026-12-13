@@ -1,4 +1,5 @@
 """Coder gate CLI, hook results and code-fork hand-back."""
+
 import contextlib
 import io
 import json
@@ -38,14 +39,29 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True, env=self.env)
 
     def gate_set(self, *arguments):
-        return subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "set", *arguments], cwd=self.repo, env=self.env,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "set", *arguments],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
     def gate_hook(self):
-        event = {"agent_type": "coder", "agent_id": "a1", "cwd": str(self.repo),
-                 "tool_input": {"message": "BEHAVIOR: done"}}
-        return subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "hook"], cwd=self.repo, env=self.env,
-                              input=json.dumps(event), capture_output=True, text=True)
+        event = {
+            "agent_type": "coder",
+            "agent_id": "a1",
+            "cwd": str(self.repo),
+            "tool_input": {"message": "BEHAVIOR: done"},
+        }
+        return subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "hook"],
+            cwd=self.repo,
+            env=self.env,
+            input=json.dumps(event),
+            capture_output=True,
+            text=True,
+        )
 
     def stored_gate(self):
         return json.loads((self.repo / ".git/coder-gate.json").read_text())
@@ -58,19 +74,38 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertEqual("", done.stderr)
 
     def test_set_stores_each_variable_with_its_value_unquoted(self):
-        done = self.gate_set("--env", "A=1", "--env", 'B="two words"', "--env", "C='x y'", "--env", "D=",
-                             "python3 -m pytest tests/test_one.py")
+        done = self.gate_set(
+            "--env",
+            "A=1",
+            "--env",
+            'B="two words"',
+            "--env",
+            "C='x y'",
+            "--env",
+            "D=",
+            "python3 -m pytest tests/test_one.py",
+        )
 
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual({"A": "1", "B": "two words", "C": "x y", "D": ""}, self.stored_gate()["env"])
         self.assertEqual(["python3 -m pytest tests/test_one.py"], self.stored_gate()["commands"])
 
     def test_help_after_any_verb_prints_usage_and_sets_no_gate(self):
-        for arguments in (("set", "--help"), ("set", "-h"), ("set", "python3 -m pytest tests/test_one.py", "--help"),
-                          ("--help",), ("summary", "-h")):
+        for arguments in (
+            ("set", "--help"),
+            ("set", "-h"),
+            ("set", "python3 -m pytest tests/test_one.py", "--help"),
+            ("--help",),
+            ("summary", "-h"),
+        ):
             with self.subTest(arguments=arguments):
-                done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), *arguments], cwd=self.repo,
-                                      env=self.env, capture_output=True, text=True)
+                done = subprocess.run(
+                    [sys.executable, "-B", str(GATE_SCRIPT), *arguments],
+                    cwd=self.repo,
+                    env=self.env,
+                    capture_output=True,
+                    text=True,
+                )
 
                 self.assertEqual(0, done.returncode, done.stderr)
                 self.assertIn("usage: coder_gate.py", done.stdout)
@@ -80,7 +115,7 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         done = self.gate_set("python3 -m pytest tests/test_one.py -h")
 
         self.assertEqual(0, done.returncode, done.stderr)
-        self.assertEqual(["python3 -m pytest tests/test_one.py -h"],self.stored_gate()["commands"])
+        self.assertEqual(["python3 -m pytest tests/test_one.py -h"], self.stored_gate()["commands"])
         self.assertNotIn("usage:", done.stdout)
 
     def test_set_refuses_a_word_that_is_not_a_variable_assignment(self):
@@ -110,8 +145,9 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertEqual("pass", self.stored_gate()["coders"]["a1"]["result"])
 
     def gate_verb(self, verb):
-        return subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), verb], cwd=self.repo, env=self.env,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), verb], cwd=self.repo, env=self.env, capture_output=True, text=True
+        )
 
     def test_finish_with_no_gate_prints_none_set_and_exits_zero(self):
         done = self.gate_verb("finish")
@@ -203,8 +239,13 @@ class CoderGateEnvironmentTests(unittest.TestCase):
 
         for folder in (self.repo, self.repo / "sub"):
             with self.subTest(folder=folder):
-                done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "set", "make test"], cwd=folder,
-                                      env=self.env, capture_output=True, text=True)
+                done = subprocess.run(
+                    [sys.executable, "-B", str(GATE_SCRIPT), "set", "make test"],
+                    cwd=folder,
+                    env=self.env,
+                    capture_output=True,
+                    text=True,
+                )
 
                 self.assertNotEqual(0, done.returncode)
                 self.assertIn("refused", done.stderr)
@@ -219,8 +260,13 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         event = {"agent_type": "coder", "cwd": str(self.repo), "tool_input": {"command": "make test"}}
 
         refused = self.gate_set("python3 -m pytest tests/a.py", "make test", "ruff check src/a.py")
-        hook = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
-                              env=self.env, capture_output=True, text=True)
+        hook = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"],
+            input=json.dumps(event),
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
         recipe_line = "`make test` runs `PYTHONPATH=. pytest` in target `test`."
         hook_reason = json.loads(hook.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
@@ -237,11 +283,19 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertNotIn("tests/a.py", refused.stderr)
 
     def test_the_bash_hook_denies_command_text_it_cannot_read(self):
-        event = {"agent_type": "coder", "cwd": str(self.repo),
-                 "tool_input": {"command": "python3 -m pytest tests/a.py; ls *(.)"}}
+        event = {
+            "agent_type": "coder",
+            "cwd": str(self.repo),
+            "tool_input": {"command": "python3 -m pytest tests/a.py; ls *(.)"},
+        }
 
-        hook = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
-                              env=self.env, capture_output=True, text=True)
+        hook = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"],
+            input=json.dumps(event),
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
         self.assertEqual(0, hook.returncode, hook.stderr)
         output = json.loads(hook.stdout)["hookSpecificOutput"]
@@ -251,8 +305,13 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         bare_repo = self.repo.parent / "bare.git"
         subprocess.run(["git", "init", "-q", "--bare", str(bare_repo)], check=True, env=self.env)
 
-        done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "set", "make test"], cwd=bare_repo,
-                              env=self.env, capture_output=True, text=True)
+        done = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "set", "make test"],
+            cwd=bare_repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
         self.assertNotEqual(0, done.returncode)
         self.assertIn("must run inside a git work tree", done.stderr)
@@ -262,11 +321,18 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         # Runs the hook in this process, so the timeout constant can be set; returns what the hook printed.
         gate = load_gate_module()
         gate.COMMAND_TIMEOUT_SECONDS = timeout_seconds
-        event = {"agent_type": "coder", "agent_id": "a1", "cwd": str(self.repo),
-                 "tool_input": {"message": "BEHAVIOR: done"}}
+        event = {
+            "agent_type": "coder",
+            "agent_id": "a1",
+            "cwd": str(self.repo),
+            "tool_input": {"message": "BEHAVIOR: done"},
+        }
         printed = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
-        with mock.patch.dict(os.environ, self.env), mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))), \
-                contextlib.redirect_stdout(printed):
+        with (
+            mock.patch.dict(os.environ, self.env),
+            mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))),
+            contextlib.redirect_stdout(printed),
+        ):
             gate.run_hook()
         printed.flush()
         return printed.buffer.getvalue().decode("utf-8")
@@ -289,8 +355,13 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertIn("timed out with no test result", message)
         self.assertIn("they are not among the failures", message)
         self.assertIn("FAILED test_one", message)
-        cleared = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "clear"], cwd=self.repo, env=self.env,
-                                 capture_output=True, text=True)
+        cleared = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "clear"],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
         self.assertIn(f"failed: none, timed out (no test result): {command}", cleared.stdout)
 
     def test_the_hook_still_denies_a_real_failure_that_ran_beside_a_timeout(self):
@@ -309,11 +380,18 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         gate = load_gate_module()
         gate.GATE_BUDGET_SECONDS = budget_seconds
         gate.MIN_COMMAND_SECONDS = min_command_seconds
-        event = {"agent_type": "coder", "agent_id": "a1", "cwd": str(self.repo),
-                 "tool_input": {"message": "BEHAVIOR: done"}}
+        event = {
+            "agent_type": "coder",
+            "agent_id": "a1",
+            "cwd": str(self.repo),
+            "tool_input": {"message": "BEHAVIOR: done"},
+        }
         printed = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
-        with mock.patch.dict(os.environ, self.env), mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))), \
-                contextlib.redirect_stdout(printed):
+        with (
+            mock.patch.dict(os.environ, self.env),
+            mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))),
+            contextlib.redirect_stdout(printed),
+        ):
             gate.run_hook()
         printed.flush()
         return printed.buffer.getvalue().decode("utf-8")
@@ -336,8 +414,13 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertIn("`sleep 10`, timed out after 2 s", message)
         self.assertIn("`echo second`", message)
         self.assertIn("`echo third`", message)
-        cleared = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "clear"], cwd=self.repo, env=self.env,
-                                 capture_output=True, text=True)
+        cleared = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "clear"],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
         self.assertIn("not started (time budget used up): echo second, echo third", cleared.stdout)
 
     def test_a_command_the_budget_leaves_no_time_for_is_not_started_and_none_timed_out(self):
@@ -354,9 +437,13 @@ class CoderGateEnvironmentTests(unittest.TestCase):
     def test_the_gate_budget_ends_before_the_hook_timeout_with_margin(self):
         gate = load_gate_module()
         settings = json.loads((toolkit_paths.CLAUDE_DIR / "settings.json").read_text())
-        timeouts = [handler["timeout"]
-                    for group in settings["hooks"]["PreToolUse"] if group.get("matcher") == "SubagentHandback"
-                    for handler in group["hooks"] if "coder_gate.py hook" in handler.get("command", "")]
+        timeouts = [
+            handler["timeout"]
+            for group in settings["hooks"]["PreToolUse"]
+            if group.get("matcher") == "SubagentHandback"
+            for handler in group["hooks"]
+            if "coder_gate.py hook" in handler.get("command", "")
+        ]
 
         self.assertEqual([gate.HOOK_TIMEOUT_SECONDS], timeouts)
         self.assertGreaterEqual(gate.HOOK_TIMEOUT_SECONDS - gate.GATE_BUDGET_SECONDS, 600)
@@ -364,18 +451,24 @@ class CoderGateEnvironmentTests(unittest.TestCase):
     def test_a_gate_cleared_during_the_lock_wait_lets_the_hand_back_through(self):
         gate = load_gate_module()
         self.gate_set("echo first")
-        event = {"agent_type": "coder", "agent_id": "a1", "cwd": str(self.repo),
-                 "tool_input": {"message": "BEHAVIOR: done"}}
+        event = {
+            "agent_type": "coder",
+            "agent_id": "a1",
+            "cwd": str(self.repo),
+            "tool_input": {"message": "BEHAVIOR: done"},
+        }
         gate_file = self.repo / ".git/coder-gate.json"
 
         def clear_while_waiting(lock_file, operation):
             gate_file.unlink(missing_ok=True)
 
         printed = io.StringIO()
-        with mock.patch.dict(os.environ, self.env), \
-                mock.patch.object(gate.file_lock.fcntl, "flock", side_effect=clear_while_waiting), \
-                mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))), \
-                contextlib.redirect_stdout(printed):
+        with (
+            mock.patch.dict(os.environ, self.env),
+            mock.patch.object(gate.file_lock.fcntl, "flock", side_effect=clear_while_waiting),
+            mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))),
+            contextlib.redirect_stdout(printed),
+        ):
             gate.run_hook()
 
         self.assertEqual("", printed.getvalue())
@@ -383,8 +476,12 @@ class CoderGateEnvironmentTests(unittest.TestCase):
 
     def test_a_gate_set_again_during_the_lock_wait_lets_the_hand_back_through(self):
         gate = load_gate_module()
-        event = {"agent_type": "coder", "agent_id": "a1", "cwd": str(self.repo),
-                 "tool_input": {"message": "BEHAVIOR: done"}}
+        event = {
+            "agent_type": "coder",
+            "agent_id": "a1",
+            "cwd": str(self.repo),
+            "tool_input": {"message": "BEHAVIOR: done"},
+        }
         gate_file = self.repo / ".git/coder-gate.json"
 
         self.gate_set("echo first")
@@ -395,10 +492,12 @@ class CoderGateEnvironmentTests(unittest.TestCase):
             gate_file.write_text(json.dumps(rewritten))
 
         printed = io.StringIO()
-        with mock.patch.dict(os.environ, self.env), \
-                mock.patch.object(gate.file_lock.fcntl, "flock", side_effect=set_again_while_waiting), \
-                mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))), \
-                contextlib.redirect_stdout(printed):
+        with (
+            mock.patch.dict(os.environ, self.env),
+            mock.patch.object(gate.file_lock.fcntl, "flock", side_effect=set_again_while_waiting),
+            mock.patch.object(sys, "stdin", io.StringIO(json.dumps(event))),
+            contextlib.redirect_stdout(printed),
+        ):
             gate.run_hook()
 
         self.assertEqual("", printed.getvalue())
@@ -459,8 +558,7 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         self.assertIn("Failing tests:\nFAIL: test_x (app.tests.T)", reason)
 
     def test_a_missing_tool_stamp_names_the_tool_and_stays_uncounted(self):
-        command = ("echo 'bash: no-such-runner-for-the-gate: command not found'; exit 127; "
-                   "pytest tests/test_one.py")
+        command = "echo 'bash: no-such-runner-for-the-gate: command not found'; exit 127; pytest tests/test_one.py"
         self.gate_set(command)
 
         hook = self.gate_hook()
@@ -633,8 +731,16 @@ class CoderGateEnvironmentTests(unittest.TestCase):
         command = "echo ok"
         self.gate_set(command)
         gate = self.stored_gate()
-        gate["coders"]["a1"] = {"runs": 2, "denies": 1, "failed": ["old"], "skipped": [], "timed_out": [],
-                                "setup_faults": ["old"], "command_errors": [], "result": "deny"}
+        gate["coders"]["a1"] = {
+            "runs": 2,
+            "denies": 1,
+            "failed": ["old"],
+            "skipped": [],
+            "timed_out": [],
+            "setup_faults": ["old"],
+            "command_errors": [],
+            "result": "deny",
+        }
         (self.repo / ".git/coder-gate.json").write_text(json.dumps(gate))
 
         self.gate_hook()
@@ -664,8 +770,13 @@ class CoderGateEnvironmentTests(unittest.TestCase):
 
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual("{}\n", fixture.read_text())
-        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=self.repo,
-                                capture_output=True, text=True, check=True)
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         self.assertEqual("", status.stdout)
         self.assertIn("tests/fixture.json", done.stdout)
 
@@ -687,11 +798,25 @@ class ForkHandbackTests(unittest.TestCase):
         self.transcript = self.root / "agent-f1.jsonl"
 
     def fork_hook(self, gate_script=GATE_SCRIPT):
-        event = {"hook_event_name": "PreToolUse", "tool_name": "SubagentHandback", "agent_type": "code-fork",
-                 "agent_id": "f1", "agent_transcript_path": str(self.transcript), "session_id": "s1",
-                 "cwd": str(self.repo), "tool_input": {"message": "done"}}
-        return subprocess.run([sys.executable, "-B", str(gate_script), "hook"], cwd=self.repo, env=self.env,
-                              input=json.dumps(event), capture_output=True, text=True, check=False)
+        event = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "SubagentHandback",
+            "agent_type": "code-fork",
+            "agent_id": "f1",
+            "agent_transcript_path": str(self.transcript),
+            "session_id": "s1",
+            "cwd": str(self.repo),
+            "tool_input": {"message": "done"},
+        }
+        return subprocess.run(
+            [sys.executable, "-B", str(gate_script), "hook"],
+            cwd=self.repo,
+            env=self.env,
+            input=json.dumps(event),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
     def test_code_fork_handback_with_no_review_is_denied(self):
         self.transcript.write_text(fork_transcript.FIXTURE.read_text())
@@ -708,10 +833,18 @@ class ForkHandbackTests(unittest.TestCase):
     def test_a_code_fork_that_ran_no_review_and_ticked_a_close_pass_is_denied_for_both_reasons(self):
         plan = self.repo / "docs" / "plans" / "p" / "spec.md"
         plan.parent.mkdir(parents=True)
-        plan.write_text("# Plan\n\n## Phase Status\n\n- [x] Phase 1: Close pass (risk: high)\n\n"
-                        "## Phase 1: Close pass\n\n### Success Criteria\n\n- [x] done\n")
-        tick = fork_transcript.tool_record("Edit", {"file_path": str(plan), "old_string": "- [ ] Phase 1: Close pass",
-                                                    "new_string": "- [x] Phase 1: Close pass"})
+        plan.write_text(
+            "# Plan\n\n## Phase Status\n\n- [x] Phase 1: Close pass (risk: high)\n\n"
+            "## Phase 1: Close pass\n\n### Success Criteria\n\n- [x] done\n"
+        )
+        tick = fork_transcript.tool_record(
+            "Edit",
+            {
+                "file_path": str(plan),
+                "old_string": "- [ ] Phase 1: Close pass",
+                "new_string": "- [x] Phase 1: Close pass",
+            },
+        )
         self.transcript.write_text(fork_transcript.FIXTURE.read_text())
         coder = self.root / "agent-c1.jsonl"
         coder.write_text(fork_transcript.jsonl_text([tick]))
@@ -736,10 +869,17 @@ class ForkHandbackTests(unittest.TestCase):
     def test_code_fork_handback_never_reads_the_coder_gate_file(self):
         reviewed_text = fork_transcript.fixture_text_with(
             fork_transcript.bash_record(fork_transcript.REVIEW_START_COMMAND),
-            fork_transcript.bash_record(fork_transcript.WAIT_REVIEW_COMMAND))
+            fork_transcript.bash_record(fork_transcript.WAIT_REVIEW_COMMAND),
+        )
         self.transcript.write_text(reviewed_text)
-        gate_set = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "set", "exit 3"], cwd=self.repo,
-                                  env=self.env, capture_output=True, text=True, check=False)
+        gate_set = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "set", "exit 3"],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         self.assertEqual(0, gate_set.returncode, gate_set.stderr)
 
         done = self.fork_hook()
@@ -749,13 +889,15 @@ class ForkHandbackTests(unittest.TestCase):
 
     def test_a_crash_in_the_fork_review_blocks_the_handback(self):
         scripts = self.root / "scripts"
-        shutil.copytree(GATE_SCRIPT.parent.parent / "lib", scripts / "lib",
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(
+            GATE_SCRIPT.parent.parent / "lib", scripts / "lib", ignore=shutil.ignore_patterns("__pycache__")
+        )
         (scripts / "code").mkdir()
         copied_gate = scripts / "code" / "coder_gate.py"
         shutil.copy(GATE_SCRIPT, copied_gate)
         (scripts / "lib" / "fork_review.py").write_text(
-            "def missing_review_reason(hook):\n    raise RuntimeError('boom')\n")
+            "def missing_review_reason(hook):\n    raise RuntimeError('boom')\n"
+        )
         self.transcript.write_text(fork_transcript.FIXTURE.read_text())
 
         done = self.fork_hook(copied_gate)
@@ -765,16 +907,19 @@ class ForkHandbackTests(unittest.TestCase):
 
     def test_a_crash_in_the_close_pass_check_passes_the_handback_with_a_stderr_line(self):
         scripts = self.root / "scripts"
-        shutil.copytree(GATE_SCRIPT.parent.parent / "lib", scripts / "lib",
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(
+            GATE_SCRIPT.parent.parent / "lib", scripts / "lib", ignore=shutil.ignore_patterns("__pycache__")
+        )
         (scripts / "code").mkdir()
         copied_gate = scripts / "code" / "coder_gate.py"
         shutil.copy(GATE_SCRIPT, copied_gate)
         (scripts / "lib" / "fork_close_pass.py").write_text(
-            "def close_pass_reason(hook):\n    raise RuntimeError('boom')\n")
+            "def close_pass_reason(hook):\n    raise RuntimeError('boom')\n"
+        )
         reviewed_text = fork_transcript.fixture_text_with(
             fork_transcript.bash_record(fork_transcript.REVIEW_START_COMMAND),
-            fork_transcript.bash_record(fork_transcript.WAIT_REVIEW_COMMAND))
+            fork_transcript.bash_record(fork_transcript.WAIT_REVIEW_COMMAND),
+        )
         self.transcript.write_text(reviewed_text)
 
         done = self.fork_hook(copied_gate)

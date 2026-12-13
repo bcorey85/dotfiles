@@ -1,4 +1,5 @@
 """Checks for lib/notes_paths.py: the notes-paths list read at a commit other than HEAD."""
+
 import pathlib
 import sys
 import tempfile

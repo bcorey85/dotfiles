@@ -31,17 +31,19 @@ class ReadPairsTest(unittest.TestCase):
             return clone_pairs.read_pairs(report_file, prefix)
 
     def test_a_report_gives_a_pair_per_duplicate_with_prompt_text_built_from_the_fields(self):
-        duplicates = [fake_jscpd.duplicate(("a/one.py", 1, 32), ("b/two.py", 2, 33)),
-                      fake_jscpd.duplicate(("docs/a.md", 4, 9), ("docs/b.md", 4, 9), "markdown")]
+        duplicates = [
+            fake_jscpd.duplicate(("a/one.py", 1, 32), ("b/two.py", 2, 33)),
+            fake_jscpd.duplicate(("docs/a.md", 4, 9), ("docs/b.md", 4, 9), "markdown"),
+        ]
 
         pairs, note = self.read(report_with(duplicates))
 
         self.assertEqual("", note)
-        self.assertEqual(["Clone found (python)", "Clone found (markdown)"],
-                         [clone_pairs.pair_lines(pair)[0] for pair in pairs])
+        self.assertEqual(
+            ["Clone found (python)", "Clone found (markdown)"], [clone_pairs.pair_lines(pair)[0] for pair in pairs]
+        )
         self.assertEqual(["python", "markdown"], [pair.format for pair in pairs])
-        self.assertEqual([("a/one.py", 1, 32), ("b/two.py", 2, 33)],
-                         [tuple(site) for site in pairs[0].sites])
+        self.assertEqual([("a/one.py", 1, 32), ("b/two.py", 2, 33)], [tuple(site) for site in pairs[0].sites])
 
     def test_the_audit_prefix_is_joined_onto_each_site_path(self):
         duplicates = [fake_jscpd.duplicate(("x.py", 1, 2), ("y.py", 1, 2))]
@@ -59,8 +61,9 @@ class ReadPairsTest(unittest.TestCase):
             "no duplicates list": json.dumps({"statistics": {}}),
             "duplicates not a list of objects": json.dumps({"duplicates": [1]}),
             "no second file": report_with([{"format": "python", "firstFile": {"name": "a", "start": 1, "end": 2}}]),
-            "no line fields": report_with([{"format": "python", "firstFile": {"name": "a"},
-                                            "secondFile": {"name": "b"}}]),
+            "no line fields": report_with(
+                [{"format": "python", "firstFile": {"name": "a"}, "secondFile": {"name": "b"}}]
+            ),
             "format not a string": report_with([{**valid, "format": 3}]),
         }
         for label, report_text in cases.items():
@@ -105,8 +108,7 @@ class RunJscpdTest(unittest.TestCase):
         env = {"REFACTOR_JSCPD_CMD": "jscpd"}
         timeout = subprocess.TimeoutExpired("jscpd", 1)
 
-        with mock.patch.dict(os.environ, env), \
-                mock.patch.object(clone_pairs.subprocess, "run", side_effect=timeout):
+        with mock.patch.dict(os.environ, env), mock.patch.object(clone_pairs.subprocess, "run", side_effect=timeout):
             result = clone_pairs.run_jscpd(".", 1)
 
         self.assertEqual(([], clone_pairs.NO_DETECTION_NOTE), result)
@@ -114,8 +116,10 @@ class RunJscpdTest(unittest.TestCase):
     def test_an_os_error_from_the_detector_gives_the_no_detection_note(self):
         env = {"REFACTOR_JSCPD_CMD": "jscpd"}
 
-        with mock.patch.dict(os.environ, env), \
-                mock.patch.object(clone_pairs.subprocess, "run", side_effect=FileNotFoundError("jscpd")):
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(clone_pairs.subprocess, "run", side_effect=FileNotFoundError("jscpd")),
+        ):
             result = clone_pairs.run_jscpd(".", 1)
 
         self.assertEqual(([], clone_pairs.NO_DETECTION_NOTE), result)
@@ -123,8 +127,10 @@ class RunJscpdTest(unittest.TestCase):
     def test_a_missing_npx_with_no_override_gives_the_no_detection_note(self):
         env = {key: value for key, value in os.environ.items() if key != "REFACTOR_JSCPD_CMD"}
 
-        with mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(clone_pairs.shutil, "which", return_value=None):
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(clone_pairs.shutil, "which", return_value=None),
+        ):
             result = clone_pairs.run_jscpd(".", 1)
 
         self.assertEqual(([], clone_pairs.NO_DETECTION_NOTE), result)
@@ -146,9 +152,11 @@ class RunJscpdTest(unittest.TestCase):
         env = {key: value for key, value in os.environ.items() if key != "REFACTOR_JSCPD_CMD"}
         done = mock.Mock(returncode=0, stdout="")
 
-        with mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(clone_pairs.shutil, "which", return_value="/usr/bin/npx"), \
-                mock.patch.object(clone_pairs.subprocess, "run", return_value=done) as run:
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(clone_pairs.shutil, "which", return_value="/usr/bin/npx"),
+            mock.patch.object(clone_pairs.subprocess, "run", return_value=done) as run,
+        ):
             clone_pairs.run_jscpd("target", 30)
 
         command = run.call_args.args[0]

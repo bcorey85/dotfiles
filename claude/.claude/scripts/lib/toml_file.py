@@ -1,5 +1,6 @@
 """Reads a TOML file on any Python the toolkit runs on. Python 3.10 has no tomllib, so there every TOML file reads as
 empty, with one note on stderr, and each caller takes its no-config path."""
+
 import sys
 
 try:

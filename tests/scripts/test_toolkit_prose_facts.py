@@ -1,4 +1,5 @@
 """Structural checks on toolkit markdown links and shared-file consumer lists."""
+
 import pathlib
 import re
 import sys

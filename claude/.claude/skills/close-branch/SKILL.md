@@ -51,17 +51,19 @@ Merge the two reports, the hygiene and concentration findings and your own findi
 - **Blocking (goes to the coder):** items that grade must-fix by `~/.claude/skills/_shared/severity-core.md` (a reviewer's `[blocker]`, or your own finding by the same ladder), plus confirmed duplicate implementations of the same behavior that can be consolidated without changing a public contract or resolving a design ask (cite both sites and reuse one implementation, even when the copies agree). Any test an item asks for must meet the impact bar in `~/.claude/skills/_shared/severity-core.md` with no existing test catching it; never a private helper or verbatim wording/markdown test.
 - **Non-blocking (deferred, not dispatched to the coder):** every remaining should-fix and nit item, out-of-bar test requests, feature creep, `OVERSIZED`/`TEST-FANOUT` cleanups, and `REQUIRES-MUTATION` culls. Group them into one follow-up item under `Open items` in Step 6.
 
-An `ask` that cuts or changes a ticket AC goes to the user, not to the coder. Other blocking asks take their proposed change; non-blocking asks defer.
+Before dispatch and on each reply, apply **Tradeoff decisions** in `~/.claude/skills/code/SKILL.md` to the findings, `OPEN QUESTIONS` and plan impacts. Reserve ticket AC changes and required approvals for the user. Take other authorized blocking proposals; defer non-blocking asks.
 
-With a plan and blocking items, give each coder the plan's terms as `~/.claude/skills/_shared/review-loop.md` Step 5 specifies. On error stop before dispatch.
+Give each coder the Step 5 tradeoff instruction and, with a plan, its terms per `~/.claude/skills/_shared/review-loop.md`. On error stop before dispatch.
 
-Dispatch `coder` ONCE with the blocking list (split into two sequential `coder` dispatches only when the blocking list exceeds **12 items** or spans **>8 files**). Each coder runs the tests for the files it changed. With no blocking items, skip the coder.
+Dispatch `coder` once for authorized blocking fixes, skipping an empty list. Split into two sequential dispatches only above **12 items** or **8 files**. Each coder tests its changed files. Exclude work dependent on a pending decision from both dispatches.
+
+If decisions remain, stop before Step 4 with each open finding, completed work and failing checks. On resume recheck the current diff; dispatch only authorized outstanding work. Leave unanswered findings open. Pass outstanding check failures, including those from before a ruling, to Step 4 as caller notes.
 
 ## Step 4: the review loop over the whole branch
 
 Run the review loop in `~/.claude/skills/_shared/review-loop.md` with `<repo>` the repo root, `<base>`, `<scope>` `branch-exit`, **close check** enabled, the plan when one exists, and the ticket, task dir or plan from `## Arguments` below as `<criteria>`. Its lane is `verify`. Use `<run folder>/close-review-loop.md` (`git rev-parse --path-format=absolute --git-path code-phase`) as its `<state>`. Give it any `HELPER TRIAL:` lines from the finder and coders as caller observations, never notes. Make no repo edit until it ends. Then read its result block and act:
 
-- `action: ask`: put each ask to the user, record the ruling in the plan's decision log (`03-decisions.md` or `## Plan Deviations`), apply it in the loop's state, and go on at the loop's Step 6.
+- `action: ask`: put the asks, blockers and failed checks to the user. Go to the loop's Step 6 with the rulings; leave the saved state untouched until it checks the tree. With a plan, record the rulings in `03-decisions.md` or `## Plan Deviations` after resuming that tree.
 - A blocker, a failing check or an open finding: an open item; put its text under Open items.
 - `credit` other than `recorded`: an open item; put its text under Open items.
 - `strays` other than `none`: list each line in the recap.

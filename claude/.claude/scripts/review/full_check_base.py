@@ -3,6 +3,7 @@
 import collections
 import configparser
 import pathlib
+import posixpath
 import re
 import sys
 
@@ -12,9 +13,10 @@ import check_parts
 import full_check_receipt
 import local_check
 import script_utils
+from ansi_text import strip_ansi
+from check_output import FAILING_TEST_LINE
 from toml_file import read_toml
 
-FULL_SUITE_IN_CI = "Full suite: CI"
 # The marker line in any of its markdown forms: bare, a list item, a heading, bold or in backticks, in any case.
 FULL_SUITE_IN_CI_LINE = re.compile(r"^\s*(?:[-*]\s+)?(?:#{1,6}\s+)?[*`]*full suite[*`]*:[*`]*\s*[*`]*ci[*`]*\s*$", re.I)
 # A heading that names the full suite (`## Full suite`, `## Full test suite`); its section says where it runs.
@@ -33,6 +35,7 @@ UNVERIFIED = "unverified (exit 0, no test result shown)"
 CHECK_ONLY_PASSED = "passed (check only; CI runs the full suite)"
 # Exit 0 whose runner summary still counts failures: a wrapper that swallowed the runner's exit code.
 FAILED_EXIT_ZERO = "failed (exit 0, summary reports failures)"
+CHECK_COMMAND_ERROR_PREFIX = "not run (check-command error: "
 ENVIRONMENT_GAP_PREFIX = "not run (environment gap: "
 NOT_RUN_CI = full_check_receipt.NOT_RUN_CI
 NOT_RUN_TIMEOUT = "not run (timeout)"
@@ -53,11 +56,15 @@ FAILED_LINT_SETTING_SKIPPED = "failed (lint of the changed files; the suites-on-
 NOT_RUN_NO_PART = "not run (the change touches no part of the discovered check)"
 NOT_RUN_WRONG_PART_PREFIX = "not run (the check covers "
 NO_CHECK_REMEDY = "Add the line `Quality check (<repo name>): `<command>`` to your machine-local CLAUDE.local.md."
-NO_CHECK_NOTE = ("no full check ran: no local entry, no CLAUDE.md `Quality check:` line and no Makefile or package "
-                 f"check was found. {NO_CHECK_REMEDY}")
-TIMEOUT_NOTE = ("the full check ran past its time limit and did not finish, so no full check result stands. "
-                "Add a faster command as the line `Quality check (<repo name>): `<command>`` "
-                "to your machine-local CLAUDE.local.md.")
+NO_CHECK_NOTE = (
+    "no full check ran: no local entry, no CLAUDE.md `Quality check:` line and no Makefile or package "
+    f"check was found. {NO_CHECK_REMEDY}"
+)
+TIMEOUT_NOTE = (
+    "the full check ran past its time limit and did not finish, so no full check result stands. "
+    "Add a faster command as the line `Quality check (<repo name>): `<command>`` "
+    "to your machine-local CLAUDE.local.md."
+)
 FAULT_NOTES = {NOT_RUN_NO_CHECK: NO_CHECK_NOTE, NOT_RUN_TIMEOUT: TIMEOUT_NOTE}
 
 
@@ -78,10 +85,13 @@ def not_run_wrong_part_result(covered, untouched):
 def fault_note(result):
     """The packet's tool-fault note for a full-check result that left no check standing, else an empty string."""
     if result.startswith(NOT_RUN_WRONG_PART_PREFIX):
-        detail = result[len("not run ("):-1]
-        return (f"no full check ran for the changed code: {detail}. "
-                "Update the Quality check entry or run its tests directly.")
+        detail = result[len("not run (") : -1]
+        return (
+            f"no full check ran for the changed code: {detail}. "
+            "Update the Quality check entry or run its tests directly."
+        )
     return FAULT_NOTES.get(result, "")
+
 
 # Where the command came from, kept in the receipt's started row.
 ResolvedCheck = collections.namedtuple("ResolvedCheck", "command source")
@@ -245,3 +255,76 @@ def setup_cfg_names(repo_path):
     return {distribution_name(requirement) for requirement in requirements}
 
 
+def is_environment_gap_result(result):
+    return result.startswith(ENVIRONMENT_GAP_PREFIX)
+
+
+def is_setup_fault_result(result):
+    return result.startswith(SETUP_FAULT)
+
+
+def pipfile_names(repo_path):
+    pipfile = read_toml(repo_path / "Pipfile")
+    packages = [*pipfile.get("packages", {}), *pipfile.get("dev-packages", {})]
+    return {normalized_name(package) for package in packages}
+
+
+def declared_distributions(repo):
+    """The normalized distribution names the repo's dependency files declare."""
+    repo_path = pathlib.Path(repo)
+    names = requirements_txt_names(repo_path) | pyproject_names(repo_path)
+    names |= setup_cfg_names(repo_path) | pipfile_names(repo_path)
+    names.discard(None)
+    return names
+
+
+def declared_missing_modules(repo, log_text):
+    """The distinct `No module named 'X'` lines of a log whose X the repo declares as a dependency, in log order."""
+    declared = declared_distributions(repo)
+    lines = []
+    for found in MISSING_MODULE.finditer(log_text):
+        module = found.group(1)
+        top_level = module.split(".")[0]
+        line = f"No module named '{module}'"
+        if normalized_name(top_level) in declared and line not in lines:
+            lines.append(line)
+    return lines
+
+
+def failing_step_lines(log_lines):
+    """The lint errors with their file:line, the failing-test lines (check_output.FAILING_TEST_LINE) and the
+    `FAILED: <steps>` step-summary lines of a failed check's log, in log order."""
+    plain_lines = [strip_ansi(line) for line in log_lines]
+    picked = []
+    for index, line in enumerate(plain_lines):
+        is_lint_error = (
+            LINT_RULE_LINE.match(line)
+            and index + 1 < len(plain_lines)
+            and LINT_LOCATION_LINE.match(plain_lines[index + 1])
+        )
+        if is_lint_error:
+            picked += [line, plain_lines[index + 1]]
+        elif FAILING_TEST_LINE.match(line) or FAILED_STEPS_LINE.match(line):
+            picked.append(line)
+    return picked
+
+
+def existed_at_base(repo, base, path):
+    """True when the base tree holds the path, as a file or a folder, from the repo root or from any folder below it
+    (a CI step can run in a subfolder). A path outside the repo, or a base git cannot read, never existed there."""
+    if posixpath.isabs(path):
+        repo_root = str(pathlib.Path(repo).resolve())
+        if not path.startswith(repo_root + "/"):
+            return False
+        path = path[len(repo_root) + 1 :]
+    wanted = posixpath.normpath(path).strip("/")
+
+    base_listing = script_utils.git_output(repo, "ls-tree", "-r", "--name-only", base)
+    if base_listing is None:
+        return False
+
+    for name in base_listing.splitlines():
+        rooted = "/" + name + "/"
+        if f"/{wanted}/" in rooted:
+            return True
+    return False

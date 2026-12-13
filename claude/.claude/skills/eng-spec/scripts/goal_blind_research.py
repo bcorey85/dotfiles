@@ -169,8 +169,9 @@ def _repair_loop(ticket_path, questions_rel, repo, runner):
         runner("spec-questions", repair_prompt, repo)
 
 
-def run_research_chain(ticket, task_dir, *, repo=".", source_ticket=None, timeout_s=DEFAULT_TIMEOUT_SECONDS,
-                       claude_bin=None, runner=None):
+def run_research_chain(
+    ticket, task_dir, *, repo=".", source_ticket=None, timeout_s=DEFAULT_TIMEOUT_SECONDS, claude_bin=None, runner=None
+):
     """Execute the 4-step goal-blind research chain and return (exit_code, summary_text)."""
     repo_path = pathlib.Path(repo).resolve()
     task_rel = task_dir.strip().rstrip("/")
@@ -191,8 +192,9 @@ def run_research_chain(ticket, task_dir, *, repo=".", source_ticket=None, timeou
     cycles, leak_status, repaired_notes, unresolved = _repair_loop(ticket, questions_rel, str(repo_path), invoke)
     q_count = count_questions(questions_abs)
     if unresolved:
-        summary = _format_summary(questions_rel, q_count, cycles, leak_status, "not run (leak unresolved)",
-                                  repaired_notes)
+        summary = _format_summary(
+            questions_rel, q_count, cycles, leak_status, "not run (leak unresolved)", repaired_notes
+        )
         return 1, summary
 
     # Step 4: spec-research (questions path + exclude glob ONLY — zero ticket context)

@@ -7,6 +7,7 @@ again, compares it with that tree, and ends in STOP when the branch's net lines 
 files it names are those whose net lines rose, leaving out lines git's move detection marks as moved; when that leaves
 none, those whose net lines rose. Nothing is saved outside git's object store.
 """
+
 import os
 from typing import NamedTuple
 
@@ -35,16 +36,21 @@ from review_scope_names import SCOPE_STANDALONE
 
 MAX_SIMPLIFY_FILES = 25
 GROWTH_COMMAND = "python3 ~/.claude/skills/refactor/scripts/refactor_flow.py simplify-growth"
-SIMPLIFY_BOUND = ("Simplify mode: review the full contents of the listed files in `{target}`. "
-                  "Pre-existing shape IS the target.")
-SIMPLIFY_DIFF_BOUND = ("Simplify mode, diff-scoped: your bound is the added lines since `{base}` (merge base "
-                       "`{merge_base}`), listed per file above. Every finding needs a site on a listed line; shape "
-                       "outside those lines is not a finding, even when it causes the shape inside them. Read the "
-                       "rest of a file for context only.")
-SIMPLIFY_ASK = ("Find what could be deleted if this module were shaped differently: branching a data model "
-                "collapses, indirection with one implementation, configurability nothing configures, guards a "
-                "stronger invariant kills, values with more than one owner. Your oracle and magnitude floor are "
-                "hard gates (quantified disappearance, enabling change, unreachability proof, cost clause).")
+SIMPLIFY_BOUND = (
+    "Simplify mode: review the full contents of the listed files in `{target}`. Pre-existing shape IS the target."
+)
+SIMPLIFY_DIFF_BOUND = (
+    "Simplify mode, diff-scoped: your bound is the added lines since `{base}` (merge base "
+    "`{merge_base}`), listed per file above. Every finding needs a site on a listed line; shape "
+    "outside those lines is not a finding, even when it causes the shape inside them. Read the "
+    "rest of a file for context only."
+)
+SIMPLIFY_ASK = (
+    "Find what could be deleted if this module were shaped differently: branching a data model "
+    "collapses, indirection with one implementation, configurability nothing configures, guards a "
+    "stronger invariant kills, values with more than one owner. Your oracle and magnitude floor are "
+    "hard gates (quantified disappearance, enabling change, unreachability proof, cost clause)."
+)
 WHOLE_FILE_LABEL = "untracked, whole file"
 AFTER_RULING = "After they rule: log the rows, then hand off to /review."
 
@@ -71,7 +77,8 @@ def read_span_base(requested):
             return SpanBase(requested, "--diff", work_tree_merge_base(requested))
         except NoSharedHistoryError as error:
             raise NoSharedHistoryError(
-                f"STOP: {requested} and HEAD share no history; ask the user for another --diff ref.") from error
+                f"STOP: {requested} and HEAD share no history; ask the user for another --diff ref."
+            ) from error
     ref, source = pick_base(None)
     return SpanBase(ref, source, work_tree_merge_base(ref))
 
@@ -118,8 +125,10 @@ def net_lines(stat):
 def stat_summary(stat):
     added, deleted = stat_totals(stat)
     moved = sum(stat.moved.values())
-    return (f"{len(stat.files)} file(s) changed, {added} insertion(s)(+), {deleted} deletion(s)(-), net "
-            f"{added - deleted:+d}, {moved} of the insertions moved")
+    return (
+        f"{len(stat.files)} file(s) changed, {added} insertion(s)(+), {deleted} deletion(s)(-), net "
+        f"{added - deleted:+d}, {moved} of the insertions moved"
+    )
 
 
 def files_that_rose(before, after, measure):
@@ -144,10 +153,12 @@ def grown_files(before, after):
 
 def growth_stop_line(before, after):
     grown = ", ".join(f"{name} (+{gained})" for name, gained in grown_files(before, after))
-    return (f"STOP: the pass raised net lines on the branch diff from {net_lines(before)} to "
-            f"{net_lines(after)}; files that "
-            f"grew: {grown}. Tell the user, name those files, and do not report the pass as a simplification "
-            f"until they rule. {AFTER_RULING}")
+    return (
+        f"STOP: the pass raised net lines on the branch diff from {net_lines(before)} to "
+        f"{net_lines(after)}; files that "
+        f"grew: {grown}. Tell the user, name those files, and do not report the pass as a simplification "
+        f"until they rule. {AFTER_RULING}"
+    )
 
 
 def simplify_growth(opts):
@@ -158,8 +169,10 @@ def simplify_growth(opts):
         raise RefactorFlowError(f"--merge-base {opts.merge_base} is not a commit; re-run simplify-prep")
     tree_check = git("cat-file", "-e", f"{opts.before_tree}^{{tree}}", check=False)
     if tree_check.returncode != 0:
-        raise RefactorFlowError(f"--before-tree {opts.before_tree} is not a tree in this repo (git may have pruned "
-                                f"it); re-run simplify-prep")
+        raise RefactorFlowError(
+            f"--before-tree {opts.before_tree} is not a tree in this repo (git may have pruned "
+            f"it); re-run simplify-prep"
+        )
 
     after_tree = snapshot_tree(root)
     before = tree_stat(root, opts.merge_base, opts.before_tree)
@@ -179,8 +192,9 @@ def added_line_numbers(merge_base, root):
     """{root-relative path: added line ranges text such as `3-5, 9`} of the work tree against the merge base; an
     untracked text file maps to WHOLE_FILE_LABEL."""
     try:
-        ranges_by_path = change_added_ranges.change_added_ranges(root, merge_base, literal_pathspecs=True,
-                                                                 text_only=True)
+        ranges_by_path = change_added_ranges.change_added_ranges(
+            root, merge_base, literal_pathspecs=True, text_only=True
+        )
     except ValueError as error:
         raise RefactorFlowError(f"cannot parse the diff against {merge_base}: {error}") from error
     if ranges_by_path is None:
@@ -214,8 +228,10 @@ def print_complexity_prompt(chosen, bound, ranges):
         print(f"- {name}{suffix}")
     print(bound)
     print(SIMPLIFY_ASK)
-    print("Add any project constraint you know that makes a shape mandatory (a required layer, a framework "
-          "seam, a public contract).")
+    print(
+        "Add any project constraint you know that makes a shape mandatory (a required layer, a framework "
+        "seam, a public contract)."
+    )
 
 
 def base_note_for(err):
@@ -251,14 +267,17 @@ def simplify_prep(opts):
     for target in opts.target:
         found = target_files([target])
         if not found:
-            print(f"STOP: `{target}` holds no tracked or untracked (not ignored) file; "
-                  "ask the user for a dir or module.")
+            print(
+                f"STOP: `{target}` holds no tracked or untracked (not ignored) file; ask the user for a dir or module."
+            )
             return 0
         if added is not None:
             scoped = scope_to_added(found, added, prefix)
             if not scoped:
-                print(f"STOP: `{target}` holds no file with a line added since `{opts.diff}`; "
-                      "ask the user for a dir or module.")
+                print(
+                    f"STOP: `{target}` holds no file with a line added since `{opts.diff}`; "
+                    "ask the user for a dir or module."
+                )
                 return 0
             ranges.update(scoped)
             found = list(scoped)
@@ -278,8 +297,10 @@ def simplify_report(opts, files_by_target, root, span_base, base_note, ranges):
         index_note = " Index files are excluded by name, even if they contain executable code."
     slices = plan.slices
     if not slices:
-        print(f"STOP: `{label}` holds only test, index, style or generated files ({dropped_text} "
-              f"dropped).{index_note} Ask the user for a source dir or module.")
+        print(
+            f"STOP: `{label}` holds only test, index, style or generated files ({dropped_text} "
+            f"dropped).{index_note} Ask the user for a source dir or module."
+        )
         return 0
     if not 1 <= opts.slice <= len(slices):
         raise RefactorFlowError(f"--slice {opts.slice} out of range 1..{len(slices)}")
@@ -288,10 +309,12 @@ def simplify_report(opts, files_by_target, root, span_base, base_note, ranges):
     print(f"## Simplify target `{label}` ({plan.kept} source file(s))")
     print(f"Excluded from simplify: {dropped_text} file(s).{index_note}")
     if len(slices) > 1:
-        print(f"Over {MAX_SIMPLIFY_FILES} files: split into {len(slices)} slices along module folders. This run "
-              f"is slice {opts.slice} of {len(slices)} ({len(chosen.files)} files); modules: "
-              f"{', '.join(chosen.modules)}; tell the user which slice runs, "
-              f"re-run with `--slice N` for the others.")
+        print(
+            f"Over {MAX_SIMPLIFY_FILES} files: split into {len(slices)} slices along module folders. This run "
+            f"is slice {opts.slice} of {len(slices)} ({len(chosen.files)} files); modules: "
+            f"{', '.join(chosen.modules)}; tell the user which slice runs, "
+            f"re-run with `--slice N` for the others."
+        )
     print_branch_diff_record(span_base, base_note, root)
     print()
     bound = SIMPLIFY_BOUND.format(target=label)
@@ -300,12 +323,16 @@ def simplify_report(opts, files_by_target, root, span_base, base_note, ranges):
     print_complexity_prompt(chosen.files, bound, ranges)
     print(run_row_line(SCOPE_STANDALONE, "complexity-reviewer", target_line_count(chosen.files)))
     print()
-    print(next_line("do NOT read the files; dispatch ONE complexity-reviewer with the prompt above; triage "
-                    "(drop oracle-failures, under-floor, irreducible; `[design-decision]` to the user); present "
-                    "survivors; on chosen fixes follow step 5 with the test audit mandatory and run the growth "
-                    "check above before /review; log the run row above and every finder finding "
-                    "(refactor-rows.md): declined survivors actioned=none, triage drops actioned=skipped_fp. "
-                    "Log only the run row when the finder returned nothing."))
+    print(
+        next_line(
+            "do NOT read the files; dispatch ONE complexity-reviewer with the prompt above; triage "
+            "(drop oracle-failures, under-floor, irreducible; `[design-decision]` to the user); present "
+            "survivors; on chosen fixes follow step 5 with the test audit mandatory and run the growth "
+            "check above before /review; log the run row above and every finder finding "
+            "(refactor-rows.md): declined survivors actioned=none, triage drops actioned=skipped_fp. "
+            "Log only the run row when the finder returned nothing."
+        )
+    )
     return 0
 
 
@@ -316,7 +343,8 @@ def print_branch_diff_record(span_base, base_note, root):
         return
     tree = snapshot_tree(root)
     stat = tree_stat(root, span_base.merge_base, tree)
-    print(f"Branch diff at prep, against merge base `{span_base.merge_base}` (base `{span_base.ref}` from "
-          f"{span_base.source}): {stat_summary(stat)}")
-    print(f"Growth check after the fixes: {GROWTH_COMMAND} --merge-base {span_base.merge_base} "
-          f"--before-tree {tree}")
+    print(
+        f"Branch diff at prep, against merge base `{span_base.merge_base}` (base `{span_base.ref}` from "
+        f"{span_base.source}): {stat_summary(stat)}"
+    )
+    print(f"Growth check after the fixes: {GROWTH_COMMAND} --merge-base {span_base.merge_base} --before-tree {tree}")

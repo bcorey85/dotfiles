@@ -1,4 +1,5 @@
 """Checks for tests/changed_scope.py: only a change made wholly of skill or agent markdown skips the unit tests."""
+
 import importlib.util
 import os
 import pathlib
@@ -21,9 +22,14 @@ class MarkdownOnlyTest(unittest.TestCase):
         self.assertTrue(changed_scope.is_markdown_only([SKILL_FILE, AGENT_FILE]))
 
     def test_any_other_path_makes_the_change_full(self):
-        for other in ("claude/.claude/scripts/lib/x.py", "claude/.claude/skills/audit/scripts/run.py",
-                      "claude/.claude/skills/audit/notes.txt", "docs/changes/x.md", "claude/.claude/CLAUDE.md",
-                      "tests/run.sh"):
+        for other in (
+            "claude/.claude/scripts/lib/x.py",
+            "claude/.claude/skills/audit/scripts/run.py",
+            "claude/.claude/skills/audit/notes.txt",
+            "docs/changes/x.md",
+            "claude/.claude/CLAUDE.md",
+            "tests/run.sh",
+        ):
             with self.subTest(other=other):
                 self.assertFalse(changed_scope.is_markdown_only([SKILL_FILE, other]))
 
@@ -48,8 +54,11 @@ class ScopeOfARepoTest(unittest.TestCase):
         self.addCleanup(setattr, changed_scope, "REPO_ROOT", SCRIPT.parent.parent)
 
     def git(self, *args):
-        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                       check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True,
+            capture_output=True,
+        )
 
     def write(self, name, text):
         target = self.repo / name

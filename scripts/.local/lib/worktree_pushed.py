@@ -1,4 +1,5 @@
 """Whether a branch's commits are on any branch of origin, asked of origin now."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -12,6 +13,7 @@ HASH_LENGTHS = (40, 64)
 @dataclasses.dataclass
 class PushedVerdict:
     """`unpushed_count` is the commits of the tip that no head of origin holds; None when `error` says why not."""
+
     unpushed_count: int | None = None
     error: str | None = None
 
@@ -57,11 +59,20 @@ def pushed_verdict(repo, branch, tip):
         return PushedVerdict(error=error)
     own_ref = f"{HEADS_PREFIX}{branch}"
     if own_ref in heads:
-        fetched = git(repo.main_path, "fetch", "--quiet", "--no-tags", "--refmap=", "origin", own_ref,
-                      timeout=FETCH_TIMEOUT_SECONDS)
+        fetched = git(
+            repo.main_path,
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--refmap=",
+            "origin",
+            own_ref,
+            timeout=FETCH_TIMEOUT_SECONDS,
+        )
         if fetched.returncode != 0:
-            return PushedVerdict(error=f"git fetch origin {own_ref} failed: "
-                                       f"{fetched.stderr.strip() or fetched.returncode}")
+            return PushedVerdict(
+                error=f"git fetch origin {own_ref} failed: {fetched.stderr.strip() or fetched.returncode}"
+            )
     hashes = list(heads.values())
     exclusion = ["--not", *hashes] if hashes else []
     counted = git(repo.main_path, "rev-list", "--count", "--ignore-missing", commit, *exclusion)

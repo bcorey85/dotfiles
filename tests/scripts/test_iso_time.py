@@ -1,5 +1,6 @@
 """Tests for lib/iso_time.py: ISO timestamps with a trailing Z read on Python 3.10, and UTC text with
 milliseconds is written."""
+
 import datetime
 import sys
 import unittest
@@ -27,8 +28,11 @@ class ParseIsoTimestampTest(unittest.TestCase):
             iso_time.parse_iso_timestamp("yesterday")
 
     def test_a_fraction_of_any_length_reads(self):
-        for text, microsecond in (("2026-11-22T14:55:42.77Z", 770000), ("2026-11-22T14:55:42.3135+00:00", 313500),
-                                  ("2026-11-22T14:55:42.1234567Z", 123456)):
+        for text, microsecond in (
+            ("2026-11-22T14:55:42.77Z", 770000),
+            ("2026-11-22T14:55:42.3135+00:00", 313500),
+            ("2026-11-22T14:55:42.1234567Z", 123456),
+        ):
             with self.subTest(text):
                 self.assertEqual(microsecond, iso_time.parse_iso_timestamp(text).microsecond)
 

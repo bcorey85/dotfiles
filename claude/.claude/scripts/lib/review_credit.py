@@ -16,6 +16,7 @@ CLI (neither command writes credit records):
   review_credit.py check  <repo> [--base REF] [--worktree]
   review_credit.py standalone-base <repo>   -> {"base": "<commit>", "reason": "..."}
 """
+
 import argparse
 import datetime
 import json
@@ -52,6 +53,7 @@ class ReviewCreditError(Exception):
 
 class CreditFingerprint(NamedTuple):
     """Code-path fingerprint of a repo against the merge-base of a base ref."""
+
     top: str
     base_ref: str
     merge_base: str
@@ -61,11 +63,13 @@ class CreditFingerprint(NamedTuple):
 # The step whose review loop records branch credit; a push reminder names it.
 BRANCH_CREDIT_STEP = "/close-branch"
 
+
 class UnreviewedPush(NamedTuple):
     """Whether a push from a repo with no credit row may go: `problem` is None when no code check flags the push,
     else the reason it is flagged for review; `readable` is False when no base ref resolves or the tree cannot be
     fingerprinted; `allowed_by` names the setting that let it go without a code check, such as
     LISTED_UNREVIEWED_BRANCH."""
+
     problem: str | None
     readable: bool
     allowed_by: str | None = None
@@ -73,6 +77,7 @@ class UnreviewedPush(NamedTuple):
 
 class CreditCheck(NamedTuple):
     """Result of checking a repo against recorded review credits."""
+
     status: str
     record: dict | None
     problem: str | None
@@ -118,8 +123,9 @@ def counts_for_credit(path, notes_entries):
     return not reviewed_tree.is_excluded_path(path, None, DEFAULT_EXCLUDE_PREFIXES, notes_entries)
 
 
-def code_fingerprint(repo_dir,base_ref, *, target="HEAD", exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES,
-                     timeout=GIT_TIMEOUT_SECONDS):
+def code_fingerprint(
+    repo_dir, base_ref, *, target="HEAD", exclude_prefixes=DEFAULT_EXCLUDE_PREFIXES, timeout=GIT_TIMEOUT_SECONDS
+):
     """Compute CreditFingerprint of code paths against `merge-base(base_ref, target)`; None when unreadable."""
     top = script_utils.repo_root(repo_dir, timeout=timeout)
     if top is None:
@@ -141,8 +147,14 @@ def _code_tree_hash(top, base, target, timeout, exclude_prefixes=DEFAULT_EXCLUDE
     """The tree_fingerprint of the code paths `target` changes against `base`; None when it cannot be read."""
     notes_entries = notes_paths.reported_notes_list(top, "review-credit", timeout=timeout)
     try:
-        return reviewed_tree.tree_fingerprint(top, base=base, timeout=timeout, notes_entries=notes_entries,
-                                              target=target, exclude_prefixes=exclude_prefixes)
+        return reviewed_tree.tree_fingerprint(
+            top,
+            base=base,
+            timeout=timeout,
+            notes_entries=notes_entries,
+            target=target,
+            exclude_prefixes=exclude_prefixes,
+        )
     except reviewed_tree.TreeFingerprintError:
         return None
 
@@ -174,9 +186,14 @@ def adds_own_code(top, start, base_ref, *, target="HEAD", timeout=GIT_TIMEOUT_SE
         if base_commit is None:
             return None
         try:
-            finished = script_utils.run_or_raise(["git", "merge-tree", "--write-tree", start, base_commit],
-                                                 ReviewCreditError, cwd=top, check=True, ok_codes=(0, 1),
-                                                 timeout=timeout)
+            finished = script_utils.run_or_raise(
+                ["git", "merge-tree", "--write-tree", start, base_commit],
+                ReviewCreditError,
+                cwd=top,
+                check=True,
+                ok_codes=(0, 1),
+                timeout=timeout,
+            )
         except ReviewCreditError:
             return None
         merged = finished.stdout.split("\n", 1)[0]
@@ -205,8 +222,9 @@ def pushes_default_branch(top, remote, branch, timeout=GIT_TIMEOUT_SECONDS):
     return bool(default_ref) and default_ref.removeprefix(f"{remote}/") == branch
 
 
-def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", over_upstream=True,
-                    timeout=GIT_TIMEOUT_SECONDS):
+def unreviewed_push(
+    repo_dir, *, remote="origin", base_ref=None, target="HEAD", over_upstream=True, timeout=GIT_TIMEOUT_SECONDS
+):
     """The UnreviewedPush decision for a push from a repo with no review credit row. The default branch with no
     `base_ref`, and a push that adds no code, may go. A branch with a `<remote>/<branch>` tracking ref is judged on
     what the push adds over it, leaving out commits reachable from `base_ref` (None: the default base ref); one
@@ -231,11 +249,17 @@ def unreviewed_push(repo_dir, *, remote="origin", base_ref=None, target="HEAD", 
     else:
         adds_code = changes_code(top, base_ref=base_ref, target=target, timeout=timeout)
     if adds_code is None:
-        return UnreviewedPush("no review is recorded for this branch and its code change cannot be read: no base ref "
-                              "resolves, or the tree cannot be fingerprinted; rerun with --base <ref>", False)
+        return UnreviewedPush(
+            "no review is recorded for this branch and its code change cannot be read: no base ref "
+            "resolves, or the tree cannot be fingerprinted; rerun with --base <ref>",
+            False,
+        )
     if adds_code:
-        return UnreviewedPush("no review is recorded for this branch and it changes code against its base: run "
-                              f"{BRANCH_CREDIT_STEP} before merge", True)
+        return UnreviewedPush(
+            "no review is recorded for this branch and it changes code against its base: run "
+            f"{BRANCH_CREDIT_STEP} before merge",
+            True,
+        )
     return UnreviewedPush(None, True)
 
 
@@ -285,8 +309,10 @@ def standalone_base(repo_dir):
             return folded, f"reviewing every change since {reviewed}, the newest commit whose tree was reviewed."
 
     folded = merge_free_base.merge_free_base(repo_dir, branch_base)
-    return folded, (f"{fallback}reviewing every change since {branch_base}, the branch's merge base with the "
-                    "default branch (the whole branch).")
+    return folded, (
+        f"{fallback}reviewing every change since {branch_base}, the branch's merge base with the "
+        "default branch (the whole branch)."
+    )
 
 
 def credit_rows(repo_dir):
@@ -330,8 +356,9 @@ def is_credit_label(row):
     return by in {"review", "review-loop", "review-core", "agy", "claude"} or by.startswith("review-driver/")
 
 
-def write_credit(repo_dir, *, base_ref=None, by="review", target=None, review=None, timeout=GIT_TIMEOUT_SECONDS,
-                 by_label=False):
+def write_credit(
+    repo_dir, *, base_ref=None, by="review", target=None, review=None, timeout=GIT_TIMEOUT_SECONDS, by_label=False
+):
     """Record a merge-base code-path review credit for `repo_dir`. Returns the written record, or None.
     A narrow review stores its merge-base sha as `base_ref`, so the row resolves after git prunes the folded base.
     `review` ({scope, reviewers}) names the loop's scope and the reviewers that ran, an empty list included."""
@@ -368,7 +395,8 @@ def write_credit(repo_dir, *, base_ref=None, by="review", target=None, review=No
         existing = store.get(computed.top)
         rows = [row for row in existing if isinstance(row, dict)] if isinstance(existing, list) else []
         rows = [
-            row for row in rows
+            row
+            for row in rows
             if not (row.get("base_ref") == stored_base_ref and row.get("fingerprint") == computed.fingerprint)
         ]
         store[computed.top] = [*rows, record][-CREDIT_LIMIT:]

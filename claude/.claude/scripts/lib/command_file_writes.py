@@ -1,5 +1,6 @@
 """The files a simple command writes by its own words: `tee` files, the files `sed -i` and `perl -i` edit, and the
 destination of `cp`, `mv` and `install`. Reads words only, never the disk."""
+
 import os
 import typing
 
@@ -21,6 +22,7 @@ class OperandWrite(typing.NamedTuple):
     """A written file named by the operand at `position`, past its first `prefix_length` characters
     (`--target-directory=DIR`, `-tDIR`). `source_name` is the base name a copy takes inside the destination when the
     destination is a folder; `into_folder` says the words alone make it one."""
+
     position: int
     source_name: str = ""
     into_folder: bool = False
@@ -64,8 +66,11 @@ def sed_is_in_place(word):
 def sed_file_positions(operands):
     """The positions of the files sed reads among the words after it: every operand but an option, an option's value
     and, when no `-e`/`-f` gives the script, the first operand (the script)."""
-    positions = [position for position in command_words.operand_positions(operands, _sed_takes_next)
-                 if not _is_bsd_suffix(operands, position)]
+    positions = [
+        position
+        for position in command_words.operand_positions(operands, _sed_takes_next)
+        if not _is_bsd_suffix(operands, position)
+    ]
     gives_script = any(sed_gives_script(word) for word in command_words.option_words(operands))
     return positions if gives_script else positions[1:]
 
@@ -195,6 +200,7 @@ def _copy_writes(program, operands):
     else:
         return []
     into_folder = target_position not in positions or len(sources) > 1
-    return [OperandWrite(target_position, os.path.basename(operands[source].rstrip("/")), into_folder,
-                         target_prefix_length)
-            for source in sources]
+    return [
+        OperandWrite(target_position, os.path.basename(operands[source].rstrip("/")), into_folder, target_prefix_length)
+        for source in sources
+    ]

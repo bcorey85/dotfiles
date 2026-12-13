@@ -1,6 +1,7 @@
 """Questions about a running process and its process group, for any caller: a process's command line, program name,
 start time and resident memory, a SIGTERM for its group, and a start outside the caller's process tree with its exit
 status kept. It reads no toolkit state."""
+
 import json
 import os
 import shlex
@@ -89,16 +90,14 @@ def _ps_field(pid, field, wide=False):
     ProcessQueryError when `ps` fails."""
     ps_command = ["ps", *(["-ww"] if wide else []), "-o", f"{field}=", "-p", str(pid)]
     try:
-        finished = subprocess.run(ps_command, capture_output=True, text=True, timeout=PS_TIMEOUT_SECONDS,
-                                  check=False)
+        finished = subprocess.run(ps_command, capture_output=True, text=True, timeout=PS_TIMEOUT_SECONDS, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise ProcessQueryError(f"{shlex.join(ps_command)}: {error}") from error
     # `ps` exits 1 with no output for a pid that is gone: an answer, not a failure.
     if finished.returncode == 1 and not finished.stderr.strip():
         return ""
     if finished.returncode != 0:
-        raise ProcessQueryError(
-            f"{shlex.join(ps_command)} exited {finished.returncode}: {finished.stderr.strip()}")
+        raise ProcessQueryError(f"{shlex.join(ps_command)} exited {finished.returncode}: {finished.stderr.strip()}")
     return finished.stdout.strip()
 
 
@@ -157,6 +156,7 @@ def stop_group(pid):
 
 class DetachedProcess(NamedTuple):
     """A command start_detached started: the pid of its watcher and the file the watcher writes its exit status to."""
+
     watcher_pid: int
     exit_file: str
 
@@ -202,8 +202,9 @@ def _run_watcher(argv, cwd, stdout_fd, stderr_fd, exit_file, pid_fd):
         os.dup2(stderr_fd, 2)
         os.write(pid_fd, str(os.getpid()).encode())
         os.close(pid_fd)
-        child = subprocess.Popen(argv, cwd=cwd, stdin=devnull, stdout=stdout_fd, stderr=stderr_fd,
-                                 start_new_session=True)
+        child = subprocess.Popen(
+            argv, cwd=cwd, stdin=devnull, stdout=stdout_fd, stderr=stderr_fd, start_new_session=True
+        )
         returncode = child.wait()
         write_text_atomically(exit_file, json.dumps({RETURNCODE_KEY: returncode}) + "\n")
         os._exit(0)

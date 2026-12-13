@@ -1,4 +1,5 @@
 """Tests for shape_clones: renamed copies, near matches and the helper catalog, on Python and TypeScript bodies."""
+
 import importlib.util
 import os
 import stat
@@ -160,10 +161,13 @@ class PythonShapeTest(ShapeRepoTestCase):
         self.assertEqual([("tally_up_to", "count_under", 1)], self.pair_names(result))
 
     def test_a_statement_moved_out_of_an_if_is_not_a_renamed_copy(self):
-        inside = ("def f(x, y, z):\n    if x:\n        a(y)\n        b(z)\n    c = [x, y, z]\n"
-                  "    return c, x, y, z, x, y, z\n")
-        outside = ("def g(x, y, z):\n    if x:\n        a(y)\n    b(z)\n    c = [x, y, z]\n"
-                   "    return c, x, y, z, x, y, z\n")
+        inside = (
+            "def f(x, y, z):\n    if x:\n        a(y)\n        b(z)\n    c = [x, y, z]\n"
+            "    return c, x, y, z, x, y, z\n"
+        )
+        outside = (
+            "def g(x, y, z):\n    if x:\n        a(y)\n    b(z)\n    c = [x, y, z]\n    return c, x, y, z, x, y, z\n"
+        )
         self.write("lib/inside.py", inside)
         self.write("lib/outside.py", outside)
 
@@ -172,10 +176,14 @@ class PythonShapeTest(ShapeRepoTestCase):
         self.assertNotIn(0, [pair.distance for pair in result.pairs])
 
     def test_an_argument_moved_out_of_a_nested_call_is_not_a_renamed_copy(self):
-        nested_in = ("def f(a, b, c):\n    r = k(g(a, b), c)\n    s = [a, b, c]\n    t = (a, b, c)\n"
-                     "    return r, s, t, a, b, c, r\n")
-        nested_out = ("def h(a, b, c):\n    r = k(g(a), b, c)\n    s = [a, b, c]\n    t = (a, b, c)\n"
-                      "    return r, s, t, a, b, c, r\n")
+        nested_in = (
+            "def f(a, b, c):\n    r = k(g(a, b), c)\n    s = [a, b, c]\n    t = (a, b, c)\n"
+            "    return r, s, t, a, b, c, r\n"
+        )
+        nested_out = (
+            "def h(a, b, c):\n    r = k(g(a), b, c)\n    s = [a, b, c]\n    t = (a, b, c)\n"
+            "    return r, s, t, a, b, c, r\n"
+        )
         self.write("lib/in.py", nested_in)
         self.write("lib/out.py", nested_out)
 
@@ -252,9 +260,10 @@ class PythonShapeTest(ShapeRepoTestCase):
 
     def test_a_docstring_and_annotations_do_not_change_the_body_tokens(self):
         plain = shape_clones.python_functions("a.py", FIND_BY_KEY_PY.encode())[0]
-        annotated_source = FIND_BY_KEY_PY.replace("def find_by_key(items, wanted):",
-                                                  'def find_by_key(items: list, wanted: int) -> int:\n'
-                                                  '    """Find the item."""')
+        annotated_source = FIND_BY_KEY_PY.replace(
+            "def find_by_key(items, wanted):",
+            'def find_by_key(items: list, wanted: int) -> int:\n    """Find the item."""',
+        )
         annotated = shape_clones.python_functions("a.py", annotated_source.encode())[0]
 
         self.assertEqual(plain.tokens, annotated.tokens)
@@ -275,8 +284,7 @@ class PythonShapeTest(ShapeRepoTestCase):
         self.write("plan/both.py", RENAMED_COPY_PY + "\n" + COUNT_UP_TO_PY)
         first_function_lines = [(number, "") for number in range(1, 8)]
 
-        result = shape_clones.branch_shapes([DiffFile("plan/both.py", [DiffHunk(first_function_lines)])], [],
-                                            self.root)
+        result = shape_clones.branch_shapes([DiffFile("plan/both.py", [DiffHunk(first_function_lines)])], [], self.root)
 
         self.assertEqual([("get_node_from_plan", "find_by_key", 0)], self.pair_names(result))
 
@@ -299,8 +307,9 @@ class PythonShapeTest(ShapeRepoTestCase):
 
         result = self.shapes("plan/first.py", "plan/second.py")
 
-        listed = {listing.added.name: [entry.name for entry, _score in listing.neighbours]
-                  for listing in result.listings}
+        listed = {
+            listing.added.name: [entry.name for entry, _score in listing.neighbours] for listing in result.listings
+        }
         self.assertEqual({"get_node_from_plan": ["find_by_key"], "pick_node": ["find_by_key"]}, listed)
 
     def test_a_function_with_only_its_def_line_changed_is_not_listed_as_added(self):
@@ -429,11 +438,15 @@ class PythonShapeTest(ShapeRepoTestCase):
         listings_only = shape_clones.ShapeResult([], [listing], [])
         none_with_note = shape_clones.ShapeResult([], [], ["a note"])
 
-        self.assertEqual("- 0 renamed-copy and 0 near-match pair(s) on changed functions (0 listed), "
-                         "1 added function(s) with nearest other functions, in the dispatch prompt below",
-                         shape_clones.shape_summary_line(listings_only))
-        self.assertEqual("- no renamed-copy or near-match pair on changed functions; a note",
-                         shape_clones.shape_summary_line(none_with_note))
+        self.assertEqual(
+            "- 0 renamed-copy and 0 near-match pair(s) on changed functions (0 listed), "
+            "1 added function(s) with nearest other functions, in the dispatch prompt below",
+            shape_clones.shape_summary_line(listings_only),
+        )
+        self.assertEqual(
+            "- no renamed-copy or near-match pair on changed functions; a note",
+            shape_clones.shape_summary_line(none_with_note),
+        )
 
     def test_output_names_both_sites_and_both_kinds(self):
         self.write("lib/finders.py", FIND_BY_KEY_PY)
@@ -446,8 +459,10 @@ class PythonShapeTest(ShapeRepoTestCase):
             shape_clones.print_candidates(result)
         text = printed.call_args.args[0]
 
-        self.assertIn("plan/nodes.py:1-7 get_node_from_plan(plan_nodes, node_id) ~ "
-                      "lib/finders.py:1-7 find_by_key(items, wanted)", text)
+        self.assertIn(
+            "plan/nodes.py:1-7 get_node_from_plan(plan_nodes, node_id) ~ lib/finders.py:1-7 find_by_key(items, wanted)",
+            text,
+        )
         self.assertIn("Near match", text)
         self.assertIn("[1 edit(s)]", text)
 
@@ -497,9 +512,10 @@ class TypeScriptShapeTest(ShapeRepoTestCase):
         self.assertEqual([("getNodeFromPlan", "findByKey", 0)], self.pair_names(self.shapes("ui/Nodes.tsx")))
 
     def test_a_domain_named_typescript_function_lists_the_generic_helper(self):
-        domain_named = RENAMED_COPY_TS.replace("  if (!planNodes) {\n    return undefined;\n  }\n",
-                                               "  const nodes = planNodes;\n  if (!nodes) {\n    return undefined;\n"
-                                               "  }\n")
+        domain_named = RENAMED_COPY_TS.replace(
+            "  if (!planNodes) {\n    return undefined;\n  }\n",
+            "  const nodes = planNodes;\n  if (!nodes) {\n    return undefined;\n  }\n",
+        )
         self.write("lib/find.ts", FIND_BY_KEY_TS)
         self.write("plan/nodes.ts", domain_named)
 
@@ -522,9 +538,11 @@ class TypeScriptShapeTest(ShapeRepoTestCase):
         self.assertEqual([("getNodeFromPlan", "findByKey", 0)], self.pair_names(result))
 
     def test_a_cast_type_and_jsx_text_are_placeholders_so_copies_differing_there_still_match(self):
-        template = ("export function render(items, wanted) {\n  const first = wanted as %s;\n"
-                    "  for (const item of items) {\n    if (item.id === wanted) { return <div>%s</div>; }\n  }\n"
-                    "  return null;\n}\n")
+        template = (
+            "export function render(items, wanted) {\n  const first = wanted as %s;\n"
+            "  for (const item of items) {\n    if (item.id === wanted) { return <div>%s</div>; }\n  }\n"
+            "  return null;\n}\n"
+        )
         self.write("ui/A.tsx", template % ("Foo", "Hello world"))
         self.write("ui/B.tsx", (template % ("Bar", "Goodbye now")).replace("render", "show"))
 
@@ -533,18 +551,28 @@ class TypeScriptShapeTest(ShapeRepoTestCase):
         self.assertEqual([("show", "render", 0)], self.pair_names(result))
 
     def test_an_arrow_function_takes_the_name_of_its_variable_and_an_anonymous_one_is_left_out(self):
-        self.write("lib/arrows.ts", "export const pick = (items, wanted) => {\n  for (const item of items) {\n"
-                                    "    if (item.id === wanted) { return item; }\n  }\n  return null;\n};\n"
-                                    "items.map((item) => item.id);\n")
+        self.write(
+            "lib/arrows.ts",
+            "export const pick = (items, wanted) => {\n  for (const item of items) {\n"
+            "    if (item.id === wanted) { return item; }\n  }\n  return null;\n};\n"
+            "items.map((item) => item.id);\n",
+        )
 
         names = [function.name for function in shape_clones.read_functions(self.root)[0]]
 
         self.assertEqual(["pick"], names)
 
 
-TS_PLACEHOLDER_BODY = [("keyword", "for"), ("identifier", "item"), ("type_identifier", "Foo"),
-                       ("jsx_text", "Hello"), ("property_identifier", "id"), ("number", "1"),
-                       ("true", "true"), ("keyword", "return")] * 3
+TS_PLACEHOLDER_BODY = [
+    ("keyword", "for"),
+    ("identifier", "item"),
+    ("type_identifier", "Foo"),
+    ("jsx_text", "Hello"),
+    ("property_identifier", "id"),
+    ("number", "1"),
+    ("true", "true"),
+    ("keyword", "return"),
+] * 3
 
 
 def ts_source_xml(root, path, name, params, body):
@@ -554,10 +582,12 @@ def ts_source_xml(root, path, name, params, body):
     end_col = first_line.index(")") + 1
     parameter_xml = ", ".join(f"<identifier>{parameter}</identifier>" for parameter in params.split(", "))
     body_xml = "".join(f"<{tag}>{text}</{tag}>" for tag, text in body)
-    return (f'<source name="{root / path}"><function_declaration srow="0" scol="0" erow="1" ecol="1">function'
-            f'<identifier field="name">{name}</identifier>'
-            f'<formal_parameters field="parameters" srow="0" scol="{start_col}" erow="0" ecol="{end_col}">'
-            f'({parameter_xml})</formal_parameters>{body_xml}</function_declaration></source>')
+    return (
+        f'<source name="{root / path}"><function_declaration srow="0" scol="0" erow="1" ecol="1">function'
+        f'<identifier field="name">{name}</identifier>'
+        f'<formal_parameters field="parameters" srow="0" scol="{start_col}" erow="0" ecol="{end_col}">'
+        f"({parameter_xml})</formal_parameters>{body_xml}</function_declaration></source>"
+    )
 
 
 class StubbedTypeScriptTest(ShapeRepoTestCase):
@@ -669,7 +699,7 @@ class StubbedTypeScriptTest(ShapeRepoTestCase):
 
     def test_truncated_xml_is_a_note(self):
         self.write_ts("plan/nodes.ts", "getNodeFromPlan", "planNodes, nodeId", TS_PLACEHOLDER_BODY)
-        env = self.stub_env("echo '<?xml version=\"1.0\"?><sources><source name=\"x\">'")
+        env = self.stub_env('echo \'<?xml version="1.0"?><sources><source name="x">\'')
 
         result = self.shapes_with_env(env, "plan/nodes.ts")
 
@@ -688,8 +718,10 @@ class StubbedTypeScriptTest(ShapeRepoTestCase):
 
     def test_a_cli_that_cannot_start_is_a_did_not_run_note(self):
         self.write_ts("plan/nodes.ts", "getNodeFromPlan", "planNodes, nodeId", TS_PLACEHOLDER_BODY)
-        env = {tree_sitter_xml.TREE_SITTER_ENV: str(self.stub_dir / "missing-cli"),
-               tree_sitter_xml.PARSER_DIR_ENV: str(self.stub_dir)}
+        env = {
+            tree_sitter_xml.TREE_SITTER_ENV: str(self.stub_dir / "missing-cli"),
+            tree_sitter_xml.PARSER_DIR_ENV: str(self.stub_dir),
+        }
 
         result = self.shapes_with_env(env, "plan/nodes.ts")
 
@@ -709,8 +741,10 @@ class TypeScriptNoteTest(ShapeRepoTestCase):
             return self.shapes("plan/nodes.py")
 
     def test_a_missing_cli_is_a_note_and_python_still_compares(self):
-        with mock.patch.object(tree_sitter_xml.shutil, "which", return_value=None), \
-                mock.patch.dict(os.environ, {}, clear=False):
+        with (
+            mock.patch.object(tree_sitter_xml.shutil, "which", return_value=None),
+            mock.patch.dict(os.environ, {}, clear=False),
+        ):
             os.environ.pop(tree_sitter_xml.TREE_SITTER_ENV, None)
             result = self.shapes("plan/nodes.py")
 
@@ -721,8 +755,9 @@ class TypeScriptNoteTest(ShapeRepoTestCase):
         empty = self.root / "no-grammars"
         empty.mkdir()
 
-        result = self.result_with_env(**{tree_sitter_xml.TREE_SITTER_ENV: "tree-sitter",
-                                         tree_sitter_xml.PARSER_DIR_ENV: str(empty)})
+        result = self.result_with_env(
+            **{tree_sitter_xml.TREE_SITTER_ENV: "tree-sitter", tree_sitter_xml.PARSER_DIR_ENV: str(empty)}
+        )
 
         self.assertEqual(1, len(result.notes))
         self.assertIn(str(empty / "typescript.so"), result.notes[0])
@@ -735,8 +770,9 @@ class TypeScriptNoteTest(ShapeRepoTestCase):
         grammars.mkdir()
         (grammars / "typescript.so").write_text("")
 
-        result = self.result_with_env(**{tree_sitter_xml.TREE_SITTER_ENV: str(stub),
-                                         tree_sitter_xml.PARSER_DIR_ENV: str(grammars)})
+        result = self.result_with_env(
+            **{tree_sitter_xml.TREE_SITTER_ENV: str(stub), tree_sitter_xml.PARSER_DIR_ENV: str(grammars)}
+        )
 
         self.assertEqual(1, len(result.notes))
         self.assertIn("tree-sitter output did not parse", result.notes[0])
@@ -844,15 +880,15 @@ class RustShapeTest(ShapeRepoTestCase):
 
     def test_trait_decls_and_fn_pointer_types_are_skipped_and_raw_strings_do_not_break_braces(self):
         code = (
-            'trait Finder { fn find(&self, key: &str) -> Option<usize>; }\n'
-            'type Callback = fn(i32) -> i32;\n'
-            'fn with_raw_str(items: &[Item], wanted: &str) -> Option<&Item> {\n'
+            "trait Finder { fn find(&self, key: &str) -> Option<usize>; }\n"
+            "type Callback = fn(i32) -> i32;\n"
+            "fn with_raw_str(items: &[Item], wanted: &str) -> Option<&Item> {\n"
             '    let _s = r#"not a brace } { fn fake() {}"#;\n'
-            '    let _c = \'}\';\n'
-            '    if items.is_empty() { return None; }\n'
-            '    for item in items { if item.id == wanted { return Some(item); } }\n'
-            '    None\n'
-            '}\n'
+            "    let _c = '}';\n"
+            "    if items.is_empty() { return None; }\n"
+            "    for item in items { if item.id == wanted { return Some(item); } }\n"
+            "    None\n"
+            "}\n"
         )
         self.write("src/raw.rs", code)
         read = shape_clones.read_functions(self.root)

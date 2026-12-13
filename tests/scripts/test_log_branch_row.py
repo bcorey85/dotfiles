@@ -5,6 +5,7 @@ Every case runs in a temp git repo with HOME set to a temp dir and the row files
 
 Script location: LOG_BRANCH_ROW_SCRIPT, defaulting to the script in the tree these tests sit in.
 """
+
 import json
 import os
 import pathlib
@@ -20,8 +21,14 @@ import toolkit_paths
 
 SCRIPT = pathlib.Path(os.environ.get("LOG_BRANCH_ROW_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "log_branch_row.py")
 
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+}
 
 BRANCH = "planted-branch-zq"
 SESSION = "session-branch"
@@ -43,8 +50,15 @@ class LogBranchRowTest(unittest.TestCase):
         self.base = self.git("rev-parse", "HEAD")
 
     def git(self, *args, stdin=None):
-        return subprocess.run(["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True,
-                              capture_output=True, text=True, input=stdin).stdout.strip()
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.repo,
+            env={**os.environ, **GIT_ENV},
+            check=True,
+            capture_output=True,
+            text=True,
+            input=stdin,
+        ).stdout.strip()
 
     def commit_file(self, name):
         (self.repo / name).write_text(f"{name}\n")
@@ -57,13 +71,21 @@ class LogBranchRowTest(unittest.TestCase):
         return self.git("patch-id", "--stable", stdin=diff + "\n").split()[0]
 
     def environment(self):
-        caller_env = {key: value for key, value in os.environ.items()
-                      if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")}
+        caller_env = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")
+        }
         return {**caller_env, **GIT_ENV, **self.row_env, "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "1"}
 
     def run_writer(self):
-        return subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo), "--base", self.base],
-                              cwd=self.repo, env=self.environment(), capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(self.repo), "--base", self.base],
+            cwd=self.repo,
+            env=self.environment(),
+            capture_output=True,
+            text=True,
+        )
 
     def write_facts(self, branch, facts):
         facts_file = self.repo / ".git" / "branch-facts" / (urllib.parse.quote(branch, safe="") + ".jsonl")
@@ -72,8 +94,16 @@ class LogBranchRowTest(unittest.TestCase):
 
     def turn_fact(self):
         usage = {"claude-sonnet-4": {"input": 1, "cache_write": 2, "cache_read": 3, "output": 4}}
-        return {"at": FACT_TIME, "kind": "turn", "session": SESSION, "agent": "main", "start": FACT_TIME,
-                "end": "2026-01-01T10:00:30.000Z", "usage": usage, "version": "2.1.0"}
+        return {
+            "at": FACT_TIME,
+            "kind": "turn",
+            "session": SESSION,
+            "agent": "main",
+            "start": FACT_TIME,
+            "end": "2026-01-01T10:00:30.000Z",
+            "usage": usage,
+            "version": "2.1.0",
+        }
 
     def commit_fact(self, sha, patch_id):
         return {"at": FACT_TIME, "kind": "commit", "session": SESSION, "sha": sha, "patch_id": patch_id}
@@ -101,17 +131,28 @@ class LogBranchRowTest(unittest.TestCase):
         self.assertNotIn("session", row.get("failed", []))
 
     def test_review_counts_by_level_come_from_the_branch_rows_only(self):
-        own = [credit_seed.run_row(SESSION, "2026-01-01T10:00:10Z", "run-own", BRANCH, scope="phase", iter=1),
-               credit_seed.finding_row(SESSION, "2026-01-01T10:00:11Z", "f1", BRANCH, "a.py", 1,
-                                       level="must-fix", actioned="fixed"),
-               credit_seed.finding_row(SESSION, "2026-01-01T10:00:11Z", "f2", BRANCH, "a.py", 2, level="must-fix"),
-               credit_seed.finding_row(SESSION, "2026-01-01T10:00:11Z", "f3", BRANCH, "a.py", 3, level="nit")]
-        other = [credit_seed.run_row("session-other", "2026-01-01T10:00:10Z", "run-other", "other-branch",
-                                     scope="phase", iter=1),
-                 credit_seed.run_row("session-other", "2026-01-01T10:00:12Z", "run-other-2", "other-branch",
-                                     scope="phase", iter=2)]
-        other += [credit_seed.finding_row("session-other", "2026-01-01T10:00:11Z", f"g{number}", "other-branch",
-                                          "b.py", number, level="must-fix") for number in range(3)]
+        own = [
+            credit_seed.run_row(SESSION, "2026-01-01T10:00:10Z", "run-own", BRANCH, scope="phase", iter=1),
+            credit_seed.finding_row(
+                SESSION, "2026-01-01T10:00:11Z", "f1", BRANCH, "a.py", 1, level="must-fix", actioned="fixed"
+            ),
+            credit_seed.finding_row(SESSION, "2026-01-01T10:00:11Z", "f2", BRANCH, "a.py", 2, level="must-fix"),
+            credit_seed.finding_row(SESSION, "2026-01-01T10:00:11Z", "f3", BRANCH, "a.py", 3, level="nit"),
+        ]
+        other = [
+            credit_seed.run_row(
+                "session-other", "2026-01-01T10:00:10Z", "run-other", "other-branch", scope="phase", iter=1
+            ),
+            credit_seed.run_row(
+                "session-other", "2026-01-01T10:00:12Z", "run-other-2", "other-branch", scope="phase", iter=2
+            ),
+        ]
+        other += [
+            credit_seed.finding_row(
+                "session-other", "2026-01-01T10:00:11Z", f"g{number}", "other-branch", "b.py", number, level="must-fix"
+            )
+            for number in range(3)
+        ]
         findings_file = pathlib.Path(self.row_env["REVIEW_FINDINGS_FILE"])
         findings_file.write_text("".join(json.dumps(row) + "\n" for row in own + other))
         self.run_writer()
@@ -153,8 +194,13 @@ class LogBranchRowTest(unittest.TestCase):
         plan_folder.mkdir(parents=True)
         (plan_folder / "spec.md").write_text("# Plan\n\n## Phase 1: One\n\n## Phase 2: Two\n")
         self.write_facts(BRANCH, [self.turn_fact()])
-        subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo), "--base", self.base, "--task-dir",
-                        "docs/plans/t"], cwd=self.repo, env=self.environment(), capture_output=True, text=True)
+        subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(self.repo), "--base", self.base, "--task-dir", "docs/plans/t"],
+            cwd=self.repo,
+            env=self.environment(),
+            capture_output=True,
+            text=True,
+        )
 
         self.run_writer()
 

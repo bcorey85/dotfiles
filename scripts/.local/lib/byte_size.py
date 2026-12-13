@@ -1,4 +1,5 @@
 """A byte count as text, and the byte count of a folder."""
+
 from __future__ import annotations
 
 import subprocess
@@ -7,8 +8,7 @@ import subprocess
 def folder_bytes(folder):
     """The bytes under `folder` from `du -sk`, or None when du cannot run or fails."""
     try:
-        measured = subprocess.run(["du", "-sk", str(folder)], capture_output=True, text=True,
-                                  errors="surrogateescape")
+        measured = subprocess.run(["du", "-sk", str(folder)], capture_output=True, text=True, errors="surrogateescape")
     except OSError:
         return None
     if measured.returncode != 0:

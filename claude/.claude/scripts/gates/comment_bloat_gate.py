@@ -21,6 +21,7 @@ Only whole comment lines count, never a trailing comment.
 Exit 2 with the reason on stderr blocks; every other path exits 0. Gate policy: fail-open, so an error exits 0
 after main reports it on stderr.
 """
+
 import json
 import os
 import re
@@ -44,7 +45,8 @@ SPACE = r"\s"
 NONBLANK = re.compile(r"\S")
 CODE_FILE = re.compile(
     r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|rb|java|kt|swift|php|c|h|cc|cpp|hpp|lua|qml|sh|bash|zsh|yml|yaml|json|sql)$",
-    re.M)
+    re.M,
+)
 
 # Only for a suffix with no comment style (json): the leaders that file could carry.
 COMMENT_LINE = re.compile(r"^" + SPACE + r"*(//|#|/\*)")
@@ -52,37 +54,49 @@ COMMENT_LINE = re.compile(r"^" + SPACE + r"*(//|#|/\*)")
 DELIMITER_LINE = re.compile(r"^" + SPACE + r"*(\"\"\"|'''|/\*\*?|\*/)" + SPACE + r"*$")
 
 # These count in shipped string text too.
-PROVENANCE_MARKERS = [re.compile(pattern, re.I) for pattern in (
-    r"docs/plans/",
-    r"per the (architect|plan|spec|ledger)",
-    r"written by the (coder|architect|poller|assistant|agent)",
-)]
-CASE_INSENSITIVE_MARKERS = [re.compile(pattern, re.I) for pattern in (
-    r"\bphases?" + SPACE + r"*[0-9]",
-    r"\b(PR|issue)" + SPACE + r"*#[0-9]+",
-    r"decision ledger|acceptance contract",
-    r"user ruling",
-    r"end-of-branch",
-)]
+PROVENANCE_MARKERS = [
+    re.compile(pattern, re.I)
+    for pattern in (
+        r"docs/plans/",
+        r"per the (architect|plan|spec|ledger)",
+        r"written by the (coder|architect|poller|assistant|agent)",
+    )
+]
+CASE_INSENSITIVE_MARKERS = [
+    re.compile(pattern, re.I)
+    for pattern in (
+        r"\bphases?" + SPACE + r"*[0-9]",
+        r"\b(PR|issue)" + SPACE + r"*#[0-9]+",
+        r"decision ledger|acceptance contract",
+        r"user ruling",
+        r"end-of-branch",
+    )
+]
 # Words that are the domain of the agent-evals repo: they count in prose and test names only, never in an agent-evals
 # checkout.
-EVAL_DOMAIN_MARKERS = [re.compile(pattern, re.I) for pattern in (
-    r"acceptance criteri",
-    r"plan[ -]?impact",
-)]
+EVAL_DOMAIN_MARKERS = [
+    re.compile(pattern, re.I)
+    for pattern in (
+        r"acceptance criteri",
+        r"plan[ -]?impact",
+    )
+]
 AGENT_EVALS_CHECKOUT = re.compile(r"(^|/)agent-evals(-[^/]+)?/")
 SHELL_FILE = re.compile(r"\.(sh|bash|zsh)$")
 SHELL_INTERPRETERS = {"sh", "bash", "zsh"}
 PYTHON_INTERPRETER = re.compile(r"^python[0-9.]*$")
-CASE_SENSITIVE_MARKERS = [re.compile(pattern) for pattern in (
-    r"\(D[0-9]+[):]",
-    r"\bD[0-9]+:",
-    r"\bPD[0-9]+\b",
-    r"(?<![#\w])AC[0-9]+[a-z]?\b",
-)]
+CASE_SENSITIVE_MARKERS = [
+    re.compile(pattern)
+    for pattern in (
+        r"\(D[0-9]+[):]",
+        r"\bD[0-9]+:",
+        r"\bPD[0-9]+\b",
+        r"(?<![#\w])AC[0-9]+[a-z]?\b",
+    )
+]
 NOT_A_MARKER = re.compile(
-    r"utf-8|sha-[0-9]|iso-[0-9]|rfc-[0-9]|aes-[0-9]|http-[0-9]|base-[0-9]|dp-[0-9]|hdmi-[0-9]|dvi-[0-9]|usb-[0-9]",
-    re.I)
+    r"utf-8|sha-[0-9]|iso-[0-9]|rfc-[0-9]|aes-[0-9]|http-[0-9]|base-[0-9]|dp-[0-9]|hdmi-[0-9]|dvi-[0-9]|usb-[0-9]", re.I
+)
 
 # The first argument of a test-name call is prose, so a marker in it counts. The lookbehind keeps `pattern.test(...)`
 # and `obj.it(...)` out; `t.Run`, `self.subTest` and `pytest.param(id=...)` name a test through a method or keyword.
@@ -90,19 +104,24 @@ TEST_NAME_CALL = re.compile(
     r"""(?<![.\w$])(?:it|test|describe|context|suite)(?:\.\w+)*(?:\([^()]*\)|`[^`]*`)?\(\s*(?=["'`])"""
     r"""|\b(?:Run|subTest)\(\s*(?=["'`])"""
     r"""|(?<![\w$])ids?\s*=\s*(?:\[|(?=["'`]))"""
-    r"""|\bsubTest\(\s*msg\s*=\s*(?=["'`])""")
+    r"""|\bsubTest\(\s*msg\s*=\s*(?=["'`])"""
+)
 TEST_ID_LIST_TAIL = re.compile(r"[^\]]*\]")
 
 LICENSE_WORDS = re.compile(r"SPDX-License-Identifier|Copyright|\bLicen[sc]e\b", re.I)
 SUPPRESSION = re.compile(
     r"eslint-(?:disable|enable)|prettier-ignore|noqa|type:\s*ignore|pylint:\s*disable|ts-ignore|ts-expect-error"
     r"|ts-nocheck|nolint|rubocop:\s*disable|shellcheck\s+disable|biome-ignore"
-    r"|istanbul\s+ignore|c8\s+ignore|fmt:\s*(?:off|on)\b|yamllint\s+disable", re.I)
+    r"|istanbul\s+ignore|c8\s+ignore|fmt:\s*(?:off|on)\b|yamllint\s+disable",
+    re.I,
+)
 # A tool reads these comments, so deleting one changes what the tool does.
 DIRECTIVE = re.compile(
     r"^\s*//go:\w+|^\s*// \+build|^\s*///\s*<reference|@ts-check|clang-format\s+(?:off|on)"
     r"|swiftlint:(?:disable|enable)|mypy:|pyright:|pragma:\s*no\s*cover|-\*-\s*coding[:=]"
-    r"|^\s*/\*\*\s*@(?:type|typedef)\b.*\*/\s*$", re.I)
+    r"|^\s*/\*\*\s*@(?:type|typedef)\b.*\*/\s*$",
+    re.I,
+)
 URL = re.compile(r"https?://")
 SHEBANG = "#!"
 DECORATOR_LINE = re.compile(r"^\s*(?:@[\w.]+(?:\([^)]*\))?|#\[.*\])\s*$")
@@ -120,7 +139,8 @@ COMMONJS_EXPORT_LINE = re.compile(r"^\s*(?:export\b|module\.exports\b|exports\.)
 TS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 TS_EXPORTED_OWNER = re.compile(
     r"^export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:(?:const\s+)?enum|class|interface)\b"
-    r"|^export\s+(?:declare\s+)?type\s+\w+[^=]*=\s*\{\s*$")
+    r"|^export\s+(?:declare\s+)?type\s+\w+[^=]*=\s*\{\s*$"
+)
 RUST_OWNER = re.compile(r"^\s*pub\s+(?:enum|trait)\b")
 TS_NON_PUBLIC_MEMBER = re.compile(r"^\s*(?:\w+\s+)*?(?:private|protected)\b|^\s*#")
 KOTLIN_OWNER = re.compile(r"^\s*(?!.*\b(?:private|internal)\b)(?:\w+\s+)*(?:class|object|interface)\b")
@@ -135,10 +155,14 @@ PUBLIC_SYMBOL = {
     ".rs": re.compile(r"^\s*pub\b(?!\()"),
     ".java": re.compile(DECLARATION_START + r"public\b"),
     ".swift": re.compile(DECLARATION_START + r"(?:public|open)\b"),
-    ".kt": re.compile(r"^(?!.*\b(?:private|internal|protected)\b)"
-                      r"(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*(?:fun|class|object|interface|val|var)\b"),
-    ".php": re.compile(r"^\s*(?!.*\b(?:private|protected)\b)"
-                       r"(?:public\b|(?:abstract\s+|final\s+)?(?:function|class|interface|trait)\b)"),
+    ".kt": re.compile(
+        r"^(?!.*\b(?:private|internal|protected)\b)"
+        r"(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*(?:fun|class|object|interface|val|var)\b"
+    ),
+    ".php": re.compile(
+        r"^\s*(?!.*\b(?:private|protected)\b)"
+        r"(?:public\b|(?:abstract\s+|final\s+)?(?:function|class|interface|trait)\b)"
+    ),
     ".rb": re.compile(r"^\s*(?:def|class|module)\s+(?:self\.)?[A-Za-z]"),
     ".h": HEADER_DECLARATION,
     ".hpp": HEADER_DECLARATION,
@@ -160,10 +184,10 @@ def first_present(tool_input, *keys):
 def surface_of(file_path):
     if "/.claude/worktrees/" in file_path or file_path.startswith(".claude/worktrees/"):
         marker = ".claude/worktrees/"
-        surface = file_path[file_path.index(marker) + len(marker):]
+        surface = file_path[file_path.index(marker) + len(marker) :]
         slash = surface.find("/")
         if slash >= 0:
-            surface = surface[slash + 1:]
+            surface = surface[slash + 1 :]
         return surface
     return file_path
 
@@ -191,7 +215,7 @@ def split_test_names(code):
         opens_list = call.group().endswith("[")
         name = (TEST_ID_LIST_TAIL if opens_list else source_text.STRING_LITERAL).match(code, call.end())
         name_end = name.end() if name else call.end()
-        general.append(source_text.without_string_text(code[position:call.start()]) + code[call.start():name_end])
+        general.append(source_text.without_string_text(code[position : call.start()]) + code[call.start() : name_end])
         if name:
             names.append(name.group())
         position = name_end
@@ -244,8 +268,12 @@ def classified_lines(language_path, file_lines):
     that opens with a comment leader as prose and every other line as nothing searchable."""
     style = source_text.comment_style_of(language_path)
     if style is None:
-        return [source_text.LineTexts(line, "", "", True, False) if COMMENT_LINE.match(line)
-                else source_text.LineTexts("", "", "", False, False) for line in file_lines]
+        return [
+            source_text.LineTexts(line, "", "", True, False)
+            if COMMENT_LINE.match(line)
+            else source_text.LineTexts("", "", "", False, False)
+            for line in file_lines
+        ]
 
     heredoc = frozenset()
     if SHELL_FILE.search(language_path):
@@ -322,9 +350,9 @@ def python_symbol_is_public(file_lines, number, data_numbers):
 def python_owner_class_is_public(file_lines, number, data_numbers):
     """True when the nearest less-indented line above line `number` (1-based) is a public class header. The walk skips
     comments, the lines of a multi-line string (`data_numbers`) and the lines of a bracketed class header."""
+
     def skipped(line_number, line):
-        return (line_number in data_numbers
-                or line.lstrip().startswith(("#", "]", "}")))
+        return line_number in data_numbers or line.lstrip().startswith(("#", "]", "}"))
 
     owner_line = owner_line_above(file_lines, number, skipped)
     if owner_line is None:
@@ -337,7 +365,7 @@ def python_docstring_is_public(file_lines, comment_numbers, first, data_numbers)
     """True for a docstring that starts at line `first` (1-based) and is the module's or a public def's or class's."""
     if not source_text.TRIPLE_QUOTE_START.match(file_lines[first - 1].strip()):
         return False
-    above = file_lines[:first - 1]
+    above = file_lines[: first - 1]
     if all(not NONBLANK.search(line) or number in comment_numbers for number, line in enumerate(above, 1)):
         return True
     header_text = next((line for line in reversed(above) if NONBLANK.search(line)), "")
@@ -439,8 +467,9 @@ def block_documents_public_symbol(suffix, file_lines, block, data_numbers):
     if symbol_number is None:
         return False
     if suffix == ".py":
-        return (python_symbol_is_public(file_lines, symbol_number, data_numbers)
-                or python_constant_is_public(file_lines, symbol_number, data_numbers))
+        return python_symbol_is_public(file_lines, symbol_number, data_numbers) or python_constant_is_public(
+            file_lines, symbol_number, data_numbers
+        )
     if suffix == ".go" and go_field_is_exported(file_lines, symbol_number):
         return True
     if suffix == ".go" and GO_PACKAGE_LINE.match(file_lines[symbol_number - 1]):
@@ -503,7 +532,8 @@ def kept_through_line(file_path, file_lines, block, header, comment_lines):
     if block_documents_public_symbol(suffix, file_lines, block, comment_lines.data_numbers):
         return last
     is_public_docstring = suffix == ".py" and python_docstring_is_public(
-        file_lines, comment_lines.numbers, first, comment_lines.data_numbers)
+        file_lines, comment_lines.numbers, first, comment_lines.data_numbers
+    )
     if is_public_docstring:
         return min(last, source_text.triple_quote_close_line(file_lines, first))
     return first - 1
@@ -512,6 +542,7 @@ def kept_through_line(file_path, file_lines, block, header, comment_lines):
 class UnkeptLines(NamedTuple):
     """(number, stripped text) rows of new non-kept comment lines, in line order: `blocked` sit in runs over
     MAX_FREE_BLOCK_LINES counted lines, `at_cap` in runs of exactly that many."""
+
     blocked: list
     at_cap: list
 
@@ -546,8 +577,10 @@ def unkept_comment_lines(file_path, file_lines, comment_lines, added, edited_num
             unkept.append((number, line.strip()))
     long_numbers, at_cap_numbers = numbers_by_run_size(unkept, bridges, counting)
     new_rows = [(number, text) for number, text in unkept if number in charged and text in added]
-    return UnkeptLines(blocked=[row for row in new_rows if row[0] in long_numbers],
-                       at_cap=[row for row in new_rows if row[0] in at_cap_numbers])
+    return UnkeptLines(
+        blocked=[row for row in new_rows if row[0] in long_numbers],
+        at_cap=[row for row in new_rows if row[0] in at_cap_numbers],
+    )
 
 
 def numbers_by_run_size(unkept, bridges, counting):
@@ -608,8 +641,9 @@ def touches_comment_line(tool_input, file_lines, comment_lines, added_lines, edi
 def is_scratch_file(file_path):
     """True for a file outside a git work tree or one git ignores: a scratch probe there is free to name plan paths
     and other workflow strings, and to comment as it likes."""
-    return (not script_utils.inside_git_work_tree(file_path, GIT_PROBE_TIMEOUT_SECONDS)
-            or script_utils.is_git_ignored(file_path, GIT_PROBE_TIMEOUT_SECONDS))
+    return not script_utils.inside_git_work_tree(file_path, GIT_PROBE_TIMEOUT_SECONDS) or script_utils.is_git_ignored(
+        file_path, GIT_PROBE_TIMEOUT_SECONDS
+    )
 
 
 def block_inside_repo(file_path, reason, listing):
@@ -644,9 +678,11 @@ def language_path_of(file_path):
 
 def check_workflow_markers(file_path, language_path, file_lines, line_texts, added_lines, name):
     """Return exit code when added lines carry workflow markers, or None when clean."""
-    leaks = [f'  {number}:{line}  <- marker "{marker}"\n'
-             for number, line, marker in marker_rows(file_lines, line_texts, language_path)
-             if line in added_lines]
+    leaks = [
+        f'  {number}:{line}  <- marker "{marker}"\n'
+        for number, line, marker in marker_rows(file_lines, line_texts, language_path)
+        if line in added_lines
+    ]
     if not leaks:
         return None
     return block_inside_repo(
@@ -657,8 +693,19 @@ def check_workflow_markers(file_path, language_path, file_lines, line_texts, add
     )
 
 
-def check_comment_blocks(tool_input, file_path, language_path, surface, file_text, file_lines, line_texts, new_text,
-                         added_lines, original_file, name):
+def check_comment_blocks(
+    tool_input,
+    file_path,
+    language_path,
+    surface,
+    file_text,
+    file_lines,
+    line_texts,
+    new_text,
+    added_lines,
+    original_file,
+    name,
+):
     """Check added comment lines against the block-size cap and return exit code 0 or 2."""
     edited_numbers = None
     if "old_string" in tool_input:
@@ -673,8 +720,10 @@ def check_comment_blocks(tool_input, file_path, language_path, surface, file_tex
     committed = committed_lines(file_path)
     old_lines = old_text_lines(tool_input, committed, original_file)
     if old_lines is None:
-        emit_stderr(f"comment-bloat-gate: comment check skipped for {name}: git could not say what the file held "
-                    "before this write.\n")
+        emit_stderr(
+            f"comment-bloat-gate: comment check skipped for {name}: git could not say what the file held "
+            "before this write.\n"
+        )
         return 0
     added_stripped = stripped_added(added_lines, old_lines)
     counting = counting_texts(file_lines, added_stripped, committed)
@@ -733,8 +782,19 @@ def check(raw):
     if marker_result is not None:
         return marker_result
 
-    return check_comment_blocks(tool_input, file_path, language_path, surface, file_text, file_lines, line_texts,
-                                new_text, added_lines, original_file, name)
+    return check_comment_blocks(
+        tool_input,
+        file_path,
+        language_path,
+        surface,
+        file_text,
+        file_lines,
+        line_texts,
+        new_text,
+        added_lines,
+        original_file,
+        name,
+    )
 
 
 def main():

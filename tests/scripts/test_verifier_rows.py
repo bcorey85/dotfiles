@@ -80,8 +80,13 @@ CLOSE_PASS_SPEC = """# Plan
 - [ ] manual box
 """
 
-CLOSE_PASS_DONE_ROW = {"item": "Phase 2: close pass", "verdict": "done", "file": "src/cp.py", "line": 1,
-                       "evidence": "e"}
+CLOSE_PASS_DONE_ROW = {
+    "item": "Phase 2: close pass",
+    "verdict": "done",
+    "file": "src/cp.py",
+    "line": 1,
+    "evidence": "e",
+}
 
 
 class CheckedRowsTest(RowsBase):
@@ -105,8 +110,9 @@ class CheckedRowsTest(RowsBase):
         self.assertEqual([], deferred)
 
     def test_a_label_inside_a_longer_label_does_not_count_as_covered(self):
-        self.task_dir(ticket="# T\n\n## Acceptance\n\n" + "".join(f"- item {n}\n" for n in range(1, 13)),
-                      spec=None, criteria=None)
+        self.task_dir(
+            ticket="# T\n\n## Acceptance\n\n" + "".join(f"- item {n}\n" for n in range(1, 13)), spec=None, criteria=None
+        )
         found = self.inputs()
         rows = [done_row(f"Ticket #{n}") for n in range(2, 13)] + [done_row("Ticket #12")]
 
@@ -133,8 +139,9 @@ class CheckedRowsTest(RowsBase):
         self.assertEqual(["Ticket #3"], [row["item"] for row in kept if verifier_rows.is_gap(row)])
 
     def test_an_id_named_inside_a_longer_id_does_not_count_as_covered(self):
-        self.task_dir(criteria="# Acceptance Criteria\n\n- **AC1** — one.\n- **AC10** — ten.\n", spec=None,
-                      ticket=TICKET)
+        self.task_dir(
+            criteria="# Acceptance Criteria\n\n- **AC1** — one.\n- **AC10** — ten.\n", spec=None, ticket=TICKET
+        )
         found = self.inputs()
         rows = [done_row("AC10"), done_row("Ticket #1"), done_row("Ticket #2"), done_row("Ticket #3")]
 
@@ -143,17 +150,20 @@ class CheckedRowsTest(RowsBase):
         self.assertEqual(["AC1"], [row["item"] for row in kept if verifier_rows.is_gap(row)])
 
     def test_every_verdict_but_done_and_unsigned_overridden_is_a_gap_as_logged(self):
-        extra = [{**done_row("AC1"), "verdict": "partial"},
-                 {**done_row("AC2"), "verdict": "overridden"},
-                 {**done_row("AC3"), "verdict": "overridden", "signoff": "user, 2026-12-06"},
-                 {**done_row("Ticket #1"), "verdict": "failed-check"},
-                 {**done_row("Ticket #2"), "verdict": "needs-manual"}]
+        extra = [
+            {**done_row("AC1"), "verdict": "partial"},
+            {**done_row("AC2"), "verdict": "overridden"},
+            {**done_row("AC3"), "verdict": "overridden", "signoff": "user, 2026-12-06"},
+            {**done_row("Ticket #1"), "verdict": "failed-check"},
+            {**done_row("Ticket #2"), "verdict": "needs-manual"},
+        ]
         rows = self.covering(*extra)
 
         _, (kept, _) = self.checked(rows)
 
-        self.assertEqual(["AC1", "AC2", "Ticket #1"], [row["item"].split(":")[0] for row in kept
-                                                       if verifier_rows.is_gap(row)])
+        self.assertEqual(
+            ["AC1", "AC2", "Ticket #1"], [row["item"].split(":")[0] for row in kept if verifier_rows.is_gap(row)]
+        )
 
     def test_a_gap_with_no_file_names_the_plan(self):
         rows = self.covering({"item": "AC1: x", "verdict": "missing", "evidence": "e"})
@@ -188,8 +198,13 @@ class CheckedRowsTest(RowsBase):
     def test_a_comment_that_adds_no_criterion_takes_no_criterion_and_is_not_a_gap(self):
         self.task_dir(ticket=COMMENTED_TICKET, spec=None, criteria=None)
         found = self.inputs()
-        rows = [done_row("Ticket #1"), done_row("Ticket #2"), done_row("Ticket #3"), done_row("Comment #1"),
-                {**done_row("Comment #2"), "verdict": "no-criterion"}]
+        rows = [
+            done_row("Ticket #1"),
+            done_row("Ticket #2"),
+            done_row("Ticket #3"),
+            done_row("Comment #1"),
+            {**done_row("Comment #2"), "verdict": "no-criterion"},
+        ]
 
         kept, _ = verifier_rows.checked_rows(self.reply(rows), found, None)
 
@@ -204,8 +219,10 @@ class CheckedRowsTest(RowsBase):
         self.assertIn("Agent-run item", str(caught.exception))
 
     def test_a_done_agent_run_row_with_output_and_a_missing_one_without_are_kept(self):
-        rows = self.covering({**done_row("x"), "item": "**Agent-run**: time the import", "evidence": "took 3s"},
-                             {**done_row("x"), "item": "**Agent-run**: other", "verdict": "missing", "evidence": ""})
+        rows = self.covering(
+            {**done_row("x"), "item": "**Agent-run**: time the import", "evidence": "took 3s"},
+            {**done_row("x"), "item": "**Agent-run**: other", "verdict": "missing", "evidence": ""},
+        )
 
         _, (kept, _) = self.checked(rows)
 
@@ -238,10 +255,21 @@ class CheckedRowsTest(RowsBase):
                 verifier_rows.checked_rows(reply, found, None)
 
     def test_split_ticket_labels_collapse_to_the_worse_verdict_on_the_schema_path(self):
-        rows = [done_row("AC1"), done_row("AC2"), done_row("AC3"), done_row("Ticket #2"), done_row("Ticket #3"),
-                {"item": "Ticket #1a: First half", "verdict": "done", "evidence": "e"},
-                {"item": "Ticket #1b: Second half", "verdict": "partial", "file": "src/a.py",
-                 "line": 25, "evidence": "src/a.py:25 missing edge case"}]
+        rows = [
+            done_row("AC1"),
+            done_row("AC2"),
+            done_row("AC3"),
+            done_row("Ticket #2"),
+            done_row("Ticket #3"),
+            {"item": "Ticket #1a: First half", "verdict": "done", "evidence": "e"},
+            {
+                "item": "Ticket #1b: Second half",
+                "verdict": "partial",
+                "file": "src/a.py",
+                "line": 25,
+                "evidence": "src/a.py:25 missing edge case",
+            },
+        ]
 
         _, (kept, _) = self.checked(rows)
 
@@ -329,8 +357,11 @@ class ClosePassRowTest(RowsBase):
                 self.assertEqual([], deferred)
 
     def test_a_row_that_names_another_phase_or_only_mentions_a_close_pass_is_kept(self):
-        for item in ("Phase 1: build, before the close pass", "Phase 2: the fix-diff gate passed",
-                     "AC2: second thing, checked before the close pass"):
+        for item in (
+            "Phase 1: build, before the close pass",
+            "Phase 2: the fix-diff gate passed",
+            "AC2: second thing, checked before the close pass",
+        ):
             with self.subTest(item=item):
                 kept, deferred = self.checked({**CLOSE_PASS_DONE_ROW, "item": item})
 
@@ -391,13 +422,19 @@ class LogRowsTest(RowsBase):
         return kept
 
     def test_gaps_write_one_run_row_with_diff_base_and_a_plan_drift_finding_each(self):
-        self.log(self.built({**done_row("AC2"), "verdict": "partial", "file": "src/f2.py", "line": 2},
-                            {**done_row("AC3"), "verdict": "missing", "file": "src/f3.py", "line": 3}))
+        self.log(
+            self.built(
+                {**done_row("AC2"), "verdict": "partial", "file": "src/f2.py", "line": 2},
+                {**done_row("AC3"), "verdict": "missing", "file": "src/f3.py", "line": 3},
+            )
+        )
 
         logged = row_files.local_rows(self.row_env)
         run = logged[0]
-        self.assertEqual((run["_type"], run["gate"], run["scope"], run["n_findings"], run["result"]),
-                         ("review_run", "plan-verifier", "branch-exit", 2, "NEEDS CHANGES"))
+        self.assertEqual(
+            (run["_type"], run["gate"], run["scope"], run["n_findings"], run["result"]),
+            ("review_run", "plan-verifier", "branch-exit", 2, "NEEDS CHANGES"),
+        )
         self.assertEqual("verify", run["lane"])
         self.assertNotIn("tree", run)
         numstat = self.git("diff", "--numstat", self.base).split()
@@ -407,9 +444,19 @@ class LogRowsTest(RowsBase):
         self.assertEqual(["src/f2.py", "src/f3.py"], [f["file"] for f in findings])
 
     def test_a_gap_the_verifier_graded_logs_its_level_and_rule_id_and_an_ungraded_gap_logs_neither(self):
-        self.log(self.built({**done_row("AC2"), "verdict": "missing", "file": "src/f2.py", "line": 2,
-                             "level": "must-fix", "rule_id": "core:M4"},
-                            {**done_row("AC3"), "verdict": "partial", "file": "src/f3.py", "line": 3}))
+        self.log(
+            self.built(
+                {
+                    **done_row("AC2"),
+                    "verdict": "missing",
+                    "file": "src/f2.py",
+                    "line": 2,
+                    "level": "must-fix",
+                    "rule_id": "core:M4",
+                },
+                {**done_row("AC3"), "verdict": "partial", "file": "src/f3.py", "line": 3},
+            )
+        )
 
         graded, ungraded = row_files.local_rows(self.row_env)[1:]
         self.assertEqual(("must-fix", "core:M4"), (graded["level"], graded["rule_id"]))
@@ -417,9 +464,20 @@ class LogRowsTest(RowsBase):
         self.assertNotIn("rule_id", ungraded)
 
     def test_a_graded_gap_sent_as_split_labels_logs_its_level_and_rule_id(self):
-        self.log(self.built({**done_row("AC2"), "item": "AC2a: first half"},
-                            {**done_row("AC2"), "item": "AC2b: second half", "verdict": "missing",
-                             "file": "src/f2.py", "line": 2, "level": "must-fix", "rule_id": "core:M4"}))
+        self.log(
+            self.built(
+                {**done_row("AC2"), "item": "AC2a: first half"},
+                {
+                    **done_row("AC2"),
+                    "item": "AC2b: second half",
+                    "verdict": "missing",
+                    "file": "src/f2.py",
+                    "line": 2,
+                    "level": "must-fix",
+                    "rule_id": "core:M4",
+                },
+            )
+        )
 
         (finding,) = row_files.local_rows(self.row_env)[1:]
         self.assertEqual(("must-fix", "core:M4"), (finding.get("level"), finding.get("rule_id")))
@@ -445,8 +503,17 @@ class LogRowsTest(RowsBase):
         self.assertEqual("docs/plans/LED-9-thing/spec.md", row_files.local_rows(self.row_env)[1]["file"])
 
     def test_a_multiline_item_with_quotes_logs_as_one_finding(self):
-        self.log(self.built({"item": "AC1: first\nsecond \"quoted\"", "verdict": "missing", "file": "src/a.py",
-                             "line": 1, "evidence": "e"}))
+        self.log(
+            self.built(
+                {
+                    "item": 'AC1: first\nsecond "quoted"',
+                    "verdict": "missing",
+                    "file": "src/a.py",
+                    "line": 1,
+                    "evidence": "e",
+                }
+            )
+        )
 
         self.assertEqual(2, len(row_files.local_rows(self.row_env)))
 
@@ -461,8 +528,10 @@ class LogRowsTest(RowsBase):
         self.assertEqual([], row_files.local_rows(self.row_env))
 
     def test_a_logger_failing_mid_run_names_the_rows_not_logged_and_keeps_what_was_written(self):
-        rows = self.built({"item": "AC1: first", "verdict": "missing", "evidence": "e"},
-                          {"item": "AC2: second", "verdict": "missing", "evidence": "e"})
+        rows = self.built(
+            {"item": "AC1: first", "verdict": "missing", "evidence": "e"},
+            {"item": "AC2: second", "verdict": "missing", "evidence": "e"},
+        )
         os.environ["LOG_REVIEW_FINDING_SCRIPT"] = self.failing_write_logger(FINDER, "desc=AC2")
 
         with self.assertRaises(verifier_rows.CriteriaError) as caught:
@@ -534,16 +603,21 @@ class ChecklistTest(RowsBase):
 
         text = "\n".join(verifier_rows.checklist(self.inputs(), [], []))
 
-        self.assertIn("- [ ] AC1: First thing works.\n      steps: <model>\n"
-                      "- [ ] AC2: Second thing.\n      steps: <model>\n"
-                      "- [ ] AC3: Third thing.", text)
+        self.assertIn(
+            "- [ ] AC1: First thing works.\n      steps: <model>\n"
+            "- [ ] AC2: Second thing.\n      steps: <model>\n"
+            "- [ ] AC3: Third thing.",
+            text,
+        )
 
     def test_manual_items_added_to_the_plan_after_resolving_reach_the_checklist(self):
         self.task_dir()
         found = self.inputs()
-        self.write("docs/plans/LED-9-thing/spec.md",
-                   SPEC + "\n#### Manual Verification (human-only):\n\n- [ ] human-only: late item — needs a phone\n"
-                   "- [x] human-only: ticked item — done\n")
+        self.write(
+            "docs/plans/LED-9-thing/spec.md",
+            SPEC + "\n#### Manual Verification (human-only):\n\n- [ ] human-only: late item — needs a phone\n"
+            "- [x] human-only: ticked item — done\n",
+        )
 
         text = "\n".join(verifier_rows.checklist(found, [], []))
 
@@ -553,8 +627,10 @@ class ChecklistTest(RowsBase):
     def test_needs_manual_rows_hotspots_and_done_evidence_are_listed(self):
         self.task_dir(spec=None, criteria=None)
         found = self.inputs()
-        rows = [{**done_row("Ticket #1"), "file": "src/a.py", "line": 4},
-                {**done_row("Ticket #2"), "verdict": "needs-manual"}]
+        rows = [
+            {**done_row("Ticket #1"), "file": "src/a.py", "line": 4},
+            {**done_row("Ticket #2"), "verdict": "needs-manual"},
+        ]
 
         text = "\n".join(verifier_rows.checklist(found, rows, ["src/a.py", "src/b.py"]))
 
@@ -567,8 +643,10 @@ class ChecklistTest(RowsBase):
             self.write(f"src/h{number}.py", "x\n" * number)
         self.commit_all("hotspots")
 
-        self.assertEqual(["src/h7.py", "src/h6.py", "src/a.py", "src/h5.py", "src/h4.py"],
-                         verifier_rows.hotspots(str(self.repo), self.base))
+        self.assertEqual(
+            ["src/h7.py", "src/h6.py", "src/a.py", "src/h5.py", "src/h4.py"],
+            verifier_rows.hotspots(str(self.repo), self.base),
+        )
 
 
 class RecordVerbTest(RowsBase):
@@ -586,8 +664,18 @@ class RecordVerbTest(RowsBase):
 
     def record(self, *extra, text=None, criteria="docs/plans/LED-9-thing"):
         report = self.write("report.md", self.REPORT if text is None else text)
-        argv = ["record", "--repo", str(self.repo), "--base", self.base, "--criteria", criteria,
-                "--report", str(report), *extra]
+        argv = [
+            "record",
+            "--repo",
+            str(self.repo),
+            "--base",
+            self.base,
+            "--criteria",
+            criteria,
+            "--report",
+            str(report),
+            *extra,
+        ]
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             code = verifier_rows.main(argv)
@@ -595,9 +683,12 @@ class RecordVerbTest(RowsBase):
 
     def blocked_gap_logger(self):
         # The run gets its real stream; the real gap append fails because its destination is a directory.
-        wrapper = self.write("blocked-gap-logger", 'case " $* " in\n'
-                             f'  *" kind=finding "*) export REVIEW_FINDINGS_FILE="{self.temp_root}" ;;\n'
-                             f'esac\nexec bash "{FINDER}" "$@"\n')
+        wrapper = self.write(
+            "blocked-gap-logger",
+            'case " $* " in\n'
+            f'  *" kind=finding "*) export REVIEW_FINDINGS_FILE="{self.temp_root}" ;;\n'
+            f'esac\nexec bash "{FINDER}" "$@"\n',
+        )
         return str(wrapper)
 
     def test_record_retry_does_not_append_the_run_twice(self):
@@ -629,8 +720,11 @@ class RecordVerbTest(RowsBase):
             self.assertEqual(self.record()[0], 4)
 
         writer = toolkit_paths.TELEMETRY_DIR / "log_branch_row.py"
-        done = subprocess.run([sys.executable, str(writer), "--repo", str(self.repo), "--base", self.base, "--check"],
-                              capture_output=True, text=True)
+        done = subprocess.run(
+            [sys.executable, str(writer), "--repo", str(self.repo), "--base", self.base, "--check"],
+            capture_output=True,
+            text=True,
+        )
 
         row = json.loads(done.stdout)
         self.assertEqual(row["criteria"], "none")
@@ -699,8 +793,9 @@ class RealPlansTest(unittest.TestCase):
                 if criteria_path.is_file():
                     text = criteria_path.read_text()
                     entries, manual = plan_format.parse_criteria_file(text, str(criteria_path))
-                found = plan_format.labelled_ticket_criteria(self.ticket_path(task_dir).read_text(), str(task_dir),
-                                                             entries)
+                found = plan_format.labelled_ticket_criteria(
+                    self.ticket_path(task_dir).read_text(), str(task_dir), entries
+                )
                 self.assertGreaterEqual(len(found), 1)
                 if criteria_path.is_file():
                     parsed = len(entries) + len(manual)
@@ -715,8 +810,10 @@ class RealPlansTest(unittest.TestCase):
                     if plan_path.is_file():
                         verifier_rows.manual_items(plan_path.read_text(), str(plan_path))
         for name, parsed, expected, plain in counts:
-            print(f"{name}: parsed {parsed} ids; bold-id lines hold {expected}; **ACn** occurrences {plain}",
-                  file=sys.stderr)
+            print(
+                f"{name}: parsed {parsed} ids; bold-id lines hold {expected}; **ACn** occurrences {plain}",
+                file=sys.stderr,
+            )
 
     def test_single_file_plans_with_a_stub_list_fail_loudly_not_misread(self):
         plans = sorted(glob.glob(str(REAL_HOME / "dev" / "residuum" / "docs" / "eng-specs" / "RES-[3-6]-*.md")))

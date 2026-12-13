@@ -10,6 +10,7 @@ compact summaries are never a user turn; nor is the prompt herdr-lane-continue t
 `verified_human_turn` returns the relaying session and the turn's time, never its words, or raises
 HumanTurnRefusedError naming the failed lookup. Standard library, `cut_off_turn`, `script_utils`,
 `session_registry`, `transcript_time` and `user_prompts` only."""
+
 from typing import NamedTuple
 
 import cut_off_turn
@@ -27,12 +28,14 @@ class HumanTurnRefusedError(Exception):
 
 class HumanTurn(NamedTuple):
     """A user turn: its ISO timestamp as the transcript wrote it, and the same moment in epoch seconds."""
+
     timestamp: str
     epoch: float
 
 
 class RelayingSession(NamedTuple):
     """The live session that relays a ruling: its session id and the name its registry row holds."""
+
     session_id: str
     name: str
 
@@ -44,15 +47,18 @@ def relaying_row(word):
     if id_row is not None:
         name = id_row.get("name")
         if not isinstance(name, str) or not name:
-            raise HumanTurnRefusedError(f"the live row of session id {word} holds no name; name the session, "
-                                        "then relay")
+            raise HumanTurnRefusedError(
+                f"the live row of session id {word} holds no name; name the session, then relay"
+            )
         return RelayingSession(word, name)
     matches = [row for row in live_session_rows() if row.get("name") == word]
     if not matches:
         raise HumanTurnRefusedError(f"no live session has the id or the name {word!r} in {sessions_dir()}")
     if len(matches) > 1:
-        raise HumanTurnRefusedError(f"{len(matches)} live sessions are named {word!r} in {sessions_dir()}; relay "
-                                    "by the session id of one of them instead: --relayed-by <sessionId>")
+        raise HumanTurnRefusedError(
+            f"{len(matches)} live sessions are named {word!r} in {sessions_dir()}; relay "
+            "by the session id of one of them instead: --relayed-by <sessionId>"
+        )
     session_id = matches[0].get("sessionId")
     if not isinstance(session_id, str) or not session_id:
         raise HumanTurnRefusedError(f"the registry row of {word!r} holds no sessionId")
@@ -65,8 +71,10 @@ def transcript_of_session(session_id):
     if not found:
         raise HumanTurnRefusedError(f"no transcript {session_id}.jsonl under {projects_dir()}")
     if len(found) > 1:
-        raise HumanTurnRefusedError(f"{len(found)} transcripts named {session_id}.jsonl under {projects_dir()}: "
-                                    f"{', '.join(str(transcript) for transcript in found)}")
+        raise HumanTurnRefusedError(
+            f"{len(found)} transcripts named {session_id}.jsonl under {projects_dir()}: "
+            f"{', '.join(str(transcript) for transcript in found)}"
+        )
     return found[0]
 
 
@@ -130,6 +138,8 @@ def verified_human_turn(word, after_epoch):
         raise HumanTurnRefusedError(f"no human turn in session {session.name!r}")
     recent = [turn for turn in typed if turn.epoch > after_epoch]
     if not recent:
-        raise HumanTurnRefusedError(f"every human turn of session {session.name!r} is older than the ask it would "
-                                    "rule: ask the user there, then relay")
+        raise HumanTurnRefusedError(
+            f"every human turn of session {session.name!r} is older than the ask it would "
+            "rule: ask the user there, then relay"
+        )
     return session, recent[-1]

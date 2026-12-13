@@ -18,6 +18,7 @@ A closing phase's item prints `CHECK <label> CLOSING <skill> <command or item te
 Exit 0 when every command is RED and unflagged; exit 1 otherwise (GREEN, BROKEN, ENV or any flag need an answer before
 the plan is final). `--skip N` leaves out check N (every phase's checks are numbered in one sequence) for a command that
 writes."""
+
 import argparse
 import os
 import pathlib
@@ -42,12 +43,36 @@ FENCE_LINE = re.compile(r"^\s*(?:`{3,}|~{3,})")
 PGREP_WORD = re.compile(r"\bpgrep\b([^|;&]*)")
 BRACKET_CLASS = re.compile(r"\[[^\]]+\]")
 SEARCH_PROGRAMS = {"rg", "grep", "egrep"}
-SEARCH_VALUE_FLAGS = {"-e", "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-m", "--max-count", "-A",
-                      "-B", "-C", "-f", "--file", "-j", "--threads", "-E", "--encoding", "--max-depth", "-d"}
+SEARCH_VALUE_FLAGS = {
+    "-e",
+    "-g",
+    "--glob",
+    "--iglob",
+    "-t",
+    "--type",
+    "-T",
+    "--type-not",
+    "-m",
+    "--max-count",
+    "-A",
+    "-B",
+    "-C",
+    "-f",
+    "--file",
+    "-j",
+    "--threads",
+    "-E",
+    "--encoding",
+    "--max-depth",
+    "-d",
+}
 COMMAND_BREAKS = {"|", "||", "&&", ";", "&"}
 STATED_IN_COMMAND = re.compile(r"(?:-eq|==?)\s*[\"']?(\d+)\b")
-STATED_IN_ITEM = re.compile(r"\b(?:is|are|=|==|equals?|returns?|prints?|outputs?|shows?|gives?|reports?|expects?|"
-                            r"expected)\s+(?:exactly\s+)?(\d+)\b", re.IGNORECASE)
+STATED_IN_ITEM = re.compile(
+    r"\b(?:is|are|=|==|equals?|returns?|prints?|outputs?|shows?|gives?|reports?|expects?|"
+    r"expected)\s+(?:exactly\s+)?(\d+)\b",
+    re.IGNORECASE,
+)
 
 
 class Criterion(NamedTuple):
@@ -113,12 +138,12 @@ def search_count_pattern(command):
         return None
 
     segment = []
-    for word in words[program_index + 1:]:
+    for word in words[program_index + 1 :]:
         if word in COMMAND_BREAKS:
             break
         segment.append(word)
     counts = any(word == "--count" or re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", word) for word in segment)
-    counts = counts or any(words[index] == "wc" and "-l" in words[index + 1:index + 2] for index in range(len(words)))
+    counts = counts or any(words[index] == "wc" and "-l" in words[index + 1 : index + 2] for index in range(len(words)))
     if not counts:
         return None
     return _parse_search_segment(segment)
@@ -160,10 +185,9 @@ def count_mismatch(command, item_text, code_lines):
 
 def phase_code_lines(lines, section):
     """The lines inside fenced code blocks of one phase section, fence lines left out."""
-    section_lines = lines[section["start"]:section["end"]]
+    section_lines = lines[section["start"] : section["end"]]
     fenced = script_utils.fenced_line_indexes(section_lines)
-    return [line for index, line in enumerate(section_lines)
-            if index in fenced and not FENCE_LINE.match(line)]
+    return [line for index, line in enumerate(section_lines) if index in fenced and not FENCE_LINE.match(line)]
 
 
 def criteria_in_plan(lines, repo_dir, plan_name="plan"):
@@ -176,10 +200,11 @@ def criteria_in_plan(lines, repo_dir, plan_name="plan"):
     criteria = []
     for phase_id, section in spans:
         skill = plan_format.closing_skill(section["title"])
-        section_lines = lines[section["start"]:section["end"]]
+        section_lines = lines[section["start"] : section["end"]]
         code_lines = phase_code_lines(lines, section)
-        rows = plan_format.automated_verification_rows(section_lines, plan_name, section["start"] + 1, strict=True,
-                                                       phase=phase_id)
+        rows = plan_format.automated_verification_rows(
+            section_lines, plan_name, section["start"] + 1, strict=True, phase=phase_id
+        )
         for _, line in rows:
             label = f"{phase_id}.{len(criteria) + 1}"
             if not skill and plan_format.runs_no_command(line):
@@ -198,8 +223,10 @@ def report_result(label, line, command, code_lines, code, output):
 
     pgrep_pattern = self_matching_pgrep(command)
     if pgrep_pattern:
-        flags.append(f"pgrep -f matches the shell running the check: pattern {pgrep_pattern!r} is in that shell's "
-                     "own command line. Bracket one letter ('[x]yz') or match by name with `pgrep -x`")
+        flags.append(
+            f"pgrep -f matches the shell running the check: pattern {pgrep_pattern!r} is in that shell's "
+            "own command line. Bracket one letter ('[x]yz') or match by name with `pgrep -x`"
+        )
     mismatch = count_mismatch(command, plan_format.automated_item_text(line), code_lines)
     if mismatch:
         flags.append(f"count item says {mismatch[0]} but the plan's own code blocks give {mismatch[1]}")
@@ -258,10 +285,10 @@ def main(argv):
     parser.add_argument("plan", type=pathlib.Path)
     parser.add_argument("--repo", type=pathlib.Path, default=pathlib.Path.cwd())
     parser.add_argument("--skip", type=int, action="append", default=[])
-    parser.add_argument("--scoped-only", action="store_true",
-                        help="leave whole checks to the close check, without rerunning them")
-    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS,
-                        help="total check budget in seconds")
+    parser.add_argument(
+        "--scoped-only", action="store_true", help="leave whole checks to the close check, without rerunning them"
+    )
+    parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS, help="total check budget in seconds")
     args = parser.parse_args(argv)
     return dry_run(args.plan, args.repo, set(args.skip), args.timeout, scoped_only=args.scoped_only)
 

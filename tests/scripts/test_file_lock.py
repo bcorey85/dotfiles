@@ -29,8 +29,7 @@ class HoldExclusiveTest(unittest.TestCase):
         ran = []
         with open(self.lock_path, "a", encoding="utf-8") as holder:
             fcntl.flock(holder, fcntl.LOCK_EX)
-            with self.assertRaises(file_lock.LockTimeoutError) as raised, \
-                    file_lock.hold_exclusive(self.lock_path, 0.1):
+            with self.assertRaises(file_lock.LockTimeoutError) as raised, file_lock.hold_exclusive(self.lock_path, 0.1):
                 ran.append(True)
 
         self.assertIn(str(self.lock_path), str(raised.exception))

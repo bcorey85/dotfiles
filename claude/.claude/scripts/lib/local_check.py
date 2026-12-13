@@ -5,6 +5,7 @@ One entry per line: ``Quality check (<repo name>): `<command>` ``, `Full suite (
 `Push without review (<repo name>): <branch>[, <branch>]`, as a bare line or a list item. The repo name is the folder
 name of the repo's main checkout, found through the git common dir, so a linked worktree with another folder
 name matches the same entry. HOME comes from the environment."""
+
 import os
 import pathlib
 import re

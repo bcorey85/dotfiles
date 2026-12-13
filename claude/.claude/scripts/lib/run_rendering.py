@@ -5,6 +5,7 @@ of None means the item's file or text is gone. A transcript last written before 
 renders as an empty text. The page pass keeps the stored names (`PassFacts`) until it ends, and its caller's `fold`
 keeps the `ItemSummary` of each item, which holds no text. Standard library, `number_runs`, `page_groups`,
 `read_run_store`, `run_transcripts`, `transcript_anchors` and `transcript_pages`."""
+
 import collections
 import pathlib
 from typing import NamedTuple
@@ -25,6 +26,7 @@ class ItemSummary(NamedTuple):
     """What the caller of a page pass keeps of one rendering. `page_chars` holds the length of each
     page; `opened` is False for a transcript that was not read because it was last written before
     the window."""
+
     chars: int
     page_chars: tuple
     first_time: str | None
@@ -50,9 +52,15 @@ def summarize(run, entry, rendering):
         return None
     opened = not (entry["kind"] == TRANSCRIPT and is_stale(run, entry))
     page_chars = tuple(len(body) for body in rendering.bodies())
-    return ItemSummary(len(rendering.text), page_chars, rendering.first_time,
-                       rendering.last_time, {kind: list(found) for kind, found in rendering.left_out.items()},
-                       frozenset(rendering.named_stored), opened)
+    return ItemSummary(
+        len(rendering.text),
+        page_chars,
+        rendering.first_time,
+        rendering.last_time,
+        {kind: list(found) for kind, found in rendering.left_out.items()},
+        frozenset(rendering.named_stored),
+        opened,
+    )
 
 
 def is_stale(run, entry):
@@ -100,6 +108,7 @@ def entry_label(entry):
 def stored_reader(session):
     """A reader of the stored results of one session by file name, for the renderer. It looks the name up on the disk
     now, in every project folder of the session; each distinct text is returned, one after the other."""
+
     def read(name):
         texts = []
         for stored_path in run_transcripts.stored_file_paths(session, name):
@@ -109,6 +118,7 @@ def stored_reader(session):
         if not texts:
             return None
         return SAME_NAME_NOTE.join(texts)
+
     return read
 
 
@@ -185,8 +195,9 @@ def add_unnamed_stored(run, named):
         item = f"stored:{stored['project']}/{stored['session']}/{stored['name']}"
         if (stored["session"], stored["name"]) in named or item in known:
             continue
-        run["items"].append({"item": item, "kind": STORED, "session": stored["session"], "path": stored["path"],
-                             "agent_type": STORED})
+        run["items"].append(
+            {"item": item, "kind": STORED, "session": stored["session"], "path": stored["path"], "agent_type": STORED}
+        )
         known.add(item)
 
 
@@ -201,8 +212,7 @@ def page_pass(run, fold, named_by_new=(), include=None):
         fold(entry, rendering)
         del rendering
     add_unnamed_stored(run, facts.named_stored)
-    rest = [entry for entry in run["items"]
-            if entry["kind"] != TRANSCRIPT and (include is None or include(entry))]
+    rest = [entry for entry in run["items"] if entry["kind"] != TRANSCRIPT and (include is None or include(entry))]
     for entry, rendering in iter_others(run, rest):
         fold(entry, rendering)
         del rendering

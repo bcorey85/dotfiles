@@ -1,6 +1,7 @@
 """steering_files.py: the toolkit steering files a transcript loaded, named by its rows and agent types, and where each
 sits in the main checkout. No folder is listed or walked. Owner of that map. Standard library, `loop_transcript`,
 `run_transcripts`, `script_utils` and `steering_limit`."""
+
 import os
 import pathlib
 import re
@@ -14,8 +15,9 @@ import steering_limit
 
 SKILL_MARKER = re.compile(rf"{re.escape(script_utils.SKILL_BASE_MARKER)}[ \t]*([^\s`\\]+)")
 AGY_SKILL_MARKER = re.compile(r"The path to the skill file is:\s*([^\s`\\]+)")
-AGY_STEERING_NAMES = frozenset(("AGENTS.md", "TAO.md", "METHOD.md", "INTAKE.md", "HOUSEKEEPING.md",
-                                "toolkit-script-rules.md"))
+AGY_STEERING_NAMES = frozenset(
+    ("AGENTS.md", "TAO.md", "METHOD.md", "INTAKE.md", "HOUSEKEEPING.md", "toolkit-script-rules.md")
+)
 AGENT_NAME = re.compile(r"[\w.-]+")
 WORKTREE_ROOTS = ("dotfiles", "agent-evals")
 CLAUDE_MD_NAME = re.compile(r"CLAUDE[^/]*\.md")

@@ -1,4 +1,5 @@
 """Tests for tools/moment_price.py: one priced line per moment, from an export file or session transcripts."""
+
 import datetime
 import json
 import os
@@ -20,9 +21,7 @@ UNTIL = "2026-11-22T14:58:10.000Z"
 LIVE_HEADER = "ts\tmodel\tinput_tokens\tcache_creation_tokens\tcache_read_tokens\toutput_tokens\tduration_ms\n"
 FIRST_ROW_TS = "2026-11-22T14:55:50.000Z"
 LAST_ROW_TS = "2026-11-22T14:58:00.000Z"
-LIVE_ROWS = (f"{LIVE_HEADER}"
-             f"{FIRST_ROW_TS}\topus\t100\t50\t1000\t20\t4000\n"
-             f"{LAST_ROW_TS}\topus\t10\t0\t2000\t5\t4000\n")
+LIVE_ROWS = f"{LIVE_HEADER}{FIRST_ROW_TS}\topus\t100\t50\t1000\t20\t4000\n{LAST_ROW_TS}\topus\t10\t0\t2000\t5\t4000\n"
 # A one-block moment: the request row is stamped when the request ended, after the block's own time.
 ONE_BLOCK_SESSION = "74021271-80fa-4df9-9ce4-9e067e2847ee"
 ONE_BLOCK_SINCE = "2026-11-22T14:55:31.043Z"
@@ -33,10 +32,12 @@ QUERY_COLUMNS = "ts, model, input_tokens, cache_creation_tokens, cache_read_toke
 THREE_REQUEST_SESSION = "830dde5d-1ee4-4874-8eda-2935f0fd379a"
 THREE_REQUEST_SINCE = "2026-11-08T23:51:08.841Z"
 THREE_REQUEST_UNTIL = "2026-11-08T23:51:15.260Z"
-THREE_REQUEST_ROWS = (f"{LIVE_HEADER}"
-                      "2026-11-08T23:51:09.429Z\topus\t1\t0\t100\t10\t800\n"
-                      "2026-11-08T23:51:11.721Z\topus\t2\t0\t200\t20\t2000\n"
-                      "2026-11-08T23:51:15.606Z\topus\t4\t0\t400\t40\t1500\n")
+THREE_REQUEST_ROWS = (
+    f"{LIVE_HEADER}"
+    "2026-11-08T23:51:09.429Z\topus\t1\t0\t100\t10\t800\n"
+    "2026-11-08T23:51:11.721Z\topus\t2\t0\t200\t20\t2000\n"
+    "2026-11-08T23:51:15.606Z\topus\t4\t0\t400\t40\t1500\n"
+)
 
 
 class MomentPriceTest(unittest.TestCase):
@@ -45,8 +46,7 @@ class MomentPriceTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
         self.config = self.folder / "config"
-        self.env = {**os.environ, "PATH": os.pathsep.join(["/usr/bin", "/bin"]),
-                    "CLAUDE_CONFIG_DIR": str(self.config)}
+        self.env = {**os.environ, "PATH": os.pathsep.join(["/usr/bin", "/bin"]), "CLAUDE_CONFIG_DIR": str(self.config)}
 
     def run_script(self, *args):
         command = [sys.executable, str(SCRIPT), *map(str, args)]
@@ -70,63 +70,85 @@ class MomentPriceTest(unittest.TestCase):
     def test_a_range_of_opus_blocks_is_priced(self):
         done = self.run_script("price", RETRO, "1-6")
 
-        expected = ("blocks 1-6 · 6 calls · 7 min · 167,480 tokens"
-                    " · opus 16,550 fresh / 149,550 cache read / 1,380 output\n")
+        expected = (
+            "blocks 1-6 · 6 calls · 7 min · 167,480 tokens · opus 16,550 fresh / 149,550 cache read / 1,380 output\n"
+        )
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
     def test_one_block_is_named_by_its_number(self):
         done = self.run_script("price", RETRO, "7")
 
-        expected = ("blocks 7-7 · 1 calls · 0 min · 48,400 tokens"
-                    " · sonnet 6,000 fresh / 40,000 cache read / 2,400 output\n")
+        expected = (
+            "blocks 7-7 · 1 calls · 0 min · 48,400 tokens · sonnet 6,000 fresh / 40,000 cache read / 2,400 output\n"
+        )
         self.assertEqual(expected, done.stdout)
 
     def test_a_user_block_adds_time_but_no_call_or_tokens(self):
         done = self.run_script("price", RETRO, "0-8")
 
-        expected = ("blocks 0-8 · 8 calls · 13 min · 264,670 tokens"
-                    " · opus 16,550 fresh / 149,550 cache read / 1,380 output"
-                    " · sonnet 6,300 fresh / 88,400 cache read / 2,490 output\n")
+        expected = (
+            "blocks 0-8 · 8 calls · 13 min · 264,670 tokens"
+            " · opus 16,550 fresh / 149,550 cache read / 1,380 output"
+            " · sonnet 6,300 fresh / 88,400 cache read / 2,490 output\n"
+        )
         self.assertEqual(expected, done.stdout)
 
     def test_models_are_ordered_by_total_tokens_largest_first(self):
-        text = (SESSION_LINE + "## Block 1 · 09:01 · sonnet · 1 / 1 / 1\n## Block 2 · 09:02 · opus · 100 / 100 / 100\n")
+        text = SESSION_LINE + "## Block 1 · 09:01 · sonnet · 1 / 1 / 1\n## Block 2 · 09:02 · opus · 100 / 100 / 100\n"
 
         done = self.run_script("price", self.export(text), "1-2")
 
-        expected = ("blocks 1-2 · 2 calls · 1 min · 303 tokens · opus 100 fresh / 100 cache read / 100 output"
-                    " · sonnet 1 fresh / 1 cache read / 1 output\n")
+        expected = (
+            "blocks 1-2 · 2 calls · 1 min · 303 tokens · opus 100 fresh / 100 cache read / 100 output"
+            " · sonnet 1 fresh / 1 cache read / 1 output\n"
+        )
         self.assertEqual(expected, done.stdout)
 
     def test_models_with_equal_totals_are_ordered_by_name(self):
-        text = (SESSION_LINE + "## Block 1 · 09:01 · zeta · 1 / 1 / 1\n## Block 2 · 09:02 · alpha · 1 / 1 / 1\n")
+        text = SESSION_LINE + "## Block 1 · 09:01 · zeta · 1 / 1 / 1\n## Block 2 · 09:02 · alpha · 1 / 1 / 1\n"
 
         done = self.run_script("price", self.export(text), "1-2")
 
-        expected = ("blocks 1-2 · 2 calls · 1 min · 6 tokens · alpha 1 fresh / 1 cache read / 1 output"
-                    " · zeta 1 fresh / 1 cache read / 1 output\n")
+        expected = (
+            "blocks 1-2 · 2 calls · 1 min · 6 tokens · alpha 1 fresh / 1 cache read / 1 output"
+            " · zeta 1 fresh / 1 cache read / 1 output\n"
+        )
         self.assertEqual(expected, done.stdout)
 
     def test_json_carries_the_same_totals(self):
         done = self.run_script("price", RETRO, "7-9", "--json")
 
         price = json.loads(done.stdout)
-        self.assertEqual((3, 2, {"sonnet": {"fresh": 8100, "cache_read": 137100, "output": 3690}}),
-                         (price["calls"], price["minutes"], price["models"]))
+        self.assertEqual(
+            (3, 2, {"sonnet": {"fresh": 8100, "cache_read": 137100, "output": 3690}}),
+            (price["calls"], price["minutes"], price["models"]),
+        )
 
     def test_each_bad_shape_stops_with_file_line_and_expected_form(self):
         cases = {
-            "bad header": (SESSION_LINE + "## Block 1 · 09:01 · opus · 4,200 / 18,000\n", "export.md:2",
-                           "bad block header"),
-            "out of order": (SESSION_LINE + "## Block 2 · 09:01 · user\n\n## Block 1 · 09:02 · user\n",
-                             "export.md:4", "increasing order"),
-            "repeated block number": (SESSION_LINE + "## Block 1 · 09:01 · user\n## Block 1 · 09:02 · user\n",
-                                      "export.md:3", "increasing order"),
+            "bad header": (
+                SESSION_LINE + "## Block 1 · 09:01 · opus · 4,200 / 18,000\n",
+                "export.md:2",
+                "bad block header",
+            ),
+            "out of order": (
+                SESSION_LINE + "## Block 2 · 09:01 · user\n\n## Block 1 · 09:02 · user\n",
+                "export.md:4",
+                "increasing order",
+            ),
+            "repeated block number": (
+                SESSION_LINE + "## Block 1 · 09:01 · user\n## Block 1 · 09:02 · user\n",
+                "export.md:3",
+                "increasing order",
+            ),
             "empty file": ("", "export.md:1", "missing session line"),
             "unknown heading": (SESSION_LINE + "## Notes\n", "export.md:2", "bad block header"),
             "no session line": ("## Block 1 · 09:01 · user\n", "export.md:1", "expected # Session <id>: <title>"),
-            "user with tokens": (SESSION_LINE + "## Block 1 · 09:01 · user · 1 / 2 / 3\n", "export.md:2",
-                                 "carries no tokens"),
+            "user with tokens": (
+                SESSION_LINE + "## Block 1 · 09:01 · user · 1 / 2 / 3\n",
+                "export.md:2",
+                "carries no tokens",
+            ),
             "assistant without tokens": (SESSION_LINE + "## Block 1 · 09:01 · opus\n", "export.md:2", "without tokens"),
             "hour out of range": (SESSION_LINE + "## Block 1 · 25:00 · user\n", "export.md:2", "bad time"),
             "minute out of range": (SESSION_LINE + "## Block 1 · 09:61 · user\n", "export.md:2", "bad time"),
@@ -207,8 +229,10 @@ class MomentPriceTest(unittest.TestCase):
 
         done = self.run_script(*self.live_args())
 
-        expected = (f"{SINCE}..{UNTIL} (whole window) · 2 calls · 2 min · 3,185 tokens"
-                    " · opus 160 fresh / 3,000 cache read / 25 output\n")
+        expected = (
+            f"{SINCE}..{UNTIL} (whole window) · 2 calls · 2 min · 3,185 tokens"
+            " · opus 160 fresh / 3,000 cache read / 25 output\n"
+        )
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
     def plant_rows(self, rows, session=None):
@@ -223,10 +247,22 @@ class MomentPriceTest(unittest.TestCase):
             start_dt = end_dt - datetime.timedelta(milliseconds=int(duration_ms))
             start_iso = start_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             records.append(json.dumps({"type": "user", "timestamp": start_iso}) + "\n")
-            usage = {"input_tokens": int(plain_in), "cache_creation_input_tokens": int(cache_cr),
-                     "cache_read_input_tokens": int(cache_rd), "output_tokens": int(out)}
-            records.append(json.dumps({"type": "assistant", "timestamp": stamp,
-                                       "message": {"id": f"msg_{idx}", "model": model, "usage": usage}}) + "\n")
+            usage = {
+                "input_tokens": int(plain_in),
+                "cache_creation_input_tokens": int(cache_cr),
+                "cache_read_input_tokens": int(cache_rd),
+                "output_tokens": int(out),
+            }
+            records.append(
+                json.dumps(
+                    {
+                        "type": "assistant",
+                        "timestamp": stamp,
+                        "message": {"id": f"msg_{idx}", "model": model, "usage": usage},
+                    }
+                )
+                + "\n"
+            )
         project = self.config / "projects" / "some-project"
         project.mkdir(parents=True, exist_ok=True)
         for sid in sessions:
@@ -241,33 +277,48 @@ class MomentPriceTest(unittest.TestCase):
                 self.assertIn("expected an ISO timestamp", done.stderr)
 
     def test_live_rows_of_two_models_are_split_and_ordered_by_total_tokens(self):
-        rows = (f"{LIVE_HEADER}{FIRST_ROW_TS}\tsonnet\t5\t5\t500\t10\t4000\n"
-                f"2026-11-22T14:56:00.000Z\topus\t100\t50\t1000\t20\t4000\n"
-                f"{LAST_ROW_TS}\topus\t10\t0\t2000\t5\t4000\n")
+        rows = (
+            f"{LIVE_HEADER}{FIRST_ROW_TS}\tsonnet\t5\t5\t500\t10\t4000\n"
+            f"2026-11-22T14:56:00.000Z\topus\t100\t50\t1000\t20\t4000\n"
+            f"{LAST_ROW_TS}\topus\t10\t0\t2000\t5\t4000\n"
+        )
         self.plant_rows(rows)
 
         done = self.run_script(*self.live_args())
 
-        expected = (f"{SINCE}..{UNTIL} (whole window) · 3 calls · 2 min · 3,705 tokens"
-                    " · opus 160 fresh / 3,000 cache read / 25 output"
-                    " · sonnet 10 fresh / 500 cache read / 10 output\n")
+        expected = (
+            f"{SINCE}..{UNTIL} (whole window) · 3 calls · 2 min · 3,705 tokens"
+            " · opus 160 fresh / 3,000 cache read / 25 output"
+            " · sonnet 10 fresh / 500 cache read / 10 output\n"
+        )
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
     def test_a_one_block_moment_finds_the_request_row_stamped_after_until(self):
         self.plant_rows(ONE_BLOCK_ROWS)
 
-        done = self.run_script("price", "--session", ONE_BLOCK_SESSION, "--since", ONE_BLOCK_SINCE,
-                               "--until", ONE_BLOCK_UNTIL)
+        done = self.run_script(
+            "price", "--session", ONE_BLOCK_SESSION, "--since", ONE_BLOCK_SINCE, "--until", ONE_BLOCK_UNTIL
+        )
 
-        expected = (f"{ONE_BLOCK_SINCE}..{ONE_BLOCK_UNTIL} (whole window) · 1 calls · 0 min · 950 tokens"
-                    " · opus 10 fresh / 900 cache read / 40 output\n")
+        expected = (
+            f"{ONE_BLOCK_SINCE}..{ONE_BLOCK_UNTIL} (whole window) · 1 calls · 0 min · 950 tokens"
+            " · opus 10 fresh / 900 cache read / 40 output\n"
+        )
         self.assertEqual((0, expected, ""), (done.returncode, done.stdout, done.stderr))
 
     def test_every_request_that_overlaps_the_window_is_priced(self):
         self.plant_rows(THREE_REQUEST_ROWS)
 
-        done = self.run_script("price", "--session", THREE_REQUEST_SESSION, "--since", THREE_REQUEST_SINCE,
-                               "--until", THREE_REQUEST_UNTIL, "--json")
+        done = self.run_script(
+            "price",
+            "--session",
+            THREE_REQUEST_SESSION,
+            "--since",
+            THREE_REQUEST_SINCE,
+            "--until",
+            THREE_REQUEST_UNTIL,
+            "--json",
+        )
 
         price = json.loads(done.stdout)
         self.assertEqual((3, 7, 777), (price["calls"], price["models"]["opus"]["fresh"], price["tokens"]))
@@ -276,8 +327,16 @@ class MomentPriceTest(unittest.TestCase):
         late_row = "2026-11-08T23:51:20.000Z\topus\t1000\t0\t0\t0\t1000\n"
         self.plant_rows(THREE_REQUEST_ROWS + late_row)
 
-        done = self.run_script("price", "--session", THREE_REQUEST_SESSION, "--since", THREE_REQUEST_SINCE,
-                               "--until", THREE_REQUEST_UNTIL, "--json")
+        done = self.run_script(
+            "price",
+            "--session",
+            THREE_REQUEST_SESSION,
+            "--since",
+            THREE_REQUEST_SINCE,
+            "--until",
+            THREE_REQUEST_UNTIL,
+            "--json",
+        )
 
         price = json.loads(done.stdout)
         self.assertEqual(3, price["calls"])
@@ -295,8 +354,16 @@ class MomentPriceTest(unittest.TestCase):
     def test_live_minutes_are_the_window_not_the_rows(self):
         self.plant_rows(ONE_BLOCK_ROWS)
 
-        done = self.run_script("price", "--session", ONE_BLOCK_SESSION, "--since", "2026-11-22T14:55:00.000Z",
-                               "--until", "2026-11-22T14:56:00.000Z", "--json")
+        done = self.run_script(
+            "price",
+            "--session",
+            ONE_BLOCK_SESSION,
+            "--since",
+            "2026-11-22T14:55:00.000Z",
+            "--until",
+            "2026-11-22T14:56:00.000Z",
+            "--json",
+        )
 
         self.assertEqual(1, json.loads(done.stdout)["minutes"])
 
@@ -320,8 +387,10 @@ class MomentPriceTest(unittest.TestCase):
         done = self.run_script(*self.live_args(), "--json")
 
         price = json.loads(done.stdout)
-        self.assertEqual((2, 2, {"opus": {"fresh": 160, "cache_read": 3000, "output": 25}}, 3185),
-                         (price["calls"], price["minutes"], price["models"], price["tokens"]))
+        self.assertEqual(
+            (2, 2, {"opus": {"fresh": 160, "cache_read": 3000, "output": 25}}, 3185),
+            (price["calls"], price["minutes"], price["models"], price["tokens"]),
+        )
 
     def test_a_window_with_no_rows_is_a_stop_not_a_zero_line(self):
         self.plant_rows(LIVE_HEADER)
@@ -369,9 +438,11 @@ class MomentPriceTest(unittest.TestCase):
     def test_two_short_block_ranges_far_apart_sum_only_those_two(self):
         done = self.run_script("price", RETRO, "1-2", "16-17")
 
-        expected = ("blocks 1-2, 16-17 · 4 calls · 5 min · 130,460 tokens"
-                    " · opus 6,200 fresh / 79,800 cache read / 1,000 output"
-                    " · sonnet 400 fresh / 43,000 cache read / 60 output\n")
+        expected = (
+            "blocks 1-2, 16-17 · 4 calls · 5 min · 130,460 tokens"
+            " · opus 6,200 fresh / 79,800 cache read / 1,000 output"
+            " · sonnet 400 fresh / 43,000 cache read / 60 output\n"
+        )
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
     def test_a_comma_list_prints_the_line_of_the_space_list(self):
@@ -397,8 +468,10 @@ class MomentPriceTest(unittest.TestCase):
             "empty part": ("1-2,,16-17", "'': expected a block range <first>-<last> or <n>"),
             "space in part": ("1-2, 16-17", "' 16-17': expected a block range <first>-<last> or <n>"),
             "trailing comma": ("1-2,16-17,", "'': expected a block range <first>-<last> or <n>"),
-            "reversed": ("1-2,17-16",
-                         "'17-16': the first block is after the last; expected <first>-<last> with first <= last"),
+            "reversed": (
+                "1-2,17-16",
+                "'17-16': the first block is after the last; expected <first>-<last> with first <= last",
+            ),
             "missing block": ("1-2,9999-10000", "block 9999 is not in the file (the range 9999-10000)"),
         }
         for name, (listed, named) in cases.items():
@@ -415,8 +488,10 @@ class MomentPriceTest(unittest.TestCase):
 
         done = self.run_script(*self.window_args(self.FIRST_WINDOW, self.SECOND_WINDOW))
 
-        label = (f"{self.FIRST_WINDOW[0]}..{self.FIRST_WINDOW[1]}, "
-                 f"{self.SECOND_WINDOW[0]}..{self.SECOND_WINDOW[1]} (whole window)")
+        label = (
+            f"{self.FIRST_WINDOW[0]}..{self.FIRST_WINDOW[1]}, "
+            f"{self.SECOND_WINDOW[0]}..{self.SECOND_WINDOW[1]} (whole window)"
+        )
         expected = f"{label} · 2 calls · 1 min · 3,185 tokens · opus 160 fresh / 3,000 cache read / 25 output\n"
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
@@ -430,8 +505,10 @@ class MomentPriceTest(unittest.TestCase):
 
     def test_a_request_in_two_overlapping_windows_is_counted_once(self):
         self.plant_rows(LIVE_ROWS)
-        windows = (("2026-11-22T14:55:40.000Z", "2026-11-22T14:55:55.000Z"),
-                   ("2026-11-22T14:55:50.000Z", "2026-11-22T14:56:05.000Z"))
+        windows = (
+            ("2026-11-22T14:55:40.000Z", "2026-11-22T14:55:55.000Z"),
+            ("2026-11-22T14:55:50.000Z", "2026-11-22T14:56:05.000Z"),
+        )
 
         price = self.priced_json(*self.window_args(*windows))
 
@@ -439,8 +516,10 @@ class MomentPriceTest(unittest.TestCase):
 
     def test_a_request_in_two_touching_windows_is_counted_once(self):
         self.plant_rows(f"{LIVE_HEADER}2026-11-22T14:55:55.000Z\topus\t10\t0\t0\t0\t4000\n")
-        windows = (("2026-11-22T14:55:40.000Z", "2026-11-22T14:55:55.000Z"),
-                   ("2026-11-22T14:55:55.000Z", "2026-11-22T14:56:05.000Z"))
+        windows = (
+            ("2026-11-22T14:55:40.000Z", "2026-11-22T14:55:55.000Z"),
+            ("2026-11-22T14:55:55.000Z", "2026-11-22T14:56:05.000Z"),
+        )
 
         price = self.priced_json(*self.window_args(*windows))
 
@@ -458,8 +537,11 @@ class MomentPriceTest(unittest.TestCase):
         self.plant_rows(LIVE_ROWS)
         cases = {
             "export": (["price", RETRO, "1-2"], ["price", RETRO, "1-2", "1-2"], "blocks 1-2, 1-2"),
-            "live": (self.window_args((SINCE, UNTIL)), self.window_args((SINCE, UNTIL), (SINCE, UNTIL)),
-                     f"{SINCE}..{UNTIL}, {SINCE}..{UNTIL} (whole window)"),
+            "live": (
+                self.window_args((SINCE, UNTIL)),
+                self.window_args((SINCE, UNTIL), (SINCE, UNTIL)),
+                f"{SINCE}..{UNTIL}, {SINCE}..{UNTIL} (whole window)",
+            ),
         }
         for name, (once, twice, label) in cases.items():
             with self.subTest(name):
@@ -476,8 +558,10 @@ class MomentPriceTest(unittest.TestCase):
         split = self.priced_json("price", export, "1-2", "3-4")
         whole = self.priced_json("price", export, "1-4")
 
-        self.assertEqual((whole["tokens"], whole["models"], 10, 7),
-                         (split["tokens"], split["models"], whole["minutes"], split["minutes"]))
+        self.assertEqual(
+            (whole["tokens"], whole["models"], 10, 7),
+            (split["tokens"], split["models"], whole["minutes"], split["minutes"]),
+        )
 
     def test_overlapping_windows_in_any_order_sum_the_same(self):
         self.plant_rows(LIVE_ROWS + "2026-11-22T14:56:45.000Z\topus\t10\t0\t0\t0\t4000\n")
@@ -489,8 +573,7 @@ class MomentPriceTest(unittest.TestCase):
         reversed_order = self.priced_json(*self.window_args(later, earlier))
         one_window = self.priced_json(*self.window_args(union))
 
-        self.assertEqual(f"{later[0]}..{later[1]}, {earlier[0]}..{earlier[1]} (whole window)",
-                         reversed_order["label"])
+        self.assertEqual(f"{later[0]}..{later[1]}, {earlier[0]}..{earlier[1]} (whole window)", reversed_order["label"])
         self.assertEqual({**in_order, "label": reversed_order["label"]}, reversed_order)
         self.assertEqual(1, in_order["minutes"])
         self.assertEqual(one_window["minutes"], in_order["minutes"])
@@ -518,8 +601,7 @@ class MomentPriceTest(unittest.TestCase):
         done = self.run_script("price", export, "1-3", "2-4")
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
-        self.assertEqual("moment_price price: 1-4: the range runs across midnight; split it at midnight\n",
-                         done.stderr)
+        self.assertEqual("moment_price price: 1-4: the range runs across midnight; split it at midnight\n", done.stderr)
 
     def test_a_range_across_midnight_among_overlapping_ranges_names_that_range(self):
         export = self.timed_export("23:50", "00:10", "23:55")
@@ -527,8 +609,9 @@ class MomentPriceTest(unittest.TestCase):
         done = self.run_script("price", export, "1-2", "2-3")
 
         self.assertEqual((1, ""), (done.returncode, done.stdout))
-        self.assertEqual("moment_price price: blocks 1-2: the range runs across midnight; split it at midnight\n",
-                         done.stderr)
+        self.assertEqual(
+            "moment_price price: blocks 1-2: the range runs across midnight; split it at midnight\n", done.stderr
+        )
 
     def test_a_comma_part_across_midnight_stops_the_call(self):
         export = self.timed_export("09:00", "09:05", "23:50", "00:10")
@@ -599,8 +682,11 @@ class MomentPriceTest(unittest.TestCase):
                 done = self.run_script(*args)
 
                 self.assertEqual((2, ""), (done.returncode, done.stdout))
-                self.assertIn(f"error: price --session <id> --since <ts> --until <ts>, one --until for each --since: "
-                              f"got {since_count} --since and {until_count} --until\n", done.stderr)
+                self.assertIn(
+                    f"error: price --session <id> --since <ts> --until <ts>, one --until for each --since: "
+                    f"got {since_count} --since and {until_count} --until\n",
+                    done.stderr,
+                )
 
     def test_a_lone_since_or_until_keeps_its_usage_text(self):
         cases = {"since": ["--since", SINCE], "until": ["--until", UNTIL]}
@@ -650,8 +736,10 @@ class MomentPriceTest(unittest.TestCase):
         self.assertNotIn("expected a session id", done.stderr)
 
     def test_an_empty_since_or_until_is_ignored_on_an_export_and_a_check(self):
-        cases = {"price with empty since": ["price", RETRO, "1-6", "--since", ""],
-                 "check with empty until": ["check", RETRO, "--until", ""]}
+        cases = {
+            "price with empty since": ["price", RETRO, "1-6", "--since", ""],
+            "check with empty until": ["check", RETRO, "--until", ""],
+        }
         for name, args in cases.items():
             with self.subTest(name):
                 done = self.run_script(*args)
@@ -702,22 +790,33 @@ class MomentPriceTest(unittest.TestCase):
     def test_json_of_one_range_keeps_its_text(self):
         done = self.run_script("price", RETRO, "1-2", "--json")
 
-        expected = ('{\n  "label": "blocks 1-2",\n  "calls": 2,\n  "minutes": 1,\n  "tokens": 46650,\n'
-                    '  "models": {\n    "opus": {\n      "fresh": 5100,\n      "cache_read": 40800,\n'
-                    '      "output": 750\n    }\n  }\n}\n')
+        expected = (
+            '{\n  "label": "blocks 1-2",\n  "calls": 2,\n  "minutes": 1,\n  "tokens": 46650,\n'
+            '  "models": {\n    "opus": {\n      "fresh": 5100,\n      "cache_read": 40800,\n'
+            '      "output": 750\n    }\n  }\n}\n'
+        )
         self.assertEqual((0, expected), (done.returncode, done.stdout))
 
     def test_a_bad_single_range_keeps_its_stderr(self):
         midnight = self.timed_export("23:50", "00:10")
         cases = {
-            "not a range": (RETRO, "abc",
-                            "moment_price price: 'abc': expected a block range <first>-<last> or <n>\n"),
-            "reversed": (RETRO, "6-1", "moment_price price: '6-1': the first block is after the last; "
-                                       "expected <first>-<last> with first <= last\n"),
-            "missing block": (RETRO, "5-40", f"moment_price price: {RETRO}: block 40 is not in the file "
-                                             "(the range 5-40)\n"),
-            "across midnight": (midnight, "1-2", "moment_price price: blocks 1-2: the range runs across midnight; "
-                                                 "split it at midnight\n"),
+            "not a range": (RETRO, "abc", "moment_price price: 'abc': expected a block range <first>-<last> or <n>\n"),
+            "reversed": (
+                RETRO,
+                "6-1",
+                "moment_price price: '6-1': the first block is after the last; "
+                "expected <first>-<last> with first <= last\n",
+            ),
+            "missing block": (
+                RETRO,
+                "5-40",
+                f"moment_price price: {RETRO}: block 40 is not in the file (the range 5-40)\n",
+            ),
+            "across midnight": (
+                midnight,
+                "1-2",
+                "moment_price price: blocks 1-2: the range runs across midnight; split it at midnight\n",
+            ),
         }
         for name, (export, range_text, expected) in cases.items():
             with self.subTest(name):
@@ -744,8 +843,13 @@ class MomentPriceTest(unittest.TestCase):
     def transcript_row(kind, clock, message_id=None, model="opus", tokens=(0, 0, 0, 0)):
         row = {"type": kind, "timestamp": f"2026-11-22T14:{clock}.000Z"}
         if kind == "assistant":
-            usage = dict(zip(("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
-                              "output_tokens"), tokens, strict=True))
+            usage = dict(
+                zip(
+                    ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"),
+                    tokens,
+                    strict=True,
+                )
+            )
             row["message"] = {"id": message_id, "model": model, "usage": usage}
         return json.dumps(row) + "\n"
 
@@ -753,57 +857,107 @@ class MomentPriceTest(unittest.TestCase):
         """A session file (one message id on two rows, a `<synthetic>` row) and one subagent file."""
         project = self.config / "projects" / "some-project"
         (project / self.TRANSCRIPT_SESSION / "subagents").mkdir(parents=True)
-        top_rows = [self.transcript_row("user", "55:30"),
-                    self.transcript_row("assistant", "55:35", "msg_1", tokens=(1, 10, 100, 5)),
-                    self.transcript_row("assistant", "55:40", "msg_1", tokens=(2, 20, 200, 50)),
-                    self.transcript_row("assistant", "55:45", "msg_s", model="<synthetic>")]
+        top_rows = [
+            self.transcript_row("user", "55:30"),
+            self.transcript_row("assistant", "55:35", "msg_1", tokens=(1, 10, 100, 5)),
+            self.transcript_row("assistant", "55:40", "msg_1", tokens=(2, 20, 200, 50)),
+            self.transcript_row("assistant", "55:45", "msg_s", model="<synthetic>"),
+        ]
         (project / f"{self.TRANSCRIPT_SESSION}.jsonl").write_text("".join(top_rows))
-        agent_rows = [self.transcript_row("user", "55:41"),
-                      self.transcript_row("assistant", "55:50", "msg_2", tokens=(4, 0, 400, 40))]
+        agent_rows = [
+            self.transcript_row("user", "55:41"),
+            self.transcript_row("assistant", "55:50", "msg_2", tokens=(4, 0, 400, 40)),
+        ]
         agent_file = project / self.TRANSCRIPT_SESSION / "subagents" / f"agent-{self.AGENT_ID}.jsonl"
         agent_file.write_text("".join(agent_rows))
 
     def test_a_session_is_priced_from_its_transcripts_with_each_call_once(self):
         self.plant_transcripts()
 
-        done = self.run_script("price", "--session", self.TRANSCRIPT_SESSION, "--since", self.TRANSCRIPT_SINCE,
-                               "--until", self.TRANSCRIPT_UNTIL)
+        done = self.run_script(
+            "price",
+            "--session",
+            self.TRANSCRIPT_SESSION,
+            "--since",
+            self.TRANSCRIPT_SINCE,
+            "--until",
+            self.TRANSCRIPT_UNTIL,
+        )
 
-        expected = (f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} (whole window) · 2 calls · 1 min · 716 tokens"
-                    " · opus 26 fresh / 600 cache read / 90 output\n")
+        expected = (
+            f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} (whole window) · 2 calls · 1 min · 716 tokens"
+            " · opus 26 fresh / 600 cache read / 90 output\n"
+        )
         self.assertEqual((0, expected, ""), (done.returncode, done.stdout, done.stderr))
 
     def test_an_agent_id_is_priced_from_its_own_transcript(self):
         self.plant_transcripts()
 
-        done = self.run_script("price", "--session", self.AGENT_ID, "--since", self.TRANSCRIPT_SINCE,
-                               "--until", self.TRANSCRIPT_UNTIL)
+        done = self.run_script(
+            "price", "--session", self.AGENT_ID, "--since", self.TRANSCRIPT_SINCE, "--until", self.TRANSCRIPT_UNTIL
+        )
 
-        expected = (f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} (whole window) · 1 calls · 1 min · 444 tokens"
-                    " · opus 4 fresh / 400 cache read / 40 output\n")
+        expected = (
+            f"{self.TRANSCRIPT_SINCE}..{self.TRANSCRIPT_UNTIL} (whole window) · 1 calls · 1 min · 444 tokens"
+            " · opus 4 fresh / 400 cache read / 40 output\n"
+        )
         self.assertEqual((0, expected, ""), (done.returncode, done.stdout, done.stderr))
 
     def test_rows_and_call_ids_price_only_selected_calls_not_others_in_window(self):
         project = self.config / "projects" / "some-project"
         project.mkdir(parents=True)
         rows = [
-            json.dumps({"type": "user", "timestamp": "2026-11-22T14:55:30.000Z",
-                        "message": {"role": "user", "content": "hi"}}) + "\n",
-            json.dumps({"type": "assistant", "timestamp": "2026-11-22T14:55:35.000Z",
-                        "message": {"id": "msg_wasted", "model": "opus",
-                                    "usage": {"input_tokens": 10, "cache_creation_input_tokens": 0,
-                                              "cache_read_input_tokens": 100, "output_tokens": 20},
-                                    "content": [{"type": "tool_use", "id": "toolu_wasted",
-                                                 "name": "Bash", "input": {}}]}}) + "\n",
-            json.dumps({"type": "user", "timestamp": "2026-11-22T14:55:36.000Z",
-                        "message": {"role": "user", "content": [{"type": "tool_result",
-                                                                 "tool_use_id": "toolu_wasted",
-                                                                 "content": "ok"}]}}) + "\n",
-            json.dumps({"type": "assistant", "timestamp": "2026-11-22T14:55:37.000Z",
-                        "message": {"id": "msg_other", "model": "opus",
-                                    "usage": {"input_tokens": 900, "cache_creation_input_tokens": 0,
-                                              "cache_read_input_tokens": 9000, "output_tokens": 100},
-                                    "content": [{"type": "text", "text": "done"}]}}) + "\n",
+            json.dumps(
+                {"type": "user", "timestamp": "2026-11-22T14:55:30.000Z", "message": {"role": "user", "content": "hi"}}
+            )
+            + "\n",
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "timestamp": "2026-11-22T14:55:35.000Z",
+                    "message": {
+                        "id": "msg_wasted",
+                        "model": "opus",
+                        "usage": {
+                            "input_tokens": 10,
+                            "cache_creation_input_tokens": 0,
+                            "cache_read_input_tokens": 100,
+                            "output_tokens": 20,
+                        },
+                        "content": [{"type": "tool_use", "id": "toolu_wasted", "name": "Bash", "input": {}}],
+                    },
+                }
+            )
+            + "\n",
+            json.dumps(
+                {
+                    "type": "user",
+                    "timestamp": "2026-11-22T14:55:36.000Z",
+                    "message": {
+                        "role": "user",
+                        "content": [{"type": "tool_result", "tool_use_id": "toolu_wasted", "content": "ok"}],
+                    },
+                }
+            )
+            + "\n",
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "timestamp": "2026-11-22T14:55:37.000Z",
+                    "message": {
+                        "id": "msg_other",
+                        "model": "opus",
+                        "usage": {
+                            "input_tokens": 900,
+                            "cache_creation_input_tokens": 0,
+                            "cache_read_input_tokens": 9000,
+                            "output_tokens": 100,
+                        },
+                        "content": [{"type": "text", "text": "done"}],
+                    },
+                }
+            )
+            + "\n",
         ]
         (project / f"{self.TRANSCRIPT_SESSION}.jsonl").write_text("".join(rows))
 
@@ -828,29 +982,57 @@ class MomentPriceTest(unittest.TestCase):
         ]
         (project / f"{main_session}.jsonl").write_text("".join(top_rows))
         reader_rows = [
-            json.dumps({"type": "user", "timestamp": "2026-11-22T14:56:05.000Z",
-                        "message": {"role": "user", "content": [{"type": "tool_result",
-                                                                 "tool_use_id": "t1",
-                                                                 "content": f"=== print {print_id} ==="}]}}) + "\n",
+            json.dumps(
+                {
+                    "type": "user",
+                    "timestamp": "2026-11-22T14:56:05.000Z",
+                    "message": {
+                        "role": "user",
+                        "content": [
+                            {"type": "tool_result", "tool_use_id": "t1", "content": f"=== print {print_id} ==="}
+                        ],
+                    },
+                }
+            )
+            + "\n",
             self.transcript_row("assistant", "56:08", "msg_reader", model="sonnet", tokens=(20, 0, 200, 10)),
         ]
         (project / main_session / "subagents" / f"agent-{self.AGENT_ID}.jsonl").write_text("".join(reader_rows))
         started = datetime.datetime(2026, 11, 22, 14, 56, 0, tzinfo=datetime.timezone.utc).timestamp()
-        (run_dir / "run.json").write_text(json.dumps({
-            "run_id": run_id, "scope": {"explicit": [], "current": main_session},
-            "items": [], "groups": {}, "started_epoch": started,
-        }))
-        (run_dir / "reads.jsonl").write_text(json.dumps({
-            "kind": "print", "item": "x", "page": 1, "hash": "h",
-            "print_id": print_id, "session": main_session,
-        }) + "\n")
+        (run_dir / "run.json").write_text(
+            json.dumps(
+                {
+                    "run_id": run_id,
+                    "scope": {"explicit": [], "current": main_session},
+                    "items": [],
+                    "groups": {},
+                    "started_epoch": started,
+                }
+            )
+        )
+        (run_dir / "reads.jsonl").write_text(
+            json.dumps(
+                {
+                    "kind": "print",
+                    "item": "x",
+                    "page": 1,
+                    "hash": "h",
+                    "print_id": print_id,
+                    "session": main_session,
+                }
+            )
+            + "\n"
+        )
         env = {**self.env, "XDG_CACHE_HOME": str(state)}
-        done = subprocess.run([sys.executable, str(SCRIPT), "run-cost", run_id],
-                              env=env, capture_output=True, text=True, timeout=60)
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT), "run-cost", run_id], env=env, capture_output=True, text=True, timeout=60
+        )
         self.assertEqual(0, done.returncode, done.stderr)
-        expected = (f"run {run_id} cost · 805 tokens"
-                    " · readers (1 calls): sonnet 20 fresh / 200 cache read / 10 output"
-                    " · main (1 calls): opus 50 fresh / 500 cache read / 25 output\n")
+        expected = (
+            f"run {run_id} cost · 805 tokens"
+            " · readers (1 calls): sonnet 20 fresh / 200 cache read / 10 output"
+            " · main (1 calls): opus 50 fresh / 500 cache read / 25 output\n"
+        )
         self.assertEqual(expected, done.stdout)
 
     def test_run_cost_reads_agy_readers_and_main_when_print_session_is_null(self):
@@ -865,53 +1047,136 @@ class MomentPriceTest(unittest.TestCase):
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
 
-        write_agy(main_id, [
-            {"step_index": 0, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:20:00Z",
-             "model": "gemini-4-neon", "input_tokens": 999, "cache_read_tokens": 0, "output_tokens": 1},
-            {"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:30:10Z",
-             "model": "gemini-4-neon", "input_tokens": 100, "cache_read_tokens": 400, "output_tokens": 20,
-             "tool_calls": [
-                 {"name": "invoke_subagent", "args": {"Role": '"Reader t1"'}},
-                 {"name": "invoke_subagent", "args": {"Role": '"Reader t2"'}},
-             ]},
-            {"step_index": 2, "type": "GENERIC", "created_at": "2026-12-07T01:30:11Z",
-             "content": f'Created the following subagent: {{"conversationId": "{reader_a}"}}'},
-            {"step_index": 3, "type": "GENERIC", "created_at": "2026-12-07T01:30:12Z",
-             "content": f'Created the following subagent: {{"conversationId": "{reader_b}"}}'},
-        ])
-        write_agy(reader_a, [
-            {"step_index": 0, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:30:20Z",
-             "model": "gemini-4-hydrogen", "input_tokens": 10, "cache_read_tokens": 100, "output_tokens": 5},
-            {"step_index": 1, "type": "GENERIC", "created_at": "2026-12-07T01:30:21Z",
-             "content": "=== page 1 of 2 (print aaaa1111bbbb2222) ==="},
-        ])
-        write_agy(reader_b, [
-            {"step_index": 0, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:30:25Z",
-             "model": "gemini-4-hydrogen", "input_tokens": 20, "cache_read_tokens": 200, "output_tokens": 15},
-            {"step_index": 1, "type": "GENERIC", "created_at": "2026-12-07T01:30:26Z",
-             "content": "=== page 2 of 2 (print cccc3333dddd4444) ==="},
-        ])
+        write_agy(
+            main_id,
+            [
+                {
+                    "step_index": 0,
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-07T01:20:00Z",
+                    "model": "gemini-4-neon",
+                    "input_tokens": 999,
+                    "cache_read_tokens": 0,
+                    "output_tokens": 1,
+                },
+                {
+                    "step_index": 1,
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-07T01:30:10Z",
+                    "model": "gemini-4-neon",
+                    "input_tokens": 100,
+                    "cache_read_tokens": 400,
+                    "output_tokens": 20,
+                    "tool_calls": [
+                        {"name": "invoke_subagent", "args": {"Role": '"Reader t1"'}},
+                        {"name": "invoke_subagent", "args": {"Role": '"Reader t2"'}},
+                    ],
+                },
+                {
+                    "step_index": 2,
+                    "type": "GENERIC",
+                    "created_at": "2026-12-07T01:30:11Z",
+                    "content": f'Created the following subagent: {{"conversationId": "{reader_a}"}}',
+                },
+                {
+                    "step_index": 3,
+                    "type": "GENERIC",
+                    "created_at": "2026-12-07T01:30:12Z",
+                    "content": f'Created the following subagent: {{"conversationId": "{reader_b}"}}',
+                },
+            ],
+        )
+        write_agy(
+            reader_a,
+            [
+                {
+                    "step_index": 0,
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-07T01:30:20Z",
+                    "model": "gemini-4-hydrogen",
+                    "input_tokens": 10,
+                    "cache_read_tokens": 100,
+                    "output_tokens": 5,
+                },
+                {
+                    "step_index": 1,
+                    "type": "GENERIC",
+                    "created_at": "2026-12-07T01:30:21Z",
+                    "content": "=== page 1 of 2 (print aaaa1111bbbb2222) ===",
+                },
+            ],
+        )
+        write_agy(
+            reader_b,
+            [
+                {
+                    "step_index": 0,
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-07T01:30:25Z",
+                    "model": "gemini-4-hydrogen",
+                    "input_tokens": 20,
+                    "cache_read_tokens": 200,
+                    "output_tokens": 15,
+                },
+                {
+                    "step_index": 1,
+                    "type": "GENERIC",
+                    "created_at": "2026-12-07T01:30:26Z",
+                    "content": "=== page 2 of 2 (print cccc3333dddd4444) ===",
+                },
+            ],
+        )
 
         state = self.folder / "state"
         run_id = "abcdef000001"
         run_dir = state / "hillclimb-reads" / run_id
         run_dir.mkdir(parents=True)
-        (run_dir / "run.json").write_text(json.dumps({
-            "run_id": run_id, "scope": {"explicit": [main_id], "current": None},
-            "items": [], "groups": {}, "started_epoch": started,
-        }))
-        (run_dir / "reads.jsonl").write_text("\n".join(json.dumps(row) for row in (
-            {"kind": "print", "item": "x", "page": 1, "hash": "h1", "print_id": "aaaa1111bbbb2222", "session": None},
-            {"kind": "print", "item": "x", "page": 2, "hash": "h2", "print_id": "cccc3333dddd4444", "session": None},
-        )) + "\n")
+        (run_dir / "run.json").write_text(
+            json.dumps(
+                {
+                    "run_id": run_id,
+                    "scope": {"explicit": [main_id], "current": None},
+                    "items": [],
+                    "groups": {},
+                    "started_epoch": started,
+                }
+            )
+        )
+        (run_dir / "reads.jsonl").write_text(
+            "\n".join(
+                json.dumps(row)
+                for row in (
+                    {
+                        "kind": "print",
+                        "item": "x",
+                        "page": 1,
+                        "hash": "h1",
+                        "print_id": "aaaa1111bbbb2222",
+                        "session": None,
+                    },
+                    {
+                        "kind": "print",
+                        "item": "x",
+                        "page": 2,
+                        "hash": "h2",
+                        "print_id": "cccc3333dddd4444",
+                        "session": None,
+                    },
+                )
+            )
+            + "\n"
+        )
 
         env = {**self.env, "XDG_CACHE_HOME": str(state), "AGY_BRAIN_DIR": str(brain)}
-        done = subprocess.run([sys.executable, str(SCRIPT), "run-cost", run_id],
-                              env=env, capture_output=True, text=True, timeout=60)
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT), "run-cost", run_id], env=env, capture_output=True, text=True, timeout=60
+        )
         self.assertEqual(0, done.returncode, done.stderr)
-        expected = (f"run {run_id} cost · 870 tokens"
-                    " · readers (2 calls): gemini-4-hydrogen 30 fresh / 300 cache read / 20 output"
-                    " · main (1 calls): gemini-4-neon 100 fresh / 400 cache read / 20 output\n")
+        expected = (
+            f"run {run_id} cost · 870 tokens"
+            " · readers (2 calls): gemini-4-hydrogen 30 fresh / 300 cache read / 20 output"
+            " · main (1 calls): gemini-4-neon 100 fresh / 400 cache read / 20 output\n"
+        )
         self.assertEqual(expected, done.stdout)
 
 

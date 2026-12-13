@@ -1,4 +1,5 @@
 """Checks for fork_write_scope.py: code-fork may Write its run folder files, and nothing else."""
+
 import json
 import os
 import pathlib
@@ -20,8 +21,9 @@ def run_hook(file_path, agent_type="code-fork"):
     if agent_type:
         payload["agent_type"] = agent_type
     env = {key: value for key, value in os.environ.items() if key != "CLAUDE_SKIP_HOOKS"}
-    result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True,
-                            capture_output=True, env=env, check=False)
+    result = subprocess.run(
+        [sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, env=env, check=False
+    )
     return result
 
 
@@ -89,12 +91,21 @@ class CrashInScopeCheckTest(unittest.TestCase):
             scripts = pathlib.Path(temp_name) / "scripts"
             shutil.copytree(toolkit_paths.SCRIPTS_DIR, scripts, ignore=shutil.ignore_patterns("__pycache__"))
             (scripts / "lib" / "hook_input.py").write_text('x = "unterminated\n')
-            payload = {"tool_name": "Write", "agent_type": "code-fork",
-                       "tool_input": {"file_path": "/tmp/outside.txt", "content": "x"}}
+            payload = {
+                "tool_name": "Write",
+                "agent_type": "code-fork",
+                "tool_input": {"file_path": "/tmp/outside.txt", "content": "x"},
+            }
             env = {key: value for key, value in os.environ.items() if key != "CLAUDE_SKIP_HOOKS"}
 
-            result = subprocess.run([sys.executable, str(scripts / "gates" / "fork_write_scope.py")],
-                                    input=json.dumps(payload), text=True, capture_output=True, env=env, check=False)
+            result = subprocess.run(
+                [sys.executable, str(scripts / "gates" / "fork_write_scope.py")],
+                input=json.dumps(payload),
+                text=True,
+                capture_output=True,
+                env=env,
+                check=False,
+            )
 
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(result.stdout, "")
@@ -104,8 +115,9 @@ class CrashInScopeCheckTest(unittest.TestCase):
     def test_unreadable_hook_input_passes_and_names_the_gate(self):
         env = {key: value for key, value in os.environ.items() if key != "CLAUDE_SKIP_HOOKS"}
 
-        result = subprocess.run([sys.executable, str(HOOK)], input="not json", text=True,
-                                capture_output=True, env=env, check=False)
+        result = subprocess.run(
+            [sys.executable, str(HOOK)], input="not json", text=True, capture_output=True, env=env, check=False
+        )
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "")
@@ -116,8 +128,12 @@ STOP_EVENT = pathlib.Path(__file__).parent / "fixtures" / "hook_event_code_fork_
 
 
 def git(repo, *args):
-    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                          capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
 class ResumeReviewTest(unittest.TestCase):
@@ -135,6 +151,7 @@ class ResumeReviewTest(unittest.TestCase):
         sys.path.insert(0, str(toolkit_paths.CODE_DIR))
         self.addCleanup(sys.path.remove, str(toolkit_paths.CODE_DIR))
         import resume_review_gate
+
         resume_review_gate.record_resume(self.run_folder, self.repo)
 
     def write_stop(self, agent_type="code-fork"):
@@ -145,8 +162,9 @@ class ResumeReviewTest(unittest.TestCase):
         else:
             payload["agent_type"] = agent_type
         env = {key: value for key, value in os.environ.items() if key != "CLAUDE_SKIP_HOOKS"}
-        return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True,
-                              capture_output=True, env=env, check=False)
+        return subprocess.run(
+            [sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, env=env, check=False
+        )
 
     def edit_source(self):
         (self.repo / "app.py").write_text("x = 2\n")
@@ -258,10 +276,16 @@ class ResumeReviewTest(unittest.TestCase):
         self.assertEqual(decision(self.write_stop()), "allow")
 
     def test_the_resume_gate_does_not_import_code_wait(self):
-        probe = ("import sys; sys.path[:0] = [sys.argv[1], sys.argv[2]]; import resume_review_gate; "
-                 "sys.exit(1 if 'code_wait' in sys.modules else 0)")
-        done = subprocess.run([sys.executable, "-I", "-c", probe, str(toolkit_paths.LIB_DIR),
-                               str(toolkit_paths.CODE_DIR)], capture_output=True, text=True, check=False)
+        probe = (
+            "import sys; sys.path[:0] = [sys.argv[1], sys.argv[2]]; import resume_review_gate; "
+            "sys.exit(1 if 'code_wait' in sys.modules else 0)"
+        )
+        done = subprocess.run(
+            [sys.executable, "-I", "-c", probe, str(toolkit_paths.LIB_DIR), str(toolkit_paths.CODE_DIR)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
         self.assertEqual(done.returncode, 0, done.stderr)
 
@@ -302,8 +326,12 @@ class ForkHasWriteTest(unittest.TestCase):
 
     def test_hook_is_registered_on_write(self):
         settings = json.loads(SETTINGS.read_text())
-        commands = [hook["command"] for group in settings["hooks"]["PreToolUse"]
-                    if group.get("matcher") == "Write" for hook in group.get("hooks", [])]
+        commands = [
+            hook["command"]
+            for group in settings["hooks"]["PreToolUse"]
+            if group.get("matcher") == "Write"
+            for hook in group.get("hooks", [])
+        ]
         self.assertTrue(any("gates/fork_write_scope.py" in command for command in commands), commands)
 
 

@@ -12,6 +12,7 @@ Catches four tautological / change-detector test patterns:
 
 Exit 0 when clean, 1 when violations are found.
 """
+
 import ast
 import pathlib
 import re
@@ -233,11 +234,7 @@ def check_size_caps(repo_root):
 
 def main(argv):
     repo_root = pathlib.Path(__file__).resolve().parent.parent
-    paths = (
-        [pathlib.Path(arg) for arg in argv]
-        if argv
-        else sorted((repo_root / "tests" / "scripts").glob("test_*.py"))
-    )
+    paths = [pathlib.Path(arg) for arg in argv] if argv else sorted((repo_root / "tests" / "scripts").glob("test_*.py"))
 
     all_violations = [] if argv else check_size_caps(repo_root)
     for path in paths:

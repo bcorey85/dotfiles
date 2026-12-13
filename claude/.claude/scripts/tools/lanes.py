@@ -18,6 +18,7 @@ recorded owner is gone (previous then holds that owner's id).
 Exit 1: a live entry exists on add; no entry on set-session, set-orchestrator or remove; a set-orchestrator session
 that is not live, has no name, or is named by several sessions. Exit 2: a bad lane file, a
 lock held too long, an unwritable state folder, a file that cannot be written or a usage error, named on stderr."""
+
 import argparse
 import json
 import pathlib
@@ -81,9 +82,17 @@ def read_brief_from_stdin():
 def run_add(args):
     brief = read_brief_from_stdin()
     try:
-        lane = lane_entries.add_entry(args.name, args.worktree, args.main_checkout, args.branch, brief,
-                                      args.reports_to, args.base_commit, args.orchestrator,
-                                      base_branch=args.base_branch)
+        lane = lane_entries.add_entry(
+            args.name,
+            args.worktree,
+            args.main_checkout,
+            args.branch,
+            brief,
+            args.reports_to,
+            args.base_commit,
+            args.orchestrator,
+            base_branch=args.base_branch,
+        )
     except lane_entries.LaneExistsError as error:
         print(f"lanes: {error}", file=sys.stderr)
         return 1
@@ -118,11 +127,18 @@ def run_set_orchestrator(args):
     if not name:
         names_text = session_registry.live_names_text(session_registry.identified_session_rows())
         raise session_registry.SessionLookupError(
-            f"session {session_id} has no name; name it before it owns a lane; live sessions: {names_text}")
+            f"session {session_id} has no name; name it before it owns a lane; live sessions: {names_text}"
+        )
     change = lane_entries.set_orchestrator(args.name, session_id, name)
-    print_json({"changed": change.changed, "orchestrator": session_id, "reports_to": name,
-                "previous": change.previous,
-                "previous_name": previous_owner_name(change, session_id)})
+    print_json(
+        {
+            "changed": change.changed,
+            "orchestrator": session_id,
+            "reports_to": name,
+            "previous": change.previous,
+            "previous_name": previous_owner_name(change, session_id),
+        }
+    )
     return 0
 
 
@@ -165,9 +181,15 @@ def run_check(args):
 def dispatch(args, parser):
     if args.verb == "get":
         return run_get(args, parser)
-    runners = {"add": run_add, "set-session": run_set_session,
-               "set-orchestrator": run_set_orchestrator, "remove": run_remove, "path": run_path,
-               "list": run_list, "check": run_check}
+    runners = {
+        "add": run_add,
+        "set-session": run_set_session,
+        "set-orchestrator": run_set_orchestrator,
+        "remove": run_remove,
+        "path": run_path,
+        "list": run_list,
+        "check": run_check,
+    }
     return runners[args.verb](args)
 
 
@@ -197,8 +219,11 @@ def main(argv):
         print(f"lanes: {error}", file=sys.stderr)
         return 2
     except file_lock.LockTimeoutError:
-        print(f"lanes: {os_error_subject(args)}lock {lane_entries.lane_lock_path()} held for "
-              f"{lane_entries.LOCK_TIMEOUT_SECONDS}s", file=sys.stderr)
+        print(
+            f"lanes: {os_error_subject(args)}lock {lane_entries.lane_lock_path()} held for "
+            f"{lane_entries.LOCK_TIMEOUT_SECONDS}s",
+            file=sys.stderr,
+        )
         return 2
     except OSError as error:
         print(f"lanes: {os_error_subject(args)}{error}", file=sys.stderr)

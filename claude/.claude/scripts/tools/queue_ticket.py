@@ -11,6 +11,7 @@ ticket gets one `Source:` line per issue, each issue's text under its title, one
 issue comments. Prints the ticket's owner record as one JSON line; when the issues hold no criteria, stderr names the
 step that drafts them. Exit 0 written; exit 2 nothing written (the ticket exists, no branch folder, gh cannot read an
 issue, a ref is not an issue or is repeated, or an issue breaks the form)."""
+
 import argparse
 import json
 import os
@@ -42,11 +43,16 @@ def refusal_advice(error):
 
 
 def read_arguments(argv):
-    parser = argparse.ArgumentParser(prog="queue_ticket.py", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("words", nargs="+", metavar="[ticket] issue",
-                        help="the ticket file to write (default: the branch's plan folder), then GitHub issues: a "
-                             "number, an issue url or owner/name#n")
+    parser = argparse.ArgumentParser(
+        prog="queue_ticket.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "words",
+        nargs="+",
+        metavar="[ticket] issue",
+        help="the ticket file to write (default: the branch's plan folder), then GitHub issues: a "
+        "number, an issue url or owner/name#n",
+    )
     parser.add_argument("--repo", help=f"owner/name that a bare issue number is read in (default ${REPO_ENV})")
     return parser.parse_args(argv)
 
@@ -74,8 +80,9 @@ def main(argv):
         ticket_path = pathlib.Path(words[0]).expanduser()
         refs = words[1:]
     if ticket_path.exists() or ticket_path.is_symlink():
-        return refuse(f"{ticket_path} already exists; keep it as the ticket, or move it away and rerun",
-                      "nothing written.")
+        return refuse(
+            f"{ticket_path} already exists; keep it as the ticket, or move it away and rerun", "nothing written."
+        )
 
     default_repo = arguments.repo or os.environ.get(REPO_ENV)
     try:
@@ -87,8 +94,10 @@ def main(argv):
     script_utils.write_text_atomically(ticket_path, text)
     print(json.dumps(owner))
     if owner["owner"] == plan_format.CRITERIA_OWNER_PLAN:
-        print(f"queue_ticket: the issues hold no criteria; {plan_format.draft_criteria_step(ticket_path)}",
-              file=sys.stderr)
+        print(
+            f"queue_ticket: the issues hold no criteria; {plan_format.draft_criteria_step(ticket_path)}",
+            file=sys.stderr,
+        )
     return 0
 
 

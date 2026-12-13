@@ -1,4 +1,5 @@
 """Tests for lib/github_run.py: the push of the lane branch and the wait for a green script-tests run."""
+
 import json
 import os
 import pathlib
@@ -83,8 +84,10 @@ class GithubRunTest(unittest.TestCase):
         self.assertEqual(self.fake.sleeps, [])
         remote_url = self.git(self.lane, "remote", "get-url", "origin")
         fields = "databaseId,headSha,event,status,conclusion,url,attempt"
-        self.assertEqual(self.gh.calls(), [f"run list --repo {remote_url} --workflow script-tests.yml "
-                                           f"--commit {self.sha} --json {fields}"])
+        self.assertEqual(
+            self.gh.calls(),
+            [f"run list --repo {remote_url} --workflow script-tests.yml --commit {self.sha} --json {fields}"],
+        )
         self.assertEqual(self.gh.working_folders(), [os.path.realpath(self.lane)])
 
     def test_both_gh_calls_carry_the_repo_of_the_pushed_remote(self):
@@ -121,8 +124,10 @@ class GithubRunTest(unittest.TestCase):
         self.assertEqual(self.rerun_calls(), [f"run rerun 5 --failed --repo {remote_url}"])
 
     def test_the_old_attempt_still_listed_after_the_rerun_is_not_the_result(self):
-        self.gh.set_state(list=[listing(run_entry(5, FAILED))],
-                          after_rerun=[listing(run_entry(5, FAILED)), listing(run_entry(5, GREEN, attempt=2))])
+        self.gh.set_state(
+            list=[listing(run_entry(5, FAILED))],
+            after_rerun=[listing(run_entry(5, FAILED)), listing(run_entry(5, GREEN, attempt=2))],
+        )
         self.require()
         self.assertEqual(self.fake.sleeps, [30, 30])
 
@@ -132,8 +137,10 @@ class GithubRunTest(unittest.TestCase):
         self.assertEqual(len(self.rerun_calls()), 1)
 
     def test_a_run_seen_pending_then_failed_stops_with_no_rerun(self):
-        self.gh.set_state(list=[listing(run_entry(5, PENDING)), listing(run_entry(5, FAILED))],
-                          after_rerun=[listing(run_entry(5, GREEN, attempt=2))])
+        self.gh.set_state(
+            list=[listing(run_entry(5, PENDING)), listing(run_entry(5, FAILED))],
+            after_rerun=[listing(run_entry(5, GREEN, attempt=2))],
+        )
         self.assert_stops("ended failure", "https://example.invalid/runs/5")
         self.assertEqual(self.rerun_calls(), [])
 
@@ -148,8 +155,9 @@ class GithubRunTest(unittest.TestCase):
         self.assert_stops("no new attempt", "https://example.invalid/runs/5", "60 seconds")
 
     def test_a_pending_run_is_polled_every_thirty_seconds_until_it_is_green(self):
-        self.gh.set_state(list=[listing(run_entry(5, PENDING)), listing(run_entry(5, PENDING)),
-                                listing(run_entry(5, GREEN))])
+        self.gh.set_state(
+            list=[listing(run_entry(5, PENDING)), listing(run_entry(5, PENDING)), listing(run_entry(5, GREEN))]
+        )
         self.require()
         self.assertEqual(self.fake.sleeps, [30, 30])
 
@@ -181,8 +189,11 @@ class GithubRunTest(unittest.TestCase):
                     self.require()
                 self.assertIn(github_run.TIMEOUT_VARIABLE, str(raised.exception))
                 self.assertIn(repr(text), str(raised.exception))
-                missing = subprocess.run(["git", "-C", str(self.remote), "rev-parse", "--verify", "-q", "lane"],
-                                         capture_output=True, text=True)
+                missing = subprocess.run(
+                    ["git", "-C", str(self.remote), "rev-parse", "--verify", "-q", "lane"],
+                    capture_output=True,
+                    text=True,
+                )
                 self.assertNotEqual(missing.returncode, 0, "the lane branch was pushed")
 
     def test_no_run_starts_one_after_the_appear_timeout_and_reads_it(self):
@@ -206,8 +217,10 @@ class GithubRunTest(unittest.TestCase):
         self.assert_stops("cannot be started", "no workflow_dispatch trigger", to_user=True)
 
     def test_runs_of_another_sha_or_event_do_not_count(self):
-        self.gh.set_state(list=[listing(run_entry(9, GREEN, sha="0" * 40), run_entry(8, GREEN, event="pull_request"))],
-                          after_dispatch=[listing()])
+        self.gh.set_state(
+            list=[listing(run_entry(9, GREEN, sha="0" * 40), run_entry(8, GREEN, event="pull_request"))],
+            after_dispatch=[listing()],
+        )
         self.assert_stops("no script-tests.yml run appeared")
 
     def test_a_workflow_dispatch_run_counts(self):
@@ -222,10 +235,12 @@ class GithubRunTest(unittest.TestCase):
 
     def test_gh_failing_or_printing_other_output_stops(self):
         missing_field_raw = json.dumps([{"headSha": self.sha}])
-        cases = {"fails": ({"runs": [], "exit": 1, "stderr": "HTTP 502"}, "HTTP 502"),
-                 "not json": ({"raw": "<html>"}, "not the expected JSON"),
-                 "wrong shape": ({"raw": '{"runs": []}'}, "not the expected JSON"),
-                 "missing field": ({"raw": missing_field_raw}, "not the expected JSON")}
+        cases = {
+            "fails": ({"runs": [], "exit": 1, "stderr": "HTTP 502"}, "HTTP 502"),
+            "not json": ({"raw": "<html>"}, "not the expected JSON"),
+            "wrong shape": ({"raw": '{"runs": []}'}, "not the expected JSON"),
+            "missing field": ({"raw": missing_field_raw}, "not the expected JSON"),
+        }
         for name, (response, phrase) in cases.items():
             with self.subTest(name=name):
                 self.gh.set_state(list=[response])

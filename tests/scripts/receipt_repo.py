@@ -1,4 +1,5 @@
 """Test helpers: a throwaway git work tree, and full-check receipts planted in it through the receipt module."""
+
 import pathlib
 import subprocess
 import sys

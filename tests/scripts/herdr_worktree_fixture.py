@@ -1,4 +1,5 @@
 """Isolated Git checkout and stub Herdr commands for worktree tests."""
+
 import json
 import os
 import pathlib
@@ -46,8 +47,18 @@ class HerdrWorktreeFixture(unittest.TestCase):
         self.main_checkout = self.root / "repo"
         self.main_checkout.mkdir()
         git(self.main_checkout, "init", "-q", "-b", "master")
-        git(self.main_checkout, "-c", "user.name=t", "-c", "user.email=t@t",
-            "commit", "-q", "--allow-empty", "-m", "base")
+        git(
+            self.main_checkout,
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "base",
+        )
         self.linked_worktree = self.root / "repo-linked"
         git(self.main_checkout, "worktree", "add", "-q", "-b", "linked", str(self.linked_worktree))
 
@@ -63,7 +74,9 @@ class HerdrWorktreeFixture(unittest.TestCase):
         copy_sourced_libs(self.root)
         shutil.copy(DETACH, self.bin_dir / "detach")
         self.herdr_args = self.root / "herdr-args"
-        write_stub(self.bin_dir / "herdr", f"""printf "%s\\n" "$@" > {self.herdr_args}
+        write_stub(
+            self.bin_dir / "herdr",
+            f"""printf "%s\\n" "$@" > {self.herdr_args}
 while [ $# -gt 0 ]; do
     case "$1" in
         --branch) branch="$2"; shift ;;
@@ -73,17 +86,28 @@ while [ $# -gt 0 ]; do
     shift
 done
 git -C {self.main_checkout} worktree add -q -b "$branch" "$path" "$base"
-echo '{CREATED_WORKSPACE}'""")
+echo '{CREATED_WORKSPACE}'""",
+        )
         write_stub(self.bin_dir / "herdr-api", "exit 0")
         write_stub(self.bin_dir / "herdr-dev", "exit 0")
         write_stub(self.bin_dir / "herdr-worktree-watch", "exit 0")
         write_stub(self.bin_dir / "herdr-lane-sweep", "exit 0")
 
-
-    def run_herdr_worktree(self, cwd, *args, fork_start_timeout="30", base_path=None, watch_seconds=None,
-                           lanes_cli=None, session_id=None):
-        env = {key: value for key, value in os.environ.items() if key not in (
-            "TUIOS_SOCKET", "HERDR_WORKTREE_WATCH_SECONDS", "CLAUDE_CODE_SESSION_ID", "MISE_DATA_DIR", "XDG_DATA_HOME")}
+    def run_herdr_worktree(
+        self, cwd, *args, fork_start_timeout="30", base_path=None, watch_seconds=None, lanes_cli=None, session_id=None
+    ):
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key
+            not in (
+                "TUIOS_SOCKET",
+                "HERDR_WORKTREE_WATCH_SECONDS",
+                "CLAUDE_CODE_SESSION_ID",
+                "MISE_DATA_DIR",
+                "XDG_DATA_HOME",
+            )
+        }
         env["HERDR_LANES_CLI"] = str(lanes_cli or LANES_CLI)
         env["HERDR_SESSION_PANE"] = str(SESSION_PANE)
         env["HERDR_PUSH_BRANCH_CLI"] = str(PUSH_BRANCH_CLI)
@@ -96,14 +120,13 @@ echo '{CREATED_WORKSPACE}'""")
         env["HOME"] = str(self.root)
         env["HERDR_WORKTREE_FORK_TIMEOUT"] = fork_start_timeout
         env["PATH"] = f"{self.bin_dir}:{base_path or env['PATH']}"
-        return subprocess.run([str(self.bin_dir / "herdr-worktree"), *args], cwd=cwd, env=env,
-                              capture_output=True, text=True)
-
+        return subprocess.run(
+            [str(self.bin_dir / "herdr-worktree"), *args], cwd=cwd, env=env, capture_output=True, text=True
+        )
 
     def add_session_row(self, file_stem, session_id, name):
         row = {"pid": os.getpid(), "sessionId": session_id, "name": name}
         (self.config_dir / "sessions" / f"{file_stem}.json").write_text(json.dumps(row))
-
 
     def commit_lockfiles(self, *lockfiles):
         for lockfile in lockfiles:
@@ -113,13 +136,11 @@ echo '{CREATED_WORKSPACE}'""")
         git(self.main_checkout, "add", *lockfiles)
         git(self.main_checkout, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "lockfiles")
 
-
     def stub_watcher(self):
         """A herdr-worktree-watch that records its arguments, one per line."""
         watch_args = self.root / "watch-args"
         write_stub(self.bin_dir / "herdr-worktree-watch", f'printf "%s\\n" "$@" > {watch_args}')
         return watch_args
-
 
     def wait_for_file(self, file_path):
         """The watcher runs detached, so its record appears after herdr-worktree exits."""
@@ -129,18 +150,21 @@ echo '{CREATED_WORKSPACE}'""")
             time.sleep(0.1)
         self.fail(f"{file_path} was never written")
 
-
     def stub_fork(self, fork_pane):
         """The current pane runs claude; the new workspace's claude pane w1:p1 answers `pane get` with fork_pane."""
-        write_stub(self.bin_dir / "herdr-api", f"""case "$1 $2" in
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""case "$1 $2" in
     "pane current") echo '{CLAUDE_PANE}' ;;
     "pane get") echo '{fork_pane}' ;;
-esac""")
+esac""",
+        )
         herdr_dev_args = self.root / "herdr-dev-args"
-        write_stub(self.bin_dir / "herdr-dev", f'printf "%s\\0" "$@" > {herdr_dev_args}\n'
-                                               f'echo w1:p1\nprintf "%s\\n" {shlex.quote(FORK_COMMAND)}')
+        write_stub(
+            self.bin_dir / "herdr-dev",
+            f'printf "%s\\0" "$@" > {herdr_dev_args}\necho w1:p1\nprintf "%s\\n" {shlex.quote(FORK_COMMAND)}',
+        )
         return herdr_dev_args
-
 
     def lane_entry(self, name):
         """The lane file's entry for `name`, read through the lanes CLI; None when there is none."""

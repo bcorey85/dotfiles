@@ -142,8 +142,10 @@ def read_json(path):
     except FileNotFoundError:
         return None
     except ValueError as error:
-        raise UsageError(f"{path} is not the JSON this script writes ({error}); delete it and run "
-                         f"`code_phase.py {PHASE_START_VERB}` again") from error
+        raise UsageError(
+            f"{path} is not the JSON this script writes ({error}); delete it and run "
+            f"`code_phase.py {PHASE_START_VERB}` again"
+        ) from error
 
 
 def start_options(options):
@@ -187,8 +189,9 @@ def clear_coder_gate(repo):
 
 def start(repo, words):
     if len(words) < 2:
-        raise UsageError(f"expected `{PHASE_START_VERB} <plan | -> <N> [--new-run | --resume] "
-                         f"[{GATE_EVIDENCE_FLAG} <text>]`")
+        raise UsageError(
+            f"expected `{PHASE_START_VERB} <plan | -> <N> [--new-run | --resume] [{GATE_EVIDENCE_FLAG} <text>]`"
+        )
     plan, phase = words[0], words[1]
     start_flags, gate_evidence = start_options(words[2:])
     if plan != NO_PLAN:
@@ -213,14 +216,16 @@ def start(repo, words):
             return 1
 
     folder = run_folder(repo)
-    script_utils.write_json_atomically(folder / PHASE_FILE,{"plan": plan, "phase": phase, "base": base})
+    script_utils.write_json_atomically(folder / PHASE_FILE, {"plan": plan, "phase": phase, "base": base})
     (folder / PROGRESS_FILE).unlink(missing_ok=True)
     print(f"Phase base: {base}")
     if packet is None:
         print("NEXT: dispatch the coder with the task text as its prompt.")
         return 0
-    print(f"NEXT: dispatch the coder. Its prompt is the line `Implement Phase {phase} of {plan}. Read it "
-          "phase-scoped.`, then the whole packet between the markers below.")
+    print(
+        f"NEXT: dispatch the coder. Its prompt is the line `Implement Phase {phase} of {plan}. Read it "
+        "phase-scoped.`, then the whole packet between the markers below."
+    )
     print(PACKET_BEGIN)
     print(packet.stdout.rstrip())
     print(PACKET_END)
@@ -278,8 +283,10 @@ def stop_reasons(result):
 
 def route_result(result, result_file):
     """Print the review result's digest; return whether the phase may end. A STOP line ends a digest that stops."""
-    print(f"Review result: {result_file} (action {result.get('action')}, reason {result.get('reason')}, "
-          f"round {result.get('round')}, credit {result.get('credit')})")
+    print(
+        f"Review result: {result_file} (action {result.get('action')}, reason {result.get('reason')}, "
+        f"round {result.get('round')}, credit {result.get('credit')})"
+    )
     if result.get("action") == review_core.ASK:
         print_findings(result, ("asks",), with_detail=True)
         print("STOP: the review asks the user to rule; put each ask in stop.md.")
@@ -336,8 +343,10 @@ def wait_coder(agent_id, progress, deadline):
     for line in outcome.lines:
         print(line)
     if outcome.impact == code_wait.IMPACT_NO_REPORT:
-        print(f"NEXT: read the transcript, SendMessage agent {agent_id} for its report, then run "
-              f"`{after_coder_command(agent_id)}` again.")
+        print(
+            f"NEXT: read the transcript, SendMessage agent {agent_id} for its report, then run "
+            f"`{after_coder_command(agent_id)}` again."
+        )
         return False
     if outcome.impact == code_wait.IMPACT_REFUSED:
         return False
@@ -380,8 +389,16 @@ def rule_questions(repo, plan, questions, model=None, timeout=RULER_TIMEOUT_SECO
     prompt = review_loop_plan.coder_questions_prompt(questions, sources)
     schema_json = json.dumps(RULINGS_SCHEMA, separators=(",", ":"))
     try:
-        reply = harness_call.invoke_harness("claude", repo, prompt, schema_json=schema_json, model=model,
-                                            tools=RULER_TOOLS, read_only=True, timeout=timeout)
+        reply = harness_call.invoke_harness(
+            "claude",
+            repo,
+            prompt,
+            schema_json=schema_json,
+            model=model,
+            tools=RULER_TOOLS,
+            read_only=True,
+            timeout=timeout,
+        )
     except subprocess.TimeoutExpired as error:
         # The error's own text holds the whole command, prompt included.
         raise RulerError(f"the ruler call timed out after {error.timeout:.0f} s") from error
@@ -444,8 +461,10 @@ def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadl
         return True
     seconds_left = deadline - time.monotonic()
     if seconds_left < GATE_MIN_SECONDS:
-        print(f"NEXT: run `{after_coder_command(agent_id)}` again: it settles the coder's open questions, then runs "
-              "the coder gate and the review.")
+        print(
+            f"NEXT: run `{after_coder_command(agent_id)}` again: it settles the coder's open questions, then runs "
+            "the coder gate and the review."
+        )
         return False
     plan = None if phase_record["plan"] == NO_PLAN else phase_record["plan"]
     model = model_for_role("coder", {"agents_dir": AGENTS_DIR})
@@ -467,8 +486,10 @@ def settle_coder_questions(repo, agent_id, progress, phase_record, folder, deadl
         print(line)
     if any(ruling["needs_edit"] for ruling in rulings):
         progress["stage"] = STAGE_CODER
-        print(f"NEXT: SendMessage agent {agent_id} each settled answer above that calls for an edit, and ask it to "
-              f"make the edit and report again, then run `{after_coder_command(agent_id)}` again.")
+        print(
+            f"NEXT: SendMessage agent {agent_id} each settled answer above that calls for an edit, and ask it to "
+            f"make the edit and report again, then run `{after_coder_command(agent_id)}` again."
+        )
         return False
     progress["stage"] = STAGE_GATE
     return True
@@ -479,8 +500,10 @@ def finish_coder_gate(repo, agent_id, progress):
     print_output(finish)
     if finish.code != 0:
         progress["stage"] = STAGE_CODER
-        print(f"NEXT: SendMessage agent {agent_id} the gate output above, then run "
-              f"`{after_coder_command(agent_id)}` again.")
+        print(
+            f"NEXT: SendMessage agent {agent_id} the gate output above, then run "
+            f"`{after_coder_command(agent_id)}` again."
+        )
         return False
     progress["stage"] = STAGE_REVIEW
     return True
@@ -528,8 +551,10 @@ def current_progress(saved, agent_id, extra_flags):
         # This coder's report is already printed, so a wait for it would never end.
         if agent_id != NO_AGENT and saved.get("stage") != STAGE_CODER:
             rerun = shlex.join([AFTER_CODER_VERB, NO_AGENT, DRIVER_FLAGS_MARK, *extra_flags])
-            raise UsageError(f"agent {agent_id} is past its coder wait; to rerun the review with new flags, run "
-                             f"`code_phase.py {rerun}`")
+            raise UsageError(
+                f"agent {agent_id} is past its coder wait; to rerun the review with new flags, run "
+                f"`code_phase.py {rerun}`"
+            )
     if agent_id != NO_AGENT:
         return {"agent_id": agent_id, "flags": extra_flags or [], "stage": STAGE_CODER}
     earlier_flags = saved.get("flags", []) if saved else []

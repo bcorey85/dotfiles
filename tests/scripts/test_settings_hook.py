@@ -1,4 +1,5 @@
 """Tests for tools/settings_hook.py: one hook entry is added or removed and every other byte stays."""
+
 import json
 import os
 import pathlib
@@ -17,10 +18,13 @@ SETTINGS = {
     "note": "café — kept as is",
     "hooks": {
         "PreToolUse": [
-            {"matcher": "Bash", "hooks": [
-                {"type": "command", "command": "sh a.sh"},
-                {"type": "command", "command": "sh b.sh", "if": "Bash(*rg*)", "timeout": 5},
-            ]},
+            {
+                "matcher": "Bash",
+                "hooks": [
+                    {"type": "command", "command": "sh a.sh"},
+                    {"type": "command", "command": "sh b.sh", "if": "Bash(*rg*)", "timeout": 5},
+                ],
+            },
         ],
         "Stop": [{"hooks": [{"type": "command", "command": "sh stop.sh", "async": True}]}],
         "PostToolUse": [
@@ -48,9 +52,21 @@ class SettingsHookTest(unittest.TestCase):
     def run_script(self, verb, event="PreToolUse", matcher="Bash", command="sh new.sh", *extra):
         matcher_arguments = [] if matcher is None else ["--matcher", matcher]
         return subprocess.run(
-            [sys.executable, str(SCRIPT), verb, str(self.settings), "--event", event, *matcher_arguments,
-             "--command", command, *extra],
-            capture_output=True, text=True)
+            [
+                sys.executable,
+                str(SCRIPT),
+                verb,
+                str(self.settings),
+                "--event",
+                event,
+                *matcher_arguments,
+                "--command",
+                command,
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+        )
 
     def read_hooks(self):
         return json.loads(self.settings.read_text(encoding="utf-8"))["hooks"]
@@ -92,8 +108,9 @@ class SettingsHookTest(unittest.TestCase):
         original = self.settings.read_bytes()
         for event, matcher in (("PreToolUse", "Bash"), ("PreToolUse", "Edit"), ("Notification", "idle")):
             with self.subTest(event=event, matcher=matcher):
-                added = self.run_script("add", event, matcher, "sh new.sh", "--if", "Bash(*git*)", "--timeout", "7",
-                                        "--async")
+                added = self.run_script(
+                    "add", event, matcher, "sh new.sh", "--if", "Bash(*git*)", "--timeout", "7", "--async"
+                )
                 self.assertEqual(added.returncode, 0, added.stderr)
                 self.assertNotEqual(self.settings.read_bytes(), original)
                 removed = self.run_script("remove", event, matcher, "sh new.sh", "--if", "Bash(*git*)")
@@ -102,13 +119,15 @@ class SettingsHookTest(unittest.TestCase):
                 self.assertEqual(self.settings.read_bytes(), original)
 
     def test_add_appends_entry_with_optional_keys_and_leaves_the_rest(self):
-        result = self.run_script("add", "PreToolUse", "Bash", "sh new.sh", "--if", "Bash(*x*)", "--timeout", "9",
-                                 "--async")
+        result = self.run_script(
+            "add", "PreToolUse", "Bash", "sh new.sh", "--if", "Bash(*x*)", "--timeout", "9", "--async"
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(self.settings.read_text(encoding="utf-8"))
         expected = json.loads(json.dumps(SETTINGS))
         expected["hooks"]["PreToolUse"][0]["hooks"].append(
-            {"type": "command", "command": "sh new.sh", "if": "Bash(*x*)", "timeout": 9, "async": True})
+            {"type": "command", "command": "sh new.sh", "if": "Bash(*x*)", "timeout": 9, "async": True}
+        )
         self.assertEqual(data, expected)
         self.assertEqual(list(data), list(SETTINGS), "top-level key order")
         self.assertEqual(list(data["hooks"]), list(SETTINGS["hooks"]), "event order")
@@ -118,11 +137,13 @@ class SettingsHookTest(unittest.TestCase):
             result = self.run_script("add", event, matcher, command)
             self.assertEqual(result.returncode, 0, result.stderr)
         hooks = self.read_hooks()
-        self.assertEqual(hooks["Stop"][-1], {"matcher": "Other", "hooks": [{"type": "command",
-                                                                             "command": "sh other.sh"}]})
+        self.assertEqual(
+            hooks["Stop"][-1], {"matcher": "Other", "hooks": [{"type": "command", "command": "sh other.sh"}]}
+        )
         self.assertEqual(list(hooks)[-1], "SessionStart")
-        self.assertEqual(hooks["SessionStart"],
-                         [{"matcher": "", "hooks": [{"type": "command", "command": "sh start.sh"}]}])
+        self.assertEqual(
+            hooks["SessionStart"], [{"matcher": "", "hooks": [{"type": "command", "command": "sh start.sh"}]}]
+        )
 
     def test_remove_drops_empty_group_then_empty_event(self):
         result = self.run_script("remove", "Stop", None, "sh stop.sh")
@@ -163,14 +184,22 @@ class SettingsHookTest(unittest.TestCase):
         self.assertIn("added", added.stdout)
         removed = self.run_script("remove", "PreToolUse", "Bash", "sh d.sh", "--if", "Bash(*git*)")
         self.assertIn("removed", removed.stdout)
-        remaining = [entry.get("if") for entry in self.read_hooks()["PreToolUse"][0]["hooks"]
-                     if entry["command"] == "sh d.sh"]
+        remaining = [
+            entry.get("if") for entry in self.read_hooks()["PreToolUse"][0]["hooks"] if entry["command"] == "sh d.sh"
+        ]
         self.assertEqual(remaining, ["Bash(*gh*)"])
 
     def test_remove_drops_the_emptied_group_not_an_equal_earlier_one(self):
         empty_a = {"matcher": "A", "hooks": []}
-        data = {"hooks": {"Stop": [empty_a, {"matcher": "B", "hooks": []},
-                                   {"matcher": "A", "hooks": [{"type": "command", "command": "x"}]}]}}
+        data = {
+            "hooks": {
+                "Stop": [
+                    empty_a,
+                    {"matcher": "B", "hooks": []},
+                    {"matcher": "A", "hooks": [{"type": "command", "command": "x"}]},
+                ]
+            }
+        }
         self.settings.write_text(render(data), encoding="utf-8")
         result = self.run_script("remove", "Stop", "A", "x")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -178,8 +207,14 @@ class SettingsHookTest(unittest.TestCase):
 
     def test_remove_prunes_every_same_matcher_group_holding_the_command(self):
         entry = {"type": "command", "command": "sh dup.sh"}
-        data = {"hooks": {"PostToolUse": [{"matcher": "Agent", "hooks": [dict(entry)]},
-                                          {"matcher": "Agent", "hooks": [dict(entry)]}]}}
+        data = {
+            "hooks": {
+                "PostToolUse": [
+                    {"matcher": "Agent", "hooks": [dict(entry)]},
+                    {"matcher": "Agent", "hooks": [dict(entry)]},
+                ]
+            }
+        }
         self.settings.write_text(render(data), encoding="utf-8")
         result = self.run_script("remove", "PostToolUse", "Agent", "sh dup.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -238,10 +273,14 @@ class SettingsHookTest(unittest.TestCase):
         before = self.settings.read_bytes()
         missing_event = subprocess.run(
             [sys.executable, str(SCRIPT), "add", str(self.settings), "--command", "sh n.sh"],
-            capture_output=True, text=True)
+            capture_output=True,
+            text=True,
+        )
         bad_verb = subprocess.run(
             [sys.executable, str(SCRIPT), "toggle", str(self.settings), "--event", "Stop", "--command", "sh n.sh"],
-            capture_output=True, text=True)
+            capture_output=True,
+            text=True,
+        )
         self.assertEqual(missing_event.returncode, 2, missing_event.stderr)
         self.assertEqual(bad_verb.returncode, 2, bad_verb.stderr)
         self.assertEqual(self.settings.read_bytes(), before)
@@ -263,10 +302,12 @@ class SettingsHookTest(unittest.TestCase):
         self.assertEqual(self.settings.read_text(encoding="utf-8"), text)
 
     def test_settings_shape_it_cannot_edit_exits_1_naming_the_file(self):
-        cases = {"top level a list": [],
-                 "hooks a list": {"hooks": []},
-                 "event not a list": {"hooks": {"PreToolUse": {}}},
-                 "group without hooks list": {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": {}}]}}}
+        cases = {
+            "top level a list": [],
+            "hooks a list": {"hooks": []},
+            "event not a list": {"hooks": {"PreToolUse": {}}},
+            "group without hooks list": {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": {}}]}},
+        }
         for name, data in cases.items():
             with self.subTest(name):
                 text = render(data)
@@ -282,7 +323,9 @@ class SettingsHookTest(unittest.TestCase):
         link.symlink_to(self.settings)
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "add", str(link), "--event", "Notification", "--command", "sh n.sh"],
-            capture_output=True, text=True)
+            capture_output=True,
+            text=True,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(link.is_symlink())
         self.assertIn("Notification", self.read_hooks())
@@ -299,10 +342,12 @@ class SettingsHookTest(unittest.TestCase):
         self.assertEqual(self.settings.stat().st_mtime, 1)
 
     def test_file_that_does_not_round_trip_is_refused_unchanged(self):
-        cases = {"four-space indent": json.dumps(SETTINGS, indent=4) + "\n",
-                 "no trailing newline": json.dumps(SETTINGS, indent=2),
-                 "escaped non-ASCII": json.dumps(SETTINGS, indent=2) + "\n",
-                 "not JSON": "{oops\n"}
+        cases = {
+            "four-space indent": json.dumps(SETTINGS, indent=4) + "\n",
+            "no trailing newline": json.dumps(SETTINGS, indent=2),
+            "escaped non-ASCII": json.dumps(SETTINGS, indent=2) + "\n",
+            "not JSON": "{oops\n",
+        }
         for name, text in cases.items():
             with self.subTest(name):
                 self.settings.write_text(text, encoding="utf-8")

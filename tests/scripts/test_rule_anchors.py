@@ -1,5 +1,6 @@
 """Fails when a prompt block and its row in docs/rule-anchors.md drift apart: a block with no row, a row whose block
 changed or went, or a row whose file is gone."""
+
 import os
 import pathlib
 import shutil
@@ -10,8 +11,10 @@ import unittest
 import toolkit_paths
 
 RULE_ANCHORS = os.environ.get("RULE_ANCHORS_SCRIPT") or str(toolkit_paths.TOOLS_DIR / "rule-anchors.sh")
-DRIFT_HELP = ("Run `rule-anchors.sh list <file>` for each file named above and update its row in "
-              "docs/rule-anchors.md: replace the hash, then fix the evidence and the reason.")
+DRIFT_HELP = (
+    "Run `rule-anchors.sh list <file>` for each file named above and update its row in "
+    "docs/rule-anchors.md: replace the hash, then fix the evidence and the reason."
+)
 
 
 def awk_reads_heading_intervals():
@@ -25,7 +28,8 @@ def write_stale_sidecar_fixture(root):
     (root / "claude" / ".claude" / "rules.md").write_text("# Rule\n\nbody text\n")
     (root / "docs").mkdir()
     (root / "docs" / "rule-anchors.md").write_text(
-        "| hash | file | section | reason |\n| 00000000 | rules.md | # Rule | stale row |\n")
+        "| hash | file | section | reason |\n| 00000000 | rules.md | # Rule | stale row |\n"
+    )
 
 
 class SidecarRepo:
@@ -42,21 +46,29 @@ class SidecarRepo:
         self.env = {key: value for key, value in os.environ.items() if key != "RULE_ANCHORS"}
 
         self.write_rules("first", "second")
-        self.sidecar.write_text("| hash | file | section | evidence | reason |\n| --- | --- | --- | --- | --- |\n"
-                                "| 00000000 | rules.md | # One | judgment | one |\n"
-                                "| 00000000 | rules.md | # Two | judgment | two |\n")
+        self.sidecar.write_text(
+            "| hash | file | section | evidence | reason |\n| --- | --- | --- | --- | --- |\n"
+            "| 00000000 | rules.md | # One | judgment | one |\n"
+            "| 00000000 | rules.md | # Two | judgment | two |\n"
+        )
         self.git("init", "-q", "-b", "main")
         self.run_script("rehash")
         self.git("add", "-A")
         self.git("commit", "-qm", "base")
 
     def git(self, *args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=self.repo, env=self.env,
-                       check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=self.repo,
+            env=self.env,
+            check=True,
+            capture_output=True,
+        )
 
     def run_script(self, command):
-        return subprocess.run(["bash", str(self.script), command], cwd=self.repo, env=self.env, capture_output=True,
-                              text=True)
+        return subprocess.run(
+            ["bash", str(self.script), command], cwd=self.repo, env=self.env, capture_output=True, text=True
+        )
 
     def write_rules(self, first, second):
         self.rules.write_text(f"# One\n\n{first}\n\n# Two\n\n{second}\n")
@@ -99,8 +111,9 @@ class RuleAnchorsTest(unittest.TestCase):
             subprocess.run(["git", "init", "-q", str(checkout)], check=True)
 
             env = {key: value for key, value in os.environ.items() if key != "RULE_ANCHORS"}
-            result = subprocess.run(["bash", str(installed_script), "check"], cwd=checkout, env=env,
-                                    capture_output=True, text=True)
+            result = subprocess.run(
+                ["bash", str(installed_script), "check"], cwd=checkout, env=env, capture_output=True, text=True
+            )
 
         output = result.stdout + result.stderr
         self.assertIn("STALE  rules.md  00000000", output, output)
@@ -122,8 +135,9 @@ class RuleAnchorsTest(unittest.TestCase):
                 subprocess.run(["git", "init", "-q", str(unrelated)], check=True)
 
             env = {key: value for key, value in os.environ.items() if key != "RULE_ANCHORS"}
-            result = subprocess.run(["bash", str(installed_script), "check"], cwd=unrelated, env=env,
-                                    capture_output=True, text=True)
+            result = subprocess.run(
+                ["bash", str(installed_script), "check"], cwd=unrelated, env=env, capture_output=True, text=True
+            )
         return result.stdout + result.stderr, result.returncode
 
     def test_check_falls_back_to_the_script_checkout_in_a_git_repo_without_the_script(self):
@@ -141,7 +155,8 @@ class RuleAnchorsTest(unittest.TestCase):
             fixture = SidecarRepo(pathlib.Path(temp_dir))
             merged = fixture.merge_left_into_right(
                 lambda: fixture.write_rules("first changed", "second"),
-                lambda: fixture.write_rules("first", "second changed"))
+                lambda: fixture.write_rules("first", "second changed"),
+            )
             self.assertNotEqual(merged.returncode, 0, "the fixture must conflict on the sidecar")
 
             result = fixture.run_script("rehash")
@@ -156,7 +171,8 @@ class RuleAnchorsTest(unittest.TestCase):
             fixture = SidecarRepo(pathlib.Path(temp_dir))
             merged = fixture.merge_left_into_right(
                 lambda: fixture.replace_reason("one", "left reason"),
-                lambda: fixture.replace_reason("one", "right reason"))
+                lambda: fixture.replace_reason("one", "right reason"),
+            )
             self.assertNotEqual(merged.returncode, 0, "the fixture must conflict on the sidecar")
             merged_bytes = fixture.sidecar.read_bytes()
 
@@ -171,7 +187,8 @@ class RuleAnchorsTest(unittest.TestCase):
             fixture = SidecarRepo(pathlib.Path(temp_dir))
             fixture.merge_left_into_right(
                 lambda: fixture.replace_reason("one", "left reason"),
-                lambda: fixture.replace_reason("one", "right reason"))
+                lambda: fixture.replace_reason("one", "right reason"),
+            )
             fixture.run_script("rehash")
             fixture.git("checkout", "--ours", "docs/rule-anchors.md")
             fixture.replace_reason("right reason", "hand resolved")

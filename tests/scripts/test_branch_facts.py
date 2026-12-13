@@ -1,4 +1,5 @@
 """Checks for telemetry/branch_facts.py, the hook that appends agent commits and per-turn usage to the branch facts."""
+
 import json
 import os
 import pathlib
@@ -14,10 +15,17 @@ sys.path[:0] = [str(toolkit_paths.LIB_DIR)]
 import branch_facts  # noqa: E402
 
 SCRIPT = pathlib.Path(os.environ.get("BRANCH_FACTS_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "branch_facts.py")
-LOG_BRANCH_ROW = pathlib.Path(os.environ.get("LOG_BRANCH_ROW_SCRIPT") or
-                              toolkit_paths.TELEMETRY_DIR / "log_branch_row.py")
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+LOG_BRANCH_ROW = pathlib.Path(
+    os.environ.get("LOG_BRANCH_ROW_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "log_branch_row.py"
+)
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+}
 MODEL = "claude-opus-test"
 
 
@@ -40,8 +48,9 @@ class BranchFactsTest(unittest.TestCase):
         return environment
 
     def git(self, *args):
-        done = subprocess.run(["git", *args], cwd=self.repo, env=self.environment(), capture_output=True, text=True,
-                              check=True)
+        done = subprocess.run(
+            ["git", *args], cwd=self.repo, env=self.environment(), capture_output=True, text=True, check=True
+        )
         return done.stdout.strip()
 
     def commit(self, name, text):
@@ -50,13 +59,25 @@ class BranchFactsTest(unittest.TestCase):
         self.git("commit", "-q", "-m", name)
 
     def hook(self, mode, payload):
-        finished = subprocess.run([sys.executable, str(SCRIPT), mode], input=json.dumps(payload), text=True,
-                                  capture_output=True, env=self.environment(), cwd=self.repo)
+        finished = subprocess.run(
+            [sys.executable, str(SCRIPT), mode],
+            input=json.dumps(payload),
+            text=True,
+            capture_output=True,
+            env=self.environment(),
+            cwd=self.repo,
+        )
         self.assertEqual((finished.returncode, finished.stderr), (0, ""))
 
     def bash_event(self, event, command):
-        return {"hook_event_name": event, "tool_name": "Bash", "tool_use_id": "toolu_1", "session_id": "s1",
-                "cwd": str(self.repo), "tool_input": {"command": command}}
+        return {
+            "hook_event_name": event,
+            "tool_name": "Bash",
+            "tool_use_id": "toolu_1",
+            "session_id": "s1",
+            "cwd": str(self.repo),
+            "tool_input": {"command": command},
+        }
 
     def facts(self, branch, kind):
         path = self.repo / ".git" / "branch-facts" / f"{branch}.jsonl"
@@ -67,18 +88,35 @@ class BranchFactsTest(unittest.TestCase):
         return [fact for fact in facts if fact["kind"] == kind]
 
     def patch_id_of(self, sha):
-        shown = subprocess.run(["git", "show", sha], cwd=self.repo, env=self.environment(), capture_output=True,
-                               check=True)
-        done = subprocess.run(["git", "patch-id", "--stable"], input=shown.stdout, cwd=self.repo,
-                              env=self.environment(), capture_output=True, check=True)
+        shown = subprocess.run(
+            ["git", "show", sha], cwd=self.repo, env=self.environment(), capture_output=True, check=True
+        )
+        done = subprocess.run(
+            ["git", "patch-id", "--stable"],
+            input=shown.stdout,
+            cwd=self.repo,
+            env=self.environment(),
+            capture_output=True,
+            check=True,
+        )
         return done.stdout.split()[0].decode()
 
     def assistant(self, request, output):
-        usage = {"input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30,
-                 "output_tokens": output}
-        return {"type": "assistant", "requestId": request, "cwd": str(self.repo), "gitBranch": "main",
-                "version": "2.1.0", "timestamp": "2026-12-11T10:00:00.000Z",
-                "message": {"model": MODEL, "usage": usage}}
+        usage = {
+            "input_tokens": 10,
+            "cache_creation_input_tokens": 20,
+            "cache_read_input_tokens": 30,
+            "output_tokens": output,
+        }
+        return {
+            "type": "assistant",
+            "requestId": request,
+            "cwd": str(self.repo),
+            "gitBranch": "main",
+            "version": "2.1.0",
+            "timestamp": "2026-12-11T10:00:00.000Z",
+            "message": {"model": MODEL, "usage": usage},
+        }
 
     def write_records(self, name, records, mode="w"):
         transcript = self.root / name
@@ -97,8 +135,10 @@ class BranchFactsTest(unittest.TestCase):
 
         sha = self.git("rev-parse", "HEAD")
         recorded = self.facts("main", "commit")
-        self.assertEqual([(fact["sha"], fact["patch_id"], fact["session"]) for fact in recorded],
-                         [(sha, self.patch_id_of(sha), "s1")])
+        self.assertEqual(
+            [(fact["sha"], fact["patch_id"], fact["session"]) for fact in recorded],
+            [(sha, self.patch_id_of(sha), "s1")],
+        )
 
     def test_agent_pull_merge_counts_only_the_new_merge_as_an_agent_commit(self):
         base = self.git("rev-parse", "HEAD")
@@ -116,15 +156,25 @@ class BranchFactsTest(unittest.TestCase):
         self.hook("commit", self.bash_event("PostToolUse", command))
 
         row_env = row_files.install(self.root)
-        subprocess.run([sys.executable, str(LOG_BRANCH_ROW), "--repo", str(self.repo), "--base", base],
-                       cwd=self.repo, env={**self.environment(), **row_env}, capture_output=True, text=True)
+        subprocess.run(
+            [sys.executable, str(LOG_BRANCH_ROW), "--repo", str(self.repo), "--base", base],
+            cwd=self.repo,
+            env={**self.environment(), **row_env},
+            capture_output=True,
+            text=True,
+        )
         (row,) = row_files.file_rows(row_env, "BRANCH_RECAP_FILE")
         self.assertEqual((row["agent_commits"], row["user_commits"]), (1, 2))
 
     def recap(self, base):
         row_env = row_files.install(self.root)
-        subprocess.run([sys.executable, str(LOG_BRANCH_ROW), "--repo", str(self.repo), "--base", base],
-                       cwd=self.repo, env={**self.environment(), **row_env}, capture_output=True, text=True)
+        subprocess.run(
+            [sys.executable, str(LOG_BRANCH_ROW), "--repo", str(self.repo), "--base", base],
+            cwd=self.repo,
+            env={**self.environment(), **row_env},
+            capture_output=True,
+            text=True,
+        )
         (row,) = row_files.file_rows(row_env, "BRANCH_RECAP_FILE")
         return row
 
@@ -257,8 +307,12 @@ class BranchFactsTest(unittest.TestCase):
         self.assertEqual(self.facts("main", "commit"), [])
 
     def sweep_event(self, session, transcript):
-        return {"hook_event_name": "SessionStart", "session_id": session, "transcript_path": str(transcript),
-                "cwd": str(self.repo)}
+        return {
+            "hook_event_name": "SessionStart",
+            "session_id": session,
+            "transcript_path": str(transcript),
+            "cwd": str(self.repo),
+        }
 
     def test_sweep_records_a_crashed_sessions_unrecorded_turn_once(self):
         crashed = self.write_records("crashed.jsonl", [self.assistant("r1", 5)])
@@ -285,8 +339,12 @@ class BranchFactsTest(unittest.TestCase):
 
     def test_turn_reads_only_the_tail_after_the_stored_offset(self):
         transcript = self.write_records("main.jsonl", [self.assistant("r1", 5)])
-        stop = {"hook_event_name": "Stop", "session_id": "s1", "transcript_path": str(transcript),
-                "cwd": str(self.repo)}
+        stop = {
+            "hook_event_name": "Stop",
+            "session_id": "s1",
+            "transcript_path": str(transcript),
+            "cwd": str(self.repo),
+        }
         self.hook("turn", stop)
         self.write_records("main.jsonl", [self.assistant("r2", 7)], mode="a")
         self.hook("turn", stop)
@@ -297,8 +355,12 @@ class BranchFactsTest(unittest.TestCase):
     def test_a_streamed_request_counts_only_its_newest_record(self):
         records = [self.assistant("r1", 3), self.assistant("r1", 5)]
         transcript = self.write_records("main.jsonl", records)
-        stop = {"hook_event_name": "Stop", "session_id": "s1", "transcript_path": str(transcript),
-                "cwd": str(self.repo)}
+        stop = {
+            "hook_event_name": "Stop",
+            "session_id": "s1",
+            "transcript_path": str(transcript),
+            "cwd": str(self.repo),
+        }
 
         self.hook("turn", stop)
 

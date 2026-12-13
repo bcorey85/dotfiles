@@ -1,6 +1,7 @@
 """Checks for format_files.py, the shared autofix formatter runner of the format hook and the review loop.
 
 Formatters are fake executables on PATH; the hook's own tests cover the web tool choice."""
+
 import os
 import pathlib
 import sys
@@ -58,18 +59,17 @@ class RunFormattersTest(unittest.TestCase):
         format_files.run_formatters(str(self.repo), ["a.py"], include_python=True, configured_only=True)
 
         lines = calls.read_text().splitlines()
-        self.assertEqual(lines, ["format --force-exclude --preview a.py",
-                                 "check --fix --force-exclude --preview a.py"])
+        self.assertEqual(lines, ["format --force-exclude --preview a.py", "check --fix --force-exclude --preview a.py"])
 
     def test_the_repos_local_oxfmt_runs_in_the_repo_whatever_the_callers_working_directory(self):
         local_bin = self.repo / "node_modules" / ".bin"
         local_bin.mkdir(parents=True)
         oxfmt = local_bin / "oxfmt"
-        oxfmt.write_text("#!/bin/sh\nfor f in \"$@\"; do echo '// formatted' >> \"$f\"; done\n")
+        oxfmt.write_text('#!/bin/sh\nfor f in "$@"; do echo \'// formatted\' >> "$f"; done\n')
         oxfmt.chmod(0o755)
         # Like npx, the stand-in finds the tool relative to its own working directory, which must be the repo.
         npx = self.bin / "npx"
-        npx.write_text("#!/bin/sh\ntool=\"$1\"\nshift\nexec ./node_modules/.bin/\"$tool\" \"$@\"\n")
+        npx.write_text('#!/bin/sh\ntool="$1"\nshift\nexec ./node_modules/.bin/"$tool" "$@"\n')
         npx.chmod(0o755)
         (self.repo / "src").mkdir()
         (self.repo / "src" / "a.ts").write_text("const a = 1\n")
@@ -87,11 +87,11 @@ class RunFormattersTest(unittest.TestCase):
         the returned file; a linter's line starts with its name."""
         calls = self.bin.parent / "formatter-calls.txt"
         npx = self.bin / "npx"
-        npx.write_text(f"#!/bin/sh\necho \"$@\" >> {calls}\n")
+        npx.write_text(f'#!/bin/sh\necho "$@" >> {calls}\n')
         npx.chmod(0o755)
         for name in linters:
             linter = self.bin / name
-            linter.write_text(f"#!/bin/sh\necho \"{name} $@\" >> {calls}\n")
+            linter.write_text(f'#!/bin/sh\necho "{name} $@" >> {calls}\n')
             linter.chmod(0o755)
         return calls
 
@@ -114,10 +114,12 @@ class RunFormattersTest(unittest.TestCase):
         self.assertFalse(calls.exists())
 
     def test_the_loop_path_runs_a_web_formatter_the_repo_configures(self):
-        configured = {"prettier key in package.json": ("package.json", '{"prettier": {}}', "prettier --write a.ts"),
-                      "eslintConfig key in package.json": ("package.json", '{"eslintConfig": {}}', "eslint --fix"),
-                      ".prettierrc": (".prettierrc", "{}", "prettier --write a.ts"),
-                      ".oxfmtrc.json": (".oxfmtrc.json", "{}", "oxfmt a.ts")}
+        configured = {
+            "prettier key in package.json": ("package.json", '{"prettier": {}}', "prettier --write a.ts"),
+            "eslintConfig key in package.json": ("package.json", '{"eslintConfig": {}}', "eslint --fix"),
+            ".prettierrc": (".prettierrc", "{}", "prettier --write a.ts"),
+            ".oxfmtrc.json": (".oxfmtrc.json", "{}", "oxfmt a.ts"),
+        }
         (self.repo / "a.ts").write_text("const a = 1\n")
         for name, (file_name, text, expected) in configured.items():
             with self.subTest(name):
@@ -137,7 +139,7 @@ class RunFormattersTest(unittest.TestCase):
         calls = self.bin.parent / "folder-calls.txt"
         for name in ("npx", "eslint"):
             tool = self.bin / name
-            tool.write_text(f"#!/bin/sh\necho \"$PWD: {name} $@\" >> {calls}\n")
+            tool.write_text(f'#!/bin/sh\necho "$PWD: {name} $@" >> {calls}\n')
             tool.chmod(0o755)
         return calls
 
@@ -149,28 +151,46 @@ class RunFormattersTest(unittest.TestCase):
 
     def test_web_tools_configured_in_a_subfolder_run_from_it(self):
         calls = self.install_folder_recording_tools()
-        self.write_repo_files({"frontend/.prettierrc.json": "{}", "frontend/eslint.config.mjs": "export default []\n",
-                               "frontend/src/a.ts": "const a = 1\n", "b.ts": "const b = 1\n"})
+        self.write_repo_files(
+            {
+                "frontend/.prettierrc.json": "{}",
+                "frontend/eslint.config.mjs": "export default []\n",
+                "frontend/src/a.ts": "const a = 1\n",
+                "b.ts": "const b = 1\n",
+            }
+        )
 
         format_files.run_formatters(str(self.repo), ["frontend/src/a.ts", "b.ts"], configured_only=True)
 
         frontend = (self.repo / "frontend").resolve()
-        self.assertEqual(calls.read_text().splitlines(), [
-            f"{frontend}: eslint --fix --no-warn-ignored --max-warnings=0 src/a.ts",
-            f"{frontend}: npx --yes prettier --write src/a.ts"])
+        self.assertEqual(
+            calls.read_text().splitlines(),
+            [
+                f"{frontend}: eslint --fix --no-warn-ignored --max-warnings=0 src/a.ts",
+                f"{frontend}: npx --yes prettier --write src/a.ts",
+            ],
+        )
 
     def test_a_tool_configured_in_a_subfolder_does_not_hide_the_other_tool_of_the_root(self):
         root = self.repo.resolve()
         package = root / "app"
         layouts = {
             "formatter below, linter at the root": (
-                "eslint.config.js", "app/.prettierrc",
-                [f"{root}: eslint --fix --no-warn-ignored --max-warnings=0 app/a.ts",
-                 f"{package}: npx --yes prettier --write a.ts"]),
+                "eslint.config.js",
+                "app/.prettierrc",
+                [
+                    f"{root}: eslint --fix --no-warn-ignored --max-warnings=0 app/a.ts",
+                    f"{package}: npx --yes prettier --write a.ts",
+                ],
+            ),
             "linter below, formatter at the root": (
-                "app/eslint.config.js", ".prettierrc",
-                [f"{package}: eslint --fix --no-warn-ignored --max-warnings=0 a.ts",
-                 f"{root}: npx --yes prettier --write app/a.ts"]),
+                "app/eslint.config.js",
+                ".prettierrc",
+                [
+                    f"{package}: eslint --fix --no-warn-ignored --max-warnings=0 a.ts",
+                    f"{root}: npx --yes prettier --write app/a.ts",
+                ],
+            ),
         }
         calls = self.install_folder_recording_tools()
         for name, (lint_config, format_config, expected) in layouts.items():
@@ -186,8 +206,13 @@ class RunFormattersTest(unittest.TestCase):
 
     def test_a_linter_hoisted_to_the_root_node_modules_runs_from_the_configured_subfolder(self):
         calls = self.bin.parent / "hoisted-calls.txt"
-        self.write_repo_files({"app/eslint.config.js": "export default []\n", "app/a.ts": "const a = 1\n",
-                               "node_modules/.bin/eslint": f"#!/bin/sh\necho \"$PWD: $0 $@\" >> {calls}\n"})
+        self.write_repo_files(
+            {
+                "app/eslint.config.js": "export default []\n",
+                "app/a.ts": "const a = 1\n",
+                "node_modules/.bin/eslint": f'#!/bin/sh\necho "$PWD: $0 $@" >> {calls}\n',
+            }
+        )
         eslint = self.repo.resolve() / "node_modules" / ".bin" / "eslint"
         eslint.chmod(0o755)
         package = self.repo.resolve() / "app"
@@ -216,10 +241,16 @@ class RunFormattersTest(unittest.TestCase):
     def test_ruff_runs_only_in_a_repo_that_configures_it(self):
         self.install_fake_ruff()
         (self.repo / "app.py").write_text("x = 1\n")
-        unconfigured = {"none": None, "pyproject without a ruff table": ("pyproject.toml", "[tool.black]\n"),
-                        "broken pyproject": ("pyproject.toml", "[tool.ruff\n")}
-        configured = {"pyproject": ("pyproject.toml", "[tool.ruff]\nline-length = 100\n"),
-                      "ruff.toml": ("ruff.toml", ""), ".ruff.toml": (".ruff.toml", "")}
+        unconfigured = {
+            "none": None,
+            "pyproject without a ruff table": ("pyproject.toml", "[tool.black]\n"),
+            "broken pyproject": ("pyproject.toml", "[tool.ruff\n"),
+        }
+        configured = {
+            "pyproject": ("pyproject.toml", "[tool.ruff]\nline-length = 100\n"),
+            "ruff.toml": ("ruff.toml", ""),
+            ".ruff.toml": (".ruff.toml", ""),
+        }
         for name, config in unconfigured.items():
             with self.subTest(name):
                 if config:
@@ -233,15 +264,16 @@ class RunFormattersTest(unittest.TestCase):
                 (self.repo / file_name).write_text(text)
                 (self.repo / "app.py").write_text("x = 1\n")
 
-                self.assertEqual(format_files.run_formatters(str(self.repo), ["app.py"], include_python=True),
-                                 ["app.py"])
+                self.assertEqual(
+                    format_files.run_formatters(str(self.repo), ["app.py"], include_python=True), ["app.py"]
+                )
 
     def test_ruff_runs_in_a_repo_whose_only_ruff_setup_is_pre_commit_hooks(self):
         calls = self.install_fake_ruff()
         both_hooks = TLDR_PRE_COMMIT_CONFIG
         check_only = TLDR_PRE_COMMIT_CONFIG.replace("      - id: ruff-format\n        files: ^backend/\n", "")
         other_hooks_only = "repos:\n  - repo: local\n    hooks:\n      - id: mypy\n      - id: ruff-like\n"
-        quoted_format_id = "repos:\n  - repo: r\n    hooks:\n      - id: \"ruff-format\"\n"
+        quoted_format_id = 'repos:\n  - repo: r\n    hooks:\n      - id: "ruff-format"\n'
         ruff_check_only = "repos:\n  - repo: r\n    hooks:\n      - id: ruff-check\n"
         # A trailing comment after the id still names the hook.
         commented_id = "repos:\n  - repo: r\n    hooks:\n      - id: ruff # lint\n"
@@ -249,16 +281,17 @@ class RunFormattersTest(unittest.TestCase):
         hash_without_space = "repos:\n  - repo: r\n    hooks:\n      - id: ruff#x\n"
         # No hook has the id ruff-format, so `ruff format` gets no file and does not run, though the entry text
         # names `ruff format`.
-        entry_names_ruff_format = ("repos:\n  - repo: local\n    hooks:\n      - id: ruff\n"
-                                   "        entry: ruff format\n")
-        cases = {"ruff and ruff-format hooks": (both_hooks, True, True),
-                 "ruff hook whose entry names ruff format": (entry_names_ruff_format, True, False),
-                 "hash with no space before it": (hash_without_space, False, False),
-                 "ruff hook only": (check_only, True, False),
-                 "ruff-check hook only": (ruff_check_only, True, False),
-                 "quoted ruff-format id": (quoted_format_id, False, True),
-                 "ruff id with a trailing comment": (commented_id, True, False),
-                 "no ruff hook": (other_hooks_only, False, False)}
+        entry_names_ruff_format = "repos:\n  - repo: local\n    hooks:\n      - id: ruff\n        entry: ruff format\n"
+        cases = {
+            "ruff and ruff-format hooks": (both_hooks, True, True),
+            "ruff hook whose entry names ruff format": (entry_names_ruff_format, True, False),
+            "hash with no space before it": (hash_without_space, False, False),
+            "ruff hook only": (check_only, True, False),
+            "ruff-check hook only": (ruff_check_only, True, False),
+            "quoted ruff-format id": (quoted_format_id, False, True),
+            "ruff id with a trailing comment": (commented_id, True, False),
+            "no ruff hook": (other_hooks_only, False, False),
+        }
         for name, (config, checks, formats) in cases.items():
             with self.subTest(name):
                 calls.unlink(missing_ok=True)
@@ -266,8 +299,9 @@ class RunFormattersTest(unittest.TestCase):
                 (self.repo / "backend").mkdir(exist_ok=True)
                 (self.repo / "backend" / "app.py").write_text("x = 1\n")
 
-                format_files.run_formatters(str(self.repo), ["backend/app.py"], include_python=True,
-                                            configured_only=True)
+                format_files.run_formatters(
+                    str(self.repo), ["backend/app.py"], include_python=True, configured_only=True
+                )
 
                 recorded = calls.read_text() if calls.exists() else ""
                 self.assertEqual("check --fix" in recorded, checks, recorded)
@@ -301,7 +335,8 @@ class RunFormattersTest(unittest.TestCase):
     def test_a_ruff_hook_with_an_invalid_files_regex_means_every_file(self):
         self.install_fake_ruff()
         (self.repo / ".pre-commit-config.yaml").write_text(
-            "repos:\n  - repo: r\n    hooks:\n      - id: ruff-format\n        files: ^(backend\n")
+            "repos:\n  - repo: r\n    hooks:\n      - id: ruff-format\n        files: ^(backend\n"
+        )
         self.write_backend_and_scripts_files()
 
         changed = format_files.run_formatters(str(self.repo), ["backend/x.py", "scripts/y.py"], include_python=True)
@@ -317,17 +352,22 @@ class RunFormattersTest(unittest.TestCase):
         calls = self.install_fake_ruff()
         (self.repo / ".pre-commit-config.yaml").write_text(
             "repos:\n  - repo: r\n    hooks:\n      - id: ruff\n        files: ^backend/\n"
-            "      - id: ruff-format\n        files: ^scripts/\n")
+            "      - id: ruff-format\n        files: ^scripts/\n"
+        )
         self.write_backend_and_scripts_files()
 
         format_files.run_formatters(str(self.repo), ["backend/x.py", "scripts/y.py"], include_python=True)
 
-        self.assertEqual(calls.read_text().splitlines(),
-                         ["format --force-exclude scripts/y.py", "check --fix --force-exclude backend/x.py"])
+        self.assertEqual(
+            calls.read_text().splitlines(),
+            ["format --force-exclude scripts/y.py", "check --fix --force-exclude backend/x.py"],
+        )
 
     def test_a_later_hooks_files_regex_does_not_reach_a_ruff_hook_with_no_files(self):
-        config = ("repos:\n  - repo: r\n    hooks:\n      - id: ruff\n  - repo: local\n    hooks:\n"
-                  "      - id: eslint\n        files: ^frontend/\n")
+        config = (
+            "repos:\n  - repo: r\n    hooks:\n      - id: ruff\n  - repo: local\n    hooks:\n"
+            "      - id: eslint\n        files: ^frontend/\n"
+        )
 
         hooks = format_files.parse_ruff_hooks(config)
 
@@ -336,13 +376,13 @@ class RunFormattersTest(unittest.TestCase):
     def test_a_ruff_command_with_no_hook_of_its_kind_runs_on_no_files(self):
         calls = self.install_fake_ruff()
         (self.repo / ".pre-commit-config.yaml").write_text(
-            "repos:\n  - repo: r\n    hooks:\n      - id: ruff-format\n        files: ^backend/\n")
+            "repos:\n  - repo: r\n    hooks:\n      - id: ruff-format\n        files: ^backend/\n"
+        )
         self.write_backend_and_scripts_files()
 
         format_files.run_formatters(str(self.repo), ["backend/x.py", "scripts/y.py"], include_python=True)
 
-        self.assertEqual(calls.read_text().splitlines(),
-                         ["format --force-exclude backend/x.py"])
+        self.assertEqual(calls.read_text().splitlines(), ["format --force-exclude backend/x.py"])
 
     def test_files_that_no_hook_regex_matches_start_no_ruff_command(self):
         calls = self.install_fake_ruff()
@@ -350,8 +390,9 @@ class RunFormattersTest(unittest.TestCase):
         self.write_backend_and_scripts_files()
         for configured_only in (False, True):
             with self.subTest(configured_only=configured_only):
-                changed = format_files.run_formatters(str(self.repo), ["scripts/y.py"], include_python=True,
-                                                      configured_only=configured_only)
+                changed = format_files.run_formatters(
+                    str(self.repo), ["scripts/y.py"], include_python=True, configured_only=configured_only
+                )
 
                 self.assertEqual(changed, [])
                 self.assertFalse(calls.exists())
@@ -359,7 +400,8 @@ class RunFormattersTest(unittest.TestCase):
     def test_a_ruff_check_hook_files_regex_filters_the_check_command(self):
         calls = self.install_fake_ruff()
         (self.repo / ".pre-commit-config.yaml").write_text(
-            "repos:\n  - repo: r\n    hooks:\n      - id: ruff-check\n        files: ^backend/\n")
+            "repos:\n  - repo: r\n    hooks:\n      - id: ruff-check\n        files: ^backend/\n"
+        )
         self.write_backend_and_scripts_files()
 
         format_files.run_formatters(str(self.repo), ["backend/x.py", "scripts/y.py"], include_python=True)
@@ -369,21 +411,23 @@ class RunFormattersTest(unittest.TestCase):
     def test_a_ruff_hook_with_no_files_line_sends_its_command_every_file_beside_a_hook_that_has_one(self):
         calls = self.install_fake_ruff()
         (self.repo / ".pre-commit-config.yaml").write_text(
-            "repos:\n  - repo: r\n    hooks:\n      - id: ruff\n        files: ^backend/\n"
-            "      - id: ruff-format\n")
+            "repos:\n  - repo: r\n    hooks:\n      - id: ruff\n        files: ^backend/\n      - id: ruff-format\n"
+        )
         self.write_backend_and_scripts_files()
 
         format_files.run_formatters(str(self.repo), ["backend/x.py", "scripts/y.py"], include_python=True)
 
-        self.assertEqual(calls.read_text().splitlines(),
-                         ["format --force-exclude backend/x.py scripts/y.py",
-                          "check --fix --force-exclude backend/x.py"])
+        self.assertEqual(
+            calls.read_text().splitlines(),
+            ["format --force-exclude backend/x.py scripts/y.py", "check --fix --force-exclude backend/x.py"],
+        )
 
     def test_two_hooks_of_one_kind_send_their_command_the_files_of_both_regexes(self):
         calls = self.install_fake_ruff()
         (self.repo / ".pre-commit-config.yaml").write_text(
             "repos:\n  - repo: r\n    hooks:\n      - id: ruff\n        files: ^a/\n"
-            "      - id: ruff\n        files: ^b/\n      - id: ruff-format\n")
+            "      - id: ruff\n        files: ^b/\n      - id: ruff-format\n"
+        )
         for name in ("a/x.py", "b/x.py", "c/x.py"):
             (self.repo / name).parent.mkdir(exist_ok=True)
             (self.repo / name).write_text("x = 1\n")
@@ -400,8 +444,10 @@ class RunFormattersTest(unittest.TestCase):
         self.assertEqual([(hook.hook_id, hook.files) for hook in hooks], [("ruff", None)])
 
     def test_a_sibling_hook_that_starts_with_a_name_or_a_top_level_files_key_does_not_reach_a_ruff_hook(self):
-        config = ("repos:\n  - repo: r\n    hooks:\n      - id: ruff\n      - name: mypy\n        id: mypy\n"
-                  "        files: ^tests/\nfiles: ^src/\n")
+        config = (
+            "repos:\n  - repo: r\n    hooks:\n      - id: ruff\n      - name: mypy\n        id: mypy\n"
+            "        files: ^tests/\nfiles: ^src/\n"
+        )
 
         hooks = format_files.parse_ruff_hooks(config)
 
@@ -433,8 +479,23 @@ class RunFormattersTest(unittest.TestCase):
         self.assertEqual(hooks[0].files, "it's")
 
     def test_a_files_value_the_parser_cannot_read_means_every_file(self):
-        for value in (">-", ">", "|", "|-", "", "&anchor ^a/", "!!str ^a/", "[^a/]", "{a: b}", "*alias",
-                      "# only a comment", "'^a/", "'^a/\"", '"^src/.*\\\\.py$"', '"^a\\\\(b"'):
+        for value in (
+            ">-",
+            ">",
+            "|",
+            "|-",
+            "",
+            "&anchor ^a/",
+            "!!str ^a/",
+            "[^a/]",
+            "{a: b}",
+            "*alias",
+            "# only a comment",
+            "'^a/",
+            "'^a/\"",
+            '"^src/.*\\\\.py$"',
+            '"^a\\\\(b"',
+        ):
             with self.subTest(value=value):
                 config = f"repos:\n  - repo: r\n    hooks:\n      - id: ruff\n        files: {value}\n"
 
@@ -455,13 +516,15 @@ class RunFormattersTest(unittest.TestCase):
 
     def test_the_loop_path_runs_ruff_format_only_in_a_repo_that_shows_it_formats_with_ruff(self):
         self.install_fake_ruff()
-        cases = {"lint-only [tool.ruff]": ("pyproject.toml", "[tool.ruff]\nline-length = 100\n", "", False),
-                 "ruff.toml without a format table": ("ruff.toml", "line-length = 100\n", "", False),
-                 "[tool.ruff.format]": ("pyproject.toml", "[tool.ruff.format]\nquote-style = 'single'\n", "", True),
-                 "[format] in ruff.toml": ("ruff.toml", "[format]\nindent-style = 'tab'\n", "", True),
-                 "[format] in .ruff.toml": (".ruff.toml", "[format]\nindent-style = 'tab'\n", "", True),
-                 "ruff format in the pre-commit config": (".pre-commit-config.yaml", "entry: ruff format\n", "", True),
-                 "ruff format in the check command": ("ruff.toml", "", "ruff format --check . && pytest", True)}
+        cases = {
+            "lint-only [tool.ruff]": ("pyproject.toml", "[tool.ruff]\nline-length = 100\n", "", False),
+            "ruff.toml without a format table": ("ruff.toml", "line-length = 100\n", "", False),
+            "[tool.ruff.format]": ("pyproject.toml", "[tool.ruff.format]\nquote-style = 'single'\n", "", True),
+            "[format] in ruff.toml": ("ruff.toml", "[format]\nindent-style = 'tab'\n", "", True),
+            "[format] in .ruff.toml": (".ruff.toml", "[format]\nindent-style = 'tab'\n", "", True),
+            "ruff format in the pre-commit config": (".pre-commit-config.yaml", "entry: ruff format\n", "", True),
+            "ruff format in the check command": ("ruff.toml", "", "ruff format --check . && pytest", True),
+        }
         for name, (file_name, text, check_command, formats) in cases.items():
             with self.subTest(name):
                 for stale in ("pyproject.toml", "ruff.toml", ".ruff.toml", ".pre-commit-config.yaml"):
@@ -471,8 +534,9 @@ class RunFormattersTest(unittest.TestCase):
                     (self.repo / "ruff.toml").write_text("")
                 (self.repo / "app.py").write_text("x = 1\n")
 
-                changed = format_files.run_formatters(str(self.repo), ["app.py"], include_python=True,
-                                                      configured_only=True, check_command=check_command)
+                changed = format_files.run_formatters(
+                    str(self.repo), ["app.py"], include_python=True, configured_only=True, check_command=check_command
+                )
 
                 self.assertEqual(changed, ["app.py"] if formats else [])
 
@@ -493,8 +557,13 @@ for f in "$@"; do case "$f" in *.rs) echo '// formatted' >> "$f";; esac; done
         (self.repo / "src").mkdir()
         (self.repo / "src" / "main.rs").write_text("fn main() {}\n")
 
-        changed = format_files.run_formatters(str(self.repo), ["src/main.rs"], include_python=True,
-                                              configured_only=True, check_command="cargo fmt --check && cargo test")
+        changed = format_files.run_formatters(
+            str(self.repo),
+            ["src/main.rs"],
+            include_python=True,
+            configured_only=True,
+            check_command="cargo fmt --check && cargo test",
+        )
 
         self.assertEqual(changed, ["src/main.rs"])
         self.assertEqual(calls.read_text(), "--edition 2024 src/main.rs\n")
@@ -518,8 +587,9 @@ for f in "$@"; do case "$f" in *.rs) echo '// formatted' >> "$f";; esac; done
         (self.repo / "Cargo.toml").write_text('[package]\nname = "app"\nedition = "2021"\n')
         (self.repo / "main.rs").write_text("fn main() {}\n")
 
-        changed = format_files.run_formatters(str(self.repo), ["main.rs"], include_python=True, configured_only=True,
-                                              check_command="cargo test")
+        changed = format_files.run_formatters(
+            str(self.repo), ["main.rs"], include_python=True, configured_only=True, check_command="cargo test"
+        )
 
         self.assertEqual(changed, [])
         self.assertFalse(calls.exists())
@@ -540,8 +610,13 @@ for f in "$@"; do case "$f" in *.rs) echo '// formatted' >> "$f";; esac; done
 
     def test_prompt_markdown_is_never_formatted_but_other_files_beside_it_are(self):
         calls = self.install_recording_web_formatters()
-        prompt_files = ["claude/.claude/agents/x.md", "opencode/.config/opencode/agents/x.md", "sub/CLAUDE.md",
-                        "AGENTS.md", "sub/CLAUDE.local.md"]
+        prompt_files = [
+            "claude/.claude/agents/x.md",
+            "opencode/.config/opencode/agents/x.md",
+            "sub/CLAUDE.md",
+            "AGENTS.md",
+            "sub/CLAUDE.local.md",
+        ]
         for name in [*prompt_files, "claude/.claude/settings.json", "docs/readme.md"]:
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / name).write_text("> quote\nplain line\n")

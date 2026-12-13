@@ -1,5 +1,6 @@
 """transcript_lines.py: find and parse the lines of a transcript file by bytes. Knows nothing of tools or results.
 Standard library only."""
+
 import contextlib
 import json
 import mmap
@@ -73,7 +74,8 @@ def strict_rows(file):
             if number == len(lines):
                 continue
             raise TranscriptReadError(
-                f"{file}:{number}: not JSON ({error}); expected one JSON object per line") from None
+                f"{file}:{number}: not JSON ({error}); expected one JSON object per line"
+            ) from None
         if not isinstance(row, dict):
             raise TranscriptReadError(f"{file}:{number}: expected one JSON object per line")
         rows.append((number, row))

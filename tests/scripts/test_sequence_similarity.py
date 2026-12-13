@@ -1,4 +1,5 @@
 """Tests for sequence_similarity: bounded edit distance, n-gram counts and the multiset ratio."""
+
 import sys
 import unittest
 from collections import Counter

@@ -14,6 +14,7 @@ Also covers login-expired notices and the noticed-state file:
   tuios; at most three resumes in a row per session, then one `gave up` line;
 - the lane sweep: started at most once per ten minutes, and in the same run as a resume prompt.
 """
+
 import datetime
 import fcntl
 import importlib.machinery
@@ -97,8 +98,7 @@ esac
 RESET_PROMPT = "Your usage limit has reset\nPress enter to continue"
 NORMAL_WAIT = "Usage limit reached · limit resets 3:45pm\nContinuing automatically at 3:45pm · Esc to cancel"
 
-LOGIN_EXPIRED_TAIL = ("● Login expired · Please run /login\n\n✻ Sautéed for 0s\n"
-                      "╭──────────╮\n│ >        │\n╰──────────╯")
+LOGIN_EXPIRED_TAIL = "● Login expired · Please run /login\n\n✻ Sautéed for 0s\n╭──────────╮\n│ >        │\n╰──────────╯"
 
 
 DEFAULT_STATE_HOME = object()
@@ -145,8 +145,9 @@ class HerdrWakeLimitedTest(unittest.TestCase):
             state_home = self.root / "xdg-state"
         if state_home is not None:
             env["XDG_STATE_HOME"] = str(state_home)
-        return subprocess.run([str(self.bin_dir / "herdr-wake-limited"), *args], env=env,
-                              capture_output=True, text=True, timeout=30)
+        return subprocess.run(
+            [str(self.bin_dir / "herdr-wake-limited"), *args], env=env, capture_output=True, text=True, timeout=30
+        )
 
     def sent_keys(self):
         if not self.keys.exists():
@@ -154,8 +155,9 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         return self.keys.read_text().splitlines()
 
     def test_a_pane_at_the_reset_prompt_gets_one_enter_and_one_log_line(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": RESET_PROMPT},
-                        "wS:p2": {"cwd": "/work/b", "text": "all done"}})
+        self.set_panes(
+            {"wS:p1": {"cwd": "/work/a", "text": RESET_PROMPT}, "wS:p2": {"cwd": "/work/b", "text": "all done"}}
+        )
 
         finished = self.run_wake()
 
@@ -168,10 +170,14 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.assertTrue(log_lines[0].endswith(" wS:p1 /work/a"), log_lines[0])
 
     def test_panes_without_both_phrases_get_no_keys(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": NORMAL_WAIT},
-                        "wS:p2": {"cwd": "/work/b", "text": "idle prompt\n>"},
-                        "wS:p3": {"cwd": "/work/c", "text": "Your usage limit has reset"},
-                        "wS:p4": {"cwd": "/work/d", "text": "Press enter to continue"}})
+        self.set_panes(
+            {
+                "wS:p1": {"cwd": "/work/a", "text": NORMAL_WAIT},
+                "wS:p2": {"cwd": "/work/b", "text": "idle prompt\n>"},
+                "wS:p3": {"cwd": "/work/c", "text": "Your usage limit has reset"},
+                "wS:p4": {"cwd": "/work/d", "text": "Press enter to continue"},
+            }
+        )
 
         finished = self.run_wake()
 
@@ -198,8 +204,12 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.assertEqual(self.sent_keys(), ["wS:p1 enter"])
 
     def test_working_and_blocked_panes_get_no_keys_even_at_the_reset_prompt(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": RESET_PROMPT, "status": "working"},
-                        "wS:p2": {"cwd": "/work/b", "text": RESET_PROMPT, "status": "blocked"}})
+        self.set_panes(
+            {
+                "wS:p1": {"cwd": "/work/a", "text": RESET_PROMPT, "status": "working"},
+                "wS:p2": {"cwd": "/work/b", "text": RESET_PROMPT, "status": "blocked"},
+            }
+        )
 
         finished = self.run_wake()
 
@@ -225,8 +235,12 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.assertFalse(self.log_file.exists())
 
     def test_a_failed_send_keys_is_named_and_the_next_pane_still_gets_enter(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": RESET_PROMPT, "fail_keys": True},
-                        "wS:p2": {"cwd": "/work/b", "text": RESET_PROMPT}})
+        self.set_panes(
+            {
+                "wS:p1": {"cwd": "/work/a", "text": RESET_PROMPT, "fail_keys": True},
+                "wS:p2": {"cwd": "/work/b", "text": RESET_PROMPT},
+            }
+        )
 
         finished = self.run_wake()
 
@@ -344,8 +358,7 @@ class HerdrWakeLimitedTest(unittest.TestCase):
     def test_a_pane_that_leaves_idle_is_dropped_even_with_the_login_line_on_screen(self):
         self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
         self.run_wake()
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL,
-                                  "status": "working"}})
+        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL, "status": "working"}})
 
         self.run_wake()
 
@@ -558,8 +571,9 @@ class HerdrWakeLimitedTest(unittest.TestCase):
     def test_a_hung_lane_sweep_and_its_children_are_killed_at_the_cap_and_the_kill_is_logged(self):
         child_pid_file = self.root / "child-pid"
         self.stub_sweep(f"sleep 60 &\necho $! > {child_pid_file}\nsleep 60")
-        loader = importlib.machinery.SourceFileLoader("herdr_wake_limited_under_test",
-                                                      str(self.bin_dir / "herdr-wake-limited"))
+        loader = importlib.machinery.SourceFileLoader(
+            "herdr_wake_limited_under_test", str(self.bin_dir / "herdr-wake-limited")
+        )
         spec = importlib.util.spec_from_loader(loader.name, loader)
         wake = importlib.util.module_from_spec(spec)
         loader.exec_module(wake)
@@ -683,18 +697,23 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         return {session_id: entry["count"] for session_id, entry in state.items()}
 
     def api_error(self, uuid, error, **fields):
-        return {"type": "assistant", "uuid": uuid, "isApiErrorMessage": True, "error": error,
-                "timestamp": (datetime.datetime.now(datetime.timezone.utc)
-                              - datetime.timedelta(hours=1)).isoformat(),
-                "message": {"role": "assistant", "content": [{"type": "text", "text": "API Error"}]},
-                **fields}
+        return {
+            "type": "assistant",
+            "uuid": uuid,
+            "isApiErrorMessage": True,
+            "error": error,
+            "timestamp": (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).isoformat(),
+            "message": {"role": "assistant", "content": [{"type": "text", "text": "API Error"}]},
+            **fields,
+        }
 
     def stopped_pane(self, session="s-1", text="> "):
         return {"wS:p1": {"cwd": "/work/a", "text": text, "session": session}}
 
     def test_a_pane_past_its_usage_limit_reset_gets_one_resume_prompt(self):
-        self.write_transcript("s-1", self.api_error("e-1", "rate_limit", apiErrorStatus=429,
-                                                    quotaLimits={"resetsAt": RESET_AN_HOUR_AGO}))
+        self.write_transcript(
+            "s-1", self.api_error("e-1", "rate_limit", apiErrorStatus=429, quotaLimits={"resetsAt": RESET_AN_HOUR_AGO})
+        )
         self.set_panes(self.stopped_pane())
 
         first = self.run_wake()
@@ -709,8 +728,9 @@ class HerdrWakeLimitedTest(unittest.TestCase):
 
     def test_one_run_sends_the_resume_prompt_and_also_starts_the_lane_sweep(self):
         sweep_calls = self.stub_sweep()
-        self.write_transcript("s-1", self.api_error("e-1", "rate_limit", apiErrorStatus=429,
-                                                    quotaLimits={"resetsAt": RESET_AN_HOUR_AGO}))
+        self.write_transcript(
+            "s-1", self.api_error("e-1", "rate_limit", apiErrorStatus=429, quotaLimits={"resetsAt": RESET_AN_HOUR_AGO})
+        )
         self.set_panes(self.stopped_pane())
 
         finished = self.run_wake()
@@ -720,8 +740,10 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.assertEqual(len(self.sweep_calls(sweep_calls)), 1)
 
     def test_a_reset_in_rate_limit_info_is_read(self):
-        self.write_transcript("s-1", self.api_error(
-            "e-1", "rate_limit", apiErrorParams={"rate_limit_info": {"resetsAt": RESET_AN_HOUR_AGO}}))
+        self.write_transcript(
+            "s-1",
+            self.api_error("e-1", "rate_limit", apiErrorParams={"rate_limit_info": {"resetsAt": RESET_AN_HOUR_AGO}}),
+        )
         self.set_panes(self.stopped_pane())
 
         self.run_wake()
@@ -737,8 +759,7 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.assertEqual(len(self.prompts()), 1)
 
     def test_a_usage_limit_that_has_not_reset_gets_nothing(self):
-        self.write_transcript("s-1", self.api_error("e-1", "rate_limit",
-                                                    quotaLimits={"resetsAt": 4000000000}))
+        self.write_transcript("s-1", self.api_error("e-1", "rate_limit", quotaLimits={"resetsAt": 4000000000}))
         self.set_panes(self.stopped_pane())
 
         self.run_wake()
@@ -746,8 +767,14 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.assertEqual(self.prompts(), [])
 
     def test_a_pane_whose_turn_ended_normally_gets_nothing(self):
-        self.write_transcript("s-1", {"type": "assistant", "uuid": "a-1",
-                                      "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}})
+        self.write_transcript(
+            "s-1",
+            {
+                "type": "assistant",
+                "uuid": "a-1",
+                "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]},
+            },
+        )
         self.set_panes(self.stopped_pane())
 
         finished = self.run_wake()
@@ -776,8 +803,7 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.assertEqual(self.prompts(), [])
 
     def test_a_pane_at_the_reset_prompt_gets_enter_and_no_resume_prompt(self):
-        self.write_transcript("s-1", self.api_error("e-1", "rate_limit",
-                                                    quotaLimits={"resetsAt": RESET_AN_HOUR_AGO}))
+        self.write_transcript("s-1", self.api_error("e-1", "rate_limit", quotaLimits={"resetsAt": RESET_AN_HOUR_AGO}))
         self.set_panes(self.stopped_pane(text=RESET_PROMPT))
 
         self.run_wake()
@@ -906,8 +932,11 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         for number in (1, 2):
             self.write_transcript("s-1", self.api_error(f"e-{number}", "server_error"))
             self.run_wake()
-        work = {"type": "assistant", "uuid": "a-1",
-                "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}}
+        work = {
+            "type": "assistant",
+            "uuid": "a-1",
+            "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]},
+        }
         self.write_transcript("s-1", work)
         self.run_wake()
         self.assertEqual(json.loads(self.resumed_file().read_text()), {})
@@ -936,11 +965,14 @@ class HerdrWakeLimitedTest(unittest.TestCase):
 
     def test_records_written_after_the_error_do_not_hide_it(self):
         # The tail Claude Code writes after a usage-limit error: a turn duration, a last prompt, a cost state.
-        trailing = [{"type": "system", "subtype": "turn_duration", "durationMs": 10},
-                    {"type": "last-prompt", "lastPrompt": "go"},
-                    {"type": "cost-state", "cost": 0.1}]
-        self.write_transcript("s-1", self.api_error("e-1", "rate_limit", quotaLimits={"resetsAt": RESET_AN_HOUR_AGO}),
-                              trailing=trailing)
+        trailing = [
+            {"type": "system", "subtype": "turn_duration", "durationMs": 10},
+            {"type": "last-prompt", "lastPrompt": "go"},
+            {"type": "cost-state", "cost": 0.1},
+        ]
+        self.write_transcript(
+            "s-1", self.api_error("e-1", "rate_limit", quotaLimits={"resetsAt": RESET_AN_HOUR_AGO}), trailing=trailing
+        )
         self.set_panes(self.stopped_pane())
 
         self.run_wake()
@@ -963,8 +995,7 @@ class HerdrWakeLimitedTest(unittest.TestCase):
             with self.subTest(name):
                 (self.state_dir / "prompts").unlink(missing_ok=True)
                 self.resumed_file().unlink(missing_ok=True)
-                self.write_transcript("s-1", self.api_error("e-1", "rate_limit",
-                                                            quotaLimits={"resetsAt": resets_at}))
+                self.write_transcript("s-1", self.api_error("e-1", "rate_limit", quotaLimits={"resetsAt": resets_at}))
                 self.set_panes(self.stopped_pane())
 
                 self.run_wake()
@@ -1032,8 +1063,11 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.set_panes(self.stopped_pane())
         self.run_wake()
         self.assertEqual(self.resumed_uuids(), ["e-1"])
-        work = {"type": "assistant", "uuid": "a-1",
-                "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}}
+        work = {
+            "type": "assistant",
+            "uuid": "a-1",
+            "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]},
+        }
         self.write_transcript("s-1", self.api_error("e-1", "server_error"), trailing=[work])
 
         self.run_wake()
@@ -1101,7 +1135,7 @@ class HerdrWakeLimitedTest(unittest.TestCase):
     def test_a_multi_row_draft_above_the_real_footer_gets_no_resume_prompt(self):
         self.write_transcript("s-1", self.api_error("e-1", "server_error"))
         rule = "─" * 20
-        footer = (f"{rule}\n➜ [Opus 5.5] repo git:(main)\n[███ 112k]\n⏵⏵ auto mode on")
+        footer = f"{rule}\n➜ [Opus 5.5] repo git:(main)\n[███ 112k]\n⏵⏵ auto mode on"
         marker = "\N{HEAVY RIGHT-POINTING ANGLE QUOTATION MARK ORNAMENT}"
         drafts = {
             "three rows": f"{marker} first row\nsecond row\nthird row",
@@ -1136,8 +1170,10 @@ class HerdrWakeLimitedTest(unittest.TestCase):
     def test_a_run_with_an_unreadable_transcript_keeps_every_answered_uuid(self):
         self.write_transcript("s-1", self.api_error("e-1", "server_error"))
         self.write_transcript("s-2", self.api_error("e-2", "server_error"))
-        panes = {"wS:p1": {"cwd": "/work/a", "text": "> ", "session": "s-1"},
-                 "wS:p2": {"cwd": "/work/a", "text": "> ", "session": "s-2"}}
+        panes = {
+            "wS:p1": {"cwd": "/work/a", "text": "> ", "session": "s-1"},
+            "wS:p2": {"cwd": "/work/a", "text": "> ", "session": "s-2"},
+        }
         self.set_panes(panes)
         self.run_wake()
         transcript = next((self.root / ".claude" / "projects").rglob("s-1.jsonl"))
@@ -1156,7 +1192,9 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         marker = "\N{HEAVY RIGHT-POINTING ANGLE QUOTATION MARK ORNAMENT}"
         screens = {
             "quoted marker above an empty input": (
-                f"{marker} an old quoted line\n● API Error\n────\n{marker} \n────", 1),
+                f"{marker} an old quoted line\n● API Error\n────\n{marker} \n────",
+                1,
+            ),
             "empty marker above a typed input": (f"{marker} \n● API Error\n────\n{marker} half a reply\n────", 0),
         }
         for name, (screen, expected_prompts) in screens.items():
@@ -1183,9 +1221,9 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         week_ago = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=7)
         cases = {
             "server error": self.api_error("e-1", "server_error", timestamp=week_ago.isoformat()),
-            "usage limit": self.api_error("e-2", "rate_limit",
-                                          quotaLimits={"resetsAt": int(week_ago.timestamp())},
-                                          timestamp=week_ago.isoformat()),
+            "usage limit": self.api_error(
+                "e-2", "rate_limit", quotaLimits={"resetsAt": int(week_ago.timestamp())}, timestamp=week_ago.isoformat()
+            ),
         }
         for name, record in cases.items():
             with self.subTest(name):
@@ -1218,8 +1256,10 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         loader.exec_module(module)
         patched_path = f"{hanging_dir}{os.pathsep}{os.environ['PATH']}"
 
-        with mock.patch.object(module.herdr_agents, "HERDR_CALL_TIMEOUT_SECONDS", 0.5), \
-                mock.patch.dict(os.environ, {"PATH": patched_path}):
+        with (
+            mock.patch.object(module.herdr_agents, "HERDR_CALL_TIMEOUT_SECONDS", 0.5),
+            mock.patch.dict(os.environ, {"PATH": patched_path}),
+        ):
             started = time.monotonic()
             answer = module.herdr_api("agent", "list")
             elapsed = time.monotonic() - started

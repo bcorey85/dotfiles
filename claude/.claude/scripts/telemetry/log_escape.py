@@ -66,13 +66,13 @@ class Summary:
     failed: list = dataclasses.field(default_factory=list)
 
     def as_json(self):
-        return {"logged": self.logged, "already": self.already, "pre_credit": self.pre_credit,
-                "failed": self.failed}
+        return {"logged": self.logged, "already": self.already, "pre_credit": self.pre_credit, "failed": self.failed}
 
 
 @dataclasses.dataclass
 class ItemContext:
     """Everything one item's rows are built from."""
+
     item: dict
     stage: str
     branch: str | None
@@ -85,8 +85,7 @@ class ItemContext:
 
 def local_rows(root, row_type):
     """The rows in the local file of `row_type`, oldest first."""
-    done = subprocess.run(["bash", str(APPEND_ROW), "--local-path", row_type], cwd=root, capture_output=True,
-                          text=True)
+    done = subprocess.run(["bash", str(APPEND_ROW), "--local-path", row_type], cwd=root, capture_output=True, text=True)
     if done.returncode != 0:
         raise OSError(done.stderr.strip() or f"no local file for {row_type}")
 
@@ -108,14 +107,14 @@ def live_rows(root, row_type):
     """The rows of `row_type` that no withdrawn marker retracts, markers left out."""
     rows = local_rows(root, row_type)
     retracted = {(row.get("retract_of"), *target_key(row)) for row in rows if row.get("withdrawn") == 1}
-    return [row for row in rows
-            if row.get("withdrawn") != 1 and (row.get("date"), *target_key(row)) not in retracted]
+    return [row for row in rows if row.get("withdrawn") != 1 and (row.get("date"), *target_key(row)) not in retracted]
 
 
 def append_row(root, row_type, row):
     """Appends `row` strictly. Returns the append-jsonl-row stderr when it failed, else None."""
-    done = subprocess.run(["bash", str(APPEND_ROW), "--strict", row_type], input=json.dumps(row), cwd=root,
-                          capture_output=True, text=True)
+    done = subprocess.run(
+        ["bash", str(APPEND_ROW), "--strict", row_type], input=json.dumps(row), cwd=root, capture_output=True, text=True
+    )
     if done.stderr:
         sys.stderr.write(done.stderr)
     if done.returncode == 0:
@@ -283,11 +282,23 @@ class EscapeWriter:
 
     def escape_row(self, ctx):
         item = ctx.item
-        row = {"branch": ctx.branch, "head": ctx.head, "stage_found": ctx.stage, "file": item["file"],
-               "line": item["line"], "level": item["level"], "class": item["class"], "rule_id": item["rule_id"],
-               "lane": self.lane, "line_commit": ctx.line_commit, "user_reported": 1,
-               "credit_at": ctx.credit.get("credit_at"), "run_id": ctx.credit.get("run_id"),
-               "miss_reason": ctx.miss_reason, "failed": ctx.failed or None}
+        row = {
+            "branch": ctx.branch,
+            "head": ctx.head,
+            "stage_found": ctx.stage,
+            "file": item["file"],
+            "line": item["line"],
+            "level": item["level"],
+            "class": item["class"],
+            "rule_id": item["rule_id"],
+            "lane": self.lane,
+            "line_commit": ctx.line_commit,
+            "user_reported": 1,
+            "credit_at": ctx.credit.get("credit_at"),
+            "run_id": ctx.credit.get("run_id"),
+            "miss_reason": ctx.miss_reason,
+            "failed": ctx.failed or None,
+        }
         return {key: value for key, value in row.items() if value is not None}
 
     def record_failure(self, item, failed, reason=None):
@@ -356,9 +367,20 @@ class EscapeWriter:
 
 def pre_credit_arguments(ctx, action, finding_id):
     item = ctx.item
-    arguments = ["kind=finding", f"gate={ctx.stage}", "scope=standalone", "iter=0", "disposition=fix",
-                 f"actioned={action}", f"file={item['file']}", f"line={item['line']}", f"class={item['class']}",
-                 f"level={item['level']}", f"rule_id={item['rule_id']}", "strict=1"]
+    arguments = [
+        "kind=finding",
+        f"gate={ctx.stage}",
+        "scope=standalone",
+        "iter=0",
+        "disposition=fix",
+        f"actioned={action}",
+        f"file={item['file']}",
+        f"line={item['line']}",
+        f"class={item['class']}",
+        f"level={item['level']}",
+        f"rule_id={item['rule_id']}",
+        "strict=1",
+    ]
     if ctx.branch:
         arguments.append(f"branch={ctx.branch}")
     if finding_id:
@@ -370,8 +392,11 @@ def pre_credit_arguments(ctx, action, finding_id):
 
 def fixed_lines_of(loop_end):
     """The (file, line) pairs the loop-end file lists as fixed."""
-    return {(finding["file"].removeprefix("./"), finding["line"])
-            for finding in loop_end["findings"] if finding["status"] == fix_loop_end.FIXED}
+    return {
+        (finding["file"].removeprefix("./"), finding["line"])
+        for finding in loop_end["findings"]
+        if finding["status"] == fix_loop_end.FIXED
+    }
 
 
 def run_findings(args):

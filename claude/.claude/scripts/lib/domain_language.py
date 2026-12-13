@@ -9,6 +9,7 @@ A word ruling is one line in the plan's `## Plan Deviations` section or in `03-d
 
     Word ruling by <who> at <YYYY-MM-DD>: use `<word>`[, not `<retired>`[, `<retired>`...]][ in output]
 """
+
 import pathlib
 import re
 
@@ -19,13 +20,13 @@ from markdown_tables import TABLE_SEPARATOR, table_blocks
 
 GLOSSARY_PATHSPEC = ":(icase,glob)**/glossary.md"
 CONTRACT_HEADING = "Domain Language"
-WORD_RULING_FORM = ("Word ruling by <who> at <YYYY-MM-DD>: use `<word>`[, not `<retired>`[, `<retired>`...]]"
-                    "[ in output]")
+WORD_RULING_FORM = "Word ruling by <who> at <YYYY-MM-DD>: use `<word>`[, not `<retired>`[, `<retired>`...]][ in output]"
 WORD_RULING_START = re.compile(r"^\s*(?:[-*]\s+)?Word ruling\b")
 WORD_RULING_LINE = re.compile(
     r"^\s*(?:[-*]\s+)?Word ruling by \S.*? at \d{4}-\d\d-\d\d: "
     r'use `[^`"“”]+`(?:, not `[^`"“”]+`(?:, `[^`"“”]+`)*)?'
-    r"(?: in output)?\s*\.?\s*$")
+    r"(?: in output)?\s*\.?\s*$"
+)
 NONE_LINE = re.compile(r"^\s*(?:[-*]\s+)?None:\s*\S")
 
 
@@ -48,8 +49,10 @@ def word_rulings(source):
         if WORD_RULING_LINE.match(line):
             rulings.append(f"{pathlib.Path(source.name).name}:{number}: {line.strip()}")
         else:
-            failures.append(f"{source.name}:{number}: a word ruling line reads {line.strip()[:100]!r}; expected "
-                            f"`{WORD_RULING_FORM}`")
+            failures.append(
+                f"{source.name}:{number}: a word ruling line reads {line.strip()[:100]!r}; expected "
+                f"`{WORD_RULING_FORM}`"
+            )
     return rulings, failures
 
 
@@ -90,8 +93,10 @@ def contract_section_failure(plan_lines, plan):
     if contract_section_has_content(contract_lines(plan_lines)):
         return None
     number = contract_heading_number(plan_lines)
-    return (f"{plan}:{number}: the spec needs a `## {CONTRACT_HEADING}` section with a table row per domain "
-            "concept (Concept, Use, Retired, Output word, Contract-bound keys) or a `None: <reason>` line")
+    return (
+        f"{plan}:{number}: the spec needs a `## {CONTRACT_HEADING}` section with a table row per domain "
+        "concept (Concept, Use, Retired, Output word, Contract-bound keys) or a `None: <reason>` line"
+    )
 
 
 def coder_requirements(plan):

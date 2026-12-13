@@ -1,4 +1,5 @@
 """Tests for lib/reader_compaction.py: prints a compacted reader lost."""
+
 import json
 import os
 import pathlib
@@ -46,13 +47,18 @@ class FileVerdictTests(unittest.TestCase):
         self.assertEqual(verdicts, {PRINT_A: compaction.LOST, PRINT_B: compaction.HELD})
 
     def test_an_id_in_a_row_that_is_no_tool_result_is_not_held(self):
-        text = json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
-            {"type": "text", "text": f"I saw print {PRINT_A}"}]}}).encode()
+        text = json.dumps(
+            {
+                "type": "assistant",
+                "message": {"role": "assistant", "content": [{"type": "text", "text": f"I saw print {PRINT_A}"}]},
+            }
+        ).encode()
         self.assertEqual(compaction.file_verdicts([text], {PRINT_A}), {})
 
     def test_lines_that_are_not_json_are_skipped(self):
-        verdicts = compaction.file_verdicts([b"{broken tool_result " + PRINT_A.encode(), result_line(PRINT_A)],
-                                            {PRINT_A})
+        verdicts = compaction.file_verdicts(
+            [b"{broken tool_result " + PRINT_A.encode(), result_line(PRINT_A)], {PRINT_A}
+        )
         self.assertEqual(verdicts, {PRINT_A: compaction.HELD})
 
     def test_is_compaction_row(self):

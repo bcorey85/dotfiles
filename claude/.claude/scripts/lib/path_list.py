@@ -4,8 +4,7 @@ Standard library only. Owner of the line-list grammar. Import it; never parse su
 
 # Characters a shell or git would expand in a pathspec, and a newline.
 EXPANDING_CHARS = set("*?[]{}$`~\\\n")
-ENTRY_FORM = ("a normalized repo-root-relative literal: no leading `/` or `./`, no glob, no `..`; "
-              "a folder ends in `/`")
+ENTRY_FORM = "a normalized repo-root-relative literal: no leading `/` or `./`, no glob, no `..`; a folder ends in `/`"
 
 
 def list_entries(text):

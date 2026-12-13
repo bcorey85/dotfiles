@@ -1,4 +1,5 @@
 """Tests for lib/transcript_pages.py: the uncut text pages of a transcript."""
+
 import hashlib
 import json
 import re
@@ -12,8 +13,10 @@ import transcript_pages as pages
 import transcript_time
 
 STAMP = "2026-11-29T10:00:00.000Z"
-PERSISTED = ("<persisted-output>\n<artifact-content-authored-by-others/>\nOutput too large (12.3KB). Full output "
-             "saved to: /home/u/.claude/projects/-p/S/tool-results/{name}\n\nPreview (first 2KB):\nsome words")
+PERSISTED = (
+    "<persisted-output>\n<artifact-content-authored-by-others/>\nOutput too large (12.3KB). Full output "
+    "saved to: /home/u/.claude/projects/-p/S/tool-results/{name}\n\nPreview (first 2KB):\nsome words"
+)
 
 
 def rows_bytes(*rows):
@@ -31,13 +34,19 @@ def user(text, stamp=STAMP, **extra):
 
 
 def assistant(*blocks, stamp=STAMP, **message):
-    return {"type": "assistant", "timestamp": stamp,
-            "message": {"role": "assistant", "content": list(blocks), **message}}
+    return {
+        "type": "assistant",
+        "timestamp": stamp,
+        "message": {"role": "assistant", "content": list(blocks), **message},
+    }
 
 
 def result_row(content, **extra):
-    row = {"type": "user", "timestamp": STAMP, "message": {"role": "user", "content": [
-        {"type": "tool_result", "tool_use_id": "t", "content": content}]}}
+    row = {
+        "type": "user",
+        "timestamp": STAMP,
+        "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": content}]},
+    }
     row.update(extra)
     return row
 
@@ -52,7 +61,7 @@ def stamp_at(second):
 
 class PageTests(unittest.TestCase):
     def test_pages_join_to_the_text_and_obey_both_limits(self):
-        text = ("\U0001F600" * 10 + "\n") * 3000 + "z" * 70000
+        text = ("\U0001f600" * 10 + "\n") * 3000 + "z" * 70000
         bodies = pages.plain_rendering(text).bodies()
         self.assertEqual("".join(bodies), text)
         for body in bodies:
@@ -308,14 +317,17 @@ class HarnessCopyTests(unittest.TestCase):
                     self.assertEqual(looked_up, [])
                     self.assertEqual(rendering.named_stored, set())
                     self.assertNotIn("STORED TEXT", rendering.text)
-                    self.assertIn('[toolUseResult]\n{"stdout": "x"}\n' if shape == "persisted result" else
-                                  "[toolUseResult]\n", rendering.text)
+                    self.assertIn(
+                        '[toolUseResult]\n{"stdout": "x"}\n' if shape == "persisted result" else "[toolUseResult]\n",
+                        rendering.text,
+                    )
 
     @staticmethod
     def recording_reader(looked_up):
         def reader(stored_name):
             looked_up.append(stored_name)
             return "STORED TEXT"
+
         return reader
 
     def test_nested_stored_file_is_named_by_its_path_below_tool_results(self):
@@ -356,32 +368,50 @@ class AttachmentTests(unittest.TestCase):
 
     def test_attachment_string_equal_to_a_printed_text_is_counted_as_a_copy(self):
         copy = "the copy of rendered text"
-        row = {"type": "attachment", "timestamp": STAMP, "rendered": [{"content": copy}],
-               "attachment": {"type": "hook_success", "content": copy, "toolUseID": "abc123"}}
+        row = {
+            "type": "attachment",
+            "timestamp": STAMP,
+            "rendered": [{"content": copy}],
+            "attachment": {"type": "hook_success", "content": copy, "toolUseID": "abc123"},
+        }
         rendering = pages.render_transcript(rows_bytes(row))
         self.assertEqual(rendering.text.count(copy), 1)
         self.assertEqual(rendering.left_out["attachment copy"], [1, len(copy)])
         self.assertEqual(rendering.left_out["ids"], [1, len("abc123")])
 
     def test_attachment_string_that_rendered_and_no_row_hold_prints(self):
-        row = {"type": "attachment", "timestamp": STAMP, "rendered": [{"content": "rendered words"}],
-               "attachment": {"type": "hook", "note": "a string that no printed text holds"}}
+        row = {
+            "type": "attachment",
+            "timestamp": STAMP,
+            "rendered": [{"content": "rendered words"}],
+            "attachment": {"type": "hook", "note": "a string that no printed text holds"},
+        }
         text = pages.render_transcript(rows_bytes(row)).text
         self.assertIn("rendered words\n", text)
         self.assertIn("note: a string that no printed text holds\n", text)
 
     def test_raw_copies_of_a_rendered_block_are_left_out(self):
         block = "shared instruction line\n" * 40
-        row = {"type": "attachment", "timestamp": STAMP, "rendered": [{"content": block}],
-               "attachment": {"type": "instructions", "files": [block[:300], block[100:500]]}}
+        row = {
+            "type": "attachment",
+            "timestamp": STAMP,
+            "rendered": [{"content": block}],
+            "attachment": {"type": "instructions", "files": [block[:300], block[100:500]]},
+        }
         rendering = pages.render_transcript(rows_bytes(row))
         self.assertEqual(rendering.text.count("shared instruction line"), 40, rendering.text)
         self.assertNotIn("files[0]", rendering.text)
         self.assertEqual(rendering.left_out["attachment copy"], [1, 300 + 400])
 
     def test_attachment_without_rendered_prints_as_json_and_counts_the_other_fields(self):
-        row = {"type": "attachment", "timestamp": STAMP, "attachment": {"type": "x", "text": "hello"},
-               "uuid": "U1", "note": "n" * 90, "count": 3}
+        row = {
+            "type": "attachment",
+            "timestamp": STAMP,
+            "attachment": {"type": "x", "text": "hello"},
+            "uuid": "U1",
+            "note": "n" * 90,
+            "count": 3,
+        }
         rendering = pages.render_transcript(rows_bytes(row))
         self.assertIn('{"type": "x", "text": "hello"}\n', rendering.text)
         self.assertIn("note: " + "n" * 90 + "\n", rendering.text)
@@ -456,8 +486,10 @@ class RowFieldTests(unittest.TestCase):
         equal = pages.render_transcript(equal_raw)
         self.assertEqual(equal.left_out["row field copy"], [1, len("hello there")])
         self.assertEqual(equal.left_out["short row field"], [1, len("user")])
-        for label, printed, field in (("a part of a printed text", "hello there", "there"),
-                                      ("holds a printed text", "hello", "hello there")):
+        for label, printed, field in (
+            ("a part of a printed text", "hello there", "there"),
+            ("holds a printed text", "hello", "hello there"),
+        ):
             with self.subTest(label):
                 row = user(printed, extra=field)
                 raw = rows_bytes(row)
@@ -480,13 +512,18 @@ class RowFieldTests(unittest.TestCase):
         self.assertEqual(rendering.left_out["short row field"], [1, len("assistant") + len("end_turn")])
 
 
-META = {"cwd": "/home/u/proj", "version": "2.1.0", "gitBranch": "main", "userType": "external",
-        "entrypoint": "cli", "slug": "calm-owl"}
+META = {
+    "cwd": "/home/u/proj",
+    "version": "2.1.0",
+    "gitBranch": "main",
+    "userType": "external",
+    "entrypoint": "cli",
+    "slug": "calm-owl",
+}
 META_BYTES = sum(len(value) for value in META.values())
 
 
 class RowMetadataTests(unittest.TestCase):
-
     def test_conversation_row_counts_the_unshown_string_metadata(self):
         row = user("hello", **META)
         raw = rows_bytes(row)
@@ -495,8 +532,7 @@ class RowMetadataTests(unittest.TestCase):
         self.assertNotIn("/home/u/proj", rendering.text)
 
     def test_attachment_row_counts_the_unshown_string_metadata(self):
-        row = {"type": "attachment", "timestamp": STAMP, "attachment": {"type": "note", "text": "hello there"},
-               **META}
+        row = {"type": "attachment", "timestamp": STAMP, "attachment": {"type": "note", "text": "hello there"}, **META}
         rendering = pages.render_transcript(rows_bytes(row))
         self.assertEqual(rendering.left_out["row metadata"], [1, META_BYTES])
 
@@ -520,8 +556,14 @@ class RowMetadataTests(unittest.TestCase):
 
 class TextRowTests(unittest.TestCase):
     def test_system_and_queue_rows_print_every_string_and_count_ids_and_non_text(self):
-        system = {"type": "system", "timestamp": STAMP, "content": "ok", "level": "info", "durationMs": 1234,
-                  "toolUseID": "abc"}
+        system = {
+            "type": "system",
+            "timestamp": STAMP,
+            "content": "ok",
+            "level": "info",
+            "durationMs": 1234,
+            "toolUseID": "abc",
+        }
         queue = {"type": "queue-operation", "timestamp": stamp_at(1), "operation": "enqueue", "content": "q"}
         rendering = pages.render_transcript(rows_bytes(system, queue))
         for text in ("content: ok\n", "level: info\n", "operation: enqueue\n", "content: q\n"):
@@ -530,8 +572,16 @@ class TextRowTests(unittest.TestCase):
         self.assertEqual(rendering.left_out["non-text fields"], [1, 4])
 
     def test_keys_that_only_end_like_an_id_are_not_ids(self):
-        row = {"type": "system", "timestamp": STAMP, "invalid": "abc", "paid": "def", "src/grid": "ghi",
-               "toolUseID": "T", "uuid": "U", "foo_id": "F"}
+        row = {
+            "type": "system",
+            "timestamp": STAMP,
+            "invalid": "abc",
+            "paid": "def",
+            "src/grid": "ghi",
+            "toolUseID": "T",
+            "uuid": "U",
+            "foo_id": "F",
+        }
         rendering = pages.render_transcript(rows_bytes(row))
         for text in ("invalid: abc\n", "paid: def\n", "src/grid: ghi\n"):
             self.assertIn(text, rendering.text)
@@ -557,8 +607,13 @@ class TextRowTests(unittest.TestCase):
 
     def test_hashes_and_digests_of_a_transport_row_are_left_out(self):
         words = "words of the request " * 4
-        row = {"type": "api-request", "timestamp": STAMP, "requestDigest": "a1" * 32, "prompt": words,
-               "shape": {"tail": ["ff" * 32], "shapeHash": "not hex but under a hash key " * 3}}
+        row = {
+            "type": "api-request",
+            "timestamp": STAMP,
+            "requestDigest": "a1" * 32,
+            "prompt": words,
+            "shape": {"tail": ["ff" * 32], "shapeHash": "not hex but under a hash key " * 3},
+        }
         rendering = pages.render_transcript(rows_bytes(row))
         self.assertIn(words, rendering.text)
         for hidden in ("a1" * 32, "ff" * 32, "not hex but under a hash key"):
@@ -582,12 +637,17 @@ class RowRuleTests(unittest.TestCase):
         dup_line = line_of(dup_row)
         dup_digest = hashlib.sha256(dup_line).hexdigest()
         ref = pages.ref_of(dup_digest)
-        pointer = (f"[repeat row: same bytes as #1 · user · first line: 'dup text' · 9 characters · ref {ref} · "
-                   "first printed on page 00001]\n")
+        pointer = (
+            f"[repeat row: same bytes as #1 · user · first line: 'dup text' · 9 characters · ref {ref} · "
+            "first printed on page 00001]\n"
+        )
         self.assertTrue(rendering.text.endswith(f"#2 {STAMP} user\n{pointer}"))
         self.assertEqual(rendering.blocks[ref], "dup text\n")
-        self.assertEqual(rendering.left_out, {"short row field": [1, len("user")]},
-                         "only the first row is counted: the repeat adds nothing")
+        self.assertEqual(
+            rendering.left_out,
+            {"short row field": [1, len("user")]},
+            "only the first row is counted: the repeat adds nothing",
+        )
 
     def test_repeated_transport_row_is_counted_every_time_with_no_pointer(self):
         row = {"type": "mode", "timestamp": STAMP, "mode": "plan"}
@@ -619,8 +679,10 @@ class RowRuleTests(unittest.TestCase):
         rendering = pages.render_transcript(raw)
         digest = pages.text_hash(block)
         ref = pages.ref_of(digest)
-        pointer = (f"[repeat: first line: 'repeat me please' · {len(block)} characters · text · ref {ref} · "
-                   "first printed on page 00001]\n")
+        pointer = (
+            f"[repeat: first line: 'repeat me please' · {len(block)} characters · text · ref {ref} · "
+            "first printed on page 00001]\n"
+        )
         self.assertEqual(rendering.text.count("repeat me please"), 41)
         self.assertTrue(rendering.text.endswith(pointer))
         self.assertEqual(rendering.blocks[ref], block)

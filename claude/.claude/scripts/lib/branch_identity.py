@@ -6,6 +6,7 @@ qualifies or two tips tie.
 
 usage: branch_identity.py <repo>   prints the branch; exits 4 with the reason on stderr when it is unresolved.
 """
+
 import pathlib
 import sys
 
@@ -54,8 +55,9 @@ def nearest_containing_branch(repo):
 
     Raises BranchUnresolvedError for none or a tie.
     """
-    listing = script_core.git_output(repo, "for-each-ref", "--contains", "HEAD", "refs/heads",
-                                     "--format=%(refname:short)")
+    listing = script_core.git_output(
+        repo, "for-each-ref", "--contains", "HEAD", "refs/heads", "--format=%(refname:short)"
+    )
     if not listing:
         raise BranchUnresolvedError("no local branch contains HEAD")
 

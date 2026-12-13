@@ -3,6 +3,7 @@ it is in the tool_result row that carried the page to the reader. A print is los
 or an `isCompactSummary` row follows that row in the same transcript file. The transcripts of a session are its
 top-level file and its subagent files (`run_transcripts.every_transcript_of`). Standard library, `run_transcripts`,
 `read_run_store`, `script_utils` and `transcript_lines`."""
+
 import collections
 import re
 
@@ -141,5 +142,7 @@ def not_looked_up_line(pages):
     """The one check line for the pages whose reader was not looked up; None when there are none."""
     if not pages:
         return None
-    return (f"note: {pages} pages counted read with no look at their reader (the call had no session id, or the "
-            "session has no transcript)")
+    return (
+        f"note: {pages} pages counted read with no look at their reader (the call had no session id, or the "
+        "session has no transcript)"
+    )

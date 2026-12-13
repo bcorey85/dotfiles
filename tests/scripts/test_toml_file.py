@@ -2,6 +2,7 @@
 
 No 3.10 interpreter is installed here, so a child Python stands in for one: it removes what 3.11 and later added and the
 scripts use (tomllib, hashlib.file_digest, datetime.UTC) before it runs any toolkit code."""
+
 import hashlib
 import json
 import pathlib
@@ -100,8 +101,15 @@ def run_stand_in(test, program, argument):
     scratch = tempfile.TemporaryDirectory()
     test.addCleanup(scratch.cleanup)
     folders = json.dumps([str(folder) for folder in script_folders()])
-    completed = subprocess.run([sys.executable, "-c", program, folders, argument], capture_output=True, text=True,
-                               stdin=subprocess.DEVNULL, timeout=120, check=False, cwd=scratch.name)
+    completed = subprocess.run(
+        [sys.executable, "-c", program, folders, argument],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=120,
+        check=False,
+        cwd=scratch.name,
+    )
     return completed
 
 
@@ -153,9 +161,17 @@ class Python310Test(unittest.TestCase):
         completed = run_stand_in(self, NO_CONFIG_PATHS, str(repo))
 
         self.assertEqual(0, completed.returncode, completed.stderr)
-        self.assertEqual({"pytest_options": [], "configures_ruff": False, "formats_with_ruff": False,
-                          "pyproject_names": [], "discovered_check": "make test", "makefile_hash": makefile_hash},
-                         json.loads(completed.stdout.splitlines()[-1]))
+        self.assertEqual(
+            {
+                "pytest_options": [],
+                "configures_ruff": False,
+                "formats_with_ruff": False,
+                "pyproject_names": [],
+                "discovered_check": "make test",
+                "makefile_hash": makefile_hash,
+            },
+            json.loads(completed.stdout.splitlines()[-1]),
+        )
         self.assertIn("has no tomllib", completed.stderr)
 
 

@@ -1,4 +1,5 @@
 """Tests for tools/land_lane.py: a lane branch lands on master in one run."""
+
 import json
 import os
 import pathlib
@@ -90,17 +91,40 @@ class LandLaneFixture(unittest.TestCase):
         if suite:
             self.write_suite(suite)
         env = {**os.environ, **(extra_env or {})}
-        return subprocess.run([sys.executable, str(self.land_script()), str(self.lane), *extra_arguments],
-                              capture_output=True, text=True, env=env)
+        return subprocess.run(
+            [sys.executable, str(self.land_script()), str(self.lane), *extra_arguments],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
 
     def record_green_receipt(self, scope="full"):
         """A green suite receipt for the lane's work tree, written through suite_receipt.py record."""
-        tree = subprocess.run([sys.executable, str(SUITE_RECEIPT_SCRIPT), "tree", str(self.lane)],
-                              capture_output=True, text=True, check=True).stdout.strip()
+        tree = subprocess.run(
+            [sys.executable, str(SUITE_RECEIPT_SCRIPT), "tree", str(self.lane)],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
         summary = self.tmp / "summary.json"
         summary.write_text(json.dumps({"tests": 5, "failed_files": []}))
-        subprocess.run([sys.executable, str(SUITE_RECEIPT_SCRIPT), "record", str(self.lane), "--tree", tree,
-                        "--exit", "0", "--scope", scope, "--summary", str(summary)], check=True)
+        subprocess.run(
+            [
+                sys.executable,
+                str(SUITE_RECEIPT_SCRIPT),
+                "record",
+                str(self.lane),
+                "--tree",
+                tree,
+                "--exit",
+                "0",
+                "--scope",
+                scope,
+                "--summary",
+                str(summary),
+            ],
+            check=True,
+        )
 
     def land_script(self):
         return LAND_LANE_SCRIPT
@@ -130,13 +154,24 @@ class LandLaneTest(LandLaneFixture):
         )
         git_shim.chmod(0o755)
         url = f"https://github.com/{repo}/pull/1"
-        pr = {"url": url, "state": "OPEN", "isDraft": False, "isCrossRepository": False,
-              "baseRefName": "master", "body": "Tracks example/queue#1.", "headRefOid": tested}
-        issue = {"state": "OPEN", "labels": [{"name": "in-progress"}, {"name": "hotfix"}],
-                 "comments": [{"id": "claim-1", "body": f"**Claimed (today)**.\nPull request: {url}"}]}
+        pr = {
+            "url": url,
+            "state": "OPEN",
+            "isDraft": False,
+            "isCrossRepository": False,
+            "baseRefName": "master",
+            "body": "Tracks example/queue#1.",
+            "headRefOid": tested,
+        }
+        issue = {
+            "state": "OPEN",
+            "labels": [{"name": "in-progress"}, {"name": "hotfix"}],
+            "comments": [{"id": "claim-1", "body": f"**Claimed (today)**.\nPull request: {url}"}],
+        }
         answers = [[pr], [pr], [{**pr, "state": "MERGED"}]]
-        stub.set_state(default_branch="master", visibility="PRIVATE", viewed_issue=issue,
-                       pull_requests=answers, api=api)
+        stub.set_state(
+            default_branch="master", visibility="PRIVATE", viewed_issue=issue, pull_requests=answers, api=api
+        )
         return tested, url, stub
 
     def test_publishes_the_tested_pr_head_and_cleans_up_after_github_confirms_merge(self):
@@ -153,12 +188,20 @@ class LandLaneTest(LandLaneFixture):
         rules = [
             {"type": "pull_request", "ruleset_id": 4, "parameters": {"allowed_merge_methods": ["merge"]}},
             {"type": "non_fast_forward", "ruleset_id": 4},
-            {"type": "required_status_checks", "ruleset_id": 4, "parameters": {
-                "strict_required_status_checks_policy": True, "required_status_checks": [{"context": "suite"}],
-            }},
+            {
+                "type": "required_status_checks",
+                "ruleset_id": 4,
+                "parameters": {
+                    "strict_required_status_checks_policy": True,
+                    "required_status_checks": [{"context": "suite"}],
+                },
+            },
         ]
-        return {f"repos/{repo}/rules/branches/master": rules, f"repos/{repo}/rulesets/4": {"bypass_actors": []},
-                f"repos/{repo}/pulls/1/merge": {"merged": True, "sha": "a" * 40}}
+        return {
+            f"repos/{repo}/rules/branches/master": rules,
+            f"repos/{repo}/rulesets/4": {"bypass_actors": []},
+            f"repos/{repo}/pulls/1/merge": {"merged": True, "sha": "a" * 40},
+        }
 
     def test_protected_github_lane_merges_through_pr_api_without_a_base_push(self):
         repo = "example/project"
@@ -175,9 +218,13 @@ class LandLaneTest(LandLaneFixture):
         repo = "example/project"
         api = self.strict_pr_api(repo)
         api[f"repos/{repo}/pulls/1/merge"] = {"stub_error": "connection lost"}
-        api[f"repos/{repo}/pulls/1"] = {"merged": True, "html_url": f"https://github.com/{repo}/pull/1",
-                                     "head": {"sha": "@HEAD"}, "base": {"ref": "master"},
-                                     "merge_commit_sha": "b" * 40}
+        api[f"repos/{repo}/pulls/1"] = {
+            "merged": True,
+            "html_url": f"https://github.com/{repo}/pull/1",
+            "head": {"sha": "@HEAD"},
+            "base": {"ref": "master"},
+            "merge_commit_sha": "b" * 40,
+        }
         _, _, stub = self.prepare_linked_pr(repo, **api)
         finished = self.land(extra_env={**stub.environment(), "GIT_ALLOW_PROTOCOL": "file"})
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
@@ -439,7 +486,8 @@ class LandLaneTest(LandLaneFixture):
         mover.write_text(
             f"[ -e {flag} ] && exit 0\ntouch {flag}\n"
             f"git clone -q {self.remote} {other} && cd {other} && echo x > moved.txt && git add moved.txt && "
-            "git commit -qm moved && git push -q origin HEAD:master\n")
+            "git commit -qm moved && git push -q origin HEAD:master\n"
+        )
         finished = self.land(suite=f"bash {mover}")
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         self.assertEqual(self.origin_master(), self.git(self.lane, "rev-parse", "HEAD"))
@@ -519,8 +567,9 @@ class LandLaneTest(LandLaneFixture):
     def test_a_lane_outside_any_repository_stops_with_no_main_checkout(self):
         not_a_repo = self.tmp / "plain-folder"
         not_a_repo.mkdir()
-        finished = subprocess.run([sys.executable, str(self.land_script()), str(not_a_repo)],
-                                  capture_output=True, text=True)
+        finished = subprocess.run(
+            [sys.executable, str(self.land_script()), str(not_a_repo)], capture_output=True, text=True
+        )
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         self.assertNotIn("detached", finished.stdout)
         self.assertIn("main checkout", finished.stdout)
@@ -579,8 +628,12 @@ class LandLaneTest(LandLaneFixture):
     def test_rerun_line_uses_resolved_paths_and_the_given_options(self):
         self.lane_commit("lane.txt", "lane\n")
         self.write_suite("exit 3")
-        finished = subprocess.run([sys.executable, str(self.land_script()), "lane", "--remote", "origin"],
-                                  capture_output=True, text=True, cwd=self.tmp)
+        finished = subprocess.run(
+            [sys.executable, str(self.land_script()), "lane", "--remote", "origin"],
+            capture_output=True,
+            text=True,
+            cwd=self.tmp,
+        )
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         rerun_line = next(line for line in finished.stdout.splitlines() if line.startswith("rerun: "))
         self.assertIn(str(self.lane), rerun_line)
@@ -674,8 +727,9 @@ class HookAndSourceTest(LandLaneFixture):
         self.addCleanup(patcher.stop)
 
     def land_in_process(self, check_pass):
-        return land_lane.land(str(self.lane), str(self.main), "origin", "master", check_pass=check_pass,
-                              test_source=land_lane.LOCAL_SUITE)
+        return land_lane.land(
+            str(self.lane), str(self.main), "origin", "master", check_pass=check_pass, test_source=land_lane.LOCAL_SUITE
+        )
 
     def test_check_pass_runs_once_per_pass_with_the_lane_state(self):
         self.lane_commit("lane.txt", "lane\n")
@@ -724,8 +778,11 @@ class HookAndSourceTest(LandLaneFixture):
         finished = self.land()
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         head = self.git(self.lane, "rev-parse", "HEAD")
-        self.assertIn(f"land_lane: no merge, script-tests.yml green on {head[:7]}; "
-                      f"script-tests.yml green on master {head[:7]}; pushed {head[:7]}", finished.stdout)
+        self.assertIn(
+            f"land_lane: no merge, script-tests.yml green on {head[:7]}; "
+            f"script-tests.yml green on master {head[:7]}; pushed {head[:7]}",
+            finished.stdout,
+        )
         self.assertFalse(self.marker.exists())
         self.assertEqual(self.git(self.remote, "rev-parse", "lane"), head)
         self.assertEqual(self.origin_master(), head)
@@ -817,8 +874,10 @@ class HookAndSourceTest(LandLaneFixture):
     def test_a_rejected_push_goes_round_again_with_the_github_source(self):
         self.lane_commit("lane.txt", "lane\n")
         other = self.tmp / "mover-clone"
-        mover = (f"git clone -q {self.remote} {other} && cd {other} && echo x > moved.txt && git add moved.txt && "
-                 "git commit -qm moved && git push -q origin HEAD:master")
+        mover = (
+            f"git clone -q {self.remote} {other} && cd {other} && echo x > moved.txt && git add moved.txt && "
+            "git commit -qm moved && git push -q origin HEAD:master"
+        )
         self.gh.set_state(list=[listing(run_entry(5, GREEN))], hooks={"1": mover})
         finished = self.land()
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)

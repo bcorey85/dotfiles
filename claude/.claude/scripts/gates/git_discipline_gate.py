@@ -47,39 +47,14 @@
      -S, a joined -m, a path built by an expansion, or a program it does not model) is not blocked; the committed
      script still runs AC18's checks, an altered copy or environment need not.
  13. a `git commit` that runs only after the success (`&&`) of a pipeline whose last stage is tail or head, with
-     pipefail off at that pipeline (masked_commit_pipelines.py); a `for`, `while`, `until`, `select` or `if`
-     command is read as a group, so one between the pipeline and the commit, a commit inside one, and a pipeline
-     that ends one with the `&&` after it are blocked too. Merge, cherry-pick and rebase pass, and so does a
-     pipeline inside `$(...)`, backticks, `<(...)` or `>(...)`, a chain with `||` after the pipeline, an `if`,
-     `while` or `until` whose condition is the pipeline, a commit in a shell-heredoc body opened after the `&&`,
-     and a `case` command in the chain (unless
-     `&&` steps join the pipeline to a commit inside one of its arms). Fails open on text its readers cannot
-     split, except that a `git commit` whose own arguments hold an unclosed quote is still blocked; the shell
-     rejects it. A shell-heredoc body is read with the outer shell's pipefail state, so
-     `bash -o pipefail <<EOF` is blocked and `set -o pipefail` before a `bash <<EOF` passes. A compound command is
-     read by what each step starts with, so these read wrongly: `if x; then a | tail; else b; fi && C`, the `elif`
-     form, a keyword after `!`, `time` or `|&`, a second end word in one step, and a zsh short form
-     (`for f (a b) cmd`); so does a `${...}` redirect target after an end word that holds a `;` or a blank right
-     before its `}`, such as `done > ${a:-b }`. Pipefail is read wrongly in three shapes: set
-     inside `eval '...'` it is not seen, and after a `case` arm's `)` inside a `( )` group it is lost, so both
-     are blocked; `bash -c 'a | tail && git commit' -o pipefail` is a false pass, because words after the `-c`
-     code are read as options. Also blocked wrongly: an unquoted `|tail` or `|head` in a `[[ =~ ]]`,
-     in a case pattern (`case $x in a|tail) y && git commit;; esac`) or in a glob (`ls *|head`), and
-     `a | tail && { x; } > log; git commit` and `a | tail && y |& { z; } > log; git commit` (a `}` with a
-     redirection is not seen as a group end). Also passed:
-     `bash -c "a | tail" && git commit` (the commit is not in the quoted code), a tail, a commit or a
-     `bash -c '...'` behind `systemd-run`, `flock`, `xargs`, `parallel`, `watch`, `npx`, `mise exec`, `direnv exec`,
-     `script -c` or `su -c`, pipefail set where the shell does not run it, behind a failed `&&`, after `true ||` or in
-     a function that is not called (`false && set -o pipefail; a | tail && git commit`: the `set` is read as run),
-     a `||` inside `[[ ]]` ends the chain (`a | tail && [[ p || q ]] && git commit` passes), and a commit
-     inside `$(...)`, backticks or `<(...)` after the pipeline (substitution text is not read for commits)
+     pipefail off at that pipeline (masked_commit_pipelines.py).
 
 Rules 4 and 5 read the branch of the repo each call runs in. How the gate finds git calls and the directory each runs
 in is documented in git_calls.py.
 
 Blocks with PreToolUse decision JSON. Fails closed on internal error.
 """
-import functools
+
 import json
 import os
 import re
@@ -91,16 +66,12 @@ import import_guard
 
 import_guard.guard("git-discipline-gate", __name__)
 import bash_ast
-import command_words
 import directory_emptying_deletes
 import docker_run_names
 import git_destructive_calls
-import git_subcommand_options
 import hook_input
 import land_lane_calls
-import launched_command
 import masked_commit_pipelines
-import review_credit
 import script_utils
 import suites_on_github
 import user_prompts
@@ -110,15 +81,23 @@ from command_words import (
     is_short_cluster,
     options_before_separator,
     without_flag_values,
+    word_set,
 )
 from direct_edit_repo import is_direct_edit_repo
-from git_calls import git_calls, git_dir_holder, is_linked_worktree
+from git_calls import git_calls, is_linked_worktree
 from git_destructive_calls import (
     config_trigger_note,
     creates_or_detaches,
     destructive_reason,
     is_force_push,
     pathspecs_of,
+)
+from git_push_checks import (
+    NOT_JUDGED_PUSH_REMINDER,  # noqa: F401
+    PUSH_STALE_REMINDER,  # noqa: F401
+    judged_push_folders,
+    raw_push_has_expanding_refspec,
+    review_reminder,
 )
 from git_subcommand_options import (
     CONFLICT_SHORTEST,
@@ -128,7 +107,6 @@ from git_subcommand_options import (
     discards_on_switch,
     is_orphan_option,
     is_pathspec_from_file,
-    refspecs_without_tag_pairs,
     restore_stages,
     takes_separate_value,
 )
@@ -139,52 +117,58 @@ UNREADABLE_DENY_WORDS = re.compile(
     re.I,
 )
 
-S =r"[ \t\r\f\v]+"
+S = r"[ \t\r\f\v]+"
 COMMIT_OR_PR = re.compile(r"\bgit" + S + r"commit\b|\bgh" + S + r"pr" + S + r"(create|edit)\b", re.I)
 ATTRIBUTION = re.compile(r"Claude-Session:|claude\.ai/code/session_|Co-Authored-By:[ \t\r\f\v]*Claude", re.I)
 STASH_READS = {"list", "show"}
 AUTOSTASH_COMMANDS = {"pull", "rebase", "merge"}
 AUTOSTASH_KEYS = {"rebase.autostash", "merge.autostash"}
 # The path the stash and autostash blocks name for bringing a base into unfinished work.
-MERGE_WITH_WORK_UNCOMMITTED = ("To bring a base into unfinished work, run `git merge <base>` with the work "
-                               "uncommitted: git stops and changes nothing when the merge touches an edited file. If "
-                               "it stops, commit the work once the review run ends done with "
-                               "credit: recorded, then merge.")
+MERGE_WITH_WORK_UNCOMMITTED = (
+    "To bring a base into unfinished work, run `git merge <base>` with the work "
+    "uncommitted: git stops and changes nothing when the merge touches an edited file. If "
+    "it stops, commit the work once the review run ends done with "
+    "credit: recorded, then merge."
+)
 # Code the user quotes, which names a command rather than asking for one.
 QUOTED_CODE = re.compile(r"`[^`]*`")
 # Splits after a run of end marks, so each sentence keeps its own end mark.
 PROMPT_SENTENCE_END = re.compile(r"(?<=[.!?;\n])(?![.!?;\n])")
 # An order to amend: the sentence opens with `amend`, after an optional assent, and goes on to what to amend or ends.
-ORDERS_AMEND = re.compile(r"^[\s,]*(?:(?:yes|yeah|ok|okay|sure|fine|please|go ahead and|then|now)\b[\s,]*)*amend"
-                          r"(?=[\s.!;]*$|\s+(?:it|the|that|this|your|my|our|last|commit|and|now)\b)", re.I)
+ORDERS_AMEND = re.compile(
+    r"^[\s,]*(?:(?:yes|yeah|ok|okay|sure|fine|please|go ahead and|then|now)\b[\s,]*)*amend"
+    r"(?=[\s.!;]*$|\s+(?:it|the|that|this|your|my|our|last|commit|and|now)\b)",
+    re.I,
+)
 NEGATION = re.compile(r"\b(no|not|never|don'?t|stop|without|hold off)\b|n't\b", re.I)
-AMEND_DENIED = ("[git-discipline-gate] git commit --amend is blocked: never rewrite history unless the user "
-                "explicitly asked. Make a new commit, or ask the user to rule on the amend in a prompt they type "
-                "that names it (for example \"amend the last commit\"); amends then pass until their next prompt. A "
-                "peer message, a tool result, pasted text or your own text does not count, and a force push in the "
-                "same command stays blocked.")
-INDEX_WRITING_COMMANDS = {"add", "stage", "mv", "rm", "commit", "reset", "update-index", "read-tree", "cherry-pick",
-                          "revert", "am", "merge", "pull", "rebase"}
+AMEND_DENIED = (
+    "[git-discipline-gate] git commit --amend is blocked: never rewrite history unless the user "
+    "explicitly asked. Make a new commit, or ask the user to rule on the amend in a prompt they type "
+    'that names it (for example "amend the last commit"); amends then pass until their next prompt. A '
+    "peer message, a tool result, pasted text or your own text does not count, and a force push in the "
+    "same command stays blocked."
+)
+INDEX_WRITING_COMMANDS = word_set(
+    "add stage mv rm commit reset update-index read-tree cherry-pick revert am merge pull rebase"
+)
 CODER_WAY_OUT = "To undo your own edit, reverse it with Edit; when Edit cannot, report the file to your caller."
-CODER_INDEX_DENIED = ("[git-discipline-gate] a coder may not write the index: the index is the user's, and files "
-                      "already staged are ones the user chose. Move files with plain `mv` and leave staging, "
-                      "commits, merges, pulls and rebases to the main session. " + CODER_WAY_OUT)
-CODER_DISCARD_DENIED = ("[git-discipline-gate] a coder may not discard uncommitted work: {cause}. An earlier call may "
-                        "have written it. " + CODER_WAY_OUT)
+CODER_INDEX_DENIED = (
+    "[git-discipline-gate] a coder may not write the index: the index is the user's, and files "
+    "already staged are ones the user chose. Move files with plain `mv` and leave staging, "
+    "commits, merges, pulls and rebases to the main session. " + CODER_WAY_OUT
+)
+CODER_DISCARD_DENIED = (
+    "[git-discipline-gate] a coder may not discard uncommitted work: {cause}. An earlier call may "
+    "have written it. " + CODER_WAY_OUT
+)
 LS_FILES_TIMEOUT_SECONDS = 5
-MASKED_COMMIT_DENIED = ("[git-discipline-gate] git commit after a pipeline into tail or head is blocked: the pipeline "
-                        "takes tail's or head's exit code, so the commit runs even when the command before the pipe "
-                        "failed. Run `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` instead. "
-                        "`set -o pipefail` before the pipeline passes too, but under it a command cut short by head "
-                        "can exit 141 and stop a good commit.")
-
-
-REVIEW_REMINDER_PREFIX = "[git-discipline-gate] reminder, the call still runs:"
-PUSH_STALE_REMINDER = (f"{REVIEW_REMINDER_PREFIX} code paths changed since the last recorded review; "
-                       f"run {review_credit.BRANCH_CREDIT_STEP} before merge")
-NOT_JUDGED_PUSH_REMINDER = (f"{REVIEW_REMINDER_PREFIX} a git merge, rebase, cherry-pick or pull runs before this "
-                            f"push in the same command, so the gate did not read the tree it pushes: run "
-                            f"{review_credit.BRANCH_CREDIT_STEP} before merge")
+MASKED_COMMIT_DENIED = (
+    "[git-discipline-gate] git commit after a pipeline into tail or head is blocked: the pipeline "
+    "takes tail's or head's exit code, so the commit runs even when the command before the pipe "
+    "failed. Run `cmd > log; rc=$?; tail log; [ $rc -eq 0 ] && git commit` instead. "
+    "`set -o pipefail` before the pipeline passes too, but under it a command cut short by head "
+    "can exit 141 and stop a good commit."
+)
 
 
 class DenyError(Exception):
@@ -247,9 +231,12 @@ def apply_writes_index(argument):
         # `-p<n>` and `-C<n>` take a number, which is not the `-3` or `-N` flag.
         flags = flags_before_value(argument, "pC")
         return "3" in flags or "N" in flags
-    return (is_long_prefix(argument, "--3way", "--3") or is_long_prefix(argument, "--cached", "--ca")
-            or is_long_prefix(argument, "--index", "--ind")
-            or is_long_prefix(argument, "--intent-to-add", "--int"))
+    return (
+        is_long_prefix(argument, "--3way", "--3")
+        or is_long_prefix(argument, "--cached", "--ca")
+        or is_long_prefix(argument, "--index", "--ind")
+        or is_long_prefix(argument, "--intent-to-add", "--int")
+    )
 
 
 def checkout_makes_branch(argument):
@@ -305,8 +292,9 @@ def merges_on_switch(argument, value_letters):
 def switch_writes_index(options, value_letters):
     """True when any option merges local changes into the target or discards them (`-m`, `--merge`, `--conflict`,
     `-f`, `--force`, `--discard-changes`)."""
-    return any(merges_on_switch(argument, value_letters) or discards_on_switch(argument, value_letters)
-               for argument in options)
+    return any(
+        merges_on_switch(argument, value_letters) or discards_on_switch(argument, value_letters) for argument in options
+    )
 
 
 def writes_index(call):
@@ -368,20 +356,24 @@ def check_coder_discard(call):
     if not paths:
         return
     if call.work_tree:
-        raise DenyError(CODER_DISCARD_DENIED.format(
-            cause="this call names another work tree (`--work-tree`), which the gate does not read"))
-    if not call.placed:
-        raise DenyError(CODER_DISCARD_DENIED.format(
-            cause="the gate cannot tell which folder this call runs in; rerun it alone with a literal folder, "
-                  "unquoted (`git -C <dir> ...`)"))
-    edited = edited_files(call.directory, paths)
-    if edited is None:
-        raise DenyError(CODER_DISCARD_DENIED.format(
-            cause="git could not list the changes of the named paths; when this command creates the folder, run "
-                  "this call in its own call, `git -C <dir> ...`, after the folder exists"))
-    if not edited:
-        return
-    raise DenyError(CODER_DISCARD_DENIED.format(cause=f"{edited[0]} holds uncommitted changes"))
+        cause = "this call names another work tree (`--work-tree`), which the gate does not read"
+    elif not call.placed:
+        cause = (
+            "the gate cannot tell which folder this call runs in; rerun it alone with a literal folder, "
+            "unquoted (`git -C <dir> ...`)"
+        )
+    else:
+        edited = edited_files(call.directory, paths)
+        if edited is None:
+            cause = (
+                "git could not list the changes of the named paths; when this command creates the folder, run "
+                "this call in its own call, `git -C <dir> ...`, after the folder exists"
+            )
+        elif edited:
+            cause = f"{edited[0]} holds uncommitted changes"
+        else:
+            return
+    raise DenyError(CODER_DISCARD_DENIED.format(cause=cause))
 
 
 def payload_of(raw):
@@ -416,10 +408,12 @@ def check_autostash(calls):
     if not any(is_autostash(call) for call in calls):
         return
     push_command = suites_on_github.PUSH_BRANCH_COMMAND.format(quoted="<repo>")
-    raise DenyError("[git-discipline-gate] git autostash is blocked: it runs a git stash, which every worktree "
-                    "shares and which resets staged files. Pass --no-autostash to the command, or do not set the "
-                    f"autostash config. To pull right before a push, run `{push_command}`: it pulls with no stash, "
-                    f"checks review credit and pushes. {MERGE_WITH_WORK_UNCOMMITTED}")
+    raise DenyError(
+        "[git-discipline-gate] git autostash is blocked: it runs a git stash, which every worktree "
+        "shares and which resets staged files. Pass --no-autostash to the command, or do not set the "
+        f"autostash config. To pull right before a push, run `{push_command}`: it pulls with no stash, "
+        f"checks review credit and pushes. {MERGE_WITH_WORK_UNCOMMITTED}"
+    )
 
 
 def _handle_unreadable(command, parsed):
@@ -462,10 +456,12 @@ def run(raw):
     check_coder_index(payload, calls)
 
     if any(is_stash(call) for call in calls):
-        raise DenyError("[git-discipline-gate] git stash is blocked in every form, a tagged `git stash push -m <tag>` "
-                        "included: every worktree shares one stash stack, and a stash resets staged files. "
-                        f"{MERGE_WITH_WORK_UNCOMMITTED} If stashing is genuinely needed, ask the user — they can run "
-                        "it themselves.")
+        raise DenyError(
+            "[git-discipline-gate] git stash is blocked in every form, a tagged `git stash push -m <tag>` "
+            "included: every worktree shares one stash stack, and a stash resets staged files. "
+            f"{MERGE_WITH_WORK_UNCOMMITTED} If stashing is genuinely needed, ask the user — they can run "
+            "it themselves."
+        )
 
     check_autostash(calls)
 
@@ -476,8 +472,10 @@ def run(raw):
             raise DenyError(AMEND_DENIED)
 
     if COMMIT_OR_PR.search(command) and ATTRIBUTION.search(command):
-        raise DenyError("[git-discipline-gate] Commit and PR text must carry no attribution or session trailer. Remove "
-                   "it and retry.")
+        raise DenyError(
+            "[git-discipline-gate] Commit and PR text must carry no attribution or session trailer. Remove "
+            "it and retry."
+        )
 
     for call in calls:
         check_destructive(call)
@@ -515,13 +513,14 @@ def check_land_lane(payload, command):
             continue
         if is_coder:
             raise DenyError(f"[git-discipline-gate] {script_name} pushes to master; a coder never runs it.")
-        if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home, script_name)
-               for step in steps):
+        if all(step.plain and land_lane_calls.is_trusted_gate_path(step.words[1], home, script_name) for step in steps):
             continue
-        raise DenyError(f"[git-discipline-gate] {script_name} runs only as `python3 ~/.claude/scripts/tools/"
-                        f"{script_name} <lane worktree> [options]`: the main checkout's copy, with no wrapper, "
-                        "variable, quote, redirection, pipe, interpreter option or launcher, and no other step in the "
-                        "command but a plain `cd <dir>` before it.")
+        raise DenyError(
+            f"[git-discipline-gate] {script_name} runs only as `python3 ~/.claude/scripts/tools/"
+            f"{script_name} <lane worktree> [options]`: the main checkout's copy, with no wrapper, "
+            "variable, quote, redirection, pipe, interpreter option or launcher, and no other step in the "
+            "command but a plain `cd <dir>` before it."
+        )
 
 
 def check_masked_commit(command):
@@ -531,23 +530,16 @@ def check_masked_commit(command):
     raise DenyError(MASKED_COMMIT_DENIED)
 
 
-def repo_folder_of_call(call, directory):
-    """The folder whose repo and index a call reads: the `--git-dir` holder it names, else `directory`;
-    `--work-tree` does not choose the repo or index."""
-    holder = git_dir_holder(call.git_dir)
-    if holder is not None:
-        return holder
-    return directory
-
-
 def check_docker_run_names(command, payload_cwd):
     """Rule 10: a `docker run` with no `--name`, blocked with the fixed form of the first one."""
     forms = docker_run_names.unnamed_docker_runs(command, payload_cwd)
     if forms:
-        raise DenyError("[git-discipline-gate] docker run without --name: an unnamed container cannot be tied to a "
-                        f"ticket or session, and one that hangs runs on unseen. Run it as: {forms[0]}\n"
-                        "--name carries the ticket key and the purpose, and --rm removes the container at "
-                        "exit.")
+        raise DenyError(
+            "[git-discipline-gate] docker run without --name: an unnamed container cannot be tied to a "
+            f"ticket or session, and one that hangs runs on unseen. Run it as: {forms[0]}\n"
+            "--name carries the ticket key and the purpose, and --rm removes the container at "
+            "exit."
+        )
 
 
 def check_directory_emptying(command, payload_cwd):
@@ -556,225 +548,25 @@ def check_directory_emptying(command, payload_cwd):
     if not folders or folders is bash_ast.UNREADABLE:
         return
     folder = folders[0]
-    raise DenyError(f"[git-discipline-gate] rm of every entry in {folder} empties it: this is the recursive "
-                    "delete bash-safety-gate blocks as rm_recursive_force, split into files. A blocked delete "
-                    "is never split or disguised. Leave the files and report the delete as a stop, so the user "
-                    f"can run `rm -r {shlex.quote(folder)}` themselves.")
-
-
-def opens_pull_request(command):
-    """True when a step of the command runs `gh pr create`."""
-    parsed = bash_ast.read_command(command)
-    if not parsed.readable:
-        return False
-    for statement in parsed.statements:
-        words = list(statement.words)
-        if len(words) >= 3 and os.path.basename(words[0]) == "gh" and words[1:3] == ["pr", "create"]:
-            return True
-    return False
-
-
-def judged_push_folders(command, calls, payload_cwd):
-    """The (folder, call) pairs the review reminder judges, computed once per command: each `git push` call with
-    its folder, and a `gh pr create` at the hook's cwd with no call."""
-    judged = [(call.directory, call) for call in calls if call.subcommand == "push"]
-    if opens_pull_request(command):
-        judged.append((payload_cwd, None))
-    return judged
-
-
-# The push options after which a push sends no checked-out branch alone: every branch, or a deletion.
-NO_BRANCH_PUSH_OPTIONS = (("--all", "--al"), ("--branches", "--b"), ("--mirror", "--m"), ("--delete", "--de"))
-TAGS_OPTION = ("--tags", "--ta")
-
-
-def push_sends_checked_out_branch(call, folder):
-    """True for a `git push` with no refspec, or with a refspec whose source is HEAD, `@` or the branch checked out in
-    `folder` (`refs/heads/`, `heads/` and a leading `+` dropped). A deletion, `--all`, `--branches`, `--mirror`, a push
-    that sends only tags (`--tags` with no refspec, or `tag <name>` pairs) and another source pass. `--tags` and `tag
-    <name>` do not exempt a refspec listed beside them. Limits: a `$(...)` or `$VAR` refspec, `:` (matching push) and
-    a revision such as `HEAD~0` pass; the value word of an option that is not in PUSH_VALUE_OPTIONS as spelled (a
-    cluster `-uo x`, an abbreviation `--push-opt x`, `--recurse-submodules check`) is read as the remote or a
-    refspec."""
-    words = git_destructive_calls.push_arguments(call)
-    value_letters = command_words.one_letter_options(git_destructive_calls.PUSH_VALUE_OPTIONS)
-    pushes_tags = False
-    for word in words:
-        if any(is_long_prefix(word, *option) for option in NO_BRANCH_PUSH_OPTIONS):
-            return False
-        if is_long_prefix(word, *TAGS_OPTION):
-            pushes_tags = True
-        if is_short_cluster(word) and "d" in flags_before_value(word, value_letters):
-            return False
-    all_refspecs = [word for word in words if not word.startswith("-")][1:]
-    if not all_refspecs:
-        return not pushes_tags
-    refspecs = refspecs_without_tag_pairs(all_refspecs)
-    branch = script_utils.current_branch(folder)
-    for refspec in refspecs:
-        source = refspec.partition(":")[0].lstrip("+").removeprefix("refs/heads/")
-        # A branch literally named `heads/x` still matches its own plain name.
-        if source and (source in ("HEAD", "@", branch) or source.removeprefix("heads/") == branch):
-            return True
-    return False
-
-
-REF_MOVING_COMMANDS = ("merge", "rebase", "cherry-pick", "pull")
-
-
-def earlier_ref_mover_in_repo(call, calls, folder):
-    """The subcommand of an earlier ref-moving git call (`merge`, `rebase`, `cherry-pick`, `pull`, else `commit`)
-    before `call` in the same command and `folder`, or None."""
-    target_real = os.path.realpath(folder)
-    saw_commit = False
-    for earlier in calls:
-        if earlier is call:
-            break
-        earlier_folder = repo_folder_of_call(earlier, earlier.directory)
-        if os.path.realpath(earlier_folder) != target_real:
-            continue
-        if earlier.subcommand in REF_MOVING_COMMANDS:
-            return earlier.subcommand
-        if earlier.subcommand == "commit":
-            saw_commit = True
-    return "commit" if saw_commit else None
-
-
-def review_reminder(calls, judged_pushes):
-    """Rule 8: the reminder text for a `git push` or `gh pr create` whose repo's HEAD holds code changed since the
-    last credited review, or, in a repo with no credit row, code that review_credit.unreviewed_push flags on a push
-    that sends the checked-out branch; None when nothing is flagged. It never blocks. `gh pr create` is judged at
-    the hook's cwd, with no call, against the base rather than the tracking ref. A push chained after
-    `merge`/`rebase`/`cherry-pick`/`pull` gets NOT_JUDGED_PUSH_REMINDER (the gate reads HEAD before the mover runs);
-    a push chained after `commit` is judged on the working tree it will commit."""
-    for directory, call in judged_pushes:
-        folder = directory
-        if call is not None:
-            folder = repo_folder_of_call(call, directory)
-        target = judged_target(calls, call, folder)
-        if target is NOT_JUDGED:
-            return NOT_JUDGED_PUSH_REMINDER
-        credit = review_credit.check_credit(folder)
-        if credit.status == review_credit.CREDIT_NO_RECORD:
-            reminder = unrecorded_push_reminder(folder, call, target)
-        else:
-            reminder = recorded_push_reminder(folder, target, credit)
-        if reminder:
-            return reminder
-    return None
-
-
-NOT_JUDGED = object()
-
-
-def judged_target(calls, call, folder):
-    """The tree rule 8 judges: "HEAD", None (the work tree) when a `commit` runs earlier in the same folder, or
-    NOT_JUDGED when a ref-moving command runs earlier there."""
-    if call is None:
-        return "HEAD"
-    mover = earlier_ref_mover_in_repo(call, calls, folder)
-    if mover in REF_MOVING_COMMANDS:
-        return NOT_JUDGED
-    if mover == "commit":
-        return None
-    return "HEAD"
-
-
-def unrecorded_push_reminder(folder, call, target):
-    if call is not None and not push_sends_checked_out_branch(call, folder):
-        return None
-    is_push = call is not None
-    unreviewed = review_credit.unreviewed_push(folder, target=target, over_upstream=is_push)
-    # An unreadable base gives no reminder: a repo with no base ref cannot be judged.
-    if unreviewed.problem and unreviewed.readable:
-        return f"{REVIEW_REMINDER_PREFIX} {unreviewed.problem}"
-    return None
-
-
-def recorded_push_reminder(folder, target, credit):
-    if target is None:
-        work_tree_credit = review_credit.check_credit(folder, target=None)
-        if work_tree_credit.status != review_credit.CREDIT_MATCHED:
-            return PUSH_STALE_REMINDER
-        return None
-    if credit.status == review_credit.CREDIT_CHANGED:
-        return PUSH_STALE_REMINDER
-    return None
-
-
-def moved_head_before(call, calls, folder):
-    """True when a placed `switch` or HEAD-moving `checkout` runs before `call` in the same command and `folder`."""
-    for earlier in calls:
-        if earlier is call:
-            return False
-        if not earlier.placed:
-            continue
-        earlier_folder = repo_folder_of_call(earlier, earlier.directory)
-        if os.path.realpath(earlier_folder) != os.path.realpath(folder):
-            continue
-        names_tracked_path = functools.partial(script_utils.tracks_path, earlier_folder)
-        if git_destructive_calls.moves_head(earlier, names_tracked_path):
-            return True
-    return False
-
-
-def _node_has_shell_expansion(node):
-    """True when `node` holds a `$` or backtick expansion outside single quotes and not backslash-escaped."""
-    if node.kind in ("expansion", "simple_expansion", "command_substitution", "arithmetic_expansion"):
-        return True
-    if node.kind in ("raw_string", "ansi_c_string"):
-        return False
-    return any(_node_has_shell_expansion(child) for child in node.children)
-
-
-def _push_positional_nodes(words, nodes):
-    positionals = []
-    pos = 0
-    while pos < len(words):
-        word = words[pos]
-        if word == "--":
-            positionals.extend(nodes[pos + 1:])
-            break
-        if word in git_destructive_calls.PUSH_VALUE_OPTIONS:
-            pos += 2
-            continue
-        if not word.startswith("-"):
-            positionals.append(nodes[pos])
-        pos += 1
-    return positionals
-
-
-def _raw_push_has_expanding_refspec(command):
-    """True when any `git push` step in `command` has a refspec word holding an unquoted shell expansion."""
-    parsed = bash_ast.read_command(command)
-    if not parsed.readable:
-        return False
-    for statement in parsed.statements:
-        words = list(statement.words)
-        nodes = list(statement.word_nodes)
-        peeled = launched_command.command_after_wrappers(words)
-        if not peeled or not git_subcommand_options.is_git_word(peeled[0]):
-            continue
-        shift = len(words) - len(peeled)
-        peeled_nodes = nodes[shift:]
-        _options, index = git_subcommand_options.git_options(peeled)
-        if index >= len(peeled) or peeled[index] != "push":
-            continue
-        positionals = _push_positional_nodes(peeled[index + 1:], peeled_nodes[index + 1:])
-        if any(_node_has_shell_expansion(node) for node in positionals[1:]):
-            return True
-    return False
+    raise DenyError(
+        f"[git-discipline-gate] rm of every entry in {folder} empties it: this is the recursive "
+        "delete bash-safety-gate blocks as rm_recursive_force, split into files. A blocked delete "
+        "is never split or disguised. Leave the files and report the delete as a stop, so the user "
+        f"can run `rm -r {shlex.quote(folder)}` themselves."
+    )
 
 
 def check_push_expansion(command, calls):
     """Rule 7 extension: block a `git push` whose refspec holds an unresolvable shell expansion (`$VAR`, `$(...)`,
     backticks) in a main checkout, where it could target main or master unseen."""
     main_pushes = [call for call in calls if call.subcommand == "push" and not is_linked_worktree(call)]
-    if not main_pushes or not _raw_push_has_expanding_refspec(command):
+    if not main_pushes or not raw_push_has_expanding_refspec(command):
         return
-    raise DenyError("[git-discipline-gate] a push whose refspec holds a shell expansion ($VAR, $(...) or backticks) "
-                    "is blocked in a main checkout: the gate cannot verify it does not target main or master. Spell "
-                    "out the branch name literally, or ask the user to run it themselves.")
+    raise DenyError(
+        "[git-discipline-gate] a push whose refspec holds a shell expansion ($VAR, $(...) or backticks) "
+        "is blocked in a main checkout: the gate cannot verify it does not target main or master. Spell "
+        "out the branch name literally, or ask the user to run it themselves."
+    )
 
 
 def check_destructive(call):
@@ -796,8 +588,10 @@ def check_destructive(call):
         notes.append("this call runs in a repo the gate cannot place, so it reads as a main checkout")
     detail = f" ({'; '.join(notes)})" if notes else ""
     scope = "in a linked worktree" if linked else "in a main checkout"
-    raise DenyError(f"[git-discipline-gate] {reason} is blocked {scope}{detail}: it destroys work or skips "
-                    "a check that other sessions rely on. Ask the user to run it themselves.")
+    raise DenyError(
+        f"[git-discipline-gate] {reason} is blocked {scope}{detail}: it destroys work or skips "
+        "a check that other sessions rely on. Ask the user to run it themselves."
+    )
 
 
 def check_branch(call):
@@ -807,13 +601,17 @@ def check_branch(call):
     branch = script_utils.current_branch(call.directory) or ""
 
     if branch.startswith("worktree-"):
-        raise DenyError("[git-discipline-gate] branch '" + branch + "' still carries the auto-generated worktree- "
-                   "prefix. Rename it to the plain TICKET-NUM-desc form and push it with -u first, then retry.")
+        raise DenyError(
+            "[git-discipline-gate] branch '" + branch + "' still carries the auto-generated worktree- "
+            "prefix. Rename it to the plain TICKET-NUM-desc form and push it with -u first, then retry."
+        )
 
     if call.subcommand == "commit" and branch in PROTECTED_BRANCHES and not is_direct_edit_repo(call.directory):
-        raise DenyError("[git-discipline-gate] git commit on " + branch + " is blocked: create a feature branch "
-                   "first (global rule). If committing here is genuinely intended, the user can run it "
-                   "themselves.")
+        raise DenyError(
+            "[git-discipline-gate] git commit on " + branch + " is blocked: create a feature branch "
+            "first (global rule). If committing here is genuinely intended, the user can run it "
+            "themselves."
+        )
 
 
 def main():
@@ -830,8 +628,9 @@ def main():
         print(f"[git-discipline-gate] internal error: {type(error).__name__}: {error}", file=sys.stderr)
         internal = True
     if internal:
-        hook_input.emit_decision("deny", "[git-discipline-gate] internal error (exit 1) — failing closed. "
-                                         "Report this to the user.")
+        hook_input.emit_decision(
+            "deny", "[git-discipline-gate] internal error (exit 1) — failing closed. Report this to the user."
+        )
     return 0
 
 

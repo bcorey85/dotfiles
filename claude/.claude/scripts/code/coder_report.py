@@ -1,5 +1,6 @@
 """Reading a coder hand-back report: whether it holds a plan-impact record, the open questions, the eng-spec marker,
 the why and behavior notes, and the finding skips and the findings that cover them."""
+
 import pathlib
 import re
 import sys
@@ -14,7 +15,9 @@ SKIPPED_MARKER = "SKIPPED"
 UNREADABLE_QUOTE_LIMIT = 120
 COVERING_FINDING = re.compile(
     r"\b(?:(?:fixed|done|covered|applied|handled|addressed)\s+(?:with|by|in|under)\s+(?:(?:issue|finding)\s+|#)"
-    r"|(?:same as|duplicate of)\s+(?:(?:issue|finding)\s+|#)?)(\d+)\b", re.IGNORECASE)
+    r"|(?:same as|duplicate of)\s+(?:(?:issue|finding)\s+|#)?)(\d+)\b",
+    re.IGNORECASE,
+)
 
 
 def open_questions(report):
@@ -94,10 +97,14 @@ def skipped_findings(report, finding_count):
     that covers it is fixed, so it is no skip, when its chain of covering findings ends at a finding the coder did not
     skip (see cover_chain_ends_fixed)."""
     skips = finding_marker_lines(report, SKIPPED_MARKER, finding_count)
-    coverings = {number: covered_finding(line.split(":", 1)[1], number, finding_count)
-                 for number, line in skips.items()}
-    fixed = [number for number, covering in coverings.items()
-             if covering is not None and cover_chain_ends_fixed(covering, skips, coverings)]
+    coverings = {
+        number: covered_finding(line.split(":", 1)[1], number, finding_count) for number, line in skips.items()
+    }
+    fixed = [
+        number
+        for number, covering in coverings.items()
+        if covering is not None and cover_chain_ends_fixed(covering, skips, coverings)
+    ]
     for number in fixed:
         del skips[number]
     return skips

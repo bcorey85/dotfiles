@@ -5,6 +5,7 @@ most MAX_GROUP_PAGES pages and at most MAX_GROUP_CHARS rendered characters, whic
 longer than that is split into consecutive ranges, and a short range packs with the next ones of its kind. Kinds
 never mix, and each kind names its groups with its own prefix and a number. A group's ranges never change: pages
 that no group holds yet go to new groups. Standard library only."""
+
 from typing import NamedTuple
 
 MAX_GROUP_PAGES = 4
@@ -18,6 +19,7 @@ NO_GROUP_NAME = "none"
 class ItemPages(NamedTuple):
     """An item of a run, its kind (TOP_LEVEL_KIND or OTHER_KIND, which is also the prefix of its group names) and the
     rendered characters of each of its pages."""
+
     item: str
     kind: str
     page_chars: tuple
@@ -62,8 +64,10 @@ def _waiting_items(items, covered):
     """The pages list of each item of `items` that has pages not held in `covered`, in order."""
     waiting = []
     for entry in items:
-        item_pages = [(entry.item, page, entry.page_chars[page - 1])
-                      for page in range(covered.get(entry.item, 0) + 1, len(entry.page_chars) + 1)]
+        item_pages = [
+            (entry.item, page, entry.page_chars[page - 1])
+            for page in range(covered.get(entry.item, 0) + 1, len(entry.page_chars) + 1)
+        ]
         if item_pages:
             waiting.append(item_pages)
     return waiting
@@ -76,7 +80,7 @@ def _split_long_item(item_pages):
     total = len(item_pages)
     while position < total:
         limit = position + 1
-        while limit < total and _fits_one_group(item_pages[position:limit + 1]):
+        while limit < total and _fits_one_group(item_pages[position : limit + 1]):
             limit += 1
         chunks.append(item_pages[position:limit])
         position = limit
@@ -117,5 +121,5 @@ def _ranges_of(pages):
 
 def _next_name(groups, prefix):
     """The next unused name of the form `prefix` plus a number."""
-    numbers = [int(name[len(prefix):]) for name in groups if name.startswith(prefix) and name[len(prefix):].isdigit()]
+    numbers = [int(name[len(prefix) :]) for name in groups if name.startswith(prefix) and name[len(prefix) :].isdigit()]
     return f"{prefix}{max(numbers, default=0) + 1}"

@@ -1,4 +1,5 @@
 """path_summary.py: shortens a long list of file paths by folding the files of a directory into one entry."""
+
 import collections
 import posixpath
 

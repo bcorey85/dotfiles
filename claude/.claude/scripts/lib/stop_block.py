@@ -1,5 +1,6 @@
 """stop_block.py: the JSON line a Stop hook prints to block, with the blocked reply shown to the user.
 Standard library only. Owner of a Stop block's output. Import it; never print a block line another way."""
+
 import json
 
 SYSTEM_MESSAGE_LIMIT = 10_000
@@ -7,8 +8,10 @@ REPLY_LABEL = "A Stop hook sent this reply back to the session. Its text:"
 CUT_LINE = "[The reply was cut here to fit the hook message limit.]"
 # systemMessage on a blocked Stop did not reach the user's pane in a live run on 2026-11-27. The session's next
 # reply always does, so the reason asks the session to carry the blocked text there.
-HIDDEN_REPLY_NOTE = ("The user did not see the reply this hook blocked. Open your next message with the line "
-                     "the hook flagged, quoted, then give the whole reply again, corrected.")
+HIDDEN_REPLY_NOTE = (
+    "The user did not see the reply this hook blocked. Open your next message with the line "
+    "the hook flagged, quoted, then give the whole reply again, corrected."
+)
 
 
 def shown_reply(reply):

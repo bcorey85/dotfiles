@@ -1,4 +1,5 @@
 """The change-note fields and sections shared by landing checks and the weekly toolkit brief."""
+
 import json
 import re
 from typing import NamedTuple

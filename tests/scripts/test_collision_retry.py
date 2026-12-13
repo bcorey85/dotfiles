@@ -1,4 +1,5 @@
 """Tests for lib/collision_retry.py: the wait and retry policy of a check that collided on the test database."""
+
 import sys
 import unittest
 from unittest import mock

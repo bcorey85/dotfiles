@@ -1,5 +1,6 @@
 """lib/herdr_agents.py: the herdr agent list as plain dicts, which agents run inside a folder, and the transcript of
 an agent's session."""
+
 import io
 import os
 import pathlib
@@ -58,8 +59,10 @@ class HerdrAgentsTest(unittest.TestCase):
     def test_a_call_past_the_timeout_raises_naming_the_call(self):
         self.stub_herdr_api("exec sleep 5")
 
-        with unittest.mock.patch.object(herdr_agents, "HERDR_CALL_TIMEOUT_SECONDS", 0.2), \
-                self.assertRaises(herdr_agents.PaneCallError) as raised:
+        with (
+            unittest.mock.patch.object(herdr_agents, "HERDR_CALL_TIMEOUT_SECONDS", 0.2),
+            self.assertRaises(herdr_agents.PaneCallError) as raised,
+        ):
             herdr_agents.herdr_reply(["agent", "list"])
         self.assertIn("herdr-api agent list failed", str(raised.exception))
 
@@ -82,17 +85,18 @@ class HerdrAgentsTest(unittest.TestCase):
         (folder / "deeper").mkdir(parents=True)
         link = self.root / "link"
         link.symlink_to(folder)
-        agents = [{"pane_id": "same", "cwd": str(folder)},
-                  {"pane_id": "nested", "cwd": str(folder / "deeper")},
-                  {"pane_id": "linked", "cwd": str(link)}]
+        agents = [
+            {"pane_id": "same", "cwd": str(folder)},
+            {"pane_id": "nested", "cwd": str(folder / "deeper")},
+            {"pane_id": "linked", "cwd": str(link)},
+        ]
 
         inside = herdr_agents.agents_in(folder, agents)
 
         self.assertEqual(["same", "nested", "linked"], [agent["pane_id"] for agent in inside])
 
     def test_is_waiting_is_true_for_idle_and_done_only(self):
-        for status, expected in (("idle", True), ("done", True), ("working", False), ("blocked", False),
-                                 (None, False)):
+        for status, expected in (("idle", True), ("done", True), ("working", False), ("blocked", False), (None, False)):
             with self.subTest(status):
                 self.assertEqual(expected, herdr_agents.is_waiting({"agent_status": status}))
         self.assertFalse(herdr_agents.is_waiting({}))
@@ -102,10 +106,12 @@ class HerdrAgentsTest(unittest.TestCase):
         folder.mkdir()
         sibling = self.root / "lane-2"
         sibling.mkdir()
-        agents = [{"pane_id": "sibling", "cwd": str(sibling)},
-                  {"pane_id": "none"},
-                  {"pane_id": "null", "cwd": None},
-                  {"pane_id": "empty", "cwd": ""}]
+        agents = [
+            {"pane_id": "sibling", "cwd": str(sibling)},
+            {"pane_id": "none"},
+            {"pane_id": "null", "cwd": None},
+            {"pane_id": "empty", "cwd": ""},
+        ]
 
         with unittest.mock.patch("os.getcwd", return_value=str(folder)):
             inside = herdr_agents.agents_in(folder, agents)
@@ -118,8 +124,12 @@ class HerdrAgentsTest(unittest.TestCase):
         transcript = project / "s-1.jsonl"
         transcript.write_text("{}\n")
         named = {"agent_session": {"value": "s-1"}}
-        unnamed = [{}, {"agent_session": None}, {"agent_session": {"value": ""}},
-                   {"agent_session": {"value": "s-missing"}}]
+        unnamed = [
+            {},
+            {"agent_session": None},
+            {"agent_session": {"value": ""}},
+            {"agent_session": {"value": "s-missing"}},
+        ]
 
         with unittest.mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.root / "config")}):
             found = herdr_agents.herdr_agent_transcript(named)
@@ -136,8 +146,10 @@ class HerdrAgentsTest(unittest.TestCase):
         named = {"agent_session": {"value": "s-1"}}
 
         config_env = {"CLAUDE_CONFIG_DIR": str(self.root / "config")}
-        with (unittest.mock.patch.dict(os.environ, config_env),
-              unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as stderr):
+        with (
+            unittest.mock.patch.dict(os.environ, config_env),
+            unittest.mock.patch("sys.stderr", new_callable=io.StringIO) as stderr,
+        ):
             found = herdr_agents.herdr_agent_transcript(named)
 
         self.assertIsNone(found)

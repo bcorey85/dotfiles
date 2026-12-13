@@ -28,6 +28,7 @@ The same hook also rewrites unquoted `grep`/`egrep`/`fgrep` `--include`, `--excl
 with single quotes through `updatedInput` (with no permission decision) so zsh passes the pattern to grep instead of
 aborting with `no matches found`.
 """
+
 import json
 import os
 import re
@@ -47,19 +48,23 @@ INLINE_FLAGS = r"-(c|e|r)|--?(eval|command)"
 INLINE = rf"\b(python3?|node|perl|ruby|php)\b[^;|&]*\s({INLINE_FLAGS})\b"
 # One word of INLINE's flags, matched as the gate matches them: case-insensitive.
 INLINE_FLAG = re.compile(INLINE_FLAGS, re.I)
-ALLOWED = (r"import\s+(json|sys|os\.path|pathlib|re|math|hashlib|base64|urllib|collections|struct|platform|sysconfig|"
-           r"ast|tomllib?|configparser|csv|io|textwrap|shutil|tempfile|glob|fnmatch|copy|pprint|inspect|importlib|"
-           r"pkg_resources|packaging|setuptools|distutils)|JSON\.(parse|stringify)|require\(|"
-           r"console\.(log|error|warn|dir)|process\.(version|arch|platform|cwd)|Buffer\.(from|alloc)")
+ALLOWED = (
+    r"import\s+(json|sys|os\.path|pathlib|re|math|hashlib|base64|urllib|collections|struct|platform|sysconfig|"
+    r"ast|tomllib?|configparser|csv|io|textwrap|shutil|tempfile|glob|fnmatch|copy|pprint|inspect|importlib|"
+    r"pkg_resources|packaging|setuptools|distutils)|JSON\.(parse|stringify)|require\(|"
+    r"console\.(log|error|warn|dir)|process\.(version|arch|platform|cwd)|Buffer\.(from|alloc)"
+)
 INTERPRETER_FAMILIES = launched_command.INTERPRETER_FAMILIES
 INTERPRETER = launched_command.INTERPRETER
 ROUTE = "Write the code to a script file in {place} with the Write tool, then run the file: "
 GENERAL_PLACE = "your scratchpad directory"
-TEXT = (ROUTE + "python3 <file>, node <file>, or python manage.py shell < <file>. "
-        "Inline interpreter runs (python3 -c, node -e, perl -e, manage.py shell -c) and code fed on stdin to a bare "
-        "interpreter (python3 -, python3 <<'EOF', cat file | python3) are blocked: do not retry another inline form. "
-        "A script file may still read data on stdin (python3 <file> <<'EOF'). If the command holds no inline code, "
-        "run the interpreter step as its own Bash call, apart from any later -c, -e or -r flag.")
+TEXT = (
+    ROUTE + "python3 <file>, node <file>, or python manage.py shell < <file>. "
+    "Inline interpreter runs (python3 -c, node -e, perl -e, manage.py shell -c) and code fed on stdin to a bare "
+    "interpreter (python3 -, python3 <<'EOF', cat file | python3) are blocked: do not retry another inline form. "
+    "A script file may still read data on stdin (python3 <file> <<'EOF'). If the command holds no inline code, "
+    "run the interpreter step as its own Bash call, apart from any later -c, -e or -r flag."
+)
 
 
 def deny_text(payload):
@@ -81,9 +86,11 @@ def runs_stdin_code(command):
         redirects = list(statement.redirect_pairs)
         if launched_command.reads_code_from_stdin(words, redirects, bash_ast.is_piped(statement)):
             return True
-        if (statement.heredocs
-                and not launched_command.reads_heredoc_as_data(words, redirects)
-                and any(runs_stdin_code(heredoc.body) for heredoc in statement.heredocs)):
+        if (
+            statement.heredocs
+            and not launched_command.reads_heredoc_as_data(words, redirects)
+            and any(runs_stdin_code(heredoc.body) for heredoc in statement.heredocs)
+        ):
             return True
     return False
 
@@ -132,7 +139,7 @@ def nested_shell_runs_inline_code(parsed):
     blanking quoted text hides that code from the main match."""
     for compound in parsed.compounds:
         if compound.kind in ("command_substitution", "process_substitution"):
-            inner = _substitution_body(parsed.text[compound.span.start:compound.span.end])
+            inner = _substitution_body(parsed.text[compound.span.start : compound.span.end])
             if runs_inline_code(inner):
                 return True
 
@@ -147,8 +154,11 @@ def runs_inline_code(command):
     parsed = bash_ast.read_command(command)
     if not parsed.readable:
         return grep(INLINE, command)
-    return (grep(INLINE, without_quoted_text(parsed)) or flags_before_script_run_inline_code(parsed)
-            or nested_shell_runs_inline_code(parsed))
+    return (
+        grep(INLINE, without_quoted_text(parsed))
+        or flags_before_script_run_inline_code(parsed)
+        or nested_shell_runs_inline_code(parsed)
+    )
 
 
 def blocked(command):
@@ -168,10 +178,17 @@ def pilot_passes(payload, command):
     if payload.get("permission_mode") != "auto" or os.path.exists(PILOT_OFF_SWITCH):
         return False
 
-    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "hook": "inline-interpreter-hint",
-           "reason": "[inline_interpreter_hint]", "value": command, "mode": "auto",
-           "session_id": payload.get("session_id"), "tool_use_id": payload.get("tool_use_id"),
-           "transcript_path": payload.get("transcript_path"), "agent_id": payload.get("agent_id")}
+    row = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "hook": "inline-interpreter-hint",
+        "reason": "[inline_interpreter_hint]",
+        "value": command,
+        "mode": "auto",
+        "session_id": payload.get("session_id"),
+        "tool_use_id": payload.get("tool_use_id"),
+        "transcript_path": payload.get("transcript_path"),
+        "agent_id": payload.get("agent_id"),
+    }
     try:
         with open(SHADOW_LOG, "a") as handle:
             handle.write(json.dumps(row) + "\n")
@@ -210,7 +227,7 @@ def quote_grep_globs(command):
             continue
         if not _has_unquoted_glob(value, match.start(3), quoted):
             continue
-        pieces.append(command[last_end:match.start(3)])
+        pieces.append(command[last_end : match.start(3)])
         pieces.append(f"'{value}'")
         last_end = match.end(3)
         changed = True
@@ -224,8 +241,17 @@ def emit_grep_glob_rewrite(tool_input, rewritten):
     """Prints an allow-with-update reply that quotes unquoted grep glob flags so zsh passes them to grep."""
     reason = "Quoted unquoted grep glob flag so zsh passes it to grep instead of failing with no matches found."
     updated_input = {**tool_input, "command": rewritten}
-    sys.stdout.write(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse", "permissionDecisionReason": reason, "updatedInput": updated_input}}))
+    sys.stdout.write(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecisionReason": reason,
+                    "updatedInput": updated_input,
+                }
+            }
+        )
+    )
 
 
 def emit_capped_rewrite(tool_input):
@@ -233,8 +259,17 @@ def emit_capped_rewrite(tool_input):
     command = tool_input["command"]
     reason = f"Added the memory cap `{memory_cap_scope.CAPPED_PREFIX}` in front of the test run."
     updated_input = {**tool_input, "command": memory_cap_scope.capped_command(command)}
-    sys.stdout.write(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse", "permissionDecisionReason": reason, "updatedInput": updated_input}}))
+    sys.stdout.write(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecisionReason": reason,
+                    "updatedInput": updated_input,
+                }
+            }
+        )
+    )
 
 
 DISABLED_ENV_FALSE = {"", "0", "false", "no"}

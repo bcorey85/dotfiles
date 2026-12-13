@@ -1,4 +1,5 @@
 """Plain-text helpers for terminal output."""
+
 import re
 
 # A CSI escape sequence: colour, bold and cursor codes such as `\x1b[1m` or `\x1b[32m`.

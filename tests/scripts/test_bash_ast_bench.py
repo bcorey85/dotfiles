@@ -1,4 +1,5 @@
 """Checks for bash_ast_bench.py: its `check` command must fail on a changed decision nobody classed."""
+
 import importlib.util
 import json
 import os
@@ -8,8 +9,9 @@ import sys
 import tempfile
 import unittest
 
-SCRIPT = pathlib.Path(os.environ.get("BASH_AST_BENCH_SCRIPT")
-                      or pathlib.Path(__file__).resolve().with_name("bash_ast_bench.py"))
+SCRIPT = pathlib.Path(
+    os.environ.get("BASH_AST_BENCH_SCRIPT") or pathlib.Path(__file__).resolve().with_name("bash_ast_bench.py")
+)
 GROUP_ID = "0123456789abcdef"
 
 
@@ -26,8 +28,14 @@ class SubstitutionExplainsTest(unittest.TestCase):
         probe = "check_scope.runs_tests"
 
         def row(reduced_value):
-            return {"reductions": {bench.SUBSTITUTION_TAG: {
-                "probes": {probe: reduced_value}, "inner": [{"text": "date +%s", "probes": {probe: False}}]}}}
+            return {
+                "reductions": {
+                    bench.SUBSTITUTION_TAG: {
+                        "probes": {probe: reduced_value},
+                        "inner": [{"text": "date +%s", "probes": {probe: False}}],
+                    }
+                }
+            }
 
         self.assertFalse(bench.substitution_explains(probe, row(True), row(False), True, False))
 
@@ -41,9 +49,12 @@ class ValidZshClassTest(unittest.TestCase):
         new_row = {"tags": [], "probe_tags": {}, "readable": False}
         tags = bench.changed_tags(self.PROBE, command, old_row, new_row, True, False)
         group = {"id": GROUP_ID, "category": "differ", "tags": tags, "hashes": ["h"]}
-        classes = {"rules": {
-            "unread-docstring-value": {"class": "bug-fix", "note": "t"},
-            "grammar-zsh-valid": {"class": "grammar-bug", "note": "t"}}}
+        classes = {
+            "rules": {
+                "unread-docstring-value": {"class": "bug-fix", "note": "t"},
+                "grammar-zsh-valid": {"class": "grammar-bug", "note": "t"},
+            }
+        }
         return bench.group_class(group, classes)
 
     def test_valid_zsh_that_the_grammar_rejects_is_a_grammar_bug_not_a_bug_fix(self):
@@ -84,15 +95,31 @@ class BenchCheckTest(unittest.TestCase):
     def run_check(self, classes):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        report = {"summary": {}, "groups": [{
-            "id": GROUP_ID, "probe": "wait_loop_gate.deny_reason", "category": "differ", "old": "null",
-            "new": '"wait"', "tags": [], "count": 1, "hashes": ["h"], "samples": [{"hash": "h", "text": "sleep 5"}]}]}
+        report = {
+            "summary": {},
+            "groups": [
+                {
+                    "id": GROUP_ID,
+                    "probe": "wait_loop_gate.deny_reason",
+                    "category": "differ",
+                    "old": "null",
+                    "new": '"wait"',
+                    "tags": [],
+                    "count": 1,
+                    "hashes": ["h"],
+                    "samples": [{"hash": "h", "text": "sleep 5"}],
+                }
+            ],
+        }
         report_path = pathlib.Path(folder.name) / "report.json"
         classes_path = pathlib.Path(folder.name) / "classes.json"
         report_path.write_text(json.dumps(report))
         classes_path.write_text(json.dumps(classes))
-        return subprocess.run([sys.executable, str(SCRIPT), "check", "--report", str(report_path),
-                               "--classes", str(classes_path)], capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "check", "--report", str(report_path), "--classes", str(classes_path)],
+            capture_output=True,
+            text=True,
+        )
 
     def test_check_fails_on_an_unclassed_group_and_passes_once_it_is_classed(self):
         unclassed = self.run_check({"rules": {}, "groups": {}})

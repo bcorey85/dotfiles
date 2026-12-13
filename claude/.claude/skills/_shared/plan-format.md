@@ -130,9 +130,11 @@ A test covers an AC by its behavior, never by a marker: it asserts at the public
 #### 1. [Component/File]
 
 **File**: `path/to/file.ts`
-**Changes**: [specific changes, with code blocks to add/modify]
+**Changes**: [behavior, affected callers and required contracts or invariants. Show exact code only where requirements or cross-phase coordination depend on it.]
 
-List the test files the phase adds or changes too, if any — the coder writes the tests the plan names and asserts what Success Criteria and the acceptance criteria state.
+Separate tests to run unchanged from tests to add or change. Reuse coverage that catches the failure. For gaps meeting the Format rules, name the test file and observable result. Prefer existing fixtures over new machinery. Pin helper internals, syntax or wording only when contractual.
+
+The coder must deliver all planned tests and assert the Success Criteria and acceptance criteria.
 
 ### Success Criteria
 

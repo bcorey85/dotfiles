@@ -3,6 +3,7 @@
 Each line is one fact with `at`, `kind` and `session`: a `turn` (agent, start, end, usage per model, version), an `ask`
 or a `commit` (full sha, patch id). Hook failures go to `branch-facts/_failed.jsonl`. Facts are appended as JSONL.
 `turn_usage` folds transcript records into the usage of one turn."""
+
 import json
 import pathlib
 import subprocess
@@ -17,8 +18,12 @@ FACTS_DIR_NAME = "branch-facts"
 FAILED_NAME = "_failed.jsonl"
 MERGE_PATCH_PREFIX = "merge:"
 # (transcript usage key, name in a fact), in comparison order: output_tokens last, as it grows while a response streams.
-TURN_USAGE_KEYS = (("input_tokens", "input"), ("cache_creation_input_tokens", "cache_write"),
-                   ("cache_read_input_tokens", "cache_read"), ("output_tokens", "output"))
+TURN_USAGE_KEYS = (
+    ("input_tokens", "input"),
+    ("cache_creation_input_tokens", "cache_write"),
+    ("cache_read_input_tokens", "cache_read"),
+    ("output_tokens", "output"),
+)
 UNKNOWN_MODEL = "unknown"
 
 
@@ -82,11 +87,14 @@ def patch_id(repo, sha):
 
     The prefix keeps merge IDs distinct; the recap does not compare merge patches for credit.
     """
-    diff = subprocess.run(["git", "diff-tree", "--format=%P", "--diff-merges=first-parent", "-p", "--root", sha],
-                          cwd=repo, capture_output=True, check=True)
+    diff = subprocess.run(
+        ["git", "diff-tree", "--format=%P", "--diff-merges=first-parent", "-p", "--root", sha],
+        cwd=repo,
+        capture_output=True,
+        check=True,
+    )
     parents, _, patch = diff.stdout.partition(b"\n")
-    done = subprocess.run(["git", "patch-id", "--stable"], input=patch, cwd=repo, capture_output=True,
-                          check=True)
+    done = subprocess.run(["git", "patch-id", "--stable"], input=patch, cwd=repo, capture_output=True, check=True)
     fields = done.stdout.split()
     if not fields:
         return ""
@@ -97,15 +105,24 @@ def patch_id(repo, sha):
 
 def replay_keys(repo, tip, *excluded):
     """Group commits by the parent count, author identity and full message Git preserves on replay."""
-    listing = script_core.git_output(repo, "log", "--no-show-signature", "-z",
-                                     "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%B", tip, "--not", *excluded, "--")
+    listing = script_core.git_output(
+        repo,
+        "log",
+        "--no-show-signature",
+        "-z",
+        "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%B",
+        tip,
+        "--not",
+        *excluded,
+        "--",
+    )
     if listing is None:
         raise BranchFactsError(f"git log failed for rebase replay from {tip} in {repo}")
 
     groups = defaultdict(list)
     fields = listing.removesuffix("\0").split("\0") if listing else []
     for index in range(0, len(fields), 6):
-        sha, parents, name, email, authored, message = fields[index:index + 6]
+        sha, parents, name, email, authored, message = fields[index : index + 6]
         groups[len(parents.split()), name, email, authored, message].append(sha)
     return groups
 

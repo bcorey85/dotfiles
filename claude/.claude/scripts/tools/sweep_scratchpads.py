@@ -8,6 +8,7 @@ and nothing whose name is not a session id. A session is running when a <pid>.js
 that pid is alive; the sessions folder is session_registry.sessions_dir (one file per running session). <temp> is
 CLAUDE_CODE_TMPDIR when set, else the system temp folder. Fails open: an error goes to stderr and the hook exits 0.
 """
+
 import json
 import os
 import re

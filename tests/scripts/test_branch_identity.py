@@ -46,8 +46,10 @@ class BranchIdentityTest(unittest.TestCase):
 
     def identify(self):
         return subprocess.run(
-            ["python3", str(BRANCH_IDENTITY), str(self.repo)], env={**os.environ, **GIT_ENV},
-            capture_output=True, text=True,
+            ["python3", str(BRANCH_IDENTITY), str(self.repo)],
+            env={**os.environ, **GIT_ENV},
+            capture_output=True,
+            text=True,
         )
 
     def test_detached_head_resolves_to_the_nearest_containing_branch_and_a_tie_fails(self):

@@ -1,4 +1,5 @@
 """Tests for protected_lines.py and its use by the review loop's sign-off put-back."""
+
 import sys
 import unittest
 
@@ -113,11 +114,11 @@ class InPlaceRestoreTest(unittest.TestCase):
     def test_in_place_with_never_replace_keeps_every_line_of_an_uneven_rewrite(self):
         after = "limit = 1\nlimit = 20\nlimit = three\nextra = 9\nlimit = 4\nlimit = 6\n"
 
-        restored = protected_lines.restore_protected_lines(self.LIMITS, after, [3], whole_stretch=False,
-                                                           may_replace=lambda _line: False, in_place=True)
+        restored = protected_lines.restore_protected_lines(
+            self.LIMITS, after, [3], whole_stretch=False, may_replace=lambda _line: False, in_place=True
+        )
 
-        self.assertEqual(restored, "limit = 1\nlimit = 3\nlimit = 20\nlimit = three\nextra = 9\nlimit = 4\n"
-                                   "limit = 6\n")
+        self.assertEqual(restored, "limit = 1\nlimit = 3\nlimit = 20\nlimit = three\nextra = 9\nlimit = 4\nlimit = 6\n")
 
     def test_in_place_false_is_unchanged(self):
         restored = protected_lines.restore_protected_lines(self.LIMITS, self.EVEN_REWRITE, [3])

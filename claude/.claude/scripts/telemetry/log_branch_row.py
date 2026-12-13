@@ -11,6 +11,7 @@ A fact whose source failed is named in the row's `failed`; the row is still writ
 `appended` and `problems` as JSON. With telemetry off no row is appended and the command exits 0. Exit 4 on a
 source or append failure, with the reason also on stderr.
 """
+
 import argparse
 import json
 import pathlib
@@ -44,8 +45,19 @@ import worktree_snapshot
 BRANCH_ROW = "branch_recap"
 EXIT_FAILED = 4
 CLOSE_LANE = "verify"
-FAILED_ORDER = ("session", "hook", "full_check", "criteria_state", "review_rows", "branch",
-                "size", "commits", "plan", "ticket", "prior_recap")
+FAILED_ORDER = (
+    "session",
+    "hook",
+    "full_check",
+    "criteria_state",
+    "review_rows",
+    "branch",
+    "size",
+    "commits",
+    "plan",
+    "ticket",
+    "prior_recap",
+)
 LEVEL_SUFFIXES = tuple((level, level.replace("-", "_")) for level in review_row_vocab.LEVELS)
 MODEL_FAMILIES = ("opus", "sonnet", "haiku")
 OTHER_FAMILY = "other"
@@ -85,6 +97,7 @@ def attempt(label, failed, problems, source, *arguments):
 
 # ---- size
 
+
 def diff_numstat(repo, base, tree):
     """(added, deleted, path) per changed file; binary files have None counts."""
     listing = script_utils.git_output(repo, "diff", "--numstat", "-z", base, tree)
@@ -113,9 +126,14 @@ def size_fields(repo, base):
     counted = [(added, deleted, path) for added, deleted, path in rows if added is not None and deleted is not None]
     test_lines = sum(added for added, _deleted, path in counted if source_paths.is_test_path(path))
     code_lines = sum(added for added, _deleted, path in counted if source_paths.is_gate_counted(path))
-    return {"diff_loc": sum(added + deleted for added, deleted, _path in counted), "files_changed": len(rows),
-            "new_files": new_file_count(repo, base, tree), "test_lines": test_lines, "code_lines": code_lines,
-            "tests_per_code": round(test_lines / code_lines, 2) if code_lines else None}
+    return {
+        "diff_loc": sum(added + deleted for added, deleted, _path in counted),
+        "files_changed": len(rows),
+        "new_files": new_file_count(repo, base, tree),
+        "test_lines": test_lines,
+        "code_lines": code_lines,
+        "tests_per_code": round(test_lines / code_lines, 2) if code_lines else None,
+    }
 
 
 def full_check_fields(repo, failed, problems):
@@ -136,6 +154,7 @@ def recorded_check_result(finished, problem):
 
 
 # ---- branch names and facts
+
 
 def earlier_names(repo, branch):
     """The branch and each name it was renamed from, newest first, from `git reflog show refs/heads/<branch>`."""
@@ -198,6 +217,7 @@ def latest_hook_failure(repo, names, facts):
 
 # ---- session facts
 
+
 def family_of(model):
     lowered = model.lower()
     for family in MODEL_FAMILIES:
@@ -232,9 +252,13 @@ def session_fields(facts):
     main_turns = [turn for turn in turns if turn.get("agent") == "main"]
     models = {model for turn in turns for model in (turn.get("usage") or {})}
     versions = {turn["version"] for turn in turns if turn.get("version")}
-    return {"asks_user": sum(1 for fact in facts if fact.get("kind") == "ask"), "tokens": summed_tokens(turns),
-            "wall_seconds": round(sum(turn_seconds(turn) for turn in main_turns)), "models": sorted(models),
-            "cc_versions": sorted(versions)}
+    return {
+        "asks_user": sum(1 for fact in facts if fact.get("kind") == "ask"),
+        "tokens": summed_tokens(turns),
+        "wall_seconds": round(sum(turn_seconds(turn) for turn in main_turns)),
+        "models": sorted(models),
+        "cc_versions": sorted(versions),
+    }
 
 
 def owned_rewrites(repo, branch, missing, current):
@@ -271,6 +295,7 @@ def commit_split(repo, branch, base, facts):
 
 
 # ---- review rows
+
 
 def branch_review_rows(repo_name, names):
     rows = script_utils.read_jsonl(review_findings_file.findings_path(), strict_read=True)
@@ -342,6 +367,7 @@ def review_fields(repo, names, failed, problems):
 
 # ---- criteria, plan and ticket
 
+
 def criteria_fields(repo, branch, plan_folder, failed, problems):
     """The verifier verdict when the recorded head is HEAD or its ancestor."""
     path = verifier_rows.state_path(script_utils.repo_name(repo), branch)
@@ -351,8 +377,11 @@ def criteria_fields(repo, branch, plan_folder, failed, problems):
         if state.get(verifier_rows.PENDING_RECORD):
             raise SourceProblemError("the latest verifier recording did not finish")
         if head and script_utils.is_ancestor(repo, head, "HEAD"):
-            return {"criteria": state.get("result") or NO_CRITERIA, "criteria_gaps": len(state.get("gaps") or []),
-                    "criteria_head": head}
+            return {
+                "criteria": state.get("result") or NO_CRITERIA,
+                "criteria_gaps": len(state.get("gaps") or []),
+                "criteria_head": head,
+            }
         if plan_folder is not None and plan_folder.criteria:
             failed.append("criteria_state")
             problems.append(f"criteria: no verdict for the current ancestry in {path}")
@@ -410,8 +439,9 @@ def ticket_kind(plan_folder, branch):
     text = plan_folder.ticket_text if plan_folder is not None else None
     if text is not None:
         lines = text.splitlines()
-        labels = [label for _number, _url, issue_labels in plan_criteria.issue_source_lines(lines)
-                  for label in issue_labels]
+        labels = [
+            label for _number, _url, issue_labels in plan_criteria.issue_source_lines(lines) for label in issue_labels
+        ]
         found = kind_of_labels(labels) or kind_of_jira_type(lines)
         if found:
             return found
@@ -420,6 +450,7 @@ def ticket_kind(plan_folder, branch):
 
 
 # ---- the row
+
 
 def session_and_commit_fields(repo, names, base, failed, problems):
     facts = read_all_facts(repo, names, failed, problems)
@@ -448,8 +479,9 @@ def branch_fields(repo, branch, base, plan_folder, failed, problems):
     fields.update(review_fields(repo, names, failed, problems))
     fields.update(criteria_fields(repo, branch, plan_folder, failed, problems))
     if plan_folder is None:
-        prior_fields = attempt("prior_recap", failed, problems, plan_fields_of_prior_row,
-                               repo, branch, fields, failed, problems)
+        prior_fields = attempt(
+            "prior_recap", failed, problems, plan_fields_of_prior_row, repo, branch, fields, failed, problems
+        )
         fields.update(prior_fields)
     else:
         fields.update(attempt("plan", failed, problems, phase_fields, plan_folder))

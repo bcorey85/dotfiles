@@ -19,6 +19,7 @@ the symbols with a new hit first, and inside each the new ones first, marked; th
 the next run). Exit 2: git failed, the diff did not parse, or the saved state is unreadable. The hits already shown
 are kept, with the commit REV names, in the file that `git rev-parse --git-path stale-prose-shown.json` names; a
 different commit starts the list again."""
+
 import argparse
 import json
 import pathlib
@@ -44,18 +45,45 @@ TEXT_LIMIT = 160
 NAMES_PER_GREP = 100
 GIT_TIMEOUT_SECONDS = 300
 SYMBOL_ORDER = ("removed", "changed", "body changed")
-HEADER = ("These prose lines name a symbol your diff changed, renamed or removed. Fix each claim that no longer holds "
-          "for the code after your change, leave each that still holds, then hand back again.")
+HEADER = (
+    "These prose lines name a symbol your diff changed, renamed or removed. Fix each claim that no longer holds "
+    "for the code after your change, leave each that still holds, then hand back again."
+)
 NOTHING_NEW = "stale-prose: nothing new: no prose line naming a changed symbol that was not shown before."
 
-KEYWORDS = frozenset({"if", "for", "while", "switch", "catch", "function", "return", "with", "else", "do", "try",
-                      "new", "throw", "when", "synchronized", "await", "yield", "typeof", "super"})
+KEYWORDS = frozenset(
+    {
+        "if",
+        "for",
+        "while",
+        "switch",
+        "catch",
+        "function",
+        "return",
+        "with",
+        "else",
+        "do",
+        "try",
+        "new",
+        "throw",
+        "when",
+        "synchronized",
+        "await",
+        "yield",
+        "typeof",
+        "super",
+    }
+)
 
 JS_MODIFIERS = r"(?:(?:export|default|declare|abstract|async|public|private|protected|static|readonly|override)\s+)*"
-JAVA_MODIFIERS = (r"(?:(?:public|private|protected|static|final|abstract|sealed|non-sealed|default|synchronized|"
-                  r"native)\s+)")
-KOTLIN_MODIFIERS = (r"(?:(?:public|private|protected|internal|open|override|abstract|final|suspend|inline|data|sealed|"
-                    r"const|lateinit|companion|enum|annotation|operator|infix|tailrec)\s+)*")
+JAVA_MODIFIERS = (
+    r"(?:(?:public|private|protected|static|final|abstract|sealed|non-sealed|default|synchronized|"
+    r"native)\s+)"
+)
+KOTLIN_MODIFIERS = (
+    r"(?:(?:public|private|protected|internal|open|override|abstract|final|suspend|inline|data|sealed|"
+    r"const|lateinit|companion|enum|annotation|operator|infix|tailrec)\s+)*"
+)
 RUST_MODIFIERS = r"(?:pub(?:\([^)]*\))?\s+)?(?:(?:async|unsafe|const|extern(?:\s+\"[^\"]*\")?)\s+)*"
 JAVA_TYPE = r"[\w<>\[\].,?]+"
 
@@ -68,22 +96,33 @@ JS_DECLARATIONS = [
     rf"^\s*{JS_MODIFIERS}(?P<name>[\w$]+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*(?::[^=]+)?=>",
 ]
 DECLARATIONS_OF_SUFFIX = {
-    ".py": [r"^\s*(?:async\s+)?def\s+(?P<name>\w+)", r"^\s*class\s+(?P<name>\w+)",
-            r"^(?P<name>[A-Za-z_]\w*)\s*(?::[^=]+)?=(?!=)"],
+    ".py": [
+        r"^\s*(?:async\s+)?def\s+(?P<name>\w+)",
+        r"^\s*class\s+(?P<name>\w+)",
+        r"^(?P<name>[A-Za-z_]\w*)\s*(?::[^=]+)?=(?!=)",
+    ],
     ".go": [r"^func\s+(?:\([^)]*\)\s*)?(?P<name>\w+)", r"^type\s+(?P<name>\w+)", r"^(?:const|var)\s+(?P<name>\w+)"],
     ".rs": [rf"^\s*{RUST_MODIFIERS}(?:fn|struct|enum|trait|type|mod|static|const|union)\s+(?P<name>\w+)"],
-    ".java": [rf"^\s*{JAVA_MODIFIERS}*(?:class|interface|enum|record)\s+(?P<name>\w+)",
-              rf"^\s*{JAVA_MODIFIERS}+(?:<[^>]+>\s+)?{JAVA_TYPE}\s+(?P<name>\w+)\s*\(",
-              rf"^\s*{JAVA_MODIFIERS}+{JAVA_TYPE}\s+(?P<name>\w+)\s*[=;]"],
-    ".kt": [rf"^\s*{KOTLIN_MODIFIERS}(?:fun|val|var|class|interface|object|typealias)\s+(?:<[^>]*>\s+)?"
-            rf"(?:[\w.]+\.)?(?P<name>\w+)"],
-    ".rb": [r"^\s*def\s+(?:self\.)?(?P<name>\w+[?!]?)", r"^\s*(?:class|module)\s+(?P<name>\w+)",
-            r"^\s*(?P<name>[A-Z]\w*)\s*=(?!=)"],
+    ".java": [
+        rf"^\s*{JAVA_MODIFIERS}*(?:class|interface|enum|record)\s+(?P<name>\w+)",
+        rf"^\s*{JAVA_MODIFIERS}+(?:<[^>]+>\s+)?{JAVA_TYPE}\s+(?P<name>\w+)\s*\(",
+        rf"^\s*{JAVA_MODIFIERS}+{JAVA_TYPE}\s+(?P<name>\w+)\s*[=;]",
+    ],
+    ".kt": [
+        rf"^\s*{KOTLIN_MODIFIERS}(?:fun|val|var|class|interface|object|typealias)\s+(?:<[^>]*>\s+)?"
+        rf"(?:[\w.]+\.)?(?P<name>\w+)"
+    ],
+    ".rb": [
+        r"^\s*def\s+(?:self\.)?(?P<name>\w+[?!]?)",
+        r"^\s*(?:class|module)\s+(?P<name>\w+)",
+        r"^\s*(?P<name>[A-Z]\w*)\s*=(?!=)",
+    ],
 }
 for _suffix in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"):
     DECLARATIONS_OF_SUFFIX[_suffix] = JS_DECLARATIONS
-DECLARATION_PATTERNS = {suffix: [re.compile(pattern) for pattern in patterns]
-                        for suffix, patterns in DECLARATIONS_OF_SUFFIX.items()}
+DECLARATION_PATTERNS = {
+    suffix: [re.compile(pattern) for pattern in patterns] for suffix, patterns in DECLARATIONS_OF_SUFFIX.items()
+}
 
 
 class GitError(Exception):
@@ -100,8 +139,9 @@ def git_stdout(root, *args, ok_codes=(0,)):
     """The standard output of `git -c core.quotepath=off <args>` run in root, decoded as UTF-8 with no newline
     translation. Raises GitError on any other exit."""
     argv = ["git", "-c", "core.quotepath=off", *args]
-    finished = script_utils.run_or_raise(argv, GitError, cwd=root, check=True, ok_codes=ok_codes,
-                                         timeout=GIT_TIMEOUT_SECONDS)
+    finished = script_utils.run_or_raise(
+        argv, GitError, cwd=root, check=True, ok_codes=ok_codes, timeout=GIT_TIMEOUT_SECONDS
+    )
     return finished.stdout
 
 
@@ -258,9 +298,12 @@ def classify_hunk(hunk, suffix, comments, side_runs_of_diff):
         edited.update(declared_in([hunk], "added", suffix, added_comments))
 
     header_indent = source_text.indent_of(hunk.context)
-    moved_beside_header = (removal_moved and addition_moved
-                           and declares_no_deeper(hunk.removed, suffix, header_indent)
-                           and declares_no_deeper(hunk.added, suffix, header_indent))
+    moved_beside_header = (
+        removal_moved
+        and addition_moved
+        and declares_no_deeper(hunk.removed, suffix, header_indent)
+        and declares_no_deeper(hunk.added, suffix, header_indent)
+    )
     header_names = [] if moved_beside_header else declared_names(hunk.context, suffix)
 
     return edited, header_names
@@ -290,8 +333,9 @@ def changed_symbols(diff_files, root, base):
         merge_declarations(removed, declared_in(file_diff.hunks, "removed", suffix, removed_comments))
         merge_declarations(added, declared_in(file_diff.hunks, "added", suffix, added_comments))
         for hunk in file_diff.hunks:
-            hunk_edited, header_names = classify_hunk(hunk, suffix, (removed_comments, added_comments),
-                                                      (removed_runs, added_runs))
+            hunk_edited, header_names = classify_hunk(
+                hunk, suffix, (removed_comments, added_comments), (removed_runs, added_runs)
+            )
             edited.update(hunk_edited)
             body_changed.update(header_names)
 
@@ -334,10 +378,23 @@ def grep_lines(root, names):
     pathspecs = [f"*{suffix}" for suffix in SEARCHED_SUFFIXES]
     for start in range(0, len(names), NAMES_PER_GREP):
         patterns = []
-        for name in names[start:start + NAMES_PER_GREP]:
+        for name in names[start : start + NAMES_PER_GREP]:
             patterns.extend(("-e", name))
-        output = git_stdout(root, "grep", "-n", "-w", "-I", "-F", "--null", "--no-color", *patterns, "--", *pathspecs,
-                            *PLAN_EXCLUDES, ok_codes=(0, 1))
+        output = git_stdout(
+            root,
+            "grep",
+            "-n",
+            "-w",
+            "-I",
+            "-F",
+            "--null",
+            "--no-color",
+            *patterns,
+            "--",
+            *pathspecs,
+            *PLAN_EXCLUDES,
+            ok_codes=(0, 1),
+        )
         found.update(parse_grep_rows(output))
     return found
 
@@ -427,7 +484,7 @@ def load_shown(state_path, base_sha):
         state = json.loads(state_path.read_text())
         shown = state["shown"]
         if not isinstance(shown, list):
-            raise TypeError(f"\"shown\" is {type(shown).__name__}, expected a list")
+            raise TypeError(f'"shown" is {type(shown).__name__}, expected a list')
 
         return set(shown) if state.get("base") == base_sha else set()
     except (ValueError, KeyError, TypeError, OSError) as error:
@@ -439,8 +496,9 @@ def ordered_hits(symbols, hits, shown):
     new hits first, so that a cut list always keeps a new hit."""
     rows = []
     for name in symbols:
-        symbol_rows = [(name, path, number, text, hit_key(path, text) not in shown)
-                       for path, number, text in hits.get(name, [])]
+        symbol_rows = [
+            (name, path, number, text, hit_key(path, text) not in shown) for path, number, text in hits.get(name, [])
+        ]
         symbol_rows.sort(key=lambda row: not row[4])
         rows.append(symbol_rows)
     rows.sort(key=lambda symbol_rows: not any(row[4] for row in symbol_rows))
@@ -472,19 +530,32 @@ def report_lines(symbols, rows):
 
 def run(base):
     root = git_stdout(".", "rev-parse", "--show-toplevel").strip()
-    base_sha = git_stdout(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}",
-                          ok_codes=(0, 1)).strip()
+    base_sha = git_stdout(
+        root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{base}^{{commit}}", ok_codes=(0, 1)
+    ).strip()
     if not base_sha:
         raise GitError(f"--base {base!r} is not a commit; expected a revision such as HEAD or a sha")
 
-    state_path = pathlib.Path(git_stdout(root, "rev-parse", "--path-format=absolute", "--git-path",
-                                         "stale-prose-shown.json").strip())
+    state_path = pathlib.Path(
+        git_stdout(root, "rev-parse", "--path-format=absolute", "--git-path", "stale-prose-shown.json").strip()
+    )
     shown = load_shown(state_path, base_sha)
 
     # The prose files are in the diff too, so that the lines it added can be left out of the hits.
     pathspecs = [f"*{suffix}" for suffix in SEARCHED_SUFFIXES]
-    diff_text = git_stdout(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
-                           "--no-prefix", base_sha, "--", *pathspecs)
+    diff_text = git_stdout(
+        root,
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--no-prefix",
+        base_sha,
+        "--",
+        *pathspecs,
+    )
     diff_files = source_text.parse_unified_diff(diff_text)
     added_files = set(git_stdout(root, "diff", "--name-only", "--diff-filter=A", base_sha).splitlines())
     symbols, old_literals = changed_symbols(diff_files, root, base_sha)

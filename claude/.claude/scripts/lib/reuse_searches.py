@@ -8,6 +8,7 @@ where N is the number of lines the search prints. The check reruns the search fr
 left out (only the plan file when it sits at the repo root), and fails a line whose count differs, whose search is not
 one `rg` call, or whose patterns all hold the unit's name.
 """
+
 import os
 import pathlib
 import re
@@ -86,8 +87,14 @@ def search_hits(words, repo_dir, plan_rel):
     """The number of lines the search prints with the plan's folder left out, or an error text."""
     command = with_left_out_glob(words, plan_rel) if plan_rel else words
     try:
-        finished = subprocess.run(command, cwd=repo_dir, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                                  timeout=SEARCH_TIMEOUT_SECONDS)
+        finished = subprocess.run(
+            command,
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=SEARCH_TIMEOUT_SECONDS,
+        )
     except (OSError, subprocess.SubprocessError) as error:
         return f"the search did not run: {error}"
     if finished.returncode > 1:

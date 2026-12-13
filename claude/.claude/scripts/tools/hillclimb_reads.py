@@ -20,12 +20,14 @@ page: a second page in one call is a stop. Exit codes: 0 done, 1 a stop, 2 a bad
 `${XDG_CACHE_HOME:-~/.cache}/hillclimb-reads/<run id>/`, which the agy sandbox can write: `run.json` and
 `reads.jsonl` hold no transcript text, `moments.jsonl` holds quotes, `steering.json` and `steering-answers.json`
 (`steering_answers`) hold file paths and line numbers, and no transcript text."""
+
 import collections
 import datetime
 import os
 import pathlib
 import re
 import sys
+import types
 from typing import NamedTuple
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
@@ -76,6 +78,7 @@ class UsageError(Exception):
 
 # ---- discovery and run state ------------------------------------------------------------------------------------
 
+
 def parse_bound(text, flag):
     """The epoch seconds of a `--since` or `--until` text. A text with no offset is a stop."""
     try:
@@ -103,9 +106,14 @@ def item_id_of(transcript_file):
 
 def transcript_entry(transcript):
     """The run.json entry of a transcript file."""
-    return {"item": item_id_of(transcript.path), "kind": run_rendering.TRANSCRIPT, "path": str(transcript.path),
-            "session": transcript.session_id, "agent_type": transcript_pages.escape_text(transcript.agent_type),
-            "top_level": transcript.top_level}
+    return {
+        "item": item_id_of(transcript.path),
+        "kind": run_rendering.TRANSCRIPT,
+        "path": str(transcript.path),
+        "session": transcript.session_id,
+        "agent_type": transcript_pages.escape_text(transcript.agent_type),
+        "top_level": transcript.top_level,
+    }
 
 
 def resolve_sessions(scope, heads, until_epoch, since_epoch):
@@ -148,8 +156,9 @@ def discover(run):
 def new_transcript_entries(run, files):
     """The run.json entries of the transcripts of `files` that the run does not hold yet."""
     known = {entry["item"] for entry in run["items"]}
-    return [transcript_entry(transcript) for transcript in files.transcripts
-            if item_id_of(transcript.path) not in known]
+    return [
+        transcript_entry(transcript) for transcript in files.transcripts if item_id_of(transcript.path) not in known
+    ]
 
 
 def add_discovered(run, files):
@@ -161,14 +170,17 @@ def add_discovered(run, files):
 
 def apply_file_facts(run, files):
     """Set the run's stored files, bench count and other files from `files`."""
-    run["stored_files"] = [{"session": stored.session_id, "project": stored.project, "name": stored.name,
-                            "path": str(stored.path)} for stored in files.stored
-                           if not run_transcripts.written_before(stored.path, run["since_epoch"])]
+    run["stored_files"] = [
+        {"session": stored.session_id, "project": stored.project, "name": stored.name, "path": str(stored.path)}
+        for stored in files.stored
+        if not run_transcripts.written_before(stored.path, run["since_epoch"])
+    ]
     run["bench"] = {"count": files.bench_count, "bytes": files.bench_bytes}
     run["other_files"] = [[str(path), size] for path, size in files.other_files]
 
 
 # ---- printing ---------------------------------------------------------------------------------------------------
+
 
 def emit(text):
     """Write and flush text to stdout, control characters and lone surrogates escaped. False when stdout is closed or
@@ -213,8 +225,10 @@ def require_unprinted_call(run_id, item):
     except process_group.ProcessQueryError as error:
         # Fail open on purpose: a reader that cannot be identified must still read, and the print is recorded with
         # no call.
-        print(f"{SCRIPT}: the Bash call could not be identified ({error}); the one-page rule is not checked",
-              file=sys.stderr)
+        print(
+            f"{SCRIPT}: the Bash call could not be identified ({error}); the one-page rule is not checked",
+            file=sys.stderr,
+        )
         return None
     rows = read_run_store.read_log_rows(run_id)
     if read_run_store.printed_in_call(rows, call):
@@ -259,8 +273,10 @@ def projected_cost_line(groups):
     output = pages * READER_OUTPUT_PER_PAGE
     total = fresh + cache_read + output
     main_turns = readers * MAIN_TURNS_PER_READER
-    return (f"projected cost: {readers} readers, {pages} pages, ~{total:,} Sonnet tokens "
-            f"({fresh:,} fresh / {cache_read:,} cache read / {output:,} output), ~{main_turns} main turns")
+    return (
+        f"projected cost: {readers} readers, {pages} pages, ~{total:,} Sonnet tokens "
+        f"({fresh:,} fresh / {cache_read:,} cache read / {output:,} output), ~{main_turns} main turns"
+    )
 
 
 def list_text(run, summaries, notes):
@@ -304,11 +320,14 @@ def item_line(number, entry, summary, groups):
     span = "-"
     if summary.first_time:
         span = f"{summary.first_time} .. {summary.last_time}"
-    return (f"{number}. {session} {label} {entry['agent_type']} {span} {summary.chars} chars "
-            f"{len(summary.page_chars)} pages group {','.join(groups) or '-'}")
+    return (
+        f"{number}. {session} {label} {entry['agent_type']} {span} {summary.chars} chars "
+        f"{len(summary.page_chars)} pages group {','.join(groups) or '-'}"
+    )
 
 
 # ---- verbs ------------------------------------------------------------------------------------------------------
+
 
 def new_run(args):
     """(run dict, notes) of a `list` with no `--run`."""
@@ -317,17 +336,28 @@ def new_run(args):
         has_claude = bool(session_registry.session_transcripts(session_id))
         has_agy = agy_transcripts.transcript_path(session_id) is not None
         if not has_claude and not has_agy:
-            raise StopError(f"session {session_id} has no transcript under {session_registry.projects_dir()} "
-                            f"or {agy_transcripts.brain_dir()}")
+            raise StopError(
+                f"session {session_id} has no transcript under {session_registry.projects_dir()} "
+                f"or {agy_transcripts.brain_dir()}"
+            )
     since_epoch = parse_bound(args.since, "--since") if args.since is not None else None
     until_epoch = parse_bound(args.until, "--until") if args.until is not None else None
     window_end = until_epoch if until_epoch is not None else datetime.datetime.now(datetime.timezone.utc).timestamp()
     if since_epoch is not None and since_epoch > window_end:
         raise StopError(f"--since {args.since} is later than the end of the window; the run would read nothing")
     started_epoch = datetime.datetime.now(datetime.timezone.utc).timestamp()
-    run = {"run_id": read_run_store.new_run_id(), "scope": scope, "items": [], "groups": {},
-           "until": args.until, "since_epoch": since_epoch, "until_epoch": until_epoch,
-           "started_epoch": started_epoch, "until_recorded": False, "stored_files": []}
+    run = {
+        "run_id": read_run_store.new_run_id(),
+        "scope": scope,
+        "items": [],
+        "groups": {},
+        "until": args.until,
+        "since_epoch": since_epoch,
+        "until_epoch": until_epoch,
+        "started_epoch": started_epoch,
+        "until_recorded": False,
+        "stored_files": [],
+    }
     files, notes = discover(run)
     holds_current = scope["current"] in {transcript.session_id for transcript in files.transcripts}
     if holds_current and args.until is None:
@@ -439,6 +469,7 @@ def not_held_ids(verdicts):
 
 class GroupPage(NamedTuple):
     """One page of a group: its item's entry, its 0-based page_index and its body."""
+
     entry: dict
     page_index: int
     body: str
@@ -499,9 +530,11 @@ def group_read_text(run, run_id, group):
     done = reader_moments.done_groups(reader_moments.load_moments(run_id))
     if group in done:
         return f"group {group} is done: every page was printed and quoted\n"
-    lines = [f"every page of group {group} was read; no moments list is saved",
-             f"save it: {SCRIPT} moments {run_id} {group} --done  (the lines of any moment not saved yet on stdin)",
-             f"pages of the group, to read again with `show {run_id} <item> <page>`:"]
+    lines = [
+        f"every page of group {group} was read; no moments list is saved",
+        f"save it: {SCRIPT} moments {run_id} {group} --done  (the lines of any moment not saved yet on stdin)",
+        f"pages of the group, to read again with `show {run_id} <item> <page>`:",
+    ]
     for item, first_page, last_page in run["groups"][group]:
         lines.append(f"  {item} pages {first_page}-{last_page}")
     return "\n".join(lines) + "\n"
@@ -534,8 +567,10 @@ def cmd_next(args):
             return print_next_page(args.run, entry, rendering, index, footer, quoted_page, first_page)
         problem = transcript_pages.check_quote(body, quote)
         if problem:
-            raise StopError(f"NEEDS A QUOTE for page {index + 1} of {label}: {problem}; run `next` without --quote "
-                            "for the page again")
+            raise StopError(
+                f"NEEDS A QUOTE for page {index + 1} of {label}: {problem}; run `next` without --quote "
+                "for the page again"
+            )
         read_run_store.record_quote(args.run, entry["item"], index + 1, quote, body)
         quoted_page = f"page {index + 1} of {label}"
         quote = None
@@ -617,8 +652,10 @@ def require_group_read(run_id, run, group, pages):
     if target is None:
         return
     label = run_rendering.entry_label(target.entry)
-    raise StopError(f"group {group} has an unread page: page {target.page_index + 1} of {label}; "
-                    f"run `next {run_id} {group}` before --done")
+    raise StopError(
+        f"group {group} has an unread page: page {target.page_index + 1} of {label}; "
+        f"run `next {run_id} {group}` before --done"
+    )
 
 
 def reader_moment(run, group, bodies, number, moment):
@@ -655,15 +692,17 @@ def reader_group_moments(run_id, run, group, moments, done):
 def run_moment(run, saved_rows, number, moment):
     """The moment of group `run` with its file as a label, when its (file, row, quote) is that of a reader's moment."""
     if moment["page"] is not None:
-        raise StopError(f"moment {number}: page is {moment['page']}; group {reader_moments.RUN_GROUP} takes "
-                        "a null page")
+        raise StopError(
+            f"moment {number}: page is {moment['page']}; group {reader_moments.RUN_GROUP} takes a null page"
+        )
     entry = find_item(run, moment["file"])
     label = moment["file"]
     if entry is not None:
         label = run_rendering.entry_label(entry)
     if not reader_moments.matches_reader_moment(saved_rows, label, moment["row"], moment["quote"]):
-        raise StopError(f"moment {number}: no moment of a reader's group has file {label}, row {moment['row']} and "
-                        "this quote")
+        raise StopError(
+            f"moment {number}: no moment of a reader's group has file {label}, row {moment['row']} and this quote"
+        )
     return {**moment, "file": label}
 
 
@@ -777,6 +816,7 @@ def look_up_readers(run):
 
 class CheckTally(NamedTuple):
     """What `check` found over the run's items."""
+
     problems: list
     read_pages: int
     total_pages: int
@@ -786,6 +826,7 @@ class CheckTally(NamedTuple):
 
 class ItemJudgment(NamedTuple):
     """What `check` found in one item, judged while its rendering was alive. `problems` is a list of lines."""
+
     problems: list
     read_pages: int
     total_pages: int
@@ -835,8 +876,9 @@ def missing_moment_lists(run, moment_rows):
 def check_text(run, tally, transcripts, notes, moment_lines):
     """The text `check` prints: INCOMPLETE with the problems, or the done line."""
     read_transcripts = sum(1 for entry in transcripts if entry["item"] not in tally.unread_transcripts)
-    count = (f"read {read_transcripts} of {len(transcripts)} transcripts, "
-             f"{tally.read_pages} of {tally.total_pages} pages")
+    count = (
+        f"read {read_transcripts} of {len(transcripts)} transcripts, {tally.read_pages} of {tally.total_pages} pages"
+    )
     bench = f"bench children not read: {run['bench']['count']}, {run['bench']['bytes']} bytes"
     note_lines = [f"note: {note}" for note in notes]
     look_up_line = reader_compaction.not_looked_up_line(tally.not_looked_up)
@@ -908,8 +950,10 @@ def cmd_steering(args):
 
 def new_line(entry, run_id):
     """The check line of an item that the run's list did not hold."""
-    return (f"{run_rendering.entry_label(entry)} ({entry['agent_type']}): new since the run's list; "
-            f"`list --run {run_id}` adds it")
+    return (
+        f"{run_rendering.entry_label(entry)} ({entry['agent_type']}): new since the run's list; "
+        f"`list --run {run_id}` adds it"
+    )
 
 
 def unread_line(entry, unread, groups):
@@ -925,31 +969,31 @@ def unread_line(entry, unread, groups):
     return f"{run_rendering.entry_label(entry)} ({entry['agent_type']}): unread {'; '.join(parts)}"
 
 
-
 # ---- command line -----------------------------------------------------------------------------------------------
 
 import hillclimb_cli
 
-VERBS = {"list": cmd_list, "next": cmd_next, "show": cmd_show, "quote": cmd_quote, "moments": cmd_moments,
-         "check": cmd_check, "steering": cmd_steering}
+VERBS = {
+    "list": cmd_list,
+    "next": cmd_next,
+    "show": cmd_show,
+    "quote": cmd_quote,
+    "moments": cmd_moments,
+    "check": cmd_check,
+    "steering": cmd_steering,
+}
 
-
-import types
-
-
-def _cli_context():
-    return types.SimpleNamespace(
-        SCRIPT=SCRIPT, __doc__=__doc__, HELP_NOTE=HELP_NOTE,
-        UsageError=UsageError, StopError=StopError, STOPPED=STOPPED,
-    )
+_CLI_CONTEXT = types.SimpleNamespace(
+    SCRIPT=SCRIPT, __doc__=__doc__, HELP_NOTE=HELP_NOTE, UsageError=UsageError, StopError=StopError, STOPPED=STOPPED
+)
 
 
 def build_reads_parser():
-    return hillclimb_cli.make_reads_parser(_cli_context())
+    return hillclimb_cli.make_reads_parser(_CLI_CONTEXT)
 
 
 def main(argv=None):
-    return hillclimb_cli.run_cli(_cli_context(), VERBS, argv)
+    return hillclimb_cli.run_cli(_CLI_CONTEXT, VERBS, argv)
 
 
 if __name__ == "__main__":

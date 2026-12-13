@@ -1,4 +1,5 @@
 """Test how herdr-dev starts Claude in a worktree."""
+
 import os
 import pathlib
 import re
@@ -21,20 +22,24 @@ class HerdrDevTest(unittest.TestCase):
         self.bin_dir = self.root / "bin"
         self.bin_dir.mkdir()
         self.herdr_calls = self.root / "herdr-calls"
-        write_stub(self.bin_dir / "herdr-api", f"""printf '%s\\n' "$*" >> {self.herdr_calls}
+        write_stub(
+            self.bin_dir / "herdr-api",
+            f"""printf '%s\\n' "$*" >> {self.herdr_calls}
 case "$1 $2" in
     "workspace get") echo '{{"result":{{"workspace":{{"active_tab_id":"w1:t1"}}}}}}' ;;
     "pane list") echo '{{"result":{{"panes":[{{"tab_id":"w1:t1","pane_id":"w1:p1"}}]}}}}' ;;
     "pane split") echo '{{"result":{{"pane":{{"pane_id":"w1:p2"}}}}}}' ;;
     "tab create") echo '{{"result":{{"tab":{{"tab_id":"w1:t2"}},"root_pane":{{"pane_id":"w1:p3"}}}}}}' ;;
-esac""")
+esac""",
+        )
 
     def run_herdr_dev(self, *args, directory=None):
         env = {key: value for key, value in os.environ.items() if key != "TUIOS_SOCKET"}
         env["HOME"] = str(self.root)
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
-        return subprocess.run([str(HERDR_DEV), str(directory or self.root), "w1", *args], env=env,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [str(HERDR_DEV), str(directory or self.root), "w1", *args], env=env, capture_output=True, text=True
+        )
 
     def test_the_claude_command_is_typed_after_the_shell_prompt_shows_and_the_input_line_is_cleared(self):
         finished = self.run_herdr_dev("s1", "Fix it.")
@@ -85,7 +90,6 @@ esac""")
         self.addCleanup(os.remove, prompt_file)
         typed_words = shlex.split(claude_command)
         self.assertEqual(typed_words[typed_words.index("--name") + 1], folder_name)
-
 
 
 if __name__ == "__main__":

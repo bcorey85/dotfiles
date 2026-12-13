@@ -1,5 +1,6 @@
 """signoff_lines.py: the one reader for the sign-off lines of a decision log: the lines where a ruling is recorded,
 with the entry each one belongs to."""
+
 import re
 
 import plan_format
@@ -61,8 +62,13 @@ def signoff_scope_indexes(name, lines):
     section = script_utils.heading_section_indexes(lines, plan_format.DEVIATIONS_HEADING)
     if section:
         return set(section)
-    prose_names = (plan_format.PLAN_ONLY_PLAN_NAME, plan_format.CRITERIA_FILE_NAME, plan_format.SPEC_FILE_NAME,
-                   plan_format.QUESTIONS_FILE_NAME, plan_format.RESEARCH_FILE_NAME)
+    prose_names = (
+        plan_format.PLAN_ONLY_PLAN_NAME,
+        plan_format.CRITERIA_FILE_NAME,
+        plan_format.SPEC_FILE_NAME,
+        plan_format.QUESTIONS_FILE_NAME,
+        plan_format.RESEARCH_FILE_NAME,
+    )
     prose_file = name in prose_names or name.endswith(plan_format.TICKET_FILE_NAME)
     return set() if prose_file else set(range(len(lines)))
 
@@ -166,27 +172,34 @@ SESSION_NAME = r"(?:agent-evals-[\w-]+|(?:the\s+|this\s+)?(?:orchestrating|lane)
 # A session is the ruler of a line that holds `the session, not the user`, a session name, `by` the or this (named)
 # lane or session, `session` as a listed owner (`(session, <date>)`, `(session <id>)`, `, session,`,
 # `session (lane ...)`), or a `Lane call`.
-SESSION_RULER = re.compile(re.escape(plan_format.SESSION_RULING_OWNER)
-                           + rf"|{SESSION_NAME}|\bby\s+(?:the|this)\s+(?:[\w-]+\s+)?(?:lane|session)\b"
-                           + r"|[(,]\s*session\b(?!['\u2019])|\bsession\s*\(lane\b|\blane\s+call\b", re.I)
+SESSION_RULER = re.compile(
+    re.escape(plan_format.SESSION_RULING_OWNER)
+    + rf"|{SESSION_NAME}|\bby\s+(?:the|this)\s+(?:[\w-]+\s+)?(?:lane|session)\b"
+    + r"|[(,]\s*session\b(?!['\u2019])|\bsession\s*\(lane\b|\blane\s+call\b",
+    re.I,
+)
 # A clause that records the user's sign-off: `user sign-off` or `sign-off: <name>` with no session name after it,
 # `user-signed`, `ruled by: user`, `the user ruled|approved|signed`, a ruling `relayed by` on a line that names the
 # user, `signed off by` anyone but a session, or a person's name that signed off or ruled (`PERSON_SIGNOFF`). It
 # wins over a session ruler on the same line.
 NOT_A_SESSION = rf"(?![,:]?\s*{SESSION_NAME})"
 NAMES_THE_USER = r"\buser\b(?!['\u2019])"
-USER_SIGNOFF = re.compile(rf"\buser[\s-]+sign-?\s*off\b{NOT_A_SESSION}|\bsign-?\s*off\s*:{NOT_A_SESSION}\s*\S"
-                          rf"|\buser[\s-]+signed\b|\bruled\s+by:?\s+(?:the\s+)?{NAMES_THE_USER}"
-                          rf"|\bthe\s+user\s+(?:ruled|approved|signed)\b"
-                          rf"|{NAMES_THE_USER}.*\brelayed\s+by\b|\brelayed\s+by\b.*{NAMES_THE_USER}"
-                          r"|\bsigned\s+off\s+by\s+(?!(?:the\s+|this\s+)?(?:(?:orchestrating|lane)[\s-]+)?session\b)",
-                          re.I)
+USER_SIGNOFF = re.compile(
+    rf"\buser[\s-]+sign-?\s*off\b{NOT_A_SESSION}|\bsign-?\s*off\s*:{NOT_A_SESSION}\s*\S"
+    rf"|\buser[\s-]+signed\b|\bruled\s+by:?\s+(?:the\s+)?{NAMES_THE_USER}"
+    rf"|\bthe\s+user\s+(?:ruled|approved|signed)\b"
+    rf"|{NAMES_THE_USER}.*\brelayed\s+by\b|\brelayed\s+by\b.*{NAMES_THE_USER}"
+    r"|\bsigned\s+off\s+by\s+(?!(?:the\s+|this\s+)?(?:(?:orchestrating|lane)[\s-]+)?session\b)",
+    re.I,
+)
 
 
 # A capitalized name (`Brandon Corey`) as the subject of `signed off`, `ruled` or `approved`; case-sensitive, so a
 # lowercase session word never matches, and `The`, `This`, `Lane`, `Orchestrating` or `Session` never start the name.
-PERSON_SIGNOFF = re.compile(r"\b(?!(?:The|This|Lane|Orchestrating|Session)\b)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*"
-                            r"\s+(?:signed\s+off|ruled|approved)\b")
+PERSON_SIGNOFF = re.compile(
+    r"\b(?!(?:The|This|Lane|Orchestrating|Session)\b)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*"
+    r"\s+(?:signed\s+off|ruled|approved)\b"
+)
 
 
 def is_session_ruled(line):

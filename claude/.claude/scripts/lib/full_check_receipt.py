@@ -38,6 +38,7 @@ receipt, and any other change voids it. A row with no
 notes_tree is valid only while HEAD still names the commit in its head and its tree equals the current tree's.
 A later started run with no finished row (a killed run) leaves no older receipt valid.
 """
+
 import datetime
 import hashlib
 import json
@@ -66,8 +67,9 @@ SOURCE_OVERRIDDEN = "overridden"
 SOURCE_LOCAL = "local"
 SCOPE_ACCEPTING_SOURCES = (SOURCE_OVERRIDDEN, SOURCE_LOCAL)
 SKIPPED_PROBLEM = "the caller skipped the full check"
-UNREADABLE_COMMAND_PROBLEM = ("the latest full check run's command text cannot be read as bash, so what it ran is "
-                              "unknown")
+UNREADABLE_COMMAND_PROBLEM = (
+    "the latest full check run's command text cannot be read as bash, so what it ran is unknown"
+)
 # The finished row's `skipped_by` for a run the suites-on-GitHub setting turned off, and the reader's text for it.
 SKIPPED_BY_SETTING = "setting"
 SETTING_SKIPPED_PROBLEM = "the suites-on-GitHub setting skipped the full check"
@@ -138,20 +140,45 @@ def write_started_row(repo, configured, command, left_out=(), source=None, *, co
     """Write the started row, before the check process starts. Returns the run id. `source` says where `configured`
     came from: `local`, `repo` or `discovered`; None when there is none."""
     run_id = uuid.uuid4().hex
-    append(repo, {"kind": STARTED, "run_id": run_id, "configured": configured, "command": command, "source": source,
-                  "left_out": [{"command": entry["command"], "until": entry["until"]} for entry in left_out],
-                  "head": current_head(repo), "comparison_tree": comparison_tree})
+    append(
+        repo,
+        {
+            "kind": STARTED,
+            "run_id": run_id,
+            "configured": configured,
+            "command": command,
+            "source": source,
+            "left_out": [{"command": entry["command"], "until": entry["until"]} for entry in left_out],
+            "head": current_head(repo),
+            "comparison_tree": comparison_tree,
+        },
+    )
     return run_id
 
 
 def write_step_row(repo, run_id, index, step, runs_tests, scope):
     """Write the row of one && step of the command about to run. `scope` is the step's lib/check_scope.py scope."""
-    append(repo, {"kind": STEP, "run_id": run_id, "index": index, "step": step, "runs_tests": runs_tests,
-                  "scope": scope})
+    append(
+        repo, {"kind": STEP, "run_id": run_id, "index": index, "step": step, "runs_tests": runs_tests, "scope": scope}
+    )
 
 
-def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied, tree, log, skipped=False,
-                       skipped_by="", ci_gate=False, failure_signature=None, base_failure=None):
+def write_finished_row(
+    repo,
+    run_id,
+    result,
+    exit_code,
+    timed_out,
+    ci,
+    satisfied,
+    tree,
+    log,
+    skipped=False,
+    skipped_by="",
+    ci_gate=False,
+    failure_signature=None,
+    base_failure=None,
+):
     """Write the finished row. `tree` is the fingerprint of the work tree after the check and its rewrites; `head` is
     the commit HEAD names when the row is written, which the fingerprint does not cover; `skipped` marks a run the
     caller or the setting turned off and `skipped_by` is `setting` for the latter; `notes_tree` is the same tree
@@ -159,9 +186,20 @@ def write_finished_row(repo, run_id, result, exit_code, timed_out, ci, satisfied
     log_file = str(pathlib.Path(log).resolve()) if log else ""
     base = notes_base(repo)
     notes_tree = notes_free_tree(repo, base, log_file) if tree else None
-    row = {"kind": FINISHED, "run_id": run_id, "result": result, "exit": exit_code,
-           "timed_out": timed_out, "ci": ci, "satisfied": satisfied, "tree": tree,
-           "head": current_head(repo), "log": log_file, "notes_base": base, "notes_tree": notes_tree}
+    row = {
+        "kind": FINISHED,
+        "run_id": run_id,
+        "result": result,
+        "exit": exit_code,
+        "timed_out": timed_out,
+        "ci": ci,
+        "satisfied": satisfied,
+        "tree": tree,
+        "head": current_head(repo),
+        "log": log_file,
+        "notes_base": base,
+        "notes_tree": notes_tree,
+    }
     if skipped:
         row["skipped"] = True
     if skipped_by:
@@ -262,8 +300,7 @@ def signed_failure(started, finished):
     command = started.get("command")
     if not isinstance(command, str) or not check_output.UNITTEST_COMMAND.fullmatch(command):
         return None
-    if (command != started.get("configured") or started.get("left_out")
-            or started.get("source") == SOURCE_OVERRIDDEN):
+    if command != started.get("configured") or started.get("left_out") or started.get("source") == SOURCE_OVERRIDDEN:
         return None
     if not finished.get("tree") or started.get("comparison_tree") != finished["tree"]:
         return None
@@ -309,8 +346,7 @@ def confirmed_base_failure(repo, base):
     match = matching_base_run(repo, base, started["command"], signature)
     if match != finished["base_failure"] or finished["head"] != current_head(repo):
         return False
-    return (finished["tree"] == current_tree(repo, finished.get("log"))
-            and started["run_id"] == latest_run_id(repo))
+    return finished["tree"] == current_tree(repo, finished.get("log")) and started["run_id"] == latest_run_id(repo)
 
 
 def latest_run(repo):
@@ -322,7 +358,7 @@ def latest_run(repo):
         return None, []
 
     started = rows[starts[-1]]
-    return started, [row for row in rows[starts[-1] + 1:] if row.get("run_id") == started.get("run_id")]
+    return started, [row for row in rows[starts[-1] + 1 :] if row.get("run_id") == started.get("run_id")]
 
 
 def latest_run_id(repo):
@@ -371,10 +407,16 @@ def start_targeted_evidence(repo, base, plan, phase):
     path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
     run_id = uuid.uuid4().hex
     if path:
-        script_utils.append_jsonl(path, {
-            "run_id": run_id, "base": base, "phase": phase, "plan": targeted_plan_path(repo, plan),
-            "at": datetime.datetime.now(datetime.timezone.utc).timestamp(),
-        })
+        script_utils.append_jsonl(
+            path,
+            {
+                "run_id": run_id,
+                "base": base,
+                "phase": phase,
+                "plan": targeted_plan_path(repo, plan),
+                "at": datetime.datetime.now(datetime.timezone.utc).timestamp(),
+            },
+        )
     return run_id
 
 
@@ -397,20 +439,33 @@ def write_targeted_evidence(repo, run_id, log, tree, base, plan, phase, tested):
     path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
     if path and tree:
         note_tree = notes_free_tree(repo, base, log)
-        script_utils.append_jsonl(path, {
-            "run_id": run_id, "tree": tree, "log": log, "tested": tested,
-            "head": current_head(repo),
-            "base": base, "plan": targeted_plan_path(repo, plan), "phase": phase,
-            "plan_digest": plan_digest(targeted_plan_path(repo, plan)),
-            "notes_tree": note_tree, "at": datetime.datetime.now(datetime.timezone.utc).timestamp(),
-        })
+        script_utils.append_jsonl(
+            path,
+            {
+                "run_id": run_id,
+                "tree": tree,
+                "log": log,
+                "tested": tested,
+                "head": current_head(repo),
+                "base": base,
+                "plan": targeted_plan_path(repo, plan),
+                "phase": phase,
+                "plan_digest": plan_digest(targeted_plan_path(repo, plan)),
+                "notes_tree": note_tree,
+                "at": datetime.datetime.now(datetime.timezone.utc).timestamp(),
+            },
+        )
 
 
 def targeted_tested_tree(repo, run_id_before):
     row = latest_targeted_evidence(repo)
-    return bool(row.get("tested") and row.get("tree") and row["run_id"] != run_id_before
-                and row.get("head") == current_head(repo)
-                and row["tree"] == current_tree(repo, row["log"]))
+    return bool(
+        row.get("tested")
+        and row.get("tree")
+        and row["run_id"] != run_id_before
+        and row.get("head") == current_head(repo)
+        and row["tree"] == current_tree(repo, row["log"])
+    )
 
 
 def targeted_check_covers_tree(repo, base):
@@ -440,8 +495,13 @@ def review_test_evidence(repo, before, scoped):
 def current_phase_evidence(repo, plan, phase, base, started=0):
     """Find the latest check evidence only if it covers the current phase tree."""
     row = latest_phase_attempt(repo, plan, phase, base, started)
-    if (row and row.get("plan_digest") and row["plan_digest"] == plan_digest(plan)
-            and row.get("notes_tree") and row["notes_tree"] == notes_free_tree(repo, base, row["log"])):
+    if (
+        row
+        and row.get("plan_digest")
+        and row["plan_digest"] == plan_digest(plan)
+        and row.get("notes_tree")
+        and row["notes_tree"] == notes_free_tree(repo, base, row["log"])
+    ):
         return row
     return None
 
@@ -462,15 +522,25 @@ def phase_review_completed(repo, plan, phase, base, started):
     return bool(row and path and script_utils.read_json_object(path).get("run_id") == row["run_id"])
 
 
-
 def latest_phase_attempt(repo, plan, phase, base, started):
-    return next((row for row in reversed(targeted_evidence_rows(repo))
-                 if row.get("plan") == str(plan) and row.get("phase") == phase and row.get("base") == base
-                 and isinstance(row.get("at"), (int, float)) and row["at"] >= started), None)
+    return next(
+        (
+            row
+            for row in reversed(targeted_evidence_rows(repo))
+            if row.get("plan") == str(plan)
+            and row.get("phase") == phase
+            and row.get("base") == base
+            and isinstance(row.get("at"), (int, float))
+            and row["at"] >= started
+        ),
+        None,
+    )
 
 
 def phase_check_attempted(repo, plan, phase, base, started):
     return latest_phase_attempt(repo, plan, phase, base, started) is not None
+
+
 def command_is_readable(started):
     """False when the started row names a command text that cannot be read as bash: its exit and summary then say
     nothing about what ran. A row with no command text is left to the other checks."""
@@ -502,8 +572,10 @@ def latest_receipt(repo, accepts_skipped=False):
     # A targeted test step is refused unless the started row's source is in SCOPE_ACCEPTING_SOURCES. A step whose
     # scope cannot be read (a make call with a NAME=value argument) or that was scored none (cargo test, go test ./...,
     # unittest discover) is let through.
-    scoped = next((row for row in rows if row.get("kind") == STEP and row.get("runs_tests")
-                   and row.get("scope") == "targeted"), None)
+    scoped = next(
+        (row for row in rows if row.get("kind") == STEP and row.get("runs_tests") and row.get("scope") == "targeted"),
+        None,
+    )
     if scoped is not None and started.get("source") not in SCOPE_ACCEPTING_SOURCES:
         return f"the latest full check run was scoped: `{scoped.get('step')}`", finished
 

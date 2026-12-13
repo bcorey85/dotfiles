@@ -13,6 +13,7 @@ form. When the call's words and image match the statement text in zero places or
 is rebuilt from the words and drops the statement's redirections: `docker run img echo docker run img > o` loses its
 `> o`.
 """
+
 import os
 import re
 from typing import NamedTuple
@@ -36,12 +37,14 @@ class RunSpan(NamedTuple):
     """Word positions of one run statement in its raw words, its assignments first, so wrappers such as `sudo` or
     `env` are included: `run_end` is the index after `run`; `image_end` is the index of the image (the words between
     `run_end` and `image_end` are the run's options)."""
+
     run_end: int
     image_end: int
 
 
 class NameWord(NamedTuple):
     """One `--name` option among the option words: where it starts, how many words it takes, and its value."""
+
     start: int
     width: int
     value: str
@@ -55,7 +58,7 @@ def find_container_run(statement):
         if command_index is None:
             continue
         # command_word_index proved the word names the program, so a path such as /usr/bin/docker reads as `name`.
-        run = launched_command.container_run([name, *statement.words[command_index + 1:]])
+        run = launched_command.container_run([name, *statement.words[command_index + 1 :]])
         if run is not None:
             return command_index, run
     return None
@@ -68,7 +71,7 @@ def name_words(options):
     while index < len(options):
         word = options[index]
         if word.startswith(NAME_OPTION + "="):
-            found.append(NameWord(index, 1, word[len(NAME_OPTION) + 1:]))
+            found.append(NameWord(index, 1, word[len(NAME_OPTION) + 1 :]))
             index += 1
         elif word == NAME_OPTION and index + 1 < len(options):
             found.append(NameWord(index, 2, options[index + 1]))
@@ -119,7 +122,7 @@ def fixed_form(text, raw_words, options, span, directory):
     words, the form is built from those words joined by single blanks, and the statement's redirections are left out.
     The same holds when the call's words and image match the text in more than one place
     (`docker run img $(docker run img)`). `options` are the unquoted words between `run` and the image."""
-    option_raw_words = raw_words[span.run_end:span.image_end]
+    option_raw_words = raw_words[span.run_end : span.image_end]
     dropped = dropped_option_indexes(options)
     inserted = []
     if REMOVE_OPTION not in options and REMOVE_TRUE not in options:
@@ -128,7 +131,7 @@ def fixed_form(text, raw_words, options, span, directory):
     inserted.append(f"{branch_ticket(directory)}-{PURPOSE_PLACEHOLDER}")
     kept_indexes = [index for index in range(len(option_raw_words)) if index not in dropped]
     # One group per word up to the image, so a dropped word is cut by its own position in the text.
-    pattern = r"\s+".join("(" + re.escape(word) + ")" for word in raw_words[:span.image_end])
+    pattern = r"\s+".join("(" + re.escape(word) + ")" for word in raw_words[: span.image_end])
     # The image word after the options tells an outer run from the run nested in its `$( )`.
     if span.image_end < len(raw_words):
         pattern += r"(?=\s+" + re.escape(raw_words[span.image_end]) + r"(?=[\s;&|()<>`]|$))"
@@ -139,10 +142,10 @@ def fixed_form(text, raw_words, options, span, directory):
     matched = matches[0] if len(matches) == 1 else None
     if matched is None:
         kept = [option_raw_words[index] for index in kept_indexes]
-        return " ".join(raw_words[:span.run_end] + inserted + kept + raw_words[span.image_end:])
-    head = text[matched.start():matched.end(span.run_end)]
+        return " ".join(raw_words[: span.run_end] + inserted + kept + raw_words[span.image_end :])
+    head = text[matched.start() : matched.end(span.run_end)]
     kept = [matched.group(span.run_end + 1 + index) for index in kept_indexes]
-    tail = text[matched.end():]
+    tail = text[matched.end() :]
     return head + " " + " ".join(inserted + kept) + tail
 
 
@@ -152,7 +155,10 @@ def unnamed_docker_runs(command, directory):
     the shell reader cannot read gives no form, and is reported on stderr only when it names `docker` or `podman`."""
     parsed = bash_ast.read_command(command)
     placed_calls = launched_command.placed_statements(
-        parsed, os.path.abspath(directory), peel_containers=False, warn_commands=launched_command.CONTAINER_PROGRAMS,
+        parsed,
+        os.path.abspath(directory),
+        peel_containers=False,
+        warn_commands=launched_command.CONTAINER_PROGRAMS,
     )
     forms = []
     for placed in placed_calls:
@@ -169,6 +175,6 @@ def unnamed_docker_runs(command, directory):
         raw_words = [assignment.raw for assignment in statement.assignments] + list(statement.raw_words)
         shift = len(statement.assignments)
         span = RunSpan(run_end + shift, image_end + shift)
-        text = parsed.text[statement.span.start:statement.span.end]
+        text = parsed.text[statement.span.start : statement.span.end]
         forms.append(fixed_form(text, raw_words, options, span, placed.directory))
     return forms

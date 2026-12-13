@@ -5,6 +5,7 @@ the fork never called /close-branch, or when a counted criteria box is open.
 The hook payloads are SYNTHETIC: no SubagentStop event has been captured. The transcripts copy the shapes of three
 real resumes: the fork's own transcript has no Skill call, and the tick is a coder's Edit that turns a plan's
 `- [ ]` close-pass status line into `- [x]`, in a transcript whose meta file names the fork in `parentAgentId`."""
+
 import json
 import os
 import pathlib
@@ -79,8 +80,11 @@ class ForkClosePassTests(unittest.TestCase):
         self.plan.parent.mkdir(parents=True)
         self.stop_gate = STOP_GATE
         self.handback_gate = HANDBACK_GATE
-        self.env = {**{name: value for name, value in os.environ.items() if name != "CLAUDE_SKIP_HOOKS"},
-                    "HOME": str(self.home), "CLAUDE_TOOLKIT_TELEMETRY": "0"}
+        self.env = {
+            **{name: value for name, value in os.environ.items() if name != "CLAUDE_SKIP_HOOKS"},
+            "HOME": str(self.home),
+            "CLAUDE_TOOLKIT_TELEMETRY": "0",
+        }
 
     def write_plan(self, status="x", boxes=TICKED_BOXES, title=CLOSE_PASS_TITLE):
         self.plan.write_text(PLAN_TEMPLATE.format(status=status, boxes=boxes, title=title))
@@ -101,18 +105,34 @@ class ForkClosePassTests(unittest.TestCase):
         return self.subagents / f"agent-{FORK_ID}.jsonl"
 
     def hook(self, **overrides):
-        event = {"agent_type": "code-fork", "agent_id": FORK_ID, "agent_transcript_path": str(self.fork_transcript),
-                 "session_id": "s1", "cwd": str(self.root)}
+        event = {
+            "agent_type": "code-fork",
+            "agent_id": FORK_ID,
+            "agent_transcript_path": str(self.fork_transcript),
+            "session_id": "s1",
+            "cwd": str(self.root),
+        }
         event.update(overrides)
         return event
 
     def run_gate(self, script, args, event):
-        return subprocess.run([sys.executable, "-B", str(script), *args], input=json.dumps(event), env=self.env,
-                              cwd=self.root, capture_output=True, text=True, check=False)
+        return subprocess.run(
+            [sys.executable, "-B", str(script), *args],
+            input=json.dumps(event),
+            env=self.env,
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
     def at_stop(self, **overrides):
-        event = {"hook_event_name": "SubagentStop", "stop_hook_active": False, "last_assistant_message": "Done.",
-                 **self.hook(**overrides)}
+        event = {
+            "hook_event_name": "SubagentStop",
+            "stop_hook_active": False,
+            "last_assistant_message": "Done.",
+            **self.hook(**overrides),
+        }
         done = self.run_gate(self.stop_gate, [], event)
         self.assertEqual(0, done.returncode, done.stderr)
         if not done.stdout:
@@ -122,8 +142,12 @@ class ForkClosePassTests(unittest.TestCase):
         return decision["reason"], done.stderr
 
     def at_handback(self, **overrides):
-        event = {"hook_event_name": "PreToolUse", "tool_name": "SubagentHandback",
-                 "tool_input": {"message": "done"}, **self.hook(**overrides)}
+        event = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "SubagentHandback",
+            "tool_input": {"message": "done"},
+            **self.hook(**overrides),
+        }
         done = self.run_gate(self.handback_gate, ["hook"], event)
         self.assertEqual(0, done.returncode, done.stderr)
         if not done.stdout:
@@ -155,18 +179,22 @@ class ForkClosePassTests(unittest.TestCase):
         self.write_plan()
         self.write_coder(tick_edit(self.plan))
         stop_by_bash = ft.bash_record(f"cat > {ft.STOP_FILE_PATH} <<'EOF'\nstopped\nEOF")
-        endings = {"stop.md by Write": [ft.stop_write_record()], "stop.md by Bash": [stop_by_bash],
-                   "no stop.md": []}
+        endings = {"stop.md by Write": [ft.stop_write_record()], "stop.md by Bash": [stop_by_bash], "no stop.md": []}
         for label, calls in endings.items():
             with self.subTest(label):
                 self.write_fork(*calls)
-                self.assert_both_block(str(self.plan), "Phase 2", "/close-branch to its end with the Skill tool",
-                                       "dispatch a coder to set `- [ ] Phase 2` back")
+                self.assert_both_block(
+                    str(self.plan),
+                    "Phase 2",
+                    "/close-branch to its end with the Skill tool",
+                    "dispatch a coder to set `- [ ] Phase 2` back",
+                )
 
     def test_a_close_pass_the_fork_ticked_itself_with_no_close_branch_call_is_sent_back(self):
         self.write_plan()
-        tick = ft.tool_record("Bash", {"command": f"python3 ~/.claude/scripts/code/plan_edit.py tick {self.plan} 2"},
-                              cwd=str(self.root))
+        tick = ft.tool_record(
+            "Bash", {"command": f"python3 ~/.claude/scripts/code/plan_edit.py tick {self.plan} 2"}, cwd=str(self.root)
+        )
         self.write_fork(tick, ft.result_record("toolu_1", "ticked Phase 2"))
         self.assert_both_block(str(self.plan), "Phase 2", "/close-branch to its end with the Skill tool")
 
@@ -210,8 +238,10 @@ class ForkClosePassTests(unittest.TestCase):
 
     def test_an_edit_that_is_not_an_open_to_ticked_swap_of_one_phase_is_no_tick(self):
         self.write_plan()
-        edits = {"phase was ticked already": ("- [x] Phase 2: Close pass", "- [x] Phase 2: Close pass (risk: low)"),
-                 "another phase opened, this one ticked": ("- [ ] Phase 1: Build", "- [x] Phase 2: Close pass")}
+        edits = {
+            "phase was ticked already": ("- [x] Phase 2: Close pass", "- [x] Phase 2: Close pass (risk: low)"),
+            "another phase opened, this one ticked": ("- [ ] Phase 1: Build", "- [x] Phase 2: Close pass"),
+        }
         for label, (old_text, new_text) in edits.items():
             with self.subTest(label):
                 self.write_coder(edit_record(self.plan, old_text, new_text))
@@ -259,13 +289,19 @@ class ForkClosePassTests(unittest.TestCase):
         self.write_plan(boxes=OPEN_BOXES)
         self.write_coder(tick_edit(self.plan))
         self.write_fork(close_branch_record())
-        open_box_line = next(number for number, line in enumerate(self.plan.read_text().splitlines(), 1)
-                             if line == "- [ ] `lint` passes")
+        open_box_line = next(
+            number for number, line in enumerate(self.plan.read_text().splitlines(), 1) if line == "- [ ] `lint` passes"
+        )
 
-        self.assert_both_block(f"{self.plan}:{open_box_line} `lint` passes", "writes that evidence under the box",
-                               "allowed in the coder call that answers", "sets `- [ ] Phase 2` back",
-                               "ticks a box only when its command or record passed on this tree",
-                               "With no such evidence for a box", "Never tick a box in order to pass")
+        self.assert_both_block(
+            f"{self.plan}:{open_box_line} `lint` passes",
+            "writes that evidence under the box",
+            "allowed in the coder call that answers",
+            "sets `- [ ] Phase 2` back",
+            "ticks a box only when its command or record passed on this tree",
+            "With no such evidence for a box",
+            "Never tick a box in order to pass",
+        )
         for run in (self.at_stop, self.at_handback):
             reason, _stderr = run()
             self.assertNotIn("N/A", reason)
@@ -276,6 +312,7 @@ class ForkClosePassTests(unittest.TestCase):
     def test_open_boxes_are_read_through_the_shared_reader(self):
         sys.path.insert(0, str(toolkit_paths.LIB_DIR))
         import close_pass_boxes
+
         self.write_plan(boxes=OPEN_BOXES)
         plan_lines = self.plan.read_text().splitlines()
         entry = close_pass_boxes.close_pass_phases(plan_lines)[0]
@@ -293,6 +330,7 @@ class ForkClosePassTests(unittest.TestCase):
         import fork_close_pass
         import fork_review
         import loop_transcript
+
         fork_review.HOOK_FORK_READS.clear()
         self.addCleanup(fork_review.HOOK_FORK_READS.clear)
         self.write_plan()
@@ -300,8 +338,10 @@ class ForkClosePassTests(unittest.TestCase):
         self.write_fork()
         hook = self.hook()
 
-        with (mock.patch.object(fork_review, "read_fork_review", wraps=fork_review.read_fork_review) as reader,
-              mock.patch.object(loop_transcript, "own_tool_calls", wraps=loop_transcript.own_tool_calls) as calls):
+        with (
+            mock.patch.object(fork_review, "read_fork_review", wraps=fork_review.read_fork_review) as reader,
+            mock.patch.object(loop_transcript, "own_tool_calls", wraps=loop_transcript.own_tool_calls) as calls,
+        ):
             fork_review.missing_review_reason(hook)
             reason = fork_close_pass.close_pass_reason(hook)
 
@@ -335,8 +375,7 @@ class ForkClosePassTests(unittest.TestCase):
     @unittest.skipIf(os.geteuid() == 0, "root reads a file with no permissions")
     def test_a_file_with_no_permissions_passes_with_a_line_naming_the_check_and_the_file(self):
         coder_transcript = self.subagents / f"agent-{CODER_ID}.jsonl"
-        unreadable = {"fork transcript": self.fork_transcript, "coder transcript": coder_transcript,
-                      "plan": self.plan}
+        unreadable = {"fork transcript": self.fork_transcript, "coder transcript": coder_transcript, "plan": self.plan}
         for label, unreadable_file in unreadable.items():
             with self.subTest(label):
                 self.write_plan()
@@ -358,11 +397,13 @@ class ForkClosePassTests(unittest.TestCase):
             (self.subagents / f"agent-{CODER_ID}.jsonl").unlink()
             meta_file.write_text('{"agentType": "coder", "paren')
 
-        breakers = {"torn": lambda: meta_file.write_text('{"agentType": "coder", "paren'),
-                    "torn, no transcript": tear_meta_and_drop_transcript,
-                    "missing": meta_file.unlink,
-                    "unreadable": lambda: meta_file.chmod(0),
-                    "not an object": lambda: meta_file.write_text("[1]")}
+        breakers = {
+            "torn": lambda: meta_file.write_text('{"agentType": "coder", "paren'),
+            "torn, no transcript": tear_meta_and_drop_transcript,
+            "missing": meta_file.unlink,
+            "unreadable": lambda: meta_file.chmod(0),
+            "not an object": lambda: meta_file.write_text("[1]"),
+        }
         for label, break_meta in breakers.items():
             with self.subTest(label):
                 if meta_file.exists():
@@ -425,8 +466,9 @@ class ForkClosePassTests(unittest.TestCase):
         self.write_plan()
         self.write_coder(tick_edit(self.plan))
         self.write_fork()
-        coder_event = self.hook(agent_type="coder", agent_id=CODER_ID,
-                                agent_transcript_path=str(self.subagents / f"agent-{CODER_ID}.jsonl"))
+        coder_event = self.hook(
+            agent_type="coder", agent_id=CODER_ID, agent_transcript_path=str(self.subagents / f"agent-{CODER_ID}.jsonl")
+        )
         with self.subTest("coder"):
             self.assertIsNone(self.at_handback(**coder_event)[0])
             self.assertIsNone(self.at_stop(**coder_event)[0])

@@ -12,6 +12,7 @@ resume, inspect status, or report the revert rate over a window. land_lane's pos
 (watch_merged_head) dispatches the test workflow on the merged base commit. A confirmed failure
 opens a tested PR reverting that exact commit and reopens the source issue after the rollback lands.
 """
+
 import argparse
 import json
 import pathlib
@@ -71,8 +72,9 @@ def revert_last_merge(main_path, remote, base):
             target_commit = target_row["commit"]
             main = given_main or target_row.get("main")
             if not main:
-                raise land_lane.LandError(f"the history row of {target_commit[:12]} names no main checkout; "
-                                          "rerun with --main <checkout>")
+                raise land_lane.LandError(
+                    f"the history row of {target_commit[:12]} names no main checkout; rerun with --main <checkout>"
+                )
             land_lane.stop_unless_main_has_base(main, base)
             dirty = {name: code for name, code in land_lane.dirty_files(main).items() if code != "??"}
             if dirty:
@@ -207,18 +209,37 @@ def _await_merged_run(main, repo, workflow, commit, filters, timeouts, clock):
                 continue
             return "red", ""
         if waited >= timeouts.run:
-            return ("inconclusive", f"master CI watch inconclusive (no completed {workflow} run on {commit[:7]} "
-                    f"within {int(timeouts.run)}s)")
+            return (
+                "inconclusive",
+                f"master CI watch inconclusive (no completed {workflow} run on {commit[:7]} "
+                f"within {int(timeouts.run)}s)",
+            )
         clock.sleep(github_run.POLL_SECONDS)
 
 
 def claim_rollback(lane, branch, commit, pr_url):
     """Use a separate hotfix claim so the failed PR keeps its original issue association."""
-    url = collapse_queue.run_gh_queue(lane, [
-        "new", f"Revert {commit[:12]} after base CI failed twice", "--kind", "chore", "--direction", "convergent",
-        "--origin", "session", "--area", "core", "--source", pr_url, "--idea-basis", f"CI failed twice on {commit}",
-        "--hotfix", "ships unseen: the landed commit failed base CI",
-    ])
+    url = collapse_queue.run_gh_queue(
+        lane,
+        [
+            "new",
+            f"Revert {commit[:12]} after base CI failed twice",
+            "--kind",
+            "chore",
+            "--direction",
+            "convergent",
+            "--origin",
+            "session",
+            "--area",
+            "core",
+            "--source",
+            pr_url,
+            "--idea-basis",
+            f"CI failed twice on {commit}",
+            "--hotfix",
+            "ships unseen: the landed commit failed base CI",
+        ],
+    )
     number = url.rsplit("/", 1)[-1]
     if not number.isdecimal():
         raise land_lane.LandError(f"cannot identify rollback issue: {url}")
@@ -245,8 +266,14 @@ def land_rollback(main, remote, base, commit, pr_url):
             number = claim_rollback(lane, branch, commit, pr_url)
             revert_commit(lane, commit)
             claim = f"{collapse_queue.queue_repo()}#{number}"
-            landed = land_lane.land_once(lane, main, remote, base, required_claim=claim,
-                                         on_pr_publish=lambda sha: merge_gate_state.record_revert(commit, sha))
+            landed = land_lane.land_once(
+                lane,
+                main,
+                remote,
+                base,
+                required_claim=claim,
+                on_pr_publish=lambda sha: merge_gate_state.record_revert(commit, sha),
+            )
             head = land_lane.land_git_text(lane, "rev-parse", "HEAD")
         finally:
             land_lane.land_git(main, "worktree", "remove", "--force", str(lane))
@@ -284,8 +311,14 @@ def watch_merged_head(main, remote, base, commit, pr_url=""):
     merge_gate_state.pause_gate(f"{workflow} red on {base} {commit[:12]}; rollback pending")
     try:
         number, landed = land_rollback(main, remote, base, commit, pr_url)
-    except (land_lane.LandError, land_lane.PushRejectedError, lane_pr.LanePRError, github_run.GithubRunError,
-            collapse_queue.QueueError, OSError) as error:
+    except (
+        land_lane.LandError,
+        land_lane.PushRejectedError,
+        lane_pr.LanePRError,
+        github_run.GithubRunError,
+        collapse_queue.QueueError,
+        OSError,
+    ) as error:
         return f"{workflow} red on {base} {commit[:12]}; gate paused; rollback blocked: {error}", "revert-failed"
     merge_gate_state.pause_gate(f"reverted {commit[:12]} via {landed.pr}")
     try:

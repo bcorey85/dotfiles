@@ -7,6 +7,7 @@ Categories claim in alphabetical order; each keeps the shortest packet that fits
 A capture is kept as the producer wrote it, apart from one scrub: a home directory path becomes HOME_PLACEHOLDER.
 A packet that names a credential word, or holds a token-like string or an email address, is dropped. The script writes
 only under the fixtures folder and prints each file it wrote."""
+
 import pathlib
 import sys
 
@@ -34,8 +35,11 @@ def tree_messages(tree):
 
             for block in content:
                 tool_input = block.get("input") if isinstance(block, dict) else None
-                if isinstance(tool_input, dict) and block.get("name") == "SubagentHandback" \
-                        and isinstance(tool_input.get("message"), str):
+                if (
+                    isinstance(tool_input, dict)
+                    and block.get("name") == "SubagentHandback"
+                    and isinstance(tool_input.get("message"), str)
+                ):
                     yield tool_input["message"]
 
 

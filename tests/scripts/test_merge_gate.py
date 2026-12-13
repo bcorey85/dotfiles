@@ -1,4 +1,5 @@
 """Landing, CI and trust-chain tests for the merge gate."""
+
 import contextlib
 import importlib
 import io
@@ -38,12 +39,13 @@ class MergeGateTest(MergeGateFixture):
         self.ready_lane()
         finished = self.run_gate_ok()
         head = self.lane_head()
-        for name in ("excluded", "verify-branch", "change-file", "kind-fields", "rule-meter",
-                     "rule-anchors"):
+        for name in ("excluded", "verify-branch", "change-file", "kind-fields", "rule-meter", "rule-anchors"):
             self.assertIn(f"merge_gate: check {name}: pass", finished.stdout)
-        self.assertIn(f"merge_gate: no merge, script-tests.yml green on {head[:7]}; "
-                      f"script-tests.yml green on master {head[:7]}; pushed {head[:7]} to origin/master",
-                      finished.stdout)
+        self.assertIn(
+            f"merge_gate: no merge, script-tests.yml green on {head[:7]}; "
+            f"script-tests.yml green on master {head[:7]}; pushed {head[:7]} to origin/master",
+            finished.stdout,
+        )
         self.assertEqual(self.origin_master(), head)
         self.assertTrue((self.main / "tests/scripts/new.txt").exists())
         self.assertFalse(self.marker.exists())
@@ -91,13 +93,21 @@ class MergeGateTest(MergeGateFixture):
         """A merge commit of the lane HEAD and origin/master whose tree adds an unreviewed file."""
         index_file = self.tmp / "evil-index"
         environment = {**os.environ, "GIT_INDEX_FILE": str(index_file)}
-        blob = subprocess.run(["git", "-C", str(self.lane), "hash-object", "-w", "--stdin"], input="evil\n",
-                              capture_output=True, text=True, check=True).stdout.strip()
-        for step in (["read-tree", "HEAD"], ["update-index", "--add", "--cacheinfo",
-                                              f"100644,{blob},tests/scripts/evil.txt"]):
+        blob = subprocess.run(
+            ["git", "-C", str(self.lane), "hash-object", "-w", "--stdin"],
+            input="evil\n",
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        for step in (
+            ["read-tree", "HEAD"],
+            ["update-index", "--add", "--cacheinfo", f"100644,{blob},tests/scripts/evil.txt"],
+        ):
             subprocess.run(["git", "-C", str(self.lane), *step], env=environment, check=True)
-        tree = subprocess.run(["git", "-C", str(self.lane), "write-tree"], env=environment, capture_output=True,
-                              text=True, check=True).stdout.strip()
+        tree = subprocess.run(
+            ["git", "-C", str(self.lane), "write-tree"], env=environment, capture_output=True, text=True, check=True
+        ).stdout.strip()
         return git(self.lane, "commit-tree", tree, "-p", "HEAD", "-p", "origin/master", "-m", "evil merge")
 
     def assert_ref_named_like_the_base_never_reaches_the_base(self, reference):
@@ -184,8 +194,11 @@ class MergeGateTest(MergeGateFixture):
     def test_a_green_run_for_the_merged_sha_lands_after_master_moved_during_the_wait(self):
         self.ready_lane()
         mover = self.mover("tests/scripts/elsewhere.txt", "e")
-        self.gh.set_state(list=[listing(run_entry(1, GREEN)), listing(run_entry(2, GREEN))], hooks={"1": mover},
-                          after_dispatch=[listing(run_entry(3, GREEN, event="workflow_dispatch"))])
+        self.gh.set_state(
+            list=[listing(run_entry(1, GREEN)), listing(run_entry(2, GREEN))],
+            hooks={"1": mover},
+            after_dispatch=[listing(run_entry(3, GREEN, event="workflow_dispatch"))],
+        )
         self.run_gate_ok()
         queries = [call for call in self.gh.calls() if call.startswith("run list ")]
         commits = [call.split("--commit ")[1].split()[0] for call in queries]
@@ -218,8 +231,9 @@ class MergeGateTest(MergeGateFixture):
         self.assertIn("moved during all 3 attempts", finished.stdout)
         self.assertEqual(git(self.remote, "log", "-1", "--format=%s", "master"), "mover")
         self.assertNotEqual(self.origin_master(), self.lane_head())
-        ancestry = subprocess.run(["git", "-C", str(self.lane), "merge-base", "--is-ancestor", self.lane_head(),
-                                   self.origin_master()])
+        ancestry = subprocess.run(
+            ["git", "-C", str(self.lane), "merge-base", "--is-ancestor", self.lane_head(), self.origin_master()]
+        )
         self.assertNotEqual(ancestry.returncode, 0, "the lane HEAD must not be reachable from origin/master")
 
     def test_a_failing_pull_of_main_after_the_push_exits_four_with_no_rerun_line(self):
@@ -286,10 +300,14 @@ class MergeGateTest(MergeGateFixture):
             "cancelled": ({"list": [listing(run_entry(2, CANCELLED))]}, "ended cancelled"),
             "pending": ({"list": [listing(run_entry(2, PENDING))]}, "still in_progress after"),
             "missing after dispatch": ({"list": [listing()], "after_dispatch": [listing()]}, "appeared for"),
-            "green on another sha": ({"list": [listing(run_entry(2, GREEN, sha=other))],
-                                      "after_dispatch": [listing()]}, "appeared for"),
-            "green pull_request only": ({"list": [listing(run_entry(2, GREEN, event="pull_request"))],
-                                         "after_dispatch": [listing()]}, "appeared for"),
+            "green on another sha": (
+                {"list": [listing(run_entry(2, GREEN, sha=other))], "after_dispatch": [listing()]},
+                "appeared for",
+            ),
+            "green pull_request only": (
+                {"list": [listing(run_entry(2, GREEN, event="pull_request"))], "after_dispatch": [listing()]},
+                "appeared for",
+            ),
             "newer failed run": ({"list": [listing(run_entry(2, GREEN), run_entry(3, FAILED))]}, "runs/3"),
             "gh failing": ({"list": [{"runs": [], "exit": 1, "stderr": "HTTP 500"}]}, "HTTP 500"),
             "unreadable output": ({"list": [{"raw": "<html>"}]}, "not the expected JSON"),
@@ -310,19 +328,40 @@ class MergeGateTest(MergeGateFixture):
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 3, before)
         self.assertIn("user: ", finished.stdout)
-        self.assertIn("has no script-tests run and the gate cannot start one; start it by hand on the lane "
-                      "branch, then rerun", finished.stdout)
+        self.assertIn(
+            "has no script-tests run and the gate cannot start one; start it by hand on the lane branch, then rerun",
+            finished.stdout,
+        )
         self.assertNotIn("the land_lane.py line lands it", finished.stdout)
 
     def test_a_green_suite_receipt_does_not_land_without_a_run(self):
         self.ready_lane()
         before = self.origin_master()
-        tree = subprocess.run([sys.executable, str(TOOLS_DIR / "suite_receipt.py"), "tree", str(self.lane)],
-                              capture_output=True, text=True, check=True).stdout.strip()
+        tree = subprocess.run(
+            [sys.executable, str(TOOLS_DIR / "suite_receipt.py"), "tree", str(self.lane)],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
         summary = self.tmp / "summary.json"
         summary.write_text(json.dumps({"tests": 5, "failed_files": []}))
-        subprocess.run([sys.executable, str(TOOLS_DIR / "suite_receipt.py"), "record", str(self.lane), "--tree",
-                        tree, "--exit", "0", "--scope", "full", "--summary", str(summary)], check=True)
+        subprocess.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "suite_receipt.py"),
+                "record",
+                str(self.lane),
+                "--tree",
+                tree,
+                "--exit",
+                "0",
+                "--scope",
+                "full",
+                "--summary",
+                str(summary),
+            ],
+            check=True,
+        )
         self.gh.set_state(list=[listing()], after_dispatch=[listing()])
         finished = self.run_gate()
         self.assert_nothing_landed(finished, 1, before)
@@ -395,8 +434,9 @@ class MergeGateTest(MergeGateFixture):
         head = self.lane_head()
         held = git(self.lane, "rev-parse", "origin/master")
         matched = review_credit.CREDIT_MATCHED
-        passing = gate.check_verify_branch(review_credit.CreditCheck(matched, {"merge_base": held}, None), head, lane,
-                                           "origin/master", head)
+        passing = gate.check_verify_branch(
+            review_credit.CreditCheck(matched, {"merge_base": held}, None), head, lane, "origin/master", head
+        )
         self.assertEqual(passing.details, [])
         for label, base in (("none", None), ("empty", "")):
             with self.subTest(label=label):
@@ -415,22 +455,27 @@ class MergeGateTest(MergeGateFixture):
         git(self.lane, "fetch", "-q", "origin")
         git(self.lane, "merge", "-q", "--no-edit", "origin/master")
         merged = self.lane_head()
-        self.assertFalse(gate.commits_after_credit(lane, "origin/master", credited, merged),
-                         "a merge-only difference is not a commit of the lane's own")
+        self.assertFalse(
+            gate.commits_after_credit(lane, "origin/master", credited, merged),
+            "a merge-only difference is not a commit of the lane's own",
+        )
         write(self.lane, "tests/scripts/late.txt", "late\n")
         git(self.lane, "add", "tests/scripts/late.txt")
         git(self.lane, "commit", "-qm", "late")
         late = self.lane_head()
         self.assertTrue(gate.commits_after_credit(lane, "origin/master", credited, late))
-        self.assertTrue(gate.commits_after_credit(lane, "origin/master", late, credited),
-                        "a credited head that is not an ancestor of the head counts")
+        self.assertTrue(
+            gate.commits_after_credit(lane, "origin/master", late, credited),
+            "a credited head that is not an ancestor of the head counts",
+        )
 
     def test_a_commit_a_merge_hook_makes_in_the_lane_fails_verify_branch(self):
         self.ready_lane()
         subprocess.run(self.mover("tests/scripts/elsewhere.txt", "e"), shell=True, check=True)
         hook = self.main / ".git" / "hooks" / "post-merge"
-        hook.write_text("#!/bin/sh\nprintf late > tests/scripts/late.txt && git add tests/scripts/late.txt && "
-                        "git commit -qm late\n")
+        hook.write_text(
+            "#!/bin/sh\nprintf late > tests/scripts/late.txt && git add tests/scripts/late.txt && git commit -qm late\n"
+        )
         hook.chmod(0o755)
         before = self.origin_master()
         finished = self.run_gate()
@@ -451,7 +496,7 @@ class MergeGateTest(MergeGateFixture):
         for line in log_file.read_text().splitlines():
             for word in json.loads(line):
                 if word.startswith(scripts_folder) and not word.startswith(scripts_folder + "lib/"):
-                    launched.add(word[len(main_folder):])
+                    launched.add(word[len(main_folder) :])
         self.assertIn(f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh", launched)
         protected = merge_gate_paths.protected_paths(REPO_ROOT, "HEAD")
         missing = sorted(name for name in launched if name not in protected)
@@ -565,21 +610,34 @@ class TrustChainTest(unittest.TestCase):
     """The helpers the gate launches or imports are checked for local changes before a run."""
 
     def trusted_files(self):
-        code = ("import json, pathlib, sys\n"
-                "sys.path[:0] = sys.argv[1:4]\n"
-                "import merge_gate\n"
-                "main = pathlib.Path(sys.argv[4])\n"
-                "trusted = merge_gate.trusted_files(main)\n"
-                "print(json.dumps(trusted))\n")
-        argv = [sys.executable, "-I", "-c", code, str(SCRIPTS_SOURCE / "lib"), str(SCRIPTS_SOURCE / "review"),
-                str(SCRIPTS_SOURCE / "tools"), str(SCRIPTS_SOURCE.parents[2])]
+        code = (
+            "import json, pathlib, sys\n"
+            "sys.path[:0] = sys.argv[1:4]\n"
+            "import merge_gate\n"
+            "main = pathlib.Path(sys.argv[4])\n"
+            "trusted = merge_gate.trusted_files(main)\n"
+            "print(json.dumps(trusted))\n"
+        )
+        argv = [
+            sys.executable,
+            "-I",
+            "-c",
+            code,
+            str(SCRIPTS_SOURCE / "lib"),
+            str(SCRIPTS_SOURCE / "review"),
+            str(SCRIPTS_SOURCE / "tools"),
+            str(SCRIPTS_SOURCE.parents[2]),
+        ]
         finished = subprocess.run(argv, capture_output=True, text=True, check=True)
         return json.loads(finished.stdout)
 
     def test_the_helpers_the_gate_launches_or_imports_are_trusted(self):
         trusted = self.trusted_files()
-        expected = [f"{SCRIPTS_RELATIVE}/tools/repo-name",
-                    f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh", ".githooks/change-file-check"]
+        expected = [
+            f"{SCRIPTS_RELATIVE}/tools/repo-name",
+            f"{SCRIPTS_RELATIVE}/tools/rule-anchors.sh",
+            ".githooks/change-file-check",
+        ]
         for name in expected:
             self.assertIn(name, trusted)
 

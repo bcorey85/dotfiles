@@ -17,6 +17,7 @@ the hooks key when empty. An absent entry prints "absent" and writes nothing.
 One line names what changed. Exit 0 on success or no-op, 1 on a refused file or a settings shape it cannot edit,
 2 on a usage error.
 """
+
 import argparse
 import json
 import pathlib
@@ -61,8 +62,11 @@ def load_settings(settings_file):
     except json.JSONDecodeError as error:
         fail(settings_file, f"not valid JSON: {error}")
     if settings_text(data) != raw_text:
-        fail(settings_file, 'refused: the file is not in the form json.dumps(indent=2, ensure_ascii=False) + "\\n" '
-                            "gives, so an edit would change bytes beyond the entry; file left unchanged")
+        fail(
+            settings_file,
+            'refused: the file is not in the form json.dumps(indent=2, ensure_ascii=False) + "\\n" '
+            "gives, so an edit would change bytes beyond the entry; file left unchanged",
+        )
     return data
 
 
@@ -119,8 +123,9 @@ def new_entry(arguments):
 
 def is_target_entry(entry, arguments):
     """An entry is identified by its command and its `if` value."""
-    return (isinstance(entry, dict) and entry.get("command") == arguments.command
-            and entry.get("if") == arguments.condition)
+    return (
+        isinstance(entry, dict) and entry.get("command") == arguments.command and entry.get("if") == arguments.condition
+    )
 
 
 def add_hook_entry(settings_file, data, arguments):

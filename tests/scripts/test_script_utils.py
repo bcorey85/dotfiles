@@ -14,8 +14,9 @@ import unittest
 import unittest.mock
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = pathlib.Path(os.environ.get("SCRIPT_UTILS_SCRIPT")
-                      or REPO_ROOT / "claude" / ".claude" / "scripts" / "lib" / "script_utils.py")
+SCRIPT = pathlib.Path(
+    os.environ.get("SCRIPT_UTILS_SCRIPT") or REPO_ROOT / "claude" / ".claude" / "scripts" / "lib" / "script_utils.py"
+)
 sys.path.insert(0, str(SCRIPT.parent.parent / "telemetry"))
 sys.path.insert(0, str(SCRIPT.parent))
 module_spec = importlib.util.spec_from_file_location("script_utils", SCRIPT)
@@ -28,10 +29,12 @@ finding_paths = importlib.import_module("finding_paths")
 class AgentEvalsDirTest(unittest.TestCase):
     def test_reads_the_variable_and_falls_back_to_the_home_checkout_when_unset_or_empty(self):
         home_checkout = pathlib.Path("~/agent-evals").expanduser()
-        cases = [({"AGENT_EVALS_DIR": "/tmp/evals"}, pathlib.Path("/tmp/evals")),
-                 ({"AGENT_EVALS_DIR": "~/my-evals"}, pathlib.Path("~/my-evals").expanduser()),
-                 ({"AGENT_EVALS_DIR": ""}, home_checkout),
-                 ({}, home_checkout)]
+        cases = [
+            ({"AGENT_EVALS_DIR": "/tmp/evals"}, pathlib.Path("/tmp/evals")),
+            ({"AGENT_EVALS_DIR": "~/my-evals"}, pathlib.Path("~/my-evals").expanduser()),
+            ({"AGENT_EVALS_DIR": ""}, home_checkout),
+            ({}, home_checkout),
+        ]
         for environment, expected in cases:
             with self.subTest(environment=environment):
                 with unittest.mock.patch.dict(os.environ, environment):
@@ -347,8 +350,11 @@ class StateFilePathTest(unittest.TestCase):
 
 class DetailsWithOutcomeTest(unittest.TestCase):
     def test_only_the_entries_with_the_outcome_are_kept_in_map_order(self):
-        outcomes = {"b": {"outcome": "x", "detail": "one"}, "a": {"outcome": "y", "detail": "two"},
-                    "c": {"outcome": "x", "detail": "three"}}
+        outcomes = {
+            "b": {"outcome": "x", "detail": "one"},
+            "a": {"outcome": "y", "detail": "two"},
+            "c": {"outcome": "x", "detail": "three"},
+        }
 
         self.assertEqual(["b", "c"], list(script_utils.details_with_outcome(outcomes, "x")))
         self.assertEqual({"b": "one", "c": "three"}, script_utils.details_with_outcome(outcomes, "x"))
@@ -543,8 +549,8 @@ class RunProcessTest(unittest.TestCase):
 
     def test_a_list_command_returns_its_exit_code_and_both_streams(self):
         code, stdout, stderr = script_utils.run_process(
-            [sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"],
-            self.folder)
+            [sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"], self.folder
+        )
         self.assertEqual((3, "out\n", "err\n"), (code, stdout, stderr))
 
     def test_a_string_command_runs_in_the_shell_in_the_given_folder(self):
@@ -618,8 +624,10 @@ class RemoteDefaultBranchTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
 
     def test_origin_head_set_to_trunk_gives_origin_trunk(self):
-        subprocess.run(["git", "-C", str(self.repo), "symbolic-ref", "refs/remotes/origin/HEAD",
-                        "refs/remotes/origin/trunk"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.repo), "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk"],
+            check=True,
+        )
 
         self.assertEqual("origin/trunk", script_utils.remote_default_branch(self.repo, RuntimeError))
 
@@ -634,10 +642,16 @@ class RemoteDefaultBranchTest(unittest.TestCase):
             script_utils.remote_default_branch(missing, KeyError)
 
     def test_origin_head_holding_a_detached_ref_gives_none(self):
-        head = subprocess.run(["git", "-C", str(self.repo), "hash-object", "-w", "--stdin"], input="x",
-                              capture_output=True, text=True, check=True).stdout.strip()
-        subprocess.run(["git", "-C", str(self.repo), "update-ref", "--no-deref", "refs/remotes/origin/HEAD", head],
-                       check=True)
+        head = subprocess.run(
+            ["git", "-C", str(self.repo), "hash-object", "-w", "--stdin"],
+            input="x",
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        subprocess.run(
+            ["git", "-C", str(self.repo), "update-ref", "--no-deref", "refs/remotes/origin/HEAD", head], check=True
+        )
 
         self.assertIsNone(script_utils.remote_default_branch(self.repo, RuntimeError))
 
@@ -653,8 +667,11 @@ class DiffPathsTest(unittest.TestCase):
         self.git("commit", "-q", "-m", "base")
 
     def git(self, *args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(self.repo), *args],
-                       check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(self.repo), *args],
+            check=True,
+            capture_output=True,
+        )
 
     def test_only_the_staged_path_comes_back(self):
         (self.repo / "staged.txt").write_text("s\n")
@@ -807,8 +824,12 @@ class TextAndFileHelpersTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         path = pathlib.Path(directory.name) / "rows.jsonl"
-        threads = [threading.Thread(target=lambda n=n: [script_utils.append_jsonl(path, {"n": n, "pad": "x" * 500})
-                                                          for _ in range(20)]) for n in range(8)]
+        threads = [
+            threading.Thread(
+                target=lambda n=n: [script_utils.append_jsonl(path, {"n": n, "pad": "x" * 500}) for _ in range(20)]
+            )
+            for n in range(8)
+        ]
         for thread in threads:
             thread.start()
         for thread in threads:
@@ -1002,8 +1023,7 @@ class InsideGitWorkTreeTest(unittest.TestCase):
         (elsewhere / "b.py").write_text("x\n")
 
         with unittest.mock.patch.dict(os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}):
-            refused = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=str(repo),
-                                     capture_output=True)
+            refused = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=str(repo), capture_output=True)
             self.assertNotEqual(0, refused.returncode)
             self.assertTrue(script_utils.inside_git_work_tree(str(repo / "a.py")))
             self.assertFalse(script_utils.inside_git_work_tree(str(elsewhere / "b.py")))
@@ -1082,12 +1102,30 @@ class LeadingEnvAssignmentsTest(unittest.TestCase):
         self.assertEqual([], script_utils.leading_env_assignments([]))
 
     def test_an_assignment_whose_value_the_shell_would_run_or_expand_is_not_a_setting(self):
-        lines = ['n=$(ledger count) && test "$n" = 3', "S=...; cargo test", "PATH=/x/bin:$PATH cargo test",
-                 "T=$(find . -name x) cargo test", "Q=`date` cargo test", "A=1&&cargo test", "B=x|cargo test",
-                 "C=<in cargo test", 'D="a $HOME" cargo test', "E='a;b' cargo test", "F=1 && cargo test",
-                 "G=1 ; cargo test", "H=1 | cat", "I=1 # note", "J=1 > out.txt", "K=1 (cargo test)", "L=1 {cargo test}",
-                 "M=1 ! cargo test", 'N="x\\" cmd"', 'O="a\\b" cargo test', "X=~/a cargo test",
-                 "X=a:~/b cargo test"]
+        lines = [
+            'n=$(ledger count) && test "$n" = 3',
+            "S=...; cargo test",
+            "PATH=/x/bin:$PATH cargo test",
+            "T=$(find . -name x) cargo test",
+            "Q=`date` cargo test",
+            "A=1&&cargo test",
+            "B=x|cargo test",
+            "C=<in cargo test",
+            'D="a $HOME" cargo test',
+            "E='a;b' cargo test",
+            "F=1 && cargo test",
+            "G=1 ; cargo test",
+            "H=1 | cat",
+            "I=1 # note",
+            "J=1 > out.txt",
+            "K=1 (cargo test)",
+            "L=1 {cargo test}",
+            "M=1 ! cargo test",
+            'N="x\\" cmd"',
+            'O="a\\b" cargo test',
+            "X=~/a cargo test",
+            "X=a:~/b cargo test",
+        ]
 
         self.assertEqual([], script_utils.leading_env_assignments(lines))
 
@@ -1097,8 +1135,10 @@ class LeadingEnvAssignmentsTest(unittest.TestCase):
     def test_a_quoted_literal_value_and_a_path_value_are_settings(self):
         lines = ['LEDGER_ORACLE="on" cargo test', "ROOT='/x/y z' cargo test", "HOOK=/home/u/dotfiles/a.sh bash t.sh"]
 
-        self.assertEqual(['LEDGER_ORACLE="on"', "ROOT='/x/y z'", "HOOK=/home/u/dotfiles/a.sh"],
-                         script_utils.leading_env_assignments(lines))
+        self.assertEqual(
+            ['LEDGER_ORACLE="on"', "ROOT='/x/y z'", "HOOK=/home/u/dotfiles/a.sh"],
+            script_utils.leading_env_assignments(lines),
+        )
 
     def test_a_span_of_only_assignments_is_prose_not_a_setting(self):
         self.assertEqual(
@@ -1115,18 +1155,22 @@ class FirstCommandWordTest(unittest.TestCase):
         self.assertEqual("cargo", script_utils.first_command_word("A=1 B='x y' cargo test"))
         self.assertEqual("npm", script_utils.first_command_word("  npm test "))
         self.assertEqual("cargo", script_utils.first_command_word("CARGO_BUILD_JOBS=4 cargo test --lib a::b"))
-        self.assertEqual(["CARGO_BUILD_JOBS=4"], script_utils.leading_env_assignments(
-            ["CARGO_BUILD_JOBS=4 cargo test --test side_streams"]))
+        self.assertEqual(
+            ["CARGO_BUILD_JOBS=4"],
+            script_utils.leading_env_assignments(["CARGO_BUILD_JOBS=4 cargo test --test side_streams"]),
+        )
 
     def test_a_command_of_only_blanks_has_no_first_word(self):
         self.assertEqual("", script_utils.first_command_word("   "))
 
     def test_the_command_after_an_assignment_that_runs_or_expands_something_is_the_command(self):
-        commands = {"T=$(find . -name x) cargo test": "cargo",
-                    "LEDGER_REAL_DOTFILES=$HOME/dotfiles cargo test --test x": "cargo",
-                    "PATH=/x/bin:$PATH cargo test": "cargo",
-                    'DATABASE_URL="$TEST_DB" pytest -q': "pytest",
-                    "A=1 B=$(x) C='y z' make all": "make"}
+        commands = {
+            "T=$(find . -name x) cargo test": "cargo",
+            "LEDGER_REAL_DOTFILES=$HOME/dotfiles cargo test --test x": "cargo",
+            "PATH=/x/bin:$PATH cargo test": "cargo",
+            'DATABASE_URL="$TEST_DB" pytest -q': "pytest",
+            "A=1 B=$(x) C='y z' make all": "make",
+        }
         for command, word in commands.items():
             with self.subTest(command=command):
                 self.assertEqual(word, script_utils.first_command_word(command))
@@ -1245,8 +1289,11 @@ class PreloadedSkillsPromptTest(unittest.TestCase):
 
         prompt = script_utils.preloaded_skills_prompt("coder", home)
 
-        self.assertEqual(f"Base directory for this skill: {home}/skills/coder-core\n\n# Core\nRule one.\n\n"
-                         f"Base directory for this skill: {home}/skills/extra\n\n# Extra", prompt)
+        self.assertEqual(
+            f"Base directory for this skill: {home}/skills/coder-core\n\n# Core\nRule one.\n\n"
+            f"Base directory for this skill: {home}/skills/extra\n\n# Extra",
+            prompt,
+        )
 
     def test_an_inline_skills_value_raises(self):
         with self.assertRaises(ValueError):
@@ -1299,9 +1346,14 @@ class EndsOnApiErrorTest(unittest.TestCase):
         fixture = pathlib.Path(__file__).resolve().parent / "fixtures" / "subagent_api_error_last_record.json"
         error = json.dumps(json.loads(fixture.read_text(encoding="utf-8")))
         work = json.dumps({"type": "assistant"})
-        cases = {"error last": ([work, error, ""], True), "error then blank lines": ([error, "", ""], True),
-                 "work after error": ([error, work], False),
-                 "no error": ([work], False), "empty": ([], False), "torn last line": ([error, "{"], False)}
+        cases = {
+            "error last": ([work, error, ""], True),
+            "error then blank lines": ([error, "", ""], True),
+            "work after error": ([error, work], False),
+            "no error": ([work], False),
+            "empty": ([], False),
+            "torn last line": ([error, "{"], False),
+        }
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for name, (lines, expected) in cases.items():
@@ -1388,8 +1440,14 @@ class SharedHelpersTest(unittest.TestCase):
             self.assertEqual((number, 3), (raised.exception.number, raised.exception.item_count))
 
 
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+}
 
 
 class ReadJsonObjectTest(unittest.TestCase):
@@ -1433,8 +1491,9 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         self.repo = pathlib.Path(folder.name).resolve()
         (self.repo / "a.md").write_text("one\n\n")
         for argv in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-q", "-m", "init"]):
-            subprocess.run(["git", *argv], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True,
-                           capture_output=True)
+            subprocess.run(
+                ["git", *argv], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True, capture_output=True
+            )
 
     def test_a_kept_blob_restores_the_file_byte_for_byte_after_an_edit(self):
         (self.repo / "a.md").write_text("phase edit\n\n")
@@ -1482,35 +1541,41 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
         self.assertIsNotNone(script_utils.index_entry(self.repo, "ab.txt"))
 
     def test_a_failed_index_listing_raises_in_place_of_reading_as_not_in_the_index(self):
-        with unittest.mock.patch.object(script_core, "git_output", return_value=None), \
-                self.assertRaises(RuntimeError):
+        with unittest.mock.patch.object(script_core, "git_output", return_value=None), self.assertRaises(RuntimeError):
             script_utils.index_entry(self.repo, "a.md")
 
     def test_head_commit_or_unborn_raises_when_git_cannot_name_head_in_a_repo_with_a_commit(self):
         real_git_output = script_utils.git_output
         for failing_command in ("symbolic-ref", "for-each-ref"):
+
             def lookup_fails(repo, *args, failing_command=failing_command, **kwargs):
                 if failing_command in args:
                     return None
                 return real_git_output(repo, *args, **kwargs)
 
-            with self.subTest(failing_command=failing_command), \
-                    unittest.mock.patch.object(script_core, "head_commit", return_value=None), \
-                    unittest.mock.patch.object(script_core, "git_output", side_effect=lookup_fails), \
-                    self.assertRaises(RuntimeError):
+            with (
+                self.subTest(failing_command=failing_command),
+                unittest.mock.patch.object(script_core, "head_commit", return_value=None),
+                unittest.mock.patch.object(script_core, "git_output", side_effect=lookup_fails),
+                self.assertRaises(RuntimeError),
+            ):
                 script_utils.head_commit_or_unborn(self.repo)
 
     def test_head_commit_or_unborn_raises_when_head_fails_but_the_branch_names_a_commit(self):
-        with unittest.mock.patch.object(script_core, "head_commit", return_value=None), \
-                self.assertRaises(RuntimeError):
+        with unittest.mock.patch.object(script_core, "head_commit", return_value=None), self.assertRaises(RuntimeError):
             script_utils.head_commit_or_unborn(self.repo)
 
     def test_head_commit_or_unborn_names_the_commit_or_none_for_a_repo_with_no_commit(self):
         self.assertEqual(script_utils.head_commit_or_unborn(self.repo), script_utils.head_commit(self.repo))
         unborn = tempfile.TemporaryDirectory()
         self.addCleanup(unborn.cleanup)
-        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=unborn.name, env={**os.environ, **GIT_ENV},
-                       check=True, capture_output=True)
+        subprocess.run(
+            ["git", "init", "-q", "-b", "main"],
+            cwd=unborn.name,
+            env={**os.environ, **GIT_ENV},
+            check=True,
+            capture_output=True,
+        )
 
         self.assertIsNone(script_utils.head_commit_or_unborn(pathlib.Path(unborn.name)))
 
@@ -1539,8 +1604,9 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
     def test_the_blob_at_a_commit_matches_the_index_and_is_none_for_a_missing_file(self):
         head = script_utils.head_commit(self.repo)
 
-        self.assertEqual(script_utils.blob_at_commit(self.repo, head, "a.md"), script_utils.index_entry(
-            self.repo, "a.md").blob)
+        self.assertEqual(
+            script_utils.blob_at_commit(self.repo, head, "a.md"), script_utils.index_entry(self.repo, "a.md").blob
+        )
         self.assertIsNone(script_utils.blob_at_commit(self.repo, head, "missing.md"))
 
     def test_a_crlf_file_comes_back_with_its_crlf_line_endings_under_autocrlf(self):
@@ -1583,8 +1649,13 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
     def test_matches_head_in_a_repo_with_no_commit_is_a_diff_for_a_present_file_and_none_for_an_absent_one(self):
         fresh = self.repo / "fresh"
         fresh.mkdir()
-        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=fresh, env={**os.environ, **GIT_ENV}, check=True,
-                       capture_output=True)
+        subprocess.run(
+            ["git", "init", "-q", "-b", "main"],
+            cwd=fresh,
+            env={**os.environ, **GIT_ENV},
+            check=True,
+            capture_output=True,
+        )
         (fresh / "new.md").write_text("x\n")
 
         self.assertFalse(script_utils.matches_head(fresh, "new.md"))
@@ -1615,8 +1686,9 @@ class WorkTreeBlobRestoreTest(unittest.TestCase):
 
     def test_an_index_git_cannot_read_names_every_path_and_writes_none(self):
         entries_before = script_utils.index_entries(self.repo, ["a.md", "new.md"])
-        unreadable = unittest.mock.patch.object(script_core, "index_entries",
-                                                side_effect=script_utils.GitCallError("no index"))
+        unreadable = unittest.mock.patch.object(
+            script_core, "index_entries", side_effect=script_utils.GitCallError("no index")
+        )
 
         with unreadable, unittest.mock.patch.object(script_core, "restore_index_entry") as restore:
             failed = script_utils.restore_index_entries(self.repo, entries_before)
@@ -1671,16 +1743,20 @@ class CommitsSinceTest(unittest.TestCase):
         self.assertEqual([line.split(" ", 1)[1] for line in listing], ["only"])
 
     def test_an_unborn_repo_with_no_commit_before_gives_an_empty_list(self):
-        with unittest.mock.patch.object(script_core, "head_commit_or_unborn", return_value=None), \
-                unittest.mock.patch.object(script_core, "git_output") as git_output:
+        with (
+            unittest.mock.patch.object(script_core, "head_commit_or_unborn", return_value=None),
+            unittest.mock.patch.object(script_core, "git_output") as git_output,
+        ):
             self.assertEqual(script_utils.commits_since(self.repo, None), [])
 
         git_output.assert_not_called()
 
     def test_a_head_that_git_cannot_read_gives_none(self):
         error = script_utils.GitCallError("head unreadable")
-        with unittest.mock.patch.object(script_core, "head_commit_or_unborn", side_effect=error), \
-                unittest.mock.patch.object(script_core, "git_output") as git_output:
+        with (
+            unittest.mock.patch.object(script_core, "head_commit_or_unborn", side_effect=error),
+            unittest.mock.patch.object(script_core, "git_output") as git_output,
+        ):
             self.assertIsNone(script_utils.commits_since(self.repo, None))
 
         git_output.assert_not_called()
@@ -1735,8 +1811,10 @@ class CommittedTextTest(unittest.TestCase):
 
     def test_a_git_failure_gives_none(self):
         self.commit_file("a.py", "x = 1\n")
-        with unittest.mock.patch.object(script_core, "git_output", return_value=None), \
-                unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True):
+        with (
+            unittest.mock.patch.object(script_core, "git_output", return_value=None),
+            unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True),
+        ):
             self.assertIsNone(script_utils.committed_text(str(self.repo / "a.py")))
 
     def test_a_failed_show_of_a_listed_file_gives_none(self):
@@ -1746,8 +1824,10 @@ class CommittedTextTest(unittest.TestCase):
         def answer(folder, *arguments, **options):
             return answers[arguments[0]]
 
-        with unittest.mock.patch.object(script_core, "git_output", side_effect=answer), \
-                unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True):
+        with (
+            unittest.mock.patch.object(script_core, "git_output", side_effect=answer),
+            unittest.mock.patch.object(script_core, "inside_git_work_tree", return_value=True),
+        ):
             self.assertIsNone(script_utils.committed_text(str(self.repo / "a.py")))
 
 

@@ -25,6 +25,7 @@ base merge folds or raises as above.
 `resolve_base(repo, base, name)` replaces a base that is no ancestor of HEAD with its merge base with HEAD, and
 returns a `BaseResolution` that says whether the base moved.
 """
+
 import os
 import subprocess
 import tempfile
@@ -43,8 +44,10 @@ class MergeConflictError(Exception):
     conflicted path named by git; `merge` is the merge commit that holds it."""
 
     def __init__(self, merge, parent, detail):
-        super().__init__(f"merge commit {merge} (its merged-in parent {parent}) does not merge cleanly into the "
-                         f"review base: {detail}")
+        super().__init__(
+            f"merge commit {merge} (its merged-in parent {parent}) does not merge cleanly into the "
+            f"review base: {detail}"
+        )
         self.merge = merge
 
 
@@ -59,6 +62,7 @@ class NoMergeBaseError(Exception):
 class BaseResolution(NamedTuple):
     """`given` is the base as the caller named it, `commit` the commit that name resolved to, and `used` the commit
     the review diffs against."""
+
     given: str
     commit: str
     used: str
@@ -71,8 +75,15 @@ class BaseResolution(NamedTuple):
 
 
 def _git(repo, *args):
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False,
-                          encoding="utf-8", errors="surrogateescape")
+    return subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+        encoding="utf-8",
+        errors="surrogateescape",
+    )
 
 
 def resolve_base(repo, base, name=None):
@@ -89,9 +100,11 @@ def resolve_base(repo, base, name=None):
 
     found = _git(repo, "merge-base", "HEAD", base)
     if found.returncode == 1:
-        raise NoMergeBaseError(f"HEAD and the review base {name} have no merge base, so no diff against it holds only "
-                               f"the branch's own change. Run `git merge-base HEAD {name}` to confirm, then pass a "
-                               "--base that shares history with HEAD (fetch it first when it is a remote ref).")
+        raise NoMergeBaseError(
+            f"HEAD and the review base {name} have no merge base, so no diff against it holds only "
+            f"the branch's own change. Run `git merge-base HEAD {name}` to confirm, then pass a "
+            "--base that shares history with HEAD (fetch it first when it is a remote ref)."
+        )
     if found.returncode != 0:
         raise MergeBaseGitError(f"git merge-base HEAD {base} failed: {found.stderr.strip()}")
     return BaseResolution(name, base, found.stdout.strip())
@@ -116,6 +129,7 @@ def merged_in_parents(repo, merge):
 
 class ConflictEntry(NamedTuple):
     """One conflicted stage of a path in `git merge-tree` output; stage 3 is the merged-in parent's."""
+
     mode: str
     object_id: str
     stage: str
@@ -124,6 +138,7 @@ class ConflictEntry(NamedTuple):
 
 class MergeTreeResult(NamedTuple):
     """`entries` are the conflicted stages and `conflict_paths` the paths of the CONFLICT messages."""
+
     tree: str
     entries: list
     conflict_paths: list
@@ -146,7 +161,7 @@ def parse_merge_tree(merge_tree_output):
     conflict_paths = []
     while position < len(fields) and fields[position]:
         count = int(fields[position])
-        paths = fields[position + 1:position + 1 + count]
+        paths = fields[position + 1 : position + 1 + count]
         kind = fields[position + 1 + count]
         position += count + 3
         if kind.startswith("CONFLICT"):
@@ -175,10 +190,18 @@ def take_parent_side(top, merge_result):
     index_info = "".join(parent_index_records(merge_result.entries, null_id))
     with tempfile.TemporaryDirectory() as folder:
         env = {**os.environ, "GIT_INDEX_FILE": os.path.join(folder, "index")}
-        script_utils.run_or_raise(["git", "read-tree", merge_result.tree], MergeBaseGitError, cwd=top, check=True,
-                                  env=env)
-        script_utils.run_or_raise(["git", "update-index", "-z", "--index-info"], MergeBaseGitError, cwd=top,
-                                  check=True, env=env, stdin=os.fsencode(index_info), as_bytes=True)
+        script_utils.run_or_raise(
+            ["git", "read-tree", merge_result.tree], MergeBaseGitError, cwd=top, check=True, env=env
+        )
+        script_utils.run_or_raise(
+            ["git", "update-index", "-z", "--index-info"],
+            MergeBaseGitError,
+            cwd=top,
+            check=True,
+            env=env,
+            stdin=os.fsencode(index_info),
+            as_bytes=True,
+        )
         written = script_utils.run_or_raise(["git", "write-tree"], MergeBaseGitError, cwd=top, check=True, env=env)
         return written.stdout.strip()
 
@@ -213,8 +236,10 @@ def fold_parent(top, merge, current, parent):
     fails otherwise."""
     merged = _git(top, "merge-tree", "--write-tree", "-z", "--allow-unrelated-histories", current, parent)
     if merged.returncode not in (0, MERGE_TREE_CONFLICT_EXIT):
-        raise MergeBaseGitError(f"git merge-tree of {current} and {parent} failed (exit {merged.returncode}): "
-                                f"{merged.stderr.strip()}. {GIT_VERSION_NEED}.")
+        raise MergeBaseGitError(
+            f"git merge-tree of {current} and {parent} failed (exit {merged.returncode}): "
+            f"{merged.stderr.strip()}. {GIT_VERSION_NEED}."
+        )
     merge_result = parse_merge_tree(merged.stdout)
     tree = merge_result.tree
     if merged.returncode == MERGE_TREE_CONFLICT_EXIT:

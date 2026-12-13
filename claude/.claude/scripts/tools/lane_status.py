@@ -46,6 +46,7 @@ Environment: LANE_STATUS_MIN_MEMORY_GB (8), LANE_STATUS_MIN_SCRATCH_GB (1), LANE
 viewer cap is read from `hunk-review-pane --viewers`, which takes it from HUNK_REVIEW_MEMORY_MAX (1G).
 Exit, default and --changes modes: 0 with nothing printed, 1 when something is printed, 2 on a bad lane file, a bad
 threshold, or a failed herdr-api, df or du call (the message is on stderr)."""
+
 import functools
 import json
 import math
@@ -150,8 +151,11 @@ def check_viewer_shape(listing):
     for row in viewers:
         if not isinstance(row, dict):
             raise ViewerReadError(f"viewer row is not an object: {row!r}")
-        if not isinstance(row.get("pane"), str) or not isinstance(row.get("root"), str) \
-                or not script_utils.is_int(row.get("pid")):
+        if (
+            not isinstance(row.get("pane"), str)
+            or not isinstance(row.get("root"), str)
+            or not script_utils.is_int(row.get("pid"))
+        ):
             raise ViewerReadError(f"viewer row needs a str pane, a str root and an int pid: {row!r}")
 
 

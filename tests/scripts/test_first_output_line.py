@@ -1,4 +1,5 @@
 """scripts/.local/lib/first_output_line.py: the first line of a command's output."""
+
 import sys
 import unittest
 

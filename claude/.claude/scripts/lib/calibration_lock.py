@@ -24,6 +24,7 @@ read_lock_view accepts both and `restore` stops on it (STOP_OLD_LAYOUT).
 A lock with no parseable ts is stale. A lock younger than MUTATION_RUN_TIMEOUT_SECONDS whose owner process still
 exists (or that names no owner) is live.
 """
+
 import calendar
 import hashlib
 import os

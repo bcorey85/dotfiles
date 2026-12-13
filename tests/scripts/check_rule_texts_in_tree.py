@@ -4,6 +4,7 @@ Usage: check_rule_texts_in_tree.py <scenarios.json> <toolkit root>. Exit 0 when 
 1 naming each that does not, 2 on input it cannot parse. Skipped: retired scenarios, a rule_source outside agents/ or
 skills/, and a toolkit_root that is a frozen copy outside the root's git repository (the meter checks those itself).
 """
+
 import json
 import subprocess
 import sys
@@ -19,8 +20,11 @@ def fail_input(message):
 
 def git_common_dir(folder):
     """The repository the folder belongs to, or None outside any repository."""
-    run = subprocess.run(["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                         capture_output=True, text=True)
+    run = subprocess.run(
+        ["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        capture_output=True,
+        text=True,
+    )
     return run.stdout.strip() if run.returncode == 0 else None
 
 

@@ -1,5 +1,6 @@
 """How to read a test runner's output: the runner's summary lines, the passed-test count, and whether a filtered run
 reported any passed test. Whether a command runs tests is check_scope's."""
+
 import re
 
 import bash_ast
@@ -9,8 +10,7 @@ from check_scope import names_test_filter, names_test_runner, runs_tests
 # `N passed` (pytest, vitest, jest, playwright, cargo), `N passing` (mocha), `N pass` (bun).
 PASSED_TESTS = re.compile(r"([1-9]\d*) pass(?:ed|ing)?\b")
 GO_PACKAGE_OK = re.compile(r"^ok[ \t]+\S+\t(?:[\d.]+s|\(cached\)).*$", re.MULTILINE)
-VITEST_COUNTS = re.compile(r"^[ \t]*Tests[ \t]+(no tests|\d+ \w+(?: \| \d+ \w+)*)(?: \(\d+\))?[ \t]*$",
-                          re.MULTILINE)
+VITEST_COUNTS = re.compile(r"^[ \t]*Tests[ \t]+(no tests|\d+ \w+(?: \| \d+ \w+)*)(?: \(\d+\))?[ \t]*$", re.MULTILINE)
 MAX_RUNNER_SUMMARIES = 5
 # The mark node --test's spec reporter prints in front of a summary line.
 INFO_MARK = "\N{INFORMATION SOURCE}"
@@ -35,8 +35,7 @@ SUMMARY_LINES = (
     re.compile(r"^FAIL\t\S+.*$", re.MULTILINE),
 )
 # unittest and Django: `Ran N tests in Xs`, then `OK` or `FAILED (...)` on a later line.
-UNITTEST_SUMMARY = re.compile(
-    r"^(Ran ([1-9]\d*) tests? in [\d.]+s)\s*\n+\s*(OK\b[^\n]*|FAILED\b[^\n]*)", re.MULTILINE)
+UNITTEST_SUMMARY = re.compile(r"^(Ran ([1-9]\d*) tests? in [\d.]+s)\s*\n+\s*(OK\b[^\n]*|FAILED\b[^\n]*)", re.MULTILINE)
 # A command substitution `$(...)` or backticks: its runner's output goes into the outer command, not into its report.
 SUBSTITUTION = re.compile(r"\$\([^)]*\)|`[^`]*`")
 GO_NO_TESTS = "[no tests to run]"

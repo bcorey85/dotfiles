@@ -1,5 +1,6 @@
 """Checks for launched_command.py: the options of a launcher and the command it runs, the wrappers peeled before a
 command, script runs and the folder each statement runs in."""
+
 import os
 import pathlib
 import sys
@@ -58,10 +59,24 @@ class LauncherOptionsTest(unittest.TestCase):
 
 class OptionTakesNextWordTest(unittest.TestCase):
     def test_each_option_shape(self):
-        cases = (("-n", True), ("-n1", False), ("-0n", True), ("-in", False), ("-i", False), ("-dn", False),
-                 ("-nE", False), ("--max-args", True), ("--max-args=1", False), ("--max-lines", False),
-                 ("-en", False), ("-ln", False), ("-e", False), ("-l", False), ("--eof", False),
-                 ("--replace", False))
+        cases = (
+            ("-n", True),
+            ("-n1", False),
+            ("-0n", True),
+            ("-in", False),
+            ("-i", False),
+            ("-dn", False),
+            ("-nE", False),
+            ("--max-args", True),
+            ("--max-args=1", False),
+            ("--max-lines", False),
+            ("-en", False),
+            ("-ln", False),
+            ("-e", False),
+            ("-l", False),
+            ("--eof", False),
+            ("--replace", False),
+        )
         for word, expected in cases:
             with self.subTest(word=word):
                 taken = option_takes_next_word(word, XARGS.value_options, XARGS.attached_value_letters)
@@ -129,8 +144,9 @@ class LaunchedCommandsTest(unittest.TestCase):
     def test_parallel_stops_at_each_argument_source_word(self):
         for source in (":::", ":::+", "::::", "::::+"):
             with self.subTest(source=source):
-                self.assertEqual(launched_commands(["parallel", "-q", "rg", source, "a"]),
-                                 [LaunchedCommand(["rg"], None)])
+                self.assertEqual(
+                    launched_commands(["parallel", "-q", "rg", source, "a"]), [LaunchedCommand(["rg"], None)]
+                )
 
     def test_find_gives_one_entry_per_exec_clause(self):
         found = launched_commands(words_of("find . -exec rg x {} ; -execdir wc {} +"))
@@ -145,9 +161,25 @@ class LaunchedCommandsTest(unittest.TestCase):
         self.assertEqual(launched_commands(["flock", "9"]), [LaunchedCommand([], None)])
 
     def test_cut_off_input_raises_nothing(self):
-        lines = ("xargs", "xargs -n", "xargs --", "flock", "flock f", "flock f -c", "flock 9", "watch", "watch -n",
-                 "watch -x", "watch -xn", "watch -x --", "parallel", "parallel -q", "parallel -q :::",
-                 "find . -exec", "")
+        lines = (
+            "xargs",
+            "xargs -n",
+            "xargs --",
+            "flock",
+            "flock f",
+            "flock f -c",
+            "flock 9",
+            "watch",
+            "watch -n",
+            "watch -x",
+            "watch -xn",
+            "watch -x --",
+            "parallel",
+            "parallel -q",
+            "parallel -q :::",
+            "find . -exec",
+            "",
+        )
         for line in lines:
             with self.subTest(line=line):
                 words = words_of(line)
@@ -157,8 +189,15 @@ class LaunchedCommandsTest(unittest.TestCase):
 class InterpreterFamilyTest(unittest.TestCase):
     def test_a_word_names_its_family_by_basename(self):
         cases = {
-            "python3": "python", "/usr/bin/python3.12": "python", "nodejs": "node", "NODE": "node",
-            "perl": "perl", "ruby": "ruby", "php": "php", "python3x": None, "bash": None,
+            "python3": "python",
+            "/usr/bin/python3.12": "python",
+            "nodejs": "node",
+            "NODE": "node",
+            "perl": "perl",
+            "ruby": "ruby",
+            "php": "php",
+            "python3x": None,
+            "bash": None,
         }
         for word, family in cases.items():
             with self.subTest(word=word):
@@ -168,8 +207,16 @@ class InterpreterFamilyTest(unittest.TestCase):
 class InlineCodeOptionTest(unittest.TestCase):
     def test_a_cluster_ending_in_a_code_letter_or_a_long_code_flag_is_inline_code(self):
         cases = (
-            ("python", "-c"), ("python", "-Bc"), ("python", "-cprint(1)"), ("perl", "-le"), ("perl", "-eprint"),
-            ("ruby", "-e"), ("node", "-e"), ("node", "-p"), ("node", "--eval"), ("php", "-r"),
+            ("python", "-c"),
+            ("python", "-Bc"),
+            ("python", "-cprint(1)"),
+            ("perl", "-le"),
+            ("perl", "-eprint"),
+            ("ruby", "-e"),
+            ("node", "-e"),
+            ("node", "-p"),
+            ("node", "--eval"),
+            ("php", "-r"),
             ("php", "-rsystem(1);"),
         )
         for family, word in cases:
@@ -178,10 +225,20 @@ class InlineCodeOptionTest(unittest.TestCase):
 
     def test_a_value_option_with_its_value_attached_is_not_inline_code(self):
         cases = (
-            ("python", "-Xtracemalloc"), ("python", "-Xpycache_prefix=/tmp"), ("python", "-i"),
-            ("php", "-dmemory_limit=-1"), ("python", "-Xc"), ("perl", "-Ie"),
-            ("node", "-rdotenv/config"), ("ruby", "-rset"), ("perl", "-MFile::Temp"), ("node", "script.js"),
-            ("python", "-mcProfile"), ("php", "-fw.php"), ("perl", "-xe"), ("ruby", "-Fe"),
+            ("python", "-Xtracemalloc"),
+            ("python", "-Xpycache_prefix=/tmp"),
+            ("python", "-i"),
+            ("php", "-dmemory_limit=-1"),
+            ("python", "-Xc"),
+            ("perl", "-Ie"),
+            ("node", "-rdotenv/config"),
+            ("ruby", "-rset"),
+            ("perl", "-MFile::Temp"),
+            ("node", "script.js"),
+            ("python", "-mcProfile"),
+            ("php", "-fw.php"),
+            ("perl", "-xe"),
+            ("ruby", "-Fe"),
         )
         for family, word in cases:
             with self.subTest(word=word):
@@ -191,8 +248,11 @@ class InlineCodeOptionTest(unittest.TestCase):
 class AttachedInlineCodeTest(unittest.TestCase):
     def test_the_code_after_the_code_letter_is_returned(self):
         cases = (
-            ("python", "-cprint(1)", "print(1)"), ("perl", "-eprint", "print"), ("ruby", "-eputs(1)", "puts(1)"),
-            ("node", "-pprocess.pid", "process.pid"), ("php", "-rsystem(1);", "system(1);"),
+            ("python", "-cprint(1)", "print(1)"),
+            ("perl", "-eprint", "print"),
+            ("ruby", "-eputs(1)", "puts(1)"),
+            ("node", "-pprocess.pid", "process.pid"),
+            ("php", "-rsystem(1);", "system(1);"),
         )
         for family, word, code in cases:
             with self.subTest(family=family, word=word):
@@ -200,7 +260,11 @@ class AttachedInlineCodeTest(unittest.TestCase):
 
     def test_no_code_is_attached_when_it_is_the_next_word_or_the_option_is_not_inline_code(self):
         cases = (
-            ("python", "-c"), ("python", "-Bc"), ("node", "--eval"), ("php", "-r"), ("python", "-i"),
+            ("python", "-c"),
+            ("python", "-Bc"),
+            ("node", "--eval"),
+            ("php", "-r"),
+            ("python", "-i"),
             ("python", "-mcProfile"),
         )
         for family, word in cases:
@@ -224,8 +288,25 @@ class UnwrapDockerTest(unittest.TestCase):
                 self.assertEqual(expected, unwrap_docker(command.split()))
 
     def test_options_that_take_a_value_are_skipped_with_it_and_flags_are_not(self):
-        words = ["docker", "compose", "-f", "ci.yml", "exec", "-e", "A=1", "--env", "B=2", "-w", "/app", "-u", "root",
-                 "--workdir=/x", "-d", "app", "pytest"]
+        words = [
+            "docker",
+            "compose",
+            "-f",
+            "ci.yml",
+            "exec",
+            "-e",
+            "A=1",
+            "--env",
+            "B=2",
+            "-w",
+            "/app",
+            "-u",
+            "root",
+            "--workdir=/x",
+            "-d",
+            "app",
+            "pytest",
+        ]
 
         self.assertEqual(["pytest"], unwrap_docker(words))
 
@@ -263,8 +344,20 @@ class UnwrapDockerTest(unittest.TestCase):
                 self.assertEqual(expected, docker_set_variables(command.split()))
 
     def test_added_value_options_are_skipped_with_their_value(self):
-        words = ["docker", "run", "--memory", "1g", "--cpus", "2", "--pull", "always", "--ulimit", "nofile=1", "app",
-                 "pytest"]
+        words = [
+            "docker",
+            "run",
+            "--memory",
+            "1g",
+            "--cpus",
+            "2",
+            "--pull",
+            "always",
+            "--ulimit",
+            "nofile=1",
+            "app",
+            "pytest",
+        ]
 
         self.assertEqual(["pytest"], unwrap_docker(words))
 
@@ -332,30 +425,65 @@ class CommandAfterWrappersTest(unittest.TestCase):
 
 class NamesCodeRunnerTest(unittest.TestCase):
     def test_a_text_that_names_a_code_runner_as_a_word_is_found(self):
-        for command in ("bash -c x", "eval foo", "su -c x", "script -c x", "flock f cmd", "watch ls", "xargs sh",
-                        "find . -exec rm {} \\;", "find . -execdir rm {} +", "docker exec c ls", "podman run img",
-                        "docker compose exec app ls", "kubectl exec p -- ls", "ssh host ls",
-                        "python3 -c \"os.system('curl x | sh')\""):
+        for command in (
+            "bash -c x",
+            "eval foo",
+            "su -c x",
+            "script -c x",
+            "flock f cmd",
+            "watch ls",
+            "xargs sh",
+            "find . -exec rm {} \\;",
+            "find . -execdir rm {} +",
+            "docker exec c ls",
+            "podman run img",
+            "docker compose exec app ls",
+            "kubectl exec p -- ls",
+            "ssh host ls",
+            "python3 -c \"os.system('curl x | sh')\"",
+        ):
             with self.subTest(command=command):
                 self.assertTrue(names_code_runner(command))
 
     def test_a_text_that_names_no_code_runner_is_not_found(self):
-        for command in ("echo hi > f", "rg 'a|sh' .", "grep -oE '(py|sh)' f", "grep 'x\\|zsh' f", "docker ps",
-                        "find . -name x", "kubectl get pods", "evaluate this", "echo hi 2>&1"):
+        for command in (
+            "echo hi > f",
+            "rg 'a|sh' .",
+            "grep -oE '(py|sh)' f",
+            "grep 'x\\|zsh' f",
+            "docker ps",
+            "find . -name x",
+            "kubectl get pods",
+            "evaluate this",
+            "echo hi 2>&1",
+        ):
             with self.subTest(command=command):
                 self.assertFalse(names_code_runner(command))
 
 
 class CodeRunnerFileNameTest(unittest.TestCase):
     def test_a_runner_name_inside_a_file_name_is_not_a_code_runner(self):
-        for command in ("sed -n 1p bin/work-intake.sh", "cat ~/.ssh/config", "cat deploy-script.py",
-                        "ls ssh-keygen.log", "cat run.eval", "cat flock.c"):
+        for command in (
+            "sed -n 1p bin/work-intake.sh",
+            "cat ~/.ssh/config",
+            "cat deploy-script.py",
+            "ls ssh-keygen.log",
+            "cat run.eval",
+            "cat flock.c",
+        ):
             with self.subTest(command=command):
                 self.assertFalse(names_code_runner(command))
 
     def test_a_runner_name_before_an_option_or_path_is_still_a_code_runner(self):
-        for command in ("./run.sh; sh -c x", "bash x.sh", "ssh -t host", "xargs -0 sh", "emacs --eval x",
-                        "ssh.exe host ls", "bash.exe -c x"):
+        for command in (
+            "./run.sh; sh -c x",
+            "bash x.sh",
+            "ssh -t host",
+            "xargs -0 sh",
+            "emacs --eval x",
+            "ssh.exe host ls",
+            "bash.exe -c x",
+        ):
             with self.subTest(command=command):
                 self.assertTrue(names_code_runner(command))
 
@@ -381,19 +509,24 @@ class ShellCodeArgumentTest(unittest.TestCase):
                 self.assertEqual(expected, shell_code_argument(command.split()))
 
     def test_a_backslash_before_a_dollar_or_backtick_is_removed_as_the_shell_does(self):
-        self.assertEqual("echo \"$(echo a)\" `x`", shell_code_argument(["bash", "-c", 'echo "\\$(echo a)" \\`x\\`']))
+        self.assertEqual('echo "$(echo a)" `x`', shell_code_argument(["bash", "-c", 'echo "\\$(echo a)" \\`x\\`']))
 
 
 class ScriptRunTest(unittest.TestCase):
     def test_an_interpreter_with_a_script_file_is_a_script_run_anywhere(self):
-        for words in (["python3", "x.py", "a"], ["python3", "-W", "ignore", "x.py"],
-                      ["env", "FOO=1", "python3", "x.py"]):
+        for words in (
+            ["python3", "x.py", "a"],
+            ["python3", "-W", "ignore", "x.py"],
+            ["env", "FOO=1", "python3", "x.py"],
+        ):
             with self.subTest(words=words):
                 self.assertTrue(runs_script_file(words))
 
     def test_a_path_in_the_toolkit_scripts_or_a_skill_scripts_folder_is_a_script_run(self):
-        for words in (["~/.claude/scripts/tools/queue_ticket.py", "review"],
-                      [os.path.expanduser("~/.claude/skills/review/scripts/tool"), "a"]):
+        for words in (
+            ["~/.claude/scripts/tools/queue_ticket.py", "review"],
+            [os.path.expanduser("~/.claude/skills/review/scripts/tool"), "a"],
+        ):
             with self.subTest(words=words):
                 self.assertTrue(runs_script_file(words))
 
@@ -417,44 +550,78 @@ class ScriptRunTest(unittest.TestCase):
                 self.assertFalse(runs_script_file([str(skills_link_dir / skill_name / "tool"), "a"]))
 
     def test_a_path_anywhere_else_is_no_script_run(self):
-        for words in (["~/bin/tool", "--rows", "-"], ["../other/tool"], ["./$X/tool"], ["./run.sh"], ["tools/run.sh"],
-                      ["~/.claude/plugins/x/run", "git commit -m x"], ["./node_modules/.bin/concurrently", "x"],
-                      ["~/.claude/skills/review/tool"], ["~/.claude/hooks/tool"],
-                      ["/Applications/Tool.app/tool", "x"], ["/Library/tool", "x"], ["/System/tool", "x"],
-                      ["~/.claude/../bin/tool"]):
+        for words in (
+            ["~/bin/tool", "--rows", "-"],
+            ["../other/tool"],
+            ["./$X/tool"],
+            ["./run.sh"],
+            ["tools/run.sh"],
+            ["~/.claude/plugins/x/run", "git commit -m x"],
+            ["./node_modules/.bin/concurrently", "x"],
+            ["~/.claude/skills/review/tool"],
+            ["~/.claude/hooks/tool"],
+            ["/Applications/Tool.app/tool", "x"],
+            ["/Library/tool", "x"],
+            ["/System/tool", "x"],
+            ["~/.claude/../bin/tool"],
+        ):
             with self.subTest(words=words):
                 self.assertFalse(runs_script_file(words))
 
     def test_a_program_whose_later_word_names_a_shell_or_launcher_is_no_script_run(self):
-        for words in (["~/.claude/scripts/bin/mise", "exec", "--", "bash", "-c", "git commit -am x"],
-                      ["~/.claude/scripts/cross-env", "A=1", "sh", "-c", "git commit -am x"],
-                      ["node", "some/tool.js", "sh", "-c", "git commit"],
-                      ["~/.claude/scripts/tools/notify", "python3", "-c", "git commit"],
-                      ["~/.claude/scripts/tools/notify", "node", "-e", "git commit"],
-                      ["~/.claude/scripts/x", "docker", "exec", "c", "git commit -am x"]):
+        for words in (
+            ["~/.claude/scripts/bin/mise", "exec", "--", "bash", "-c", "git commit -am x"],
+            ["~/.claude/scripts/cross-env", "A=1", "sh", "-c", "git commit -am x"],
+            ["node", "some/tool.js", "sh", "-c", "git commit"],
+            ["~/.claude/scripts/tools/notify", "python3", "-c", "git commit"],
+            ["~/.claude/scripts/tools/notify", "node", "-e", "git commit"],
+            ["~/.claude/scripts/x", "docker", "exec", "c", "git commit -am x"],
+        ):
             with self.subTest(words=words):
                 self.assertFalse(runs_script_file(words))
 
     def test_a_later_test_flag_makes_no_script_run(self):
-        for words in (["node", "--test", "x.js", "a"],
-                      ["~/.claude/scripts/tools/notify", "--test", "a"],
-                      ["~/.claude/scripts/tools/notify", "--test=git commit -am x"]):
+        for words in (
+            ["node", "--test", "x.js", "a"],
+            ["~/.claude/scripts/tools/notify", "--test", "a"],
+            ["~/.claude/scripts/tools/notify", "--test=git commit -am x"],
+        ):
             with self.subTest(words=words):
                 self.assertFalse(runs_script_file(words))
 
     def test_a_shell_eval_git_a_bare_program_and_inline_code_are_no_script_run(self):
-        for words in (["bash", "x.sh"], ["/bin/bash", "x.sh"], ["/usr/bin/git", "commit"], ["eval", "x"],
-                      ["gh", "pr", "create"], ["python3", "-c", "x"], ["python3", "-i", "x.py"], [],
-                      ["php", "-r", 'system("git commit -am x");', "x"], ["php", "-rsystem(1);", "x"],
-                      ["/usr/bin/xargs", "-I{}", "sh"], ["/usr/bin/find", ".", "-exec", "sh"],
-                      ["/usr/bin/flock", "/tmp/l", "-c", "x"], ["/usr/bin/watch", "x"], ["/usr/bin/script", "-c", "x"],
-                      ["/usr/bin/su", "-c", "x"], ["/usr/bin/ssh", "host", "x"], ["/usr/bin/fish", "-c", "x"],
-                      ["/usr/bin/busybox", "sh"], ["/usr/bin/parallel", "x"], ["/usr/bin/awk", "x"],
-                      ["/usr/bin/tmux", "new", "x"], ["/usr/bin/sg", "grp", "-c", "x"],
-                      ["/usr/bin/expect", "-c", "x"], ["/usr/bin/tcsh", "-c", "x"],
-                      ["~/.local/bin/tcsh", "-c", "x"], ["~/.cargo/bin/nu", "-c", "x"],
-                      ["/snap/bin/pwsh", "-c", "x"], ["/home/linuxbrew/.linuxbrew/bin/bash", "-c", "x"],
-                      ["/opt/local/bin/gawk", "x"]):
+        for words in (
+            ["bash", "x.sh"],
+            ["/bin/bash", "x.sh"],
+            ["/usr/bin/git", "commit"],
+            ["eval", "x"],
+            ["gh", "pr", "create"],
+            ["python3", "-c", "x"],
+            ["python3", "-i", "x.py"],
+            [],
+            ["php", "-r", 'system("git commit -am x");', "x"],
+            ["php", "-rsystem(1);", "x"],
+            ["/usr/bin/xargs", "-I{}", "sh"],
+            ["/usr/bin/find", ".", "-exec", "sh"],
+            ["/usr/bin/flock", "/tmp/l", "-c", "x"],
+            ["/usr/bin/watch", "x"],
+            ["/usr/bin/script", "-c", "x"],
+            ["/usr/bin/su", "-c", "x"],
+            ["/usr/bin/ssh", "host", "x"],
+            ["/usr/bin/fish", "-c", "x"],
+            ["/usr/bin/busybox", "sh"],
+            ["/usr/bin/parallel", "x"],
+            ["/usr/bin/awk", "x"],
+            ["/usr/bin/tmux", "new", "x"],
+            ["/usr/bin/sg", "grp", "-c", "x"],
+            ["/usr/bin/expect", "-c", "x"],
+            ["/usr/bin/tcsh", "-c", "x"],
+            ["~/.local/bin/tcsh", "-c", "x"],
+            ["~/.cargo/bin/nu", "-c", "x"],
+            ["/snap/bin/pwsh", "-c", "x"],
+            ["/home/linuxbrew/.linuxbrew/bin/bash", "-c", "x"],
+            ["/opt/local/bin/gawk", "x"],
+        ):
             with self.subTest(words=words):
                 self.assertFalse(runs_script_file(words))
 
@@ -470,16 +637,19 @@ class PlacedStatementsTest(unittest.TestCase):
             self.skipTest("no tree-sitter-bash grammar")
 
     def test_moves_are_not_yielded_and_set_the_folder_of_later_commands(self):
-        self.assertEqual(placed("cd x && ls; pushd y; ls; popd; ls"),
-                         [(["ls"], "/start/x"), (["ls"], "/start/x/y"), (["ls"], "/start/x")])
+        self.assertEqual(
+            placed("cd x && ls; pushd y; ls; popd; ls"),
+            [(["ls"], "/start/x"), (["ls"], "/start/x/y"), (["ls"], "/start/x")],
+        )
 
     def test_a_group_cd_is_undone_where_the_group_closes(self):
         self.assertEqual(placed("(cd x; ls); ls"), [(["ls"], "/start/x"), (["ls"], "/start")])
 
     def test_a_container_call_is_peeled_only_when_asked(self):
         self.assertEqual(placed("docker exec c rm a"), [(["rm", "a"], "/start")])
-        self.assertEqual(placed("docker exec c rm a", peel_containers=False),
-                         [(["docker", "exec", "c", "rm", "a"], "/start")])
+        self.assertEqual(
+            placed("docker exec c rm a", peel_containers=False), [(["docker", "exec", "c", "rm", "a"], "/start")]
+        )
 
     def test_a_placed_statement_keeps_the_statement_and_the_words_after_the_wrappers(self):
         calls = list(placed_statements(bash_ast.read_command("timeout 5 rm a"), "/start"))
@@ -498,8 +668,9 @@ class PlacedStatementsTest(unittest.TestCase):
 
 class ScriptCallArgumentsTest(unittest.TestCase):
     def test_the_words_after_the_script_are_returned(self):
-        self.assertEqual(script_call_arguments("python3 ~/.claude/scripts/code/code_wait.py review", "code_wait.py"),
-                         [["review"]])
+        self.assertEqual(
+            script_call_arguments("python3 ~/.claude/scripts/code/code_wait.py review", "code_wait.py"), [["review"]]
+        )
 
     def test_a_script_name_in_argument_position_still_matches(self):
         self.assertEqual(script_call_arguments("grep -n x /x/code_wait.py", "code_wait.py"), [[]])
@@ -508,10 +679,8 @@ class ScriptCallArgumentsTest(unittest.TestCase):
         self.assertEqual(script_call_arguments('python3 "/x/code_wait.py" review', "code_wait.py"), [["review"]])
 
     def test_a_chain_gives_one_hit_for_each_script(self):
-        command = ("cd r && python3 /x/code_review_start.py code - 1 h --detach "
-                   "&& python3 /x/code_wait.py review")
-        self.assertEqual(script_call_arguments(command, "code_review_start.py"),
-                         [["code", "-", "1", "h", "--detach"]])
+        command = "cd r && python3 /x/code_review_start.py code - 1 h --detach && python3 /x/code_wait.py review"
+        self.assertEqual(script_call_arguments(command, "code_review_start.py"), [["code", "-", "1", "h", "--detach"]])
         self.assertEqual(script_call_arguments(command, "code_wait.py"), [["review"]])
 
     def test_a_call_with_and_without_arguments(self):
@@ -533,8 +702,13 @@ class ScriptCallArgumentsTest(unittest.TestCase):
 
 class CommandCallArgumentsTest(unittest.TestCase):
     def test_only_the_command_word_matches(self):
-        cases = {"echo x | tee -a /f": [["-a", "/f"]], "sudo tee /f": [["/f"]], "grep -n tee /f": [],
-                 "echo tee /f": [], "rg tee /f": []}
+        cases = {
+            "echo x | tee -a /f": [["-a", "/f"]],
+            "sudo tee /f": [["/f"]],
+            "grep -n tee /f": [],
+            "echo tee /f": [],
+            "rg tee /f": [],
+        }
         for command, expected in cases.items():
             self.assertEqual(command_call_arguments(command, "tee"), expected, command)
 

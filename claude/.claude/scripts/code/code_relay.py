@@ -28,8 +28,10 @@ import os
 import pathlib
 import sys
 
-sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent),
-                str(pathlib.Path(__file__).resolve().parent.parent / "lib")]
+sys.path[:0] = [
+    str(pathlib.Path(__file__).resolve().parent),
+    str(pathlib.Path(__file__).resolve().parent.parent / "lib"),
+]
 import code_stop_record
 import code_wait
 import iso_time
@@ -46,20 +48,27 @@ RELAYED_FILE = "relayed"
 BOUNCED_FILE = "bounced"
 GO_ON_PREFIX = "To go on:"
 RESUME_WORD = "resume"
-RULE = ("Say the text between the markers as your whole reply, word for word. Make no other tool call before the "
-        "user's next message: no search, read, edit or check of the fork's work. A fix goes back through "
-        "the stop's `To go on:` line.")
-FINISHED_RULE = ("Say the text between the markers word for word. The run is finished: when a skill you are running "
-                 "invoked this one, go on with that skill's next step; otherwise make no other tool call.")
-RE_REVIEW_FEEDBACK = ("Re-run the review round on the current tree: files changed after the review "
-                      "converged.")
-RE_REVIEW_RULE = ("Do not say the stop. Run the command on the stop's `To go on:` line below with this feedback, "
-                  f"then relay again.\nFeedback: {RE_REVIEW_FEEDBACK}\n")
+RULE = (
+    "Say the text between the markers as your whole reply, word for word. Make no other tool call before the "
+    "user's next message: no search, read, edit or check of the fork's work. A fix goes back through "
+    "the stop's `To go on:` line."
+)
+FINISHED_RULE = (
+    "Say the text between the markers word for word. The run is finished: when a skill you are running "
+    "invoked this one, go on with that skill's next step; otherwise make no other tool call."
+)
+RE_REVIEW_FEEDBACK = "Re-run the review round on the current tree: files changed after the review converged."
+RE_REVIEW_RULE = (
+    "Do not say the stop. Run the command on the stop's `To go on:` line below with this feedback, "
+    f"then relay again.\nFeedback: {RE_REVIEW_FEEDBACK}\n"
+)
 UNREVIEWED_NOTE = "The tree changed after the converged review; this stop is unreviewed."
-NO_STOP_RULE = ("Relay the Skill result in place of a stop. When the Skill result has a `To go on:` line, it waits "
-                "on the user: say it word for word as your whole reply and make no other tool call. Otherwise the "
-                "run is finished: when a skill you are running invoked this one, go on with that skill's next step; "
-                "otherwise say the Skill result word for word and make no other tool call.")
+NO_STOP_RULE = (
+    "Relay the Skill result in place of a stop. When the Skill result has a `To go on:` line, it waits "
+    "on the user: say it word for word as your whole reply and make no other tool call. Otherwise the "
+    "run is finished: when a skill you are running invoked this one, go on with that skill's next step; "
+    "otherwise say the Skill result word for word and make no other tool call."
+)
 
 
 def newest_stop(folder):
@@ -90,7 +99,7 @@ def with_resume_path(text, repo_top):
         if RESUME_WORD not in words:
             return text
         after_resume = words.index(RESUME_WORD) + 1
-        next_words = words[after_resume:after_resume + 1]
+        next_words = words[after_resume : after_resume + 1]
         if next_words and next_words[0].startswith("/"):
             return text
         words.insert(after_resume, repo_top)
@@ -166,11 +175,7 @@ def findings_counts_line(folder):
     if result is None:
         return None
     applied = len(result.get("fixed") or [])
-    skipped = (
-        len(result.get("skipped") or [])
-        + len(result.get("advisory") or [])
-        + len(result.get("rejected") or [])
-    )
+    skipped = len(result.get("skipped") or []) + len(result.get("advisory") or []) + len(result.get("rejected") or [])
     open_count = len(result.get("open") or []) + len(result.get("asks") or [])
     return f"Findings (from review record): {applied} applied, {skipped} skipped, {open_count} open"
 
@@ -215,8 +220,7 @@ def relay(repo):
         bounced_stamp = f"{origin} {stop.stat().st_mtime_ns}"
         if is_stamped(folder / BOUNCED_FILE, bounced_stamp) and not is_stamped(folder / RELAYED_FILE, bounced_stamp):
             return relay_bounced_stop(repo, folder, stop, bounced_stamp, origin)
-        return 1, (f"code_relay: {stop} is the stop {mover} moved aside, so this run wrote no new stop. "
-                   f"{NO_STOP_RULE}")
+        return 1, (f"code_relay: {stop} is the stop {mover} moved aside, so this run wrote no new stop. {NO_STOP_RULE}")
 
     stamp = f"{stop.name} {stop.stat().st_mtime_ns}"
     relayed = folder / RELAYED_FILE

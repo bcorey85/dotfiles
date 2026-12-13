@@ -1,4 +1,5 @@
 """Walks of code_phase.py: the verbs the /code fork runs, with stub step scripts and a stub review driver."""
+
 import contextlib
 import io
 import json
@@ -107,8 +108,13 @@ class CodePhaseTest(unittest.TestCase):
         question = "Should the screen read the total from the response?"
         report_text = f'Done.\nOPEN QUESTIONS: ["{question}"]'
         self.agent_report.return_value = code_wait.AgentReport([report_text], code_wait.IMPACT_RECORDS, report_text)
-        ruling = {"question": question, "ruling": "settled", "answer": "Yes: the response carries it.",
-                  "source": "api/report.py:4", "needs_edit": True}
+        ruling = {
+            "question": question,
+            "ruling": "settled",
+            "answer": "Yes: the response carries it.",
+            "source": "api/report.py:4",
+            "needs_edit": True,
+        }
         rule = self.patch(code_phase, "rule_questions", mock.Mock(return_value=[ruling]))
         self.review_results(DONE)
         self.start()
@@ -554,7 +560,6 @@ class DomainSourcesTest(unittest.TestCase):
         self.assertEqual([plan], sources)
 
 
-
 class ReviewerBriefPlanPathTest(unittest.TestCase):
     def test_an_absolute_plan_path_briefs_the_same_as_its_repo_relative_form(self):
         folder = tempfile.TemporaryDirectory()
@@ -572,10 +577,13 @@ class ReviewerBriefPlanPathTest(unittest.TestCase):
         header = {"phase": "1"}
         self.assertEqual(
             review_loop_plan.reviewer_brief({**header, "plan": relative}, "HANDOFF", str(repo)),
-            review_loop_plan.reviewer_brief({**header, "plan": absolute}, "HANDOFF", str(repo)))
+            review_loop_plan.reviewer_brief({**header, "plan": absolute}, "HANDOFF", str(repo)),
+        )
         self.assertEqual(
             review_loop_plan.fix_plan_lines(str(repo), relative, "1"),
-            review_loop_plan.fix_plan_lines(str(repo), absolute, "1"))
+            review_loop_plan.fix_plan_lines(str(repo), absolute, "1"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

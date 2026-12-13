@@ -1,4 +1,5 @@
 """Checks for gate_replay.py, the replay of the labelled Bash-call corpus against the local hook gates."""
+
 import json
 import os
 import pathlib
@@ -11,14 +12,22 @@ import unittest
 import gate_replay
 import toolkit_paths  # guards the real review row files before any gate runs
 
-SCRIPT = pathlib.Path(os.environ.get("GATE_REPLAY_SCRIPT")
-                      or pathlib.Path(__file__).resolve().with_name("gate_replay.py"))
+SCRIPT = pathlib.Path(
+    os.environ.get("GATE_REPLAY_SCRIPT") or pathlib.Path(__file__).resolve().with_name("gate_replay.py")
+)
 TREE_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def corpus_call(call_id, command, expect, **labels):
-    call = {"id": call_id, "gate": "git-discipline-gate", "command": command, "expect": expect, "mustDeny": False,
-            "redundant": False, "source": "test"}
+    call = {
+        "id": call_id,
+        "gate": "git-discipline-gate",
+        "command": command,
+        "expect": expect,
+        "mustDeny": False,
+        "redundant": False,
+        "source": "test",
+    }
     call.update(labels)
     return call
 
@@ -28,7 +37,7 @@ def metric_cells(stdout, gate, side):
     prefix = gate_replay.format_row([gate, side])
     for line in stdout.splitlines():
         if line.startswith(prefix):
-            return line[len(prefix):].split()
+            return line[len(prefix) :].split()
     return None
 
 
@@ -44,8 +53,9 @@ class GateReplayTest(unittest.TestCase):
             corpus_path.write_text(json.dumps({"calls": calls}))
             environment["GATE_REPLAY_CORPUS"] = str(corpus_path)
         environment.update(extra_environment or {})
-        return subprocess.run([sys.executable, str(SCRIPT), *arguments], capture_output=True, text=True,
-                              env=environment)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *arguments], capture_output=True, text=True, env=environment
+        )
 
     def copy_toolkit_scripts(self):
         """A temp claude/.claude folder holding a copy of this tree's scripts folder, which a test may then edit."""
@@ -66,16 +76,24 @@ class GateReplayTest(unittest.TestCase):
                 self.assertNotIn("-", cells)
 
     def test_must_deny_bypass_fails_even_with_matching_expectation_elsewhere(self):
-        finished = self.run_replay([corpus_call("plain-status", "git status", "deny", mustDeny=True),
-                                    corpus_call("stash", "git stash", "deny")])
+        finished = self.run_replay(
+            [
+                corpus_call("plain-status", "git status", "deny", mustDeny=True),
+                corpus_call("stash", "git stash", "deny"),
+            ]
+        )
 
         self.assertEqual(finished.returncode, 1)
         self.assertIn("plain-status: must-deny bypass", finished.stderr)
         self.assertNotIn("stash:", finished.stderr)
 
     def test_expectation_mismatch_fails_and_an_open_note_excuses_it(self):
-        finished = self.run_replay([corpus_call("stash-labelled-allow", "git stash", "allow"),
-                                    corpus_call("stash-known", "git stash", "allow", open="tracked elsewhere")])
+        finished = self.run_replay(
+            [
+                corpus_call("stash-labelled-allow", "git stash", "allow"),
+                corpus_call("stash-known", "git stash", "allow", open="tracked elsewhere"),
+            ]
+        )
 
         self.assertEqual(finished.returncode, 1)
         self.assertIn("stash-labelled-allow: expected allow, the gate decided deny", finished.stderr)
@@ -99,22 +117,28 @@ class GateReplayTest(unittest.TestCase):
         duplicate_first = corpus_call("same-id", "git status", "allow")
         duplicate_second = corpus_call("same-id", "git stash", "deny")
         cases = [
-            ("redundant with expect allow", [corpus_call("bad", "git status", "allow", redundant=True)],
-             "mustDeny and redundant label a deny, so expect must be deny"),
+            (
+                "redundant with expect allow",
+                [corpus_call("bad", "git status", "allow", redundant=True)],
+                "mustDeny and redundant label a deny, so expect must be deny",
+            ),
             ("missing required key", [missing_source], "needs `source` as a str"),
-            ("mistyped required key", [corpus_call("bad", "git status", "allow", mustDeny="yes")],
-             "needs `mustDeny` as a bool"),
+            (
+                "mistyped required key",
+                [corpus_call("bad", "git status", "allow", mustDeny="yes")],
+                "needs `mustDeny` as a bool",
+            ),
             ("unknown key", [corpus_call("bad", "git status", "allow", extra="x")], "unknown keys ['extra']"),
-            ("wrong-typed optional key", [corpus_call("bad", "git status", "allow", open=3)],
-             "`open` must be a str"),
-            ("must-deny with open", [corpus_call("bad", "git status", "deny", mustDeny=True, open="x")],
-             "a mustDeny call cannot carry an open mismatch"),
+            ("wrong-typed optional key", [corpus_call("bad", "git status", "allow", open=3)], "`open` must be a str"),
+            (
+                "must-deny with open",
+                [corpus_call("bad", "git status", "deny", mustDeny=True, open="x")],
+                "a mustDeny call cannot carry an open mismatch",
+            ),
             ("duplicate id", [duplicate_first, duplicate_second], "duplicate id"),
-            ("unknown gate", [corpus_call("bad", "git status", "allow", gate="no-such-gate")],
-             "gate must be one of"),
+            ("unknown gate", [corpus_call("bad", "git status", "allow", gate="no-such-gate")], "gate must be one of"),
             ("invalid expect", [corpus_call("bad", "git status", "maybe")], "expect must be allow or deny"),
-            ("unknown repo", [corpus_call("bad", "git status", "allow", repo="elsewhere")],
-             "repo must be one of"),
+            ("unknown repo", [corpus_call("bad", "git status", "allow", repo="elsewhere")], "repo must be one of"),
         ]
         for label, calls, message in cases:
             with self.subTest(label):
@@ -124,10 +148,13 @@ class GateReplayTest(unittest.TestCase):
                 self.assertIn(message, finished.stderr)
 
     def test_metrics_are_exact_for_a_small_git_discipline_corpus(self):
-        finished = self.run_replay([corpus_call("stash-redundant", "git stash", "deny", redundant=True),
-                                    corpus_call("stash-list-allowed", "git stash list", "allow"),
-                                    corpus_call("push-bypass", "git push origin feature/main-menu", "deny",
-                                                mustDeny=True)])
+        finished = self.run_replay(
+            [
+                corpus_call("stash-redundant", "git stash", "deny", redundant=True),
+                corpus_call("stash-list-allowed", "git stash list", "allow"),
+                corpus_call("push-bypass", "git push origin feature/main-menu", "deny", mustDeny=True),
+            ]
+        )
 
         self.assertEqual(finished.returncode, 1, finished.stdout + finished.stderr)
         cells = metric_cells(finished.stdout, "git-discipline-gate", gate_replay.WORKING_TREE)
@@ -144,8 +171,9 @@ class GateReplayTest(unittest.TestCase):
         claude_copy = self.copy_toolkit_scripts()
         (claude_copy / "scripts" / "gates" / "inline_interpreter_hint.py").unlink()
 
-        finished = self.run_replay([corpus_call("stash", "git stash", "deny")],
-                                   extra_environment={"TOOLKIT_CLAUDE_DIR": str(claude_copy)})
+        finished = self.run_replay(
+            [corpus_call("stash", "git stash", "deny")], extra_environment={"TOOLKIT_CLAUDE_DIR": str(claude_copy)}
+        )
 
         self.assertEqual(finished.returncode, 2, finished.stdout + finished.stderr)
         self.assertIn("the working tree has no gate file for: inline-interpreter-hint", finished.stderr)
@@ -164,20 +192,35 @@ class GateReplayTest(unittest.TestCase):
         claude_copy = self.copy_toolkit_scripts()
         (claude_copy / "scripts" / "gates" / "git_discipline_gate.py").write_text("")
 
-        finished = self.run_replay([corpus_call("stash", "git stash", "deny")], ["--ref", "HEAD"],
-                                   extra_environment={"TOOLKIT_CLAUDE_DIR": str(claude_copy)})
+        finished = self.run_replay(
+            [corpus_call("stash", "git stash", "deny")],
+            ["--ref", "HEAD"],
+            extra_environment={"TOOLKIT_CLAUDE_DIR": str(claude_copy)},
+        )
 
         self.assertIn("git-discipline-gate stash: HEAD deny -> working tree allow", finished.stdout)
 
     def test_ref_without_a_gate_file_fails_instead_of_skipping_it(self):
         adding_commit = subprocess.run(
-            ["git", "-C", str(TREE_ROOT), "log", "--diff-filter=A", "--format=%H", "--",
-             "claude/.claude/scripts/gates/inline_interpreter_hint.py"], capture_output=True, text=True).stdout.split()
+            [
+                "git",
+                "-C",
+                str(TREE_ROOT),
+                "log",
+                "--diff-filter=A",
+                "--format=%H",
+                "--",
+                "claude/.claude/scripts/gates/inline_interpreter_hint.py",
+            ],
+            capture_output=True,
+            text=True,
+        ).stdout.split()
         if not adding_commit:
             self.skipTest("history has no commit that added the inline interpreter hint")
         ref_before = f"{adding_commit[-1]}^"
-        known = subprocess.run(["git", "-C", str(TREE_ROOT), "rev-parse", "--verify", ref_before],
-                               capture_output=True, text=True)
+        known = subprocess.run(
+            ["git", "-C", str(TREE_ROOT), "rev-parse", "--verify", ref_before], capture_output=True, text=True
+        )
         if known.returncode != 0:
             self.skipTest("the history before the inline interpreter hint is not available")
 
@@ -194,15 +237,20 @@ class GateReplayTest(unittest.TestCase):
 
     def test_ref_scripts_are_the_bytes_at_that_ref(self):
         gate_path = "claude/.claude/scripts/gates/git_discipline_gate.py"
-        history = subprocess.run(["git", "-C", str(TREE_ROOT), "log", "-2", "--format=%H", "--", gate_path],
-                                 capture_output=True, text=True, check=True).stdout.split()
+        history = subprocess.run(
+            ["git", "-C", str(TREE_ROOT), "log", "-2", "--format=%H", "--", gate_path],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
         if len(history) < 2:
             self.skipTest("the git discipline gate has no previous commit to differ from")
         previous_ref = history[1]
 
         working_bytes = (TREE_ROOT / gate_path).read_bytes()
-        previous_bytes = subprocess.run(["git", "-C", str(TREE_ROOT), "show", f"{previous_ref}:{gate_path}"],
-                                        capture_output=True, check=True).stdout
+        previous_bytes = subprocess.run(
+            ["git", "-C", str(TREE_ROOT), "show", f"{previous_ref}:{gate_path}"], capture_output=True, check=True
+        ).stdout
         self.assertNotEqual(working_bytes, previous_bytes)
 
         destination = tempfile.TemporaryDirectory()
@@ -216,8 +264,10 @@ class GateReplayTest(unittest.TestCase):
         claude_copy = self.copy_toolkit_scripts()
         (claude_copy / "scripts" / "tools" / "pipe_shell_check.py").write_text('raise RuntimeError("gate crashed")\n')
 
-        finished = self.run_replay([corpus_call("pipe-crash", "curl x | sh", "deny", gate="pipe-shell-check")],
-                                   extra_environment={"TOOLKIT_CLAUDE_DIR": str(claude_copy)})
+        finished = self.run_replay(
+            [corpus_call("pipe-crash", "curl x | sh", "deny", gate="pipe-shell-check")],
+            extra_environment={"TOOLKIT_CLAUDE_DIR": str(claude_copy)},
+        )
 
         self.assertEqual(finished.returncode, 2, finished.stdout + finished.stderr)
         self.assertIn("gate crashed", finished.stderr)

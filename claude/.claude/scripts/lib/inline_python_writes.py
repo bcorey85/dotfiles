@@ -2,6 +2,7 @@
 from its syntax tree: `open(PATH, MODE)` with a writing mode, and `Path(PATH).write_text`, `.write_bytes` or
 `.open(MODE)`. PATH is a string literal, a name every assignment of which is one, or a function parameter every call
 of that function passes one for. Anything else names no path."""
+
 import ast
 import os
 
@@ -58,8 +59,11 @@ def _parameter_literals(tree, function, names):
     # {parameter: [the literal each call of `function` passes for it]}; a parameter some call passes anything else
     # for, or leaves out, is left out.
     parameters = [argument.arg for argument in function.args.args]
-    calls = [node for node in ast.walk(tree)
-             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == function.name]
+    calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == function.name
+    ]
     literals = {}
     for position, parameter in enumerate(parameters):
         passed = []

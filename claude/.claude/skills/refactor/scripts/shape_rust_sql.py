@@ -3,36 +3,183 @@
 Pure-stdlib scanners so Rust and SQL diffs get renamed-copy, near-match and nearest-helper detection without
 requiring external parser grammars.
 """
+
 from typing import NamedTuple
 
 ID_TOKEN = "ID"
 ATTRIBUTE_TOKEN = "ATTR"
 LITERAL_TOKEN = "LIT"
 
-RUST_KEYWORDS = frozenset({
-    "as", "async", "await", "break", "const", "continue", "crate", "else", "enum", "Err", "fn", "for", "if",
-    "impl", "in", "let", "loop", "match", "mod", "move", "mut", "None", "Ok", "pub", "ref", "return", "self",
-    "Self", "Some", "static", "struct", "super", "trait", "type", "unsafe", "use", "where", "while",
-})
+RUST_KEYWORDS = frozenset(
+    {
+        "as",
+        "async",
+        "await",
+        "break",
+        "const",
+        "continue",
+        "crate",
+        "else",
+        "enum",
+        "Err",
+        "fn",
+        "for",
+        "if",
+        "impl",
+        "in",
+        "let",
+        "loop",
+        "match",
+        "mod",
+        "move",
+        "mut",
+        "None",
+        "Ok",
+        "pub",
+        "ref",
+        "return",
+        "self",
+        "Self",
+        "Some",
+        "static",
+        "struct",
+        "super",
+        "trait",
+        "type",
+        "unsafe",
+        "use",
+        "where",
+        "while",
+    }
+)
 RUST_BOOLS = frozenset({"true", "false"})
 RUST_MULTI_OPS = (
-    "..=", "...", "<<=", ">>=",
-    "::", "->", "=>", "..", "<=", ">=", "==", "!=", "&&", "||",
-    "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>",
+    "..=",
+    "...",
+    "<<=",
+    ">>=",
+    "::",
+    "->",
+    "=>",
+    "..",
+    "<=",
+    ">=",
+    "==",
+    "!=",
+    "&&",
+    "||",
+    "+=",
+    "-=",
+    "*=",
+    "/=",
+    "%=",
+    "&=",
+    "|=",
+    "^=",
+    "<<",
+    ">>",
 )
 
-SQL_KEYWORDS = frozenset({
-    "ABS", "ALL", "AND", "ARRAY_AGG", "AS", "ASC", "AVG", "BETWEEN", "BY", "CASE", "CAST", "COALESCE",
-    "COUNT", "CROSS", "CURRENT", "DATE", "DATETIME", "DENSE_RANK", "DESC", "DISTINCT", "ELSE", "END",
-    "EXCEPT", "EXISTS", "FILTER", "FIRST", "FIRST_VALUE", "FOLLOWING", "FROM", "FULL", "GLOB", "GROUP",
-    "GROUP_CONCAT", "GROUPS", "HAVING", "IFNULL", "ILIKE", "IN", "INNER", "INSTR", "INTERSECT", "IS",
-    "JOIN", "JSON_EXTRACT", "JULIANDAY", "LAG", "LAST", "LAST_VALUE", "LEAD", "LEFT", "LENGTH", "LIKE",
-    "LIMIT", "LOWER", "MAX", "MIN", "NATURAL", "NOT", "NULL", "NULLIF", "NULLS", "OFFSET", "ON", "OR",
-    "ORDER", "OUTER", "OVER", "PARTITION", "PRECEDING", "RANGE", "RANK", "RECURSIVE", "REPLACE", "RIGHT",
-    "ROUND", "ROW", "ROW_NUMBER", "ROWS", "SELECT", "STRFTIME", "STRING_AGG", "SUBSTR", "SUM", "THEN",
-    "TOTAL", "TRIM", "UNBOUNDED", "UNION", "UNIXEPOCH", "UPPER", "USING", "VALUES", "WHEN", "WHERE",
-    "WINDOW", "WITH",
-})
+SQL_KEYWORDS = frozenset(
+    {
+        "ABS",
+        "ALL",
+        "AND",
+        "ARRAY_AGG",
+        "AS",
+        "ASC",
+        "AVG",
+        "BETWEEN",
+        "BY",
+        "CASE",
+        "CAST",
+        "COALESCE",
+        "COUNT",
+        "CROSS",
+        "CURRENT",
+        "DATE",
+        "DATETIME",
+        "DENSE_RANK",
+        "DESC",
+        "DISTINCT",
+        "ELSE",
+        "END",
+        "EXCEPT",
+        "EXISTS",
+        "FILTER",
+        "FIRST",
+        "FIRST_VALUE",
+        "FOLLOWING",
+        "FROM",
+        "FULL",
+        "GLOB",
+        "GROUP",
+        "GROUP_CONCAT",
+        "GROUPS",
+        "HAVING",
+        "IFNULL",
+        "ILIKE",
+        "IN",
+        "INNER",
+        "INSTR",
+        "INTERSECT",
+        "IS",
+        "JOIN",
+        "JSON_EXTRACT",
+        "JULIANDAY",
+        "LAG",
+        "LAST",
+        "LAST_VALUE",
+        "LEAD",
+        "LEFT",
+        "LENGTH",
+        "LIKE",
+        "LIMIT",
+        "LOWER",
+        "MAX",
+        "MIN",
+        "NATURAL",
+        "NOT",
+        "NULL",
+        "NULLIF",
+        "NULLS",
+        "OFFSET",
+        "ON",
+        "OR",
+        "ORDER",
+        "OUTER",
+        "OVER",
+        "PARTITION",
+        "PRECEDING",
+        "RANGE",
+        "RANK",
+        "RECURSIVE",
+        "REPLACE",
+        "RIGHT",
+        "ROUND",
+        "ROW",
+        "ROW_NUMBER",
+        "ROWS",
+        "SELECT",
+        "STRFTIME",
+        "STRING_AGG",
+        "SUBSTR",
+        "SUM",
+        "THEN",
+        "TOTAL",
+        "TRIM",
+        "UNBOUNDED",
+        "UNION",
+        "UNIXEPOCH",
+        "UPPER",
+        "USING",
+        "VALUES",
+        "WHEN",
+        "WHERE",
+        "WINDOW",
+        "WITH",
+    }
+)
 SQL_BOOLS = frozenset({"TRUE", "FALSE"})
 SQL_MULTI_OPS = ("->>", "<>", "!=", "<=", ">=", "||", "::", "->")
 
@@ -59,15 +206,16 @@ def _line_breaks(text, start, end):
 
 # -------------------------------------------------------------------- Rust
 
+
 def _skip_rust_block_comment(text, pos, line):
     depth = 1
     length = len(text)
     pos += 2
     while pos < length and depth > 0:
-        if text[pos:pos + 2] == "/*":
+        if text[pos : pos + 2] == "/*":
             depth += 1
             pos += 2
-        elif text[pos:pos + 2] == "*/":
+        elif text[pos : pos + 2] == "*/":
             depth -= 1
             pos += 2
         else:
@@ -211,7 +359,7 @@ def _tokenize_rust(text):
         if pos >= length:
             break
         ch = text[pos]
-        if text[pos:pos + 2] == "/*":
+        if text[pos : pos + 2] == "/*":
             pos, line = _skip_rust_block_comment(text, pos, line)
             continue
         raw = _scan_rust_raw_string(text, pos, line)
@@ -338,7 +486,7 @@ def _normalize_rust_body(tokens, start_idx, end_idx):
 
 
 def _compact_signature(source_text, name, open_paren_tok, close_paren_tok):
-    raw = source_text[open_paren_tok.start:close_paren_tok.end]
+    raw = source_text[open_paren_tok.start : close_paren_tok.end]
     compact = " ".join(raw.split())
     return f"{name}{compact}"
 
@@ -413,8 +561,10 @@ def rust_functions(path, source_text, shape_factory):
         )
         # Keep calls, macros and qualified names separate from the normalized clone tokens.
         operations = frozenset(
-            tokens[i].text for i in range(body_open + 1, body_close)
-            if tokens[i].kind == "ident" and tokens[i].text not in RUST_KEYWORDS
+            tokens[i].text
+            for i in range(body_open + 1, body_close)
+            if tokens[i].kind == "ident"
+            and tokens[i].text not in RUST_KEYWORDS
             and (tokens[i + 1].text in ("(", "!") or tokens[i - 1].text == "::")
         )
         shapes.append(shape_factory(path, name, signature, fn_line, tokens[body_close].line, norm_tokens, operations))
@@ -423,6 +573,7 @@ def rust_functions(path, source_text, shape_factory):
 
 
 # --------------------------------------------------------------------- SQL
+
 
 def _scan_sql_quoted(text, pos, line, quote_char):
     """Scan a SQL `'...'`, `"..."` or `` `...` `` token with doubled-quote escaping."""
@@ -449,7 +600,7 @@ def _tokenize_sql(text):
         if pos >= length:
             break
         ch = text[pos]
-        if text[pos:pos + 2] == "/*":
+        if text[pos : pos + 2] == "/*":
             end_idx = text.find("*/", pos + 2)
             if end_idx == -1:
                 break
@@ -463,7 +614,7 @@ def _tokenize_sql(text):
             continue
         if ch in ('"', "`"):
             new_pos, new_line = _scan_sql_quoted(text, pos, line, ch)
-            inner = text[pos + 1:new_pos - 1]
+            inner = text[pos + 1 : new_pos - 1]
             tokens.append(RawToken("ident", inner, line, pos, new_pos))
             pos, line = new_pos, new_line
             continue

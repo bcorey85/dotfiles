@@ -1,11 +1,16 @@
 """Git repo fixtures that leave a repo in the middle of a merge."""
+
 import pathlib
 import subprocess
 
 
 def git(repo, *args):
-    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(repo), *args],
-                          check=True, capture_output=True, text=True)
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
 
 
 def write_and_commit(repo, name, content, message):

@@ -18,6 +18,7 @@ missing transcript or an id that is not a code-fork; exit 1 with a `fork_childre
 code-fork that has a live child or an unresolved dispatch, and names them. Any other call passes. Any error passes and
 says why on stderr (fail open): the cancel must never be blocked by a broken gate.
 """
+
 import argparse
 import json
 import os
@@ -50,9 +51,11 @@ LOOP_NOT_THIS_RUN = "not_this_run"
 LOOP_NOT_REVIEW_LOOP = "not_review_loop"
 LOOP_UNKNOWN = "query_failed"
 LOOP_NO_REPO = "no_repo"
-DENY_REASON = ("code-fork {fork} has live children: {ids}. Run python3 {script} {fork}: TaskStop each agent id it "
-               "names; for a dispatch with no agent id yet, rerun it once the dispatch result names one. It stops a "
-               "/code review. Then TaskStop the code-fork.")
+DENY_REASON = (
+    "code-fork {fork} has live children: {ids}. Run python3 {script} {fork}: TaskStop each agent id it "
+    "names; for a dispatch with no agent id yet, rerun it once the dispatch result names one. It stops a "
+    "/code review. Then TaskStop the code-fork."
+)
 UNRESOLVED_LAUNCH = "dispatch {launch} (no agent id yet)"
 
 
@@ -91,6 +94,7 @@ def loop_report(pid, stopped, reason):
 
 class ForkCommands(NamedTuple):
     """What one pass over the code-fork's Bash commands found."""
+
     ran_review_start: bool
     first_start_timestamp: object  # the `timestamp` of the record of the first review start; None when it has none
     ends_on_review_start: bool  # the last user or assistant record runs the review driver script
@@ -134,8 +138,10 @@ def fork_run_window(fork_transcript, commands):
         last_record = script_utils.last_transcript_record(fork_transcript) or {}
         return first_start, transcript_time.epoch_of_timestamp(last_record.get("timestamp"))
     except (AttributeError, ValueError) as error:
-        print(f"fork_children: {fork_transcript} has no readable record time for the review start: {error}",
-              file=sys.stderr)
+        print(
+            f"fork_children: {fork_transcript} has no readable record time for the review start: {error}",
+            file=sys.stderr,
+        )
         return None
 
 
@@ -232,8 +238,9 @@ def taskstop_deny_reason(hook):
     session_id = hook.get("session_id")
     if not session_id or handback_store.was_recorded(session_id, task_id, KIND_TASKSTOP_DENIED):
         return None
-    handback_store.record(session_id, KIND_TASKSTOP_DENIED, agent_id=task_id, children=children,
-                          unresolved_launches=unresolved)
+    handback_store.record(
+        session_id, KIND_TASKSTOP_DENIED, agent_id=task_id, children=children, unresolved_launches=unresolved
+    )
     names = [*children, *(UNRESOLVED_LAUNCH.format(launch=launch) for launch in unresolved)]
     return DENY_REASON.format(fork=task_id, ids=", ".join(names), script=pathlib.Path(__file__).resolve())
 

@@ -1,4 +1,5 @@
 """Tests the memory, df and du readers in lib/system_resources.py."""
+
 import os
 import pathlib
 import sys
@@ -13,11 +14,13 @@ sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import system_resources
 
 DF_TEXT = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 9999999 1 2097152 1% /\n"
-VM_STAT_TEXT = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
-                "Pages free:                               65536.\n"
-                "Pages active:                            999999.\n"
-                "Pages inactive:                           32768.\n"
-                "Pages speculative:                        16384.\n")
+VM_STAT_TEXT = (
+    "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+    "Pages free:                               65536.\n"
+    "Pages active:                            999999.\n"
+    "Pages inactive:                           32768.\n"
+    "Pages speculative:                        16384.\n"
+)
 
 
 class ParseTest(unittest.TestCase):

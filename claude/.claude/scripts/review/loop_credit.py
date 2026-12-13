@@ -11,6 +11,7 @@ tree the setting skipped; else any receipt the loop accepts. A receipt that defe
 round budget only when every unskipped GitHub run on the tree is green; on a criteria run it counts elsewhere
 only on the same condition. A refusal while no CI run covers the tree yet names the push-and-rerun handoff
 that records the credit once CI is green."""
+
 import argparse
 import json
 import os
@@ -38,7 +39,7 @@ NO_WRITE_TEXT = "no credit was recorded: no default base ref, or the tree could 
 
 
 def ci_deferral_problem(repo):
-    """"" unless the newest receipt defers the full check to CI; then "" when GitHub shows green runs on the tree,
+    """ "" unless the newest receipt defers the full check to CI; then "" when GitHub shows green runs on the tree,
     else why it does not."""
     _, finished = full_check_receipt.latest_receipt(repo, accepts_skipped=True)
     if not full_check_receipt.defers_to_ci(finished):
@@ -102,9 +103,18 @@ def main(argv=None):
     rec.add_argument("--reason", required=True)
     rec.add_argument("--criteria-run", action="store_true")
     rec.add_argument("--scope", choices=review_row_vocab.SCOPES)
-    rec.add_argument("--reviewers", nargs="+", choices=(
-        "none", "code-reviewer", "test-reviewer", "docs-reviewer", "domain-language-reviewer", "smell-reviewer",
-    ))
+    rec.add_argument(
+        "--reviewers",
+        nargs="+",
+        choices=(
+            "none",
+            "code-reviewer",
+            "test-reviewer",
+            "docs-reviewer",
+            "domain-language-reviewer",
+            "smell-reviewer",
+        ),
+    )
     phase = sub.add_parser("record-phase", help="Mark a clean phase review without recording branch credit.")
     phase.add_argument("repo")
     phase.add_argument("--plan", required=True)
@@ -114,7 +124,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "record-phase":
         valid = args.reason in CREDITED_REASONS and full_check_receipt.record_phase_completion(
-            args.repo, args.plan, args.phase, args.base)
+            args.repo, args.plan, args.phase, args.base
+        )
         print(json.dumps({"phase_review": "recorded" if valid else "no clean review with current targeted evidence"}))
         return 0 if valid else 1
     if bool(args.scope) != bool(args.reviewers):

@@ -1,6 +1,7 @@
 """Checks for emit_orchestration.py, the SessionStart hook that injects ~/.claude/orchestration.md.
 
 Set HOOK_SCRIPTS_DIR to run against another directory of scripts."""
+
 import json
 import os
 import pathlib
@@ -13,8 +14,10 @@ import toolkit_paths
 
 SCRIPT = pathlib.Path(os.environ.get("HOOK_SCRIPTS_DIR") or toolkit_paths.GATES_DIR) / "emit_orchestration.py"
 
-WARNING = ("WARNING: ~/.claude/orchestration.md is missing or unreadable. Delegation rules are NOT loaded this "
-           "session. Tell the user before coding or dispatching any work.")
+WARNING = (
+    "WARNING: ~/.claude/orchestration.md is missing or unreadable. Delegation rules are NOT loaded this "
+    "session. Tell the user before coding or dispatching any work."
+)
 
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
@@ -30,8 +33,7 @@ def run_hook(content=None, unreadable=False, stdin=b""):
             if unreadable:
                 target.chmod(0)
         environment = dict(os.environ, HOME=str(home), TMPDIR=scratch)
-        finished = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, env=environment,
-                                  input=stdin)
+        finished = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, env=environment, input=stdin)
         if content is not None:
             target.chmod(0o600)
         return finished
@@ -42,8 +44,10 @@ class EmitOrchestrationTest(unittest.TestCase):
         finished = run_hook(b"# Rules\n\nDelegate.\n")
         self.assertEqual((finished.returncode, finished.stderr), (0, b""))
         output = json.loads(finished.stdout)
-        self.assertEqual(output, {"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                                         "additionalContext": "# Rules\n\nDelegate.\n"}})
+        self.assertEqual(
+            output,
+            {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "# Rules\n\nDelegate.\n"}},
+        )
 
     def test_main_session_input_emits_rules(self):
         finished = run_hook(b"# Rules\n", stdin=(FIXTURES / "hook_event_session_start_main.json").read_bytes())
@@ -66,8 +70,7 @@ class EmitOrchestrationTest(unittest.TestCase):
             with self.subTest(label):
                 finished = run_hook(b"# Rules\n", stdin=stdin)
                 self.assertEqual(finished.returncode, 0)
-                self.assertEqual(json.loads(finished.stdout)["hookSpecificOutput"]["additionalContext"],
-                                 "# Rules\n")
+                self.assertEqual(json.loads(finished.stdout)["hookSpecificOutput"]["additionalContext"], "# Rules\n")
                 if label == "non-json":
                     self.assertIn("emit-orchestration: cannot parse hook input", finished.stderr.decode("utf-8"))
                     self.assertIn("; loading rules\n", finished.stderr.decode("utf-8"))
@@ -82,8 +85,9 @@ class EmitOrchestrationTest(unittest.TestCase):
             environment = dict(os.environ, HOME=str(home), TMPDIR=scratch)
             write_only_fd = os.open(os.devnull, os.O_WRONLY)
             try:
-                finished = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, env=environment,
-                                          stdin=write_only_fd)
+                finished = subprocess.run(
+                    [sys.executable, str(SCRIPT)], capture_output=True, env=environment, stdin=write_only_fd
+                )
             finally:
                 os.close(write_only_fd)
         self.assertEqual(finished.returncode, 0)
@@ -93,10 +97,15 @@ class EmitOrchestrationTest(unittest.TestCase):
     def test_missing_file_emits_compact_warning(self):
         finished = run_hook()
         self.assertEqual(finished.returncode, 0)
-        self.assertEqual(finished.stdout.decode("utf-8"),
-                         json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                                            "additionalContext": WARNING}},
-                                    separators=(",", ":"), ensure_ascii=False) + "\n")
+        self.assertEqual(
+            finished.stdout.decode("utf-8"),
+            json.dumps(
+                {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": WARNING}},
+                separators=(",", ":"),
+                ensure_ascii=False,
+            )
+            + "\n",
+        )
 
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads everything")
     def test_unreadable_file_emits_warning(self):

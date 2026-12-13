@@ -1,6 +1,7 @@
 """oxlint_ignore.py: the files a repo's oxlint ignore sources leave out. The sources are `.eslintignore` and the
 `ignorePatterns` of `.oxlintrc.json`, both at the repo root. Their patterns are gitignore patterns, so git matches
 them. An oxlint.config.ts is not read: every oxlint that loads one skips a named file its patterns match."""
+
 import json
 import pathlib
 import sys
@@ -39,8 +40,18 @@ def ignored_files(repo, paths):
     if not exclude_options or not paths:
         return set()
 
-    listing = script_utils.git_output(repo, "--literal-pathspecs", "ls-files", "-z", "--cached", "--others",
-                                      "--ignored", *exclude_options, "--", *paths)
+    listing = script_utils.git_output(
+        repo,
+        "--literal-pathspecs",
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--ignored",
+        *exclude_options,
+        "--",
+        *paths,
+    )
     # Fail-open on purpose: where git cannot match the patterns (no git, no work tree), oxlint gets every file and
     # applies its own ignore config.
     if listing is None:

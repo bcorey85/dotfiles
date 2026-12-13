@@ -40,6 +40,7 @@ hand-off as this phase's; loop-dir goes to loop-dir.prev, so a wait never return
 this phase's review starts. `--new-run` also renames run-notes.txt to run-notes.prev.txt; `--resume` and a plain
 start leave it.
 """
+
 import argparse
 import json
 import os
@@ -105,8 +106,9 @@ def start_record(repo):
     dirty = {path: worktree_snapshot.file_hash(root, path) for path in sorted(codes)}
     record = {"head": head, "dirty": dirty}
     if script_utils.is_git_ignored(root / "docs" / "plans" / "probe"):
-        record["plan_done"] = {path: sorted(done) for path, done, failures in ignored_plan_statuses(repo)
-                               if not failures}
+        record["plan_done"] = {
+            path: sorted(done) for path, done, failures in ignored_plan_statuses(repo) if not failures
+        }
     return record
 
 
@@ -133,8 +135,9 @@ def read_start_record(repo):
     try:
         return checked_record(json.loads(record_file.read_text()))
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as error:
-        raise StartRecordError(f"{record_file}: {error!r}; expected {RECORD_SHAPE}. "
-                               "Re-run phase_start.py before the next coder dispatch.") from error
+        raise StartRecordError(
+            f"{record_file}: {error!r}; expected {RECORD_SHAPE}. Re-run phase_start.py before the next coder dispatch."
+        ) from error
 
 
 def base_relates_to_head(repo, base_commit, head):
@@ -152,10 +155,12 @@ def check_record_base(repo, base_commit, record):
     head = record["head"]
     record_file = code_wait.phase_dir(repo) / START_FILE
     if not base_relates_to_head(repo, base_commit, head):
-        raise StartRecordError(f"{record_file} records phase base {head}, and {base_commit} is neither an ancestor of "
-                               f"it nor the current HEAD it is an ancestor of. Pass --base {head} (a base may be an "
-                               "ancestor of the recorded head, or HEAD when the recorded head is an ancestor of it). "
-                               f"When phase_start.py did not run before this phase's coder, run `{COMMAND}` first.")
+        raise StartRecordError(
+            f"{record_file} records phase base {head}, and {base_commit} is neither an ancestor of "
+            f"it nor the current HEAD it is an ancestor of. Pass --base {head} (a base may be an "
+            "ancestor of the recorded head, or HEAD when the recorded head is an ancestor of it). "
+            f"When phase_start.py did not run before this phase's coder, run `{COMMAND}` first."
+        )
 
 
 def changed_dirty_files(repo, record):
@@ -179,8 +184,9 @@ def own_tick_base(repo, kept_head):
 
 def changed_status_files(repo, base):
     """The `.md` files that gained or lost a `- [x]` line between `base` and HEAD; [] when none or git fails."""
-    changed = script_utils.git_output(repo, "diff", "--name-only", "-G^[-*][[:space:]]+\\[[xX]\\]", base, "HEAD",
-                                      "--", "*.md")
+    changed = script_utils.git_output(
+        repo, "diff", "--name-only", "-G^[-*][[:space:]]+\\[[xX]\\]", base, "HEAD", "--", "*.md"
+    )
     if not changed:
         return []
     return changed.splitlines()
@@ -229,16 +235,22 @@ def resume_base(repo, kept):
         print("phase_start: no start record to resume from; the phase base is HEAD.", file=sys.stderr)
         return None
     if not script_utils.is_ancestor(repo, kept["head"], "HEAD"):
-        print(f"phase_start: the start record's head {kept['head']} is not an ancestor of HEAD; the phase base is "
-              "HEAD.", file=sys.stderr)
+        print(
+            f"phase_start: the start record's head {kept['head']} is not an ancestor of HEAD; the phase base is HEAD.",
+            file=sys.stderr,
+        )
         return None
 
-    ticked = (first_tick_since(committed_ticks(repo, kept["head"]))
-              or first_tick_since(ignored_ticks(repo, kept.get("plan_done"))))
+    ticked = first_tick_since(committed_ticks(repo, kept["head"])) or first_tick_since(
+        ignored_ticks(repo, kept.get("plan_done"))
+    )
     if ticked is not None:
         markdown_path, number = ticked
-        print(f"phase_start: phase {number} of {markdown_path} was ticked since the start record; starting a new "
-              "record at HEAD", file=sys.stderr)
+        print(
+            f"phase_start: phase {number} of {markdown_path} was ticked since the start record; starting a new "
+            "record at HEAD",
+            file=sys.stderr,
+        )
         return None
     return kept["head"]
 
@@ -259,8 +271,10 @@ def other_run_refusal(run_folder):
     if pathlib.Path(recorded["runFolder"]).resolve() == run_folder.resolve():
         return None
     resume_line = recorded["goOn"] or f"/code resume {recorded['repoTop']}"
-    return (f"phase_start: --resume found no stop in {run_folder}, and this session's last stop is in "
-            f"{recorded['runFolder']}. Resume that run from its repo: {resume_line}")
+    return (
+        f"phase_start: --resume found no stop in {run_folder}, and this session's last stop is in "
+        f"{recorded['runFolder']}. Resume that run from its repo: {resume_line}"
+    )
 
 
 def write_record(repo, record):
@@ -276,9 +290,11 @@ def record_resume_or_exit(run_folder, repo):
         resume_review_gate.record_resume(run_folder, repo)
     except script_utils.GitCallError as error:
         resume_review_gate.clear_resume(run_folder)
-        sys.exit(f"phase_start: the start record was written, but {run_folder / resume_review_gate.RESUME_FILE} was "
-                 f"not written, and any older one was removed ({error}). Fix the git fault and re-run "
-                 f"`phase_start.py --resume`; the resume has no review check until then.")
+        sys.exit(
+            f"phase_start: the start record was written, but {run_folder / resume_review_gate.RESUME_FILE} was "
+            f"not written, and any older one was removed ({error}). Fix the git fault and re-run "
+            f"`phase_start.py --resume`; the resume has no review check until then."
+        )
 
 
 def derived_name_match(reports_to):
@@ -309,13 +325,18 @@ def report_to_refusal(repo):
     if lane["reports_to"] in session_registry.live_names(rows):
         return None
     if derived_name_match(lane["reports_to"]) is not None:
-        print(f"phase_start: report-to session {lane['reports_to']} matches a live auto-named session, so it is "
-              "taken as live", file=sys.stderr)
+        print(
+            f"phase_start: report-to session {lane['reports_to']} matches a live auto-named session, so it is "
+            "taken as live",
+            file=sys.stderr,
+        )
         return None
     listed = session_registry.live_names_text(rows)
-    return (f"phase_start: the lane reports to session {lane['reports_to']}, which is not live. Live sessions: "
-            f"{listed}. Ask the session that started this run for the name, then send every ask and the "
-            f"result to it.")
+    return (
+        f"phase_start: the lane reports to session {lane['reports_to']}, which is not live. Live sessions: "
+        f"{listed}. Ask the session that started this run for the name, then send every ask and the "
+        f"result to it."
+    )
 
 
 def parse_phase_start_args(argv):
@@ -349,8 +370,9 @@ def prepare_run_folder(repo, is_new_run, is_resume):
     script_utils.move_aside(run_folder, stop_file_names.LOOP_DIR_FILE, stop_file_names.PREVIOUS_LOOP_DIR_FILE, CALLER)
     script_utils.move_aside(run_folder, code_wait.SCOPE_FILE, code_wait.PREVIOUS_SCOPE_FILE, CALLER)
     if is_new_run:
-        script_utils.move_aside(run_folder, stop_file_names.RUN_NOTES_FILE, stop_file_names.PREVIOUS_RUN_NOTES_FILE,
-                                CALLER)
+        script_utils.move_aside(
+            run_folder, stop_file_names.RUN_NOTES_FILE, stop_file_names.PREVIOUS_RUN_NOTES_FILE, CALLER
+        )
     if not is_resume:
         resume_review_gate.clear_resume(run_folder)
     return run_folder, record
@@ -393,8 +415,9 @@ def main():
     (run_folder / "after-coder.json").unlink(missing_ok=True)
     if args.phase:
         plan, phase = args.phase
-        script_utils.write_json_atomically(phase_file, {"plan": str(pathlib.Path(plan).resolve()),
-                                                        "phase": phase, "base": base})
+        script_utils.write_json_atomically(
+            phase_file, {"plan": str(pathlib.Path(plan).resolve()), "phase": phase, "base": base}
+        )
     print(base)
     return 0
 

@@ -18,6 +18,7 @@ CLAUDE_SKIP_HOOKS or CLAUDE_FORMAT_HOOK_OFF set to any non-empty value exits 0: 
 CLAUDE_FORMAT_HOOK_OFF in every child session it starts, so no reflow lands between a coder pass and a review.
 Snapshots live in ~/.claude/state/format-changed and snapshots older than 2 days are deleted on every run.
 """
+
 import contextlib
 import locale
 import os
@@ -29,8 +30,15 @@ import format_files
 import hook_input
 import script_utils
 
-OPERATION_MARKERS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply",
-                     "SQUASH_MSG", "MERGE_MSG")
+OPERATION_MARKERS = (
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "rebase-merge",
+    "rebase-apply",
+    "SQUASH_MSG",
+    "MERGE_MSG",
+)
 
 
 def event_field(documents, key):
@@ -130,7 +138,7 @@ def format_changed_files(git_dir, snapshot):
         return
     if snapshot_lines and snapshot_lines[-1] == "":
         snapshot_lines.pop()
-    format_files.run_formatters(".", snapshot_difference(snapshot_lines), require_web_config=True)
+    format_files.run_formatters(".", snapshot_difference(snapshot_lines), include_python=True, require_web_config=True)
 
 
 def main():

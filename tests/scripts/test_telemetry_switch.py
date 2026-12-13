@@ -11,6 +11,7 @@ runs it with HOME set to a temp dir, so no row reaches the real logs.
 Script locations: TELEMETRY_SWITCH_DRAFT_DIR names one flat directory that holds every file under its final
 name (the draft directory). Unset, the files under claude/.claude in this tree are used.
 """
+
 import json
 import os
 import pathlib
@@ -25,37 +26,62 @@ import toolkit_paths
 REAL_CLAUDE = toolkit_paths.CLAUDE_DIR
 DRAFT_DIR = os.environ.get("TELEMETRY_SWITCH_DRAFT_DIR")
 
-SCRIPT_FOLDERS = {"telemetry_enabled.sh": "telemetry", "telemetry_enabled.py": "telemetry",
-                  "repo-name": "tools", "log_agent_usage.py": "telemetry",
-                  "log_escape.py": "telemetry", "log_branch_row.py": "telemetry",
-                  "branch_facts.py": "telemetry", "log-scan": "telemetry",
-                  "log-spec-run": "telemetry", "coder_gate.py": "code", "_kv.sh": "lib",
-                  "append-jsonl-row": "telemetry",
-                  **dict.fromkeys(toolkit_paths.HOOK_INPUT_LIB_MODULES, "lib"),
-                  **dict.fromkeys(toolkit_paths.CODER_GATE_LIB_MODULES, "lib")}
+SCRIPT_FOLDERS = {
+    "telemetry_enabled.sh": "telemetry",
+    "telemetry_enabled.py": "telemetry",
+    "repo-name": "tools",
+    "log_agent_usage.py": "telemetry",
+    "log_escape.py": "telemetry",
+    "log_branch_row.py": "telemetry",
+    "branch_facts.py": "telemetry",
+    "log-scan": "telemetry",
+    "log-spec-run": "telemetry",
+    "coder_gate.py": "code",
+    "_kv.sh": "lib",
+    "append-jsonl-row": "telemetry",
+    **dict.fromkeys(toolkit_paths.HOOK_INPUT_LIB_MODULES, "lib"),
+    **dict.fromkeys(toolkit_paths.CODER_GATE_LIB_MODULES, "lib"),
+}
 SCRIPTS = list(SCRIPT_FOLDERS)
 REVIEW = ["log-review-metrics", "log-perf-finding", "log-review-finding", "review-scope"]
 # hook_input.py, gate_refusal.py and repo-name are not part of this change: they always come from the tree's copy.
 INSTALLED_ONLY = {"hook_input.py", "gate_refusal.py", "repo-name"}
 
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+}
 
-HOOK_POST = {"hook_event_name": "PostToolUse", "tool_name": "Agent",
-             "tool_input": {"subagent_type": "coder", "model": "sonnet", "description": "Fix it"},
-             "tool_response": {"content": [{"type": "text", "text": "done"}], "totalTokens": 5}}
-CODER_BASH = {"hook_event_name": "PreToolUse", "agent_type": "coder", "cwd": "/work/repo",
-              "tool_input": {"command": "npm test"}}
+HOOK_POST = {
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Agent",
+    "tool_input": {"subagent_type": "coder", "model": "sonnet", "description": "Fix it"},
+    "tool_response": {"content": [{"type": "text", "text": "done"}], "totalTokens": 5},
+}
+CODER_BASH = {
+    "hook_event_name": "PreToolUse",
+    "agent_type": "coder",
+    "cwd": "/work/repo",
+    "tool_input": {"command": "npm test"},
+}
 
 
 # The two edits the install makes to the branch-base review-scope (see INSTALL.md): define script_dir, and gate the
 # caller= line on the helper run as a command.
 REVIEW_SCOPE_SWITCH_LINES = [
-    ('helper_dir=$(dirname -- "${BASH_SOURCE[0]}")\n'
-     'source "$helper_dir/../../scripts/telemetry_enabled.sh" 2>/dev/null || telemetry_enabled() { return 1; }\n',
-     'script_dir=$(dirname -- "${BASH_SOURCE[0]}")\n'),
-    ('if [ -n "$caller" ] && telemetry_enabled; then',
-     'if [ -n "$caller" ] && "$script_dir/../../scripts/telemetry_enabled.sh" 2>/dev/null; then'),
+    (
+        'helper_dir=$(dirname -- "${BASH_SOURCE[0]}")\n'
+        'source "$helper_dir/../../scripts/telemetry_enabled.sh" 2>/dev/null || telemetry_enabled() { return 1; }\n',
+        'script_dir=$(dirname -- "${BASH_SOURCE[0]}")\n',
+    ),
+    (
+        'if [ -n "$caller" ] && telemetry_enabled; then',
+        'if [ -n "$caller" ] && "$script_dir/../../scripts/telemetry_enabled.sh" 2>/dev/null; then',
+    ),
 ]
 
 
@@ -122,9 +148,12 @@ class SwitchTest(unittest.TestCase):
             self.switch.unlink(missing_ok=True)
 
     def environment(self, extra=None):
-        environment = {key: value for key, value in os.environ.items()
-                       if not key.endswith("_FILE")
-                       and key not in ("CLAUDE_PROJECT_DIR", "CLAUDE_SKIP_HOOKS", "CLAUDE_TOOLKIT_TELEMETRY")}
+        environment = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.endswith("_FILE")
+            and key not in ("CLAUDE_PROJECT_DIR", "CLAUDE_SKIP_HOOKS", "CLAUDE_TOOLKIT_TELEMETRY")
+        }
         environment.update(GIT_ENV)
         environment.update(HOME=str(self.home), TMPDIR=str(self.root))
         if self.switch_is_on:
@@ -133,8 +162,9 @@ class SwitchTest(unittest.TestCase):
         return environment
 
     def run_command(self, command, stdin=None, cwd=None, extra=None):
-        return subprocess.run(command, input=stdin, capture_output=True, text=True, cwd=str(cwd or self.work),
-                              env=self.environment(extra))
+        return subprocess.run(
+            command, input=stdin, capture_output=True, text=True, cwd=str(cwd or self.work), env=self.environment(extra)
+        )
 
     def home_file(self, name):
         return self.home / ".claude" / name
@@ -160,10 +190,12 @@ class SwitchTest(unittest.TestCase):
     def test_four_switch_cases_for_every_writer_language(self):
         """The helper decides for bash and Python writers alike: var=1 logs, var unset does not even with the old
         switch file present, and var=0 does not."""
-        cases = [("var=1, no file", {"CLAUDE_TOOLKIT_TELEMETRY": "1"}, False, True),
-                 ("var unset, file present", {}, True, False),
-                 ("neither", {}, False, False),
-                 ("var=0, no file", {"CLAUDE_TOOLKIT_TELEMETRY": "0"}, False, False)]
+        cases = [
+            ("var=1, no file", {"CLAUDE_TOOLKIT_TELEMETRY": "1"}, False, True),
+            ("var unset, file present", {}, True, False),
+            ("neither", {}, False, False),
+            ("var=0, no file", {"CLAUDE_TOOLKIT_TELEMETRY": "0"}, False, False),
+        ]
         scan_arguments = ["repo=r", "scan=prohibition", "stage=manual", "exit=0", "candidates=2", "confirmed=1"]
         writers = [("agent-usage.jsonl", "log_agent_usage.py", HOOK_POST, [])]
         self.turn("off")
@@ -173,8 +205,11 @@ class SwitchTest(unittest.TestCase):
                     self.leave_old_switch_file(file_present)
                     self.home_file(log_name).unlink(missing_ok=True)
                     interpreter = [sys.executable] if script.endswith(".py") else ["bash"]
-                    finished = self.run_command([*interpreter, str(self.script_path(script)), *arguments],
-                                                json.dumps(payload) if payload else None, extra=extra)
+                    finished = self.run_command(
+                        [*interpreter, str(self.script_path(script)), *arguments],
+                        json.dumps(payload) if payload else None,
+                        extra=extra,
+                    )
                     self.assertEqual(finished.returncode, 0, finished.stderr)
                     self.assertEqual(len(self.lines(log_name)), 1 if expect_row else 0)
             with self.subTest(case=case_name, writer="log-scan"):
@@ -186,8 +221,12 @@ class SwitchTest(unittest.TestCase):
 
     def test_helper_four_cases_as_command_and_import(self):
         """The two helper forms agree on the four cases."""
-        cases = [({"CLAUDE_TOOLKIT_TELEMETRY": "1"}, False, 0), ({}, True, 1), ({}, False, 1),
-                 ({"CLAUDE_TOOLKIT_TELEMETRY": "0"}, False, 1)]
+        cases = [
+            ({"CLAUDE_TOOLKIT_TELEMETRY": "1"}, False, 0),
+            ({}, True, 1),
+            ({}, False, 1),
+            ({"CLAUDE_TOOLKIT_TELEMETRY": "0"}, False, 1),
+        ]
         self.turn("off")
         for extra, with_file, expected_code in cases:
             with self.subTest(extra=extra, with_file=with_file):
@@ -195,9 +234,16 @@ class SwitchTest(unittest.TestCase):
                 shell_run = self.run_command(["bash", str(self.script_path("telemetry_enabled.sh"))], extra=extra)
                 self.assertEqual(shell_run.returncode, expected_code, shell_run.stderr)
                 python_run = self.run_command(
-                    [sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]);"
-                     " from telemetry_enabled import telemetry_enabled; sys.exit(0 if telemetry_enabled() else 1)",
-                     str(self.scripts / "telemetry")], extra=extra)
+                    [
+                        sys.executable,
+                        "-I",
+                        "-c",
+                        "import sys; sys.path.insert(0, sys.argv[1]);"
+                        " from telemetry_enabled import telemetry_enabled; sys.exit(0 if telemetry_enabled() else 1)",
+                        str(self.scripts / "telemetry"),
+                    ],
+                    extra=extra,
+                )
                 self.assertEqual(python_run.returncode, expected_code, python_run.stderr)
 
     def hook(self, script, payload):
@@ -215,8 +261,12 @@ class SwitchTest(unittest.TestCase):
 
     def test_branch_facts_ask_writes_a_fact_only_when_on(self):
         facts_file = self.work / ".git" / "branch-facts" / "main.jsonl"
-        ask = {"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "session_id": "s1",
-               "cwd": str(self.work)}
+        ask = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "AskUserQuestion",
+            "session_id": "s1",
+            "cwd": str(self.work),
+        }
         command = [sys.executable, str(self.script_path("branch_facts.py")), "ask"]
         self.turn("off")
         finished = self.run_command(command, json.dumps(ask))
@@ -249,8 +299,13 @@ class SwitchTest(unittest.TestCase):
         gate = [sys.executable, str(self.script_path("coder_gate.py"))]
         set_gate = self.run_command([*gate, "set", "true"], cwd=repo)
         self.assertEqual(set_gate.returncode, 0, set_gate.stderr)
-        handback = {"hook_event_name": "PreToolUse", "agent_type": "coder", "agent_id": "a1", "cwd": str(repo),
-                    "tool_input": {"message": "done"}}
+        handback = {
+            "hook_event_name": "PreToolUse",
+            "agent_type": "coder",
+            "agent_id": "a1",
+            "cwd": str(repo),
+            "tool_input": {"message": "done"},
+        }
         self.turn("off")
         finished = self.run_command([*gate, "hook"], json.dumps(handback), cwd=repo)
         self.assertEqual(finished.returncode, 0, finished.stderr)
@@ -276,8 +331,10 @@ class SwitchTest(unittest.TestCase):
     def test_log_review_metrics_calibration_redirect(self):
         script = str(self.review / "log-review-metrics")
         target = self.home_file("review-calibration.jsonl")
-        self.assert_switch("review-calibration.jsonl",
-                           lambda: self.run_command([script, f"out={target}", "reviewer=sonnet", "result=caught"]))
+        self.assert_switch(
+            "review-calibration.jsonl",
+            lambda: self.run_command([script, f"out={target}", "reviewer=sonnet", "result=caught"]),
+        )
 
     def test_log_perf_finding(self):
         script = str(self.review / "log-perf-finding")
@@ -311,13 +368,28 @@ class SwitchTest(unittest.TestCase):
     # ---- --check: the same validation, no write, switch ignored
 
     def finding_check_args(self):
-        return [str(self.review / "log-review-finding"), "kind=finding", "gate=code-reviewer", "class=bug",
-                "disposition=fix", "desc=a bug"]
+        return [
+            str(self.review / "log-review-finding"),
+            "kind=finding",
+            "gate=code-reviewer",
+            "class=bug",
+            "disposition=fix",
+            "desc=a bug",
+        ]
 
     def escape_check_args(self, valid=True):
         """The command of one findings file: valid, or with no `line` on its item."""
-        item = {"file": "src/a.py", "line": 3, "severity": "fix", "title": "a bug", "detail": "d",
-                "level": "must-fix", "rule_id": "core:M3", "class": "bug", "user_reported": True}
+        item = {
+            "file": "src/a.py",
+            "line": 3,
+            "severity": "fix",
+            "title": "a bug",
+            "detail": "d",
+            "level": "must-fix",
+            "rule_id": "core:M3",
+            "class": "bug",
+            "user_reported": True,
+        }
         if not valid:
             del item["line"]
         findings_file = self.root / ("escape-valid.json" if valid else "escape-no-line.json")
@@ -327,8 +399,10 @@ class SwitchTest(unittest.TestCase):
     def checkers(self):
         """(label, valid arguments, invalid arguments) for each logger that accepts --check."""
         finding_args = self.finding_check_args()
-        return [("log-review-finding", finding_args, self.invalid(finding_args)),
-                ("log_escape", self.escape_check_args(), self.escape_check_args(valid=False))]
+        return [
+            ("log-review-finding", finding_args, self.invalid(finding_args)),
+            ("log_escape", self.escape_check_args(), self.escape_check_args(valid=False)),
+        ]
 
     def with_check(self, args):
         position = 2 if args[0] == sys.executable else 1
@@ -344,8 +418,10 @@ class SwitchTest(unittest.TestCase):
             self.turn(state)
             for label, args, _bad_args in self.checkers():
                 with self.subTest(logger=label, switch=state):
-                    finished = self.run_command(self.with_check(args), extra={"REVIEW_FINDINGS_FILE": str(redirected),
-                                                                              "REVIEW_ESCAPES_FILE": str(redirected)})
+                    finished = self.run_command(
+                        self.with_check(args),
+                        extra={"REVIEW_FINDINGS_FILE": str(redirected), "REVIEW_ESCAPES_FILE": str(redirected)},
+                    )
                     self.assertEqual((finished.returncode, finished.stdout, finished.stderr), (0, "", ""))
                     self.assertFalse(redirected.exists())
                     self.assertEqual(list((self.home / ".claude").glob("*.jsonl")), [])
@@ -386,13 +462,14 @@ class SwitchTest(unittest.TestCase):
         finding = str(self.review / "log-review-finding")
         no_kind = [finding, "gate=code-reviewer", "class=bug", "disposition=fix"]
         no_gate = [finding, "kind=finding", "class=bug", "disposition=fix"]
-        spaced_value = [finding, "kind=finding", "gate=code-reviewer", "class=bug", "disposition=fix",
-                       "repo=two words"]
+        spaced_value = [finding, "kind=finding", "gate=code-reviewer", "class=bug", "disposition=fix", "repo=two words"]
         for state in ("on", "off"):
             self.turn(state)
-            for label, args, message in (("no kind", no_kind, "kind=run|finding is required"),
-                                         ("no gate", no_gate, "gate=<agent name> is required"),
-                                         ("space in a value", spaced_value, "contains a space")):
+            for label, args, message in (
+                ("no kind", no_kind, "kind=run|finding is required"),
+                ("no gate", no_gate, "gate=<agent name> is required"),
+                ("space in a value", spaced_value, "contains a space"),
+            ):
                 with self.subTest(case=label, switch=state):
                     finished = self.run_command(args)
                     self.assertEqual(finished.returncode, 1)
@@ -443,7 +520,8 @@ class SwitchTest(unittest.TestCase):
     def test_review_findings_out_redirect_obeys_switch(self):
         target = self.home_file("review-calibration.jsonl")
         finished = self.assert_switch(
-            "review-findings.jsonl", lambda: self.run_command(self.finding_args(f"out={target}")), quiet=False)
+            "review-findings.jsonl", lambda: self.run_command(self.finding_args(f"out={target}")), quiet=False
+        )
         self.assert_run_row_written(finished, self.lines("review-findings.jsonl"))
         self.assertFalse(target.exists())
 
@@ -493,8 +571,13 @@ class SwitchTest(unittest.TestCase):
         )
         gate = [sys.executable, str(self.script_path("coder_gate.py"))]
         self.assertEqual(self.run_command([*gate, "set", "true"], cwd=repo).returncode, 0)
-        handback = {"hook_event_name": "PreToolUse", "agent_type": "coder", "agent_id": "a1", "cwd": str(repo),
-                    "tool_input": {"message": "done"}}
+        handback = {
+            "hook_event_name": "PreToolUse",
+            "agent_type": "coder",
+            "agent_id": "a1",
+            "cwd": str(repo),
+            "tool_input": {"message": "done"},
+        }
         finished = self.run_command([*gate, "hook"], json.dumps(handback), cwd=repo)
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertIn("HAND-BACK GATE: pass", finished.stdout)

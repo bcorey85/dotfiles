@@ -1,4 +1,5 @@
 """Checks for code/check_discovery.py: the full check found from a repo's own files."""
+
 import contextlib
 import io
 import json
@@ -84,8 +85,7 @@ class CheckDiscoveryTest(unittest.TestCase):
 
     def test_a_package_with_no_check_script_gets_its_lint_type_check_and_vitest_run(self):
         self.write("pnpm-lock.yaml", "")
-        self.write_package(scripts={"lint": "eslint .", "typecheck": "tsc --noEmit"},
-                           devDependencies={"vitest": "^2"})
+        self.write_package(scripts={"lint": "eslint .", "typecheck": "tsc --noEmit"}, devDependencies={"vitest": "^2"})
 
         self.assertEqual("pnpm run lint && pnpm run typecheck && pnpm exec vitest run", self.discovered())
 
@@ -103,7 +103,7 @@ class CheckDiscoveryTest(unittest.TestCase):
         self.assertEqual("uv run ruff check && uv run python manage.py test --noinput", self.discovered())
 
     def test_a_shell_wrapper_manage_py_runs_through_its_shell_not_python(self):
-        self.write("manage.py", "#!/usr/bin/env bash\ncd backend && python manage.py \"$@\"\n")
+        self.write("manage.py", '#!/usr/bin/env bash\ncd backend && python manage.py "$@"\n')
         self.write("Pipfile.lock", "{}")
 
         self.assertEqual("pipenv run bash manage.py test --noinput", self.discovered())
@@ -161,8 +161,12 @@ class ChangedPathPartsTest(unittest.TestCase):
                 self.assert_runs_each_part_alone(self.discovered_for(paths))
 
     def test_a_root_config_change_runs_both_parts(self):
-        for paths in (["Makefile.local"], ["pnpm-lock.yaml"], [".github/workflows/ci.yml"],
-                      ["src/App.tsx", "Makefile.local"]):
+        for paths in (
+            ["Makefile.local"],
+            ["pnpm-lock.yaml"],
+            [".github/workflows/ci.yml"],
+            ["src/App.tsx", "Makefile.local"],
+        ):
             with self.subTest(paths=paths):
                 self.assert_runs_each_part_alone(self.discovered_for(paths))
 
@@ -246,8 +250,15 @@ class FrontendInSubfolderTest(unittest.TestCase):
         self.assertEqual(FRONTEND_LINT, self.discovered_for(paths))
 
     def test_other_files_of_the_frontend_folder_beside_a_plan_doc_discover_the_frontend_command_only(self):
-        paths = ["frontend/src/locales/en.json", "frontend/package-lock.json", "frontend/pnpm-lock.yaml",
-                 "frontend/tsconfig.json", "frontend/index.html", "frontend/.eslintrc", "docs/plans/x/plan.md"]
+        paths = [
+            "frontend/src/locales/en.json",
+            "frontend/package-lock.json",
+            "frontend/pnpm-lock.yaml",
+            "frontend/tsconfig.json",
+            "frontend/index.html",
+            "frontend/.eslintrc",
+            "docs/plans/x/plan.md",
+        ]
         for path in paths[:-1]:
             with self.subTest(path=path):
                 self.assertEqual(FRONTEND_LINT, self.discovered_for([path]))
@@ -258,8 +269,10 @@ class FrontendInSubfolderTest(unittest.TestCase):
 
         command = self.discovered_for(["frontend/src/App.tsx"])
 
-        self.assertEqual("npm --prefix frontend run lint && npm --prefix frontend run typecheck "
-                         "&& npm --prefix frontend test", command)
+        self.assertEqual(
+            "npm --prefix frontend run lint && npm --prefix frontend run typecheck && npm --prefix frontend test",
+            command,
+        )
 
     def test_a_frontend_package_without_scripts_gets_eslint_tsc_and_its_test_runner(self):
         self.write_frontend_package(devDependencies={"eslint": "^9", "vitest": "^2"})
@@ -268,8 +281,10 @@ class FrontendInSubfolderTest(unittest.TestCase):
 
         command = self.discovered_for(["frontend/src/App.tsx"])
 
-        self.assertEqual("pnpm -C frontend exec eslint . && pnpm -C frontend exec tsc --noEmit "
-                         "&& pnpm -C frontend exec vitest run", command)
+        self.assertEqual(
+            "pnpm -C frontend exec eslint . && pnpm -C frontend exec tsc --noEmit && pnpm -C frontend exec vitest run",
+            command,
+        )
 
     def test_the_package_manager_is_the_folders_lock_file_else_the_roots(self):
         (self.repo / "yarn.lock").write_text("")
@@ -284,8 +299,11 @@ class FrontendInSubfolderTest(unittest.TestCase):
 
         command = self.discovered_for(["frontend/src/App.tsx"])
 
-        self.assertEqual("npm --prefix frontend run lint && (cd frontend && npm exec -- tsc --noEmit) "
-                         "&& (cd frontend && npm exec -- vitest run)", command)
+        self.assertEqual(
+            "npm --prefix frontend run lint && (cd frontend && npm exec -- tsc --noEmit) "
+            "&& (cd frontend && npm exec -- vitest run)",
+            command,
+        )
 
     def test_an_npm_nested_package_with_tool_dependencies_and_no_scripts_gives_a_check(self):
         self.write_frontend_package(devDependencies={"vitest": "^2"})

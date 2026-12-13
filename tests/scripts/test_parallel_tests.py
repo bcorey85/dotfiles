@@ -7,8 +7,9 @@ import sys
 import tempfile
 import unittest
 
-PARALLEL_TESTS = pathlib.Path(os.environ.get("PARALLEL_TESTS")
-                              or pathlib.Path(__file__).resolve().parents[1] / "parallel_tests.py")
+PARALLEL_TESTS = pathlib.Path(
+    os.environ.get("PARALLEL_TESTS") or pathlib.Path(__file__).resolve().parents[1] / "parallel_tests.py"
+)
 
 SLEEPING_TEST = """import time
 import unittest
@@ -39,10 +40,15 @@ class FileTimeoutTest(unittest.TestCase):
         repo_root = make_repo(self, test_sources)
         slot_scratch = tempfile.TemporaryDirectory()
         self.addCleanup(slot_scratch.cleanup)
-        environment = dict(os.environ, REPO_ROOT=repo_root, TEST_FILE_TIMEOUT_SECONDS="10",
-                           SUITE_SLOT_DIR=str(pathlib.Path(slot_scratch.name) / "slots"))
-        return subprocess.run([sys.executable, str(PARALLEL_TESTS)], capture_output=True, text=True, env=environment,
-                              timeout=50)
+        environment = dict(
+            os.environ,
+            REPO_ROOT=repo_root,
+            TEST_FILE_TIMEOUT_SECONDS="10",
+            SUITE_SLOT_DIR=str(pathlib.Path(slot_scratch.name) / "slots"),
+        )
+        return subprocess.run(
+            [sys.executable, str(PARALLEL_TESTS)], capture_output=True, text=True, env=environment, timeout=50
+        )
 
     def test_a_file_past_the_limit_is_killed_and_reported_as_failed(self):
         finished = self.run_suite({"test_sleepy.py": SLEEPING_TEST, "test_quick.py": QUICK_TEST})
@@ -57,11 +63,16 @@ class FileTimeoutTest(unittest.TestCase):
         self.addCleanup(summary_scratch.cleanup)
         summary_file = pathlib.Path(summary_scratch.name) / "summary.json"
         repo_root = make_repo(self, {"test_quick.py": QUICK_TEST, "test_broken.py": BROKEN_TEST})
-        environment = dict(os.environ, REPO_ROOT=repo_root, SUITE_SUMMARY_FILE=str(summary_file),
-                           SUITE_SLOT_DIR=str(pathlib.Path(summary_scratch.name) / "slots"))
+        environment = dict(
+            os.environ,
+            REPO_ROOT=repo_root,
+            SUITE_SUMMARY_FILE=str(summary_file),
+            SUITE_SLOT_DIR=str(pathlib.Path(summary_scratch.name) / "slots"),
+        )
 
-        subprocess.run([sys.executable, str(PARALLEL_TESTS)], capture_output=True, text=True, env=environment,
-                       timeout=50)
+        subprocess.run(
+            [sys.executable, str(PARALLEL_TESTS)], capture_output=True, text=True, env=environment, timeout=50
+        )
 
         summary = json.loads(summary_file.read_text())
         self.assertEqual({"tests": 2, "files": 2, "failed_files": ["test_broken.py"]}, summary)
@@ -81,10 +92,20 @@ class WorkerStdinTest(unittest.TestCase):
     def test_a_test_that_reads_stdin_ends_although_the_runner_stdin_stays_open(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
-        environment = dict(os.environ, REPO_ROOT=make_repo(self, {"test_reads_stdin.py": STDIN_READING_TEST}),
-                           SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"), TEST_FILE_TIMEOUT_SECONDS="10")
-        runner = subprocess.Popen([sys.executable, str(PARALLEL_TESTS)], env=environment, stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        environment = dict(
+            os.environ,
+            REPO_ROOT=make_repo(self, {"test_reads_stdin.py": STDIN_READING_TEST}),
+            SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"),
+            TEST_FILE_TIMEOUT_SECONDS="10",
+        )
+        runner = subprocess.Popen(
+            [sys.executable, str(PARALLEL_TESTS)],
+            env=environment,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
         self.addCleanup(runner.stdout.close)
         self.addCleanup(runner.stdin.close)
         self.addCleanup(runner.wait)
@@ -144,14 +165,26 @@ class SlotPoolTest(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         overlap_log = pathlib.Path(scratch.name) / "overlap.log"
-        environment = dict(os.environ, SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"), SUITE_SLOT_COUNT="1",
-                           GUARD_FILE=str(pathlib.Path(scratch.name) / "guard"), OVERLAP_LOG=str(overlap_log))
+        environment = dict(
+            os.environ,
+            SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"),
+            SUITE_SLOT_COUNT="1",
+            GUARD_FILE=str(pathlib.Path(scratch.name) / "guard"),
+            OVERLAP_LOG=str(overlap_log),
+        )
         sources = {"test_guarded_a.py": GUARDED_TEST, "test_guarded_b.py": GUARDED_TEST}
         runners = []
         for _ in range(2):
             runner_environment = dict(environment, REPO_ROOT=make_repo(self, sources))
-            runners.append(subprocess.Popen([sys.executable, str(PARALLEL_TESTS)], env=runner_environment,
-                                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+            runners.append(
+                subprocess.Popen(
+                    [sys.executable, str(PARALLEL_TESTS)],
+                    env=runner_environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                )
+            )
 
         outputs = [runner.communicate(timeout=60)[0] for runner in runners]
 
@@ -163,11 +196,16 @@ class SlotPoolTest(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         niceness_log = pathlib.Path(scratch.name) / "niceness.log"
-        environment = dict(os.environ, REPO_ROOT=make_repo(self, {"test_nice.py": NICENESS_TEST}),
-                           SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"), NICENESS_LOG=str(niceness_log))
+        environment = dict(
+            os.environ,
+            REPO_ROOT=make_repo(self, {"test_nice.py": NICENESS_TEST}),
+            SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"),
+            NICENESS_LOG=str(niceness_log),
+        )
 
-        finished = subprocess.run([sys.executable, str(PARALLEL_TESTS)], capture_output=True, text=True,
-                                  env=environment, timeout=50)
+        finished = subprocess.run(
+            [sys.executable, str(PARALLEL_TESTS)], capture_output=True, text=True, env=environment, timeout=50
+        )
 
         self.assertEqual(0, finished.returncode, finished.stdout)
         runner_niceness = os.nice(0)
@@ -207,13 +245,17 @@ class SecondTest(Recording, unittest.TestCase):
 
 
 # The seventh of eight tests ends its process with no unittest summary.
-CRASHING_TEST = RECORDING_TEST.replace("    def test_c(self):\n        self.record()",
-                                       "    def test_c(self):\n        if type(self).__name__ == 'SecondTest':\n"
-                                       "            os._exit(3)\n        self.record()")
+CRASHING_TEST = RECORDING_TEST.replace(
+    "    def test_c(self):\n        self.record()",
+    "    def test_c(self):\n        if type(self).__name__ == 'SecondTest':\n"
+    "            os._exit(3)\n        self.record()",
+)
 # The seventh of eight tests sleeps past the limit.
-STALLING_TEST = RECORDING_TEST.replace("    def test_c(self):\n        self.record()",
-                                       "    def test_c(self):\n        if type(self).__name__ == 'SecondTest':\n"
-                                       "            import time\n            time.sleep(60)\n        self.record()")
+STALLING_TEST = RECORDING_TEST.replace(
+    "    def test_c(self):\n        self.record()",
+    "    def test_c(self):\n        if type(self).__name__ == 'SecondTest':\n"
+    "            import time\n            time.sleep(60)\n        self.record()",
+)
 # Two tests: with three processes, one of them takes no test.
 TWO_TESTS = """import unittest
 
@@ -226,7 +268,9 @@ class TwoTest(unittest.TestCase):
         pass
 """
 # The first process to load the file sees one test more than the rest: it wins the exclusive create of MARKER_FILE.
-UNEVEN_TEST = RECORDING_TEST + """
+UNEVEN_TEST = (
+    RECORDING_TEST
+    + """
 
 try:
     os.close(os.open(os.environ["MARKER_FILE"], os.O_CREAT | os.O_EXCL))
@@ -237,6 +281,7 @@ else:
         def test_only_one_process_sees(self):
             pass
 """
+)
 SHARDED_NAME = "test_git_discipline_gate.py"
 
 
@@ -246,13 +291,22 @@ class ShardedFileTest(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         ran_log = pathlib.Path(scratch.name) / "ran.log"
         ran_log.write_text("")
-        environment = dict(os.environ, REPO_ROOT=make_repo(self, {file_name: source}),
-                           SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"), RAN_LOG=str(ran_log),
-                           MARKER_FILE=str(pathlib.Path(scratch.name) / "marker"))
+        environment = dict(
+            os.environ,
+            REPO_ROOT=make_repo(self, {file_name: source}),
+            SUITE_SLOT_DIR=str(pathlib.Path(scratch.name) / "slots"),
+            RAN_LOG=str(ran_log),
+            MARKER_FILE=str(pathlib.Path(scratch.name) / "marker"),
+        )
         if limit_seconds:
             environment["TEST_FILE_TIMEOUT_SECONDS"] = str(limit_seconds)
-        finished = subprocess.run([sys.executable, str(PARALLEL_TESTS), *arguments], capture_output=True, text=True,
-                                  env=environment, timeout=50)
+        finished = subprocess.run(
+            [sys.executable, str(PARALLEL_TESTS), *arguments],
+            capture_output=True,
+            text=True,
+            env=environment,
+            timeout=50,
+        )
         ran_lines = [line.split() for line in ran_log.read_text().splitlines()]
         test_ids = sorted(test_id for test_id, _ in ran_lines)
         process_ids = {process_id for _, process_id in ran_lines}
@@ -264,8 +318,11 @@ class ShardedFileTest(unittest.TestCase):
         return finished.stdout, test_ids, process_ids
 
     def assert_all_eight_ran_once_in_three_processes(self, stdout, test_ids, process_ids):
-        expected_ids = sorted(f"test_git_discipline_gate.{class_name}.test_{letter}"
-                              for class_name in ("FirstTest", "SecondTest") for letter in "abcd")
+        expected_ids = sorted(
+            f"test_git_discipline_gate.{class_name}.test_{letter}"
+            for class_name in ("FirstTest", "SecondTest")
+            for letter in "abcd"
+        )
         self.assertEqual(expected_ids, test_ids)
         self.assertEqual(3, len(process_ids), "the file did not run as three processes")
         self.assertRegex(stdout, r"test_git_discipline_gate\.py +8 tests .* OK")
@@ -294,8 +351,9 @@ class ShardedFileTest(unittest.TestCase):
 
         self.assertEqual(1, finished.returncode, finished.stdout)
         self.assertRegex(finished.stdout, r"test_git_discipline_gate\.py .* FAIL")
-        self.assertIn("test_git_discipline_gate.py timed out after 10s and was killed (process 1 of 3)",
-                      finished.stdout)
+        self.assertIn(
+            "test_git_discipline_gate.py timed out after 10s and was killed (process 1 of 3)", finished.stdout
+        )
 
     def test_a_process_that_takes_no_test_fails_the_file(self):
         finished, _, _ = self.run_runner(SHARDED_NAME, TWO_TESTS)
@@ -338,8 +396,13 @@ class CountProblemsTest(unittest.TestCase):
     def test_fewer_tests_run_than_the_file_holds_is_a_problem(self):
         problems = self.problems([(3, {"total": 5, "chosen": 3}), (1, {"total": 5, "chosen": 2})])
 
-        self.assertEqual(["test_big.py: 4 tests ran, but the file holds 5",
-                          "test_big.py (one of 2 processes) ran 1 of the 2 tests it took"], problems)
+        self.assertEqual(
+            [
+                "test_big.py: 4 tests ran, but the file holds 5",
+                "test_big.py (one of 2 processes) ran 1 of the 2 tests it took",
+            ],
+            problems,
+        )
 
     def test_a_process_with_no_count_is_a_problem(self):
         problems = self.problems([(3, {"total": 5, "chosen": 3}), (2, None)])

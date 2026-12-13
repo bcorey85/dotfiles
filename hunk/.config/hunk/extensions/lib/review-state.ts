@@ -78,14 +78,17 @@ export function writeState(state: State, workingTree: boolean): void {
 }
 
 function readComments(path: string): CommentEntry[] {
+  let contents: string;
   try {
-    return readFileSync(path, "utf8")
-      .split("\n")
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line));
-  } catch {
-    return [];
+    contents = readFileSync(path, "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
+    throw error;
   }
+  return contents
+    .split("\n")
+    .filter((line) => line.trim().length > 0)
+    .map((line) => JSON.parse(line));
 }
 
 /** Mirror a saved hunk note into the JSONL that /cc reads and resolves. */

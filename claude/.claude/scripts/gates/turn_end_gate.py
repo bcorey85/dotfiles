@@ -5,9 +5,9 @@ On Stop only, also block a main-session message that ends on a permission questi
 (permission_question.py), a main-session message that says the session will do, or is doing, a step it has not
 started (announced_step.py), and a main-session turn that ends with a /code run dead on a server error and neither
 a retry wait started nor the run restarted (overload_retry.py); send every reason that holds. On SubagentStop
-only, also block a code-fork that dispatched a coder for a phase and ran no review of it and wrote no stop
-(fork_review.py), and a code-fork whose coder ticked a close pass with no /close-branch call in the run or with
-a counted criteria box open (fork_close_pass.py).
+only, also block a code-fork that dispatched a coder for a phase and ran no review of it and shows neither a
+finished review nor an incomplete stop (fork_review.py), and a code-fork whose coder ticked a close pass with
+no /close-branch call in the run or with a counted criteria box open (fork_close_pass.py).
 
 A sentence claims staging when it says `<is|are|were|was|now|all|been|left|remain|remains|stay|stays> staged`,
 `I staged`, `I've staged` or `I have staged`, and holds no `not`, `no`, `nothing`, `none`, `never` or
@@ -264,9 +264,9 @@ def guarded(name, check, *args):
         return None
 
 
-def permission_question_reason(message, state):
+def permission_question_reason(message, state, cwd):
     """The permission-question reason for a message that ends on an offer the user did not ask for, or None."""
-    if not permission_question.closing_question(message):
+    if not permission_question.closing_question(message, cwd):
         return None
     # The prompt is read only for a message that ends on an offer; no readable prompt judges the message alone.
     prompt = state.latest_prompt
@@ -285,10 +285,15 @@ def main():
     reasons = [guarded("staged_claim_reason", staged_claim_reason, hook, message, state)]
     is_main_session = hook.get("hook_event_name") == "Stop"
     if is_main_session:
-        reasons.append(guarded("permission_question", permission_question_reason, message, state))
-        announced = guarded("announced_step", announced_step.announced_step, message, state)
-        if announced:
-            reasons.append(f'{announced_step.REASON} Flagged line: "{announced}"')
+        # Independent rules; keep IDs stable in transcript block reasons. A turn can trigger both.
+        rules = (
+            (1, "permission_question", permission_question_reason, (message, state, hook.get("cwd") or os.getcwd())),
+            (2, "announced_step", announced_step.announced_step, (message, state)),
+        )
+        for rule_id, name, check, args in rules:
+            reason = guarded(name, check, *args)
+            if reason:
+                reasons.append(f"[turn-end rule {rule_id}] {reason}")
         retry = guarded("overload_retry", overload_retry.retry_reason, state)
         reasons.append(retry)
     if hook.get("hook_event_name") == "SubagentStop":

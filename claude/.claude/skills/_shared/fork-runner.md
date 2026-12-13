@@ -6,7 +6,7 @@
 
 ## Waiting on an Agent
 
-Dispatch every agent in the foreground (omit `run_in_background`): the Agent call returns when the agent ends, with its report. Never end the run while a background command or agent you dispatched works.
+Dispatch every agent in the foreground (omit `run_in_background`): the Agent call returns when the agent ends, with its report, or says the report came as a message from the agent; use that report. When the call returns only an agent id, wait for its completion notice; with no notice and no report yet, run `python3 ~/.claude/scripts/code/code_wait.py agent <agentId>`, again while it prints `Still working`. Never end the run while a background command or agent you dispatched works.
 
 ## Ending the run hands back
 

@@ -45,8 +45,11 @@ A reply to a user prompt that asks a question passes (`asks_a_question`): the an
 prompt asks when the user's own words hold a `?` or open on a question word, and do not open on a request such as `can
 you` or `please`. A transcript that cannot be read gives no prompt, so the message is judged alone.
 """
+
+import pathlib
 import re
 
+import script_utils
 from message_text import without_quoted_spans
 from user_prompts import user_words
 
@@ -54,7 +57,8 @@ PERMISSION_QUESTION = re.compile(
     r"\b(?P<opening>(?:do you |would you )?want me to|do you want (?:that|this|it|them|those|these)(?: to)?|shall I|"
     r"should I(?: go ahead| proceed)?|would you like me to|ok(?:ay)? to (?:proceed|go ahead)|go ahead and|"
     r"ready (?:for me )?to)\b(?:[^?.!]|[.!](?!\s))*\?",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 # A `to` after these verbs is an infinitive (`try to fix`), not a preposition.
 INFINITIVE_LEAD_IN = r"(?<!\btry )(?<!\bstart )(?<!\bbegin )(?<!\bneed )(?<!\bhave )(?<!\bgoing )"
 # What may follow a destination name: a file name (`issues.py`, `github-x`, `a/b`) means a local file.
@@ -62,8 +66,10 @@ FILE_NAME_AFTER = r"(?![\w-]|[./]\w)"
 # Same, except a `.com`, `.io` or `.app` suffix is a host name, so `github.com` stays a destination.
 HOST_NAME_AFTER = r"(?![\w-]|/\w|\.(?!(?:com|io|app)\b)\w)"
 # GitHub, GitLab or Linear followed by one of these names a product feature or a local file topic, not the tracker.
-NOT_TRACKER_PRODUCT = (r"(?!\s+(?:actions|workflows?|cli|pages|docs|api|copilot|desktop|codespaces|packages|gist|"
-                       r"interpolation)\b)")
+NOT_TRACKER_PRODUCT = (
+    r"(?!\s+(?:actions|workflows?|cli|pages|docs|api|copilot|desktop|codespaces|packages|gist|"
+    r"interpolation)\b)"
+)
 # Up to two words may sit between a destination preposition and the destination name (`on the main PR`).
 WORDS_BEFORE_DESTINATION = r"\s+(?:[\w-]+\s+){0,2}"
 # Only words that say a worktree is new: `the` or `existing` would also match a question about a worktree that exists.
@@ -72,13 +78,17 @@ WORKTREE_GAP = r"(?:(?:an?|new|separate|fresh|lane|git|own|another|\d+|two|three
 # docs`), a comma, or the end of the question. A name word (`worktree support`,
 # `worktree-prune`, `worktree.py`) is a file or a feature, not a worktree.
 # `in the tests` names where worktrees are used, not one to make.
-WORKTREE_DESTINATION = (r"(?=\s+(?:for|per)\b|\s+in\b(?!\s+(?:the\s+)?tests?\b)"
-                        r"|\s+to\s+(?:work|hold|run|try|test|keep|isolate|do|build|fix|land)\b"
-                        r"|\s*[?.!,]|\s*$)")
+WORKTREE_DESTINATION = (
+    r"(?=\s+(?:for|per)\b|\s+in\b(?!\s+(?:the\s+)?tests?\b)"
+    r"|\s+to\s+(?:work|hold|run|try|test|keep|isolate|do|build|fix|land)\b"
+    r"|\s*[?.!,]|\s*$)"
+)
 # What may follow a tracker noun that is the target of a tracker write: the end of the clause, a preposition, or
 # `link from|between`. Any other word makes the noun a modifier (`the PR check`, `the ticket number`) of a local edit.
-TRACKER_NOUN_ENDS = (r"(?=\s*(?:[?.!,;:)]|$)|\s+(?:and|or|from|to|on|in|for|with)\b"
-                     r"|\s+link\s+(?:from|between)\b)")
+TRACKER_NOUN_ENDS = (
+    r"(?=\s*(?:[?.!,;:)]|$)|\s+(?:and|or|from|to|on|in|for|with)\b"
+    r"|\s+link\s+(?:from|between)\b)"
+)
 OUTWARD_STEP = re.compile(
     r"\b(?:(?<!commit )message|commit(?!s?\s+messages?\b)|push|merge|deploy|publish|release|delete|drop|reset|rebase|"
     r"force|send|e-?mail|post|install|"
@@ -95,25 +105,49 @@ OUTWARD_STEP = re.compile(
     + FILE_NAME_AFTER
     + r"|\b(?:run|do)\s+git\s+worktree\s+add\b"
     r"|\b(?:file|open|create|raise)\s+(?:an?\s+|the\s+)?(?:[\w-]+\s+){0,2}"
-    r"(?:(?:sub-?)?(?:tickets?|issues?)|sub-?tasks?|pull\s+requests?|PRs?|MRs?)" + FILE_NAME_AFTER +
-    r"|\bslack" + HOST_NAME_AFTER +
-    r"|\b(?:file|open|create|raise)\s+(?:them|these|those|this|it|each)\s+(?:in|on|to|into)\s+(?:jira|linear|github)"
-    + HOST_NAME_AFTER +
-    r"|\b(?:add|link|edit|comment|label|assign|transition)(?:s|ed|ing)?\b" + WORDS_BEFORE_DESTINATION +
-    r"(?:(?:PRs?|MRs?|pull\s+requests?|merge\s+requests?|tickets?|issues?)" + FILE_NAME_AFTER + TRACKER_NOUN_ENDS +
-    r"|(?:jira|git(?:hub|lab)|(?-i:Linear))" + HOST_NAME_AFTER + NOT_TRACKER_PRODUCT + TRACKER_NOUN_ENDS + r")"
+    r"(?:(?:sub-?)?(?:tickets?|issues?)|sub-?tasks?|pull\s+requests?|PRs?|MRs?)"
+    + FILE_NAME_AFTER
+    + r"|\bslack"
+    + HOST_NAME_AFTER
+    + r"|\b(?:file|open|create|raise)\s+(?:them|these|those|this|it|each)\s+(?:in|on|to|into)\s+(?:jira|linear|github)"
+    + HOST_NAME_AFTER
+    + r"|\b(?:add|link|edit|comment|label|assign|transition)(?:s|ed|ing)?\b"
+    + WORDS_BEFORE_DESTINATION
+    + r"(?:(?:PRs?|MRs?|pull\s+requests?|merge\s+requests?|tickets?|issues?)"
+    + FILE_NAME_AFTER
+    + TRACKER_NOUN_ENDS
+    + r"|(?:jira|git(?:hub|lab)|(?-i:Linear))"
+    + HOST_NAME_AFTER
+    + NOT_TRACKER_PRODUCT
+    + TRACKER_NOUN_ENDS
+    + r")"
     r"|\b(?:publicly|public)\b(?![./]\w)"
     r"|\b(?:stop|kill|terminate|restart|halt|shut\s+down)\w*(?:\s+[\w-]+){0,3}?\s+(?:process|server|daemon|instance|worker|tunnel|watcher|listener)\b"
     r"|\bbranch\s+protection\b|\brulesets?\b"
     r"|\b(?:update|change|apply|set|configure|make)\s+(?:it|that|this|them|those|these)\b(?:\s+[\w-]+){0,4}?\s+"
     r"(?:api\b|(?:on|in|to)\s+(?:git(?:hub|lab)|(?-i:Linear))" + HOST_NAME_AFTER + NOT_TRACKER_PRODUCT + r")"
-    r"|\b" + INFINITIVE_LEAD_IN + r"(?:to|on|in|off)" + WORDS_BEFORE_DESTINATION +
-    r"(?:PRs?|MRs?|pull\s+requests?|merge\s+requests?|"
-    r"issues?|tickets?|threads?|upstream|#\d+)" + FILE_NAME_AFTER +
-    r"|\b" + INFINITIVE_LEAD_IN + r"(?:to|on|in|off)" + WORDS_BEFORE_DESTINATION + r"jira" + HOST_NAME_AFTER +
-    r"|\b" + INFINITIVE_LEAD_IN + r"(?:to|in|off)" + WORDS_BEFORE_DESTINATION +
-    r"(?:git(?:hub|lab)|(?-i:Linear))" + HOST_NAME_AFTER + NOT_TRACKER_PRODUCT,
-    re.IGNORECASE)
+    r"|\b"
+    + INFINITIVE_LEAD_IN
+    + r"(?:to|on|in|off)"
+    + WORDS_BEFORE_DESTINATION
+    + r"(?:PRs?|MRs?|pull\s+requests?|merge\s+requests?|"
+    r"issues?|tickets?|threads?|upstream|#\d+)"
+    + FILE_NAME_AFTER
+    + r"|\b"
+    + INFINITIVE_LEAD_IN
+    + r"(?:to|on|in|off)"
+    + WORDS_BEFORE_DESTINATION
+    + r"jira"
+    + HOST_NAME_AFTER
+    + r"|\b"
+    + INFINITIVE_LEAD_IN
+    + r"(?:to|in|off)"
+    + WORDS_BEFORE_DESTINATION
+    + r"(?:git(?:hub|lab)|(?-i:Linear))"
+    + HOST_NAME_AFTER
+    + NOT_TRACKER_PRODUCT,
+    re.IGNORECASE,
+)
 # A quoted span counts as a cited question only when its whole inner text is the question.
 OPENING_QUESTION = re.compile(r"\A(?:" + PERMISSION_QUESTION.pattern + r")\Z", re.IGNORECASE)
 TAIL_CHARACTERS = 400
@@ -121,21 +155,27 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
 # A reply that names a repo/project rule reserving the decision for the user (e.g. glossary term changes).
 RULE_SOURCE = re.compile(
     r"\b(?:CLAUDE\.md|AGENTS\.md|(?:repo|project|glossary|standing)\s+rules?|the\s+rule\s+in\s+[\w./-]+)\b",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 USER_DECISION_REQUIRED = re.compile(
     r"\b(?:reserves?|requires?|needs?|asks?\s+for|only\s+the\s+user)\b[^.!?\n]{0,80}"
     r"\b(?:user(?:'|\N{RIGHT SINGLE QUOTATION MARK})?s?|your|human|dev)\b"
     r"|\b(?:user(?:'|\N{RIGHT SINGLE QUOTATION MARK})?s?|your|human|dev)\s+"
     r"(?:approval|ruling|sign-?off|yes|decision|go-?ahead)\b",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 REQUEST_OPENING = re.compile(r"\A\W*(?:(?:can|could|would|will) you|please)\b", re.IGNORECASE)
 QUESTION_OPENING = re.compile(
     r"\A\W*(?:what|why|how|when|where|which|who|whose|is|are|was|were|do|does|did|can|could|will|would|should|"
-    r"has|have|any|whats|hows|isnt|doesnt)\b", re.IGNORECASE)
-REASON = ("Your message ends asking permission to go on. Take the step you offer now: the user reads it at the end "
-          'and can undo it. Then end your report with a "Decisions taken" list: one line for each step you took '
-          "without asking, with the reason. Ask only before a step that cannot be undone, leaves this machine, or a "
-          "rule requires the user's yes for (a worktree).")
+    r"has|have|any|whats|hows|isnt|doesnt)\b",
+    re.IGNORECASE,
+)
+REASON = (
+    "Your message ends asking permission to go on. Take the step you offer now: the user reads it at the end "
+    'and can undo it. Then end your report with a "Decisions taken" list: one line for each step you took '
+    "without asking, with the reason. Ask only before a step that cannot be undone, leaves this machine, or a "
+    "rule requires the user's yes for (a worktree)."
+)
 
 
 def asks_a_question(prompt):
@@ -154,7 +194,32 @@ def names_rule_reserved_decision(message):
     return False
 
 
-def closing_question(message):
+# Pair each approval rule in CLAUDE.md with the action it reserves, not every mention of the topic.
+RESERVED_ACTIONS = (
+    (
+        re.compile(r"\bnever\s+(?:coin|add|introduce)\b[^.!?]*\b(?:domain terms?|glossary)\b[^.!?]*\bwithout\b", re.I),
+        re.compile(r"\b(?:coin|add|introduce)\b[^?]*\b(?:domain terms?|(?:to|in|into) (?:the )?glossary)\b", re.I),
+    ),
+)
+
+
+def reserved_by_repo(asked_step, cwd):
+    actions = [rule for rule, action in RESERVED_ACTIONS if action.search(asked_step)]
+    if not actions:
+        return False
+    rules = pathlib.Path(script_utils.work_tree_top(cwd) or cwd) / "CLAUDE.md"
+    try:
+        text = rules.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    for paragraph in re.split(r"\n\s*\n", text):
+        for sentence in SENTENCE_END.split(" ".join(paragraph.split())):
+            if USER_DECISION_REQUIRED.search(sentence) and any(rule.search(sentence) for rule in actions):
+                return True
+    return False
+
+
+def closing_question(message, cwd):
     """The last permission question in the message's tail that names no outward step and no repo-rule-reserved
     decision, or None."""
     unquoted_message = without_quoted_spans(OPENING_QUESTION, message.strip())
@@ -165,9 +230,9 @@ def closing_question(message):
 
     last_match = matches[-1]
     # The opening phrase is not searched: its `to` is an infinitive, not a destination.
-    asked_step = last_match.group(0)[last_match.end("opening") - last_match.start():]
+    asked_step = last_match.group(0)[last_match.end("opening") - last_match.start() :]
     if OUTWARD_STEP.search(asked_step):
         return None
-    if names_rule_reserved_decision(unquoted_message):
+    if names_rule_reserved_decision(unquoted_message) or reserved_by_repo(asked_step, cwd):
         return None
     return last_match.group(0)

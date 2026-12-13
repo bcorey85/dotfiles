@@ -950,8 +950,8 @@ class QualityCheckCapTest(unittest.TestCase):
     def test_internal_error_fails_closed_only_on_pre_bash(self):
         payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "s1", "tool_input": "oops"}
         reason = self.assert_denied(self.fire_raw(json.dumps(payload)))
-        self.assertEqual(reason, "[quality-check-cap] internal error (exit 5) — failing closed. "
-                                 "Report this to the user.")
+        self.assertEqual(reason, "[quality-check-cap] internal error (exit 5) — failing closed. Stop retrying: a "
+                                 "subagent hands the failure to its caller, and the main session tells the user.")
         payload["hook_event_name"] = "PostToolUse"
         finished = self.fire_raw(json.dumps(payload))
         self.assertEqual((finished.returncode, finished.stdout), (5, ""))

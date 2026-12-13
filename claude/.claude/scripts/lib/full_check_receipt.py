@@ -393,7 +393,7 @@ def write_targeted_evidence(repo, run_id, log, tree, base, plan, phase, tested):
     log = str(pathlib.Path(log).resolve())
     path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
     if path and tree:
-        note_tree = notes_free_tree(repo, base, log) if plan and phase else None
+        note_tree = notes_free_tree(repo, base, log)
         script_utils.append_jsonl(path, {
             "run_id": run_id, "tree": tree, "log": log, "tested": tested,
             "head": current_head(repo),
@@ -408,6 +408,16 @@ def targeted_tested_tree(repo, run_id_before):
     return bool(row.get("tested") and row.get("tree") and row["run_id"] != run_id_before
                 and row.get("head") == current_head(repo)
                 and row["tree"] == current_tree(repo, row["log"]))
+
+
+def targeted_check_covers_tree(repo, base):
+    """Whether the latest targeted check against `base` finished on the work tree and HEAD as they stand now."""
+    row = latest_targeted_evidence(repo)
+    if not row.get("tree") or row.get("base") != base:
+        return False
+    if row.get("head") != current_head(repo) or not row.get("notes_tree"):
+        return False
+    return row["notes_tree"] == notes_free_tree(repo, base, row["log"])
 
 
 def check_run_ids(repo):

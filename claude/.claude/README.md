@@ -43,8 +43,8 @@ master. All artifacts persist in `docs/plans/<slug>/`.
 | 2 Research  | Goal-blind research. The research agent never sees the ticket                                              | `goal_blind_research.py` → `spec-questions` → `spec-leak-check` → `spec-research` | `01-questions.md`, `02-research.md` |
 | 3 Scope     | Pick the depth: GO-LEAN, STANDARD, or DEEP                                                                 | —                                                                                | —                                   |
 | 4 Explore   | Architect explores. No design yet                                                                          | `architect`                                                                      | —                                   |
-| 5 Decisions | You resolve each design decision, one at a time                                                            | —                                                                                | `03-decisions.md`                   |
-| 6 Finalize  | Architects finalize (backend first, then frontend with its contract). Planning checks. Acceptance criteria | architects, `spec-criteria`                                                      | `spec.md`, `acceptance-criteria.md` |
+| 5 Decisions | One recommendation list for the design decisions; drill into any on request                               | —                                                                                | `03-decisions.md`                   |
+| 6 Finalize  | The architect finalizes the plan. Planning checks. Acceptance criteria                                     | `architect`, `spec-criteria`                                                     | `spec.md`, `acceptance-criteria.md` |
 | 6.5 Review  | Fresh-eyes plan review. STANDARD 1 round, DEEP 2 rounds                                                    | `plan-reviewer`                                                                  | repairs to `spec.md`                |
 | 7 Handoff   | Stop. Print the `/code` command                                                                            | —                                                                                | —                                   |
 
@@ -55,25 +55,22 @@ GO-LEAN skips phases 4 and 5. Research always runs before design.
 Each phase runs this sequence:
 
 1. `coder` implements the phase and writes its tests.
-2. the review loop script runs review → fix until it converges, with `test-reviewer` alone, when
+2. the review loop (`skills/_shared/review-loop.md`) runs review → fix until it converges, with `test-reviewer` alone, when
    tests changed. `code-reviewer` and `docs-reviewer` (each round) and `smell-reviewer` (round one, on a large diff
    or a new file) run in `/close-branch`'s whole-branch review loop, after its Step 2 smell finder.
 3. Phase gates: drift gate, then `test-intent-reviewer` (when tests changed).
-4. `/stage` stages the mechanical SAFE tier and orders the rest as a read queue.
-5. The phase line in `## Phase Status` is checked off.
+4. The phase line in `## Phase Status` is checked off.
+5. `/stage` stages the mechanical SAFE tier and orders the rest as a read queue.
 
-Then the phase boundary:
-
-- **Stop for sign-off**: phase 1, `(risk: high)`, any gate exception, and the
-  last phase. Read the queue, run the human-only checks, `git add` what you
-  read, then `/commit`. Confirm to start the next phase.
-- **Auto-advance**: `(risk: low)` phases with all gates green. Commit at the
-  next stop.
+Then the run stops after every phase, whatever its risk: read the queue, run the
+human-only checks, `git add` what you read, then `/commit`. Start the next phase
+yourself.
 
 `/commit` drafts the message from the staged diff, scans for secrets, commits,
-and pushes. It never stages. `git-discipline-gate` blocks a `git push` or
-`gh pr create` whose HEAD changed code after the last converged review of
-that repo. It also blocks a `git push` that the gate can place and that sends the checked-out branch while that
+and pushes. It never stages. Missing or stale review credit never blocks a
+`git push` or `gh pr create`: `git-discipline-gate` lets it run and adds a
+reminder, and `merge_gate.py` checks the credit before a lane lands. The gate's
+other rules still block. It blocks a `git push` that the gate can place and that sends the checked-out branch while that
 branch holds an unruled phase ask, unless the open batch holds a user-only ask (a note instead); `gh pr create` and
 a push after a `switch` or HEAD-moving `checkout` earlier in the same command and folder are not checked for asks. A lone plain
 `git push` of one branch whose commits, none a merge, each change only notes paths passes.

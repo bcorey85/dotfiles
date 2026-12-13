@@ -6,3 +6,6 @@ so it must stay free of anything slow."""
 FORK_AGENT_TYPE = "code-fork"
 
 REVIEW_LOOP_AGENT_TYPE = "review-loop"
+
+# The reviewer a /code phase review sends when the phase changed a test file.
+TEST_REVIEWER_AGENT_TYPE = "test-reviewer"

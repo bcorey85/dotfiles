@@ -147,11 +147,12 @@ def pr_stage(entry):
 
 
 def stamp_item(index, raw, inline, reviews):
-    """Sets the item's stage, and its line_commit when it names a PR comment or review."""
+    """Sets the item's stage, and its line_commit when it names a PR comment or review. An item that names neither
+    keeps the stage it was given, such as `pr-human` for a defect a person found reading the PR, else gets `cc`."""
     entry = pr_entry(index, raw, inline, reviews)
     if entry is None:
         raw.pop("line_commit", None)
-        raw["stage"] = STAGE_CC
+        raw["stage"] = raw.get("stage") or STAGE_CC
         return
 
     commit = entry.get("commit_id")

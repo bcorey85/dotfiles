@@ -93,7 +93,7 @@ class DeferredPushCheckTest(unittest.TestCase):
         self.write_findings(self.finding(head=head))
         text = self.assert_listed()
         self.assertIn("- app.py:30 [code-reviewer, bug] off by one in the total", text)
-        self.assertIn("1 deferred bug or correctness findings", text)
+        self.assertIn("1 unchanged among the newest up to 20 deferred bug or correctness findings", text)
         self.assertTrue(text.endswith("This check never blocks."))
         self.assertIn("fix each one still open with /review findings=", text)
 

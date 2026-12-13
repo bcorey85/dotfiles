@@ -22,7 +22,7 @@ Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` and `~
 
 ## Step 1 — Resolve the intent oracle
 
-Run the task resolver to find the spec directory for the current branch:
+When the dispatch names the plan and criteria paths, use them and skip the resolver. Otherwise run the task resolver to find the spec directory for the current branch:
 
 ```bash
 bash ~/.claude/scripts/tools/resolve-task-dir.sh
@@ -30,8 +30,9 @@ bash ~/.claude/scripts/tools/resolve-task-dir.sh
 
 - **Exit 0** (one match): the oracle is, in priority order:
   1. `<DIR>/<KEY>-00-ticket.md` — the **purest** statement of intended behavior.
-  2. The **success criteria** section of the plan file (`<DIR>/*plan*.md`) — testable intent.
+  2. The **success criteria** section of the plan file: `<DIR>/spec.md`, else `<DIR>/plan.md`, else the one `<DIR>/*-05-plan.md` (several: report them and ask the caller) — testable intent.
   - The plan's _per-phase file changes / mechanics_, the design/structure docs, and the research findings are **context only** — they describe _how to build it_. Judging a test against plan mechanics re-introduces the tautology one level up — demote them as you demote source.
+- **Exit 5** (one flat plan file, printed): that file is the plan; there is no `00-ticket.md`.
 - **Exit 3** (multiple matches): report the candidates and ask the caller which directory; do not guess.
 - **Exit 4** (no spec — `feature/*` branch, ad-hoc fix): there is no authoritative oracle. Derive a **weak oracle** from function/endpoint names, docstrings, type signatures, and any intent stated in the task context passed to you. Then, in your report, surface a section titled **"Derived intent — confirm before trusting"** stating, per changed unit, the behavior you believe the tests should pin. Mark every finding in this mode `oracle: derived-low-confidence`.
 

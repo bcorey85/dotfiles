@@ -10,7 +10,7 @@ components: ["script/turn-end-gate", "script/announced-step", "script/permission
 evidence: ["session"]
 watches: []
 test: "tests/scripts/test_permission_question.py::PermissionQuestionOutwardTest.test_glossary_addition_waits_for_approval_only_where_reserved"
-origin: "session"
+origin: "session-report"
 queue: "515"
 ---
 

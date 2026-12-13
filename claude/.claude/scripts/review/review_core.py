@@ -17,7 +17,6 @@ rulings come from the live review loop's modules in this tree. Both harnesses ca
 """
 
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -40,6 +39,7 @@ import script_utils
 import signoff_lines
 import standing_rulings
 import stray_guard
+import untracked_listing
 import worktree_snapshot
 
 SMELL_MIN_ADDED_LINES = 40
@@ -62,7 +62,6 @@ ADVISORY = review_row_vocab.ADVISORY
 EMPTY_DIFF = "empty_diff"
 FIX_REMOVED_CHANGE = "fix_removed_change"
 NO_CODE_CHANGE = "no_code_change"
-MAX_SNAPSHOT_BYTES = 256 * 1024
 VALID_SEVERITIES = review_row_vocab.VALID_SEVERITIES
 ACCEPT = "accept"
 REJECT = "reject"
@@ -120,17 +119,6 @@ def diff_summary(scope, repo):
         "untracked": sorted(path for path, entry in scope.items() if entry[1] == "??"),
         "added_lines": sum(entry[0] for entry in scope.values()),
     }
-
-
-def snapshot_untracked(repo, paths):
-    snap = {}
-    for rel_path in paths:
-        abs_path = os.path.join(repo, rel_path)
-        if not os.path.isfile(abs_path) or os.path.getsize(abs_path) > MAX_SNAPSHOT_BYTES:
-            continue
-        with open(abs_path, "rb") as handle:
-            snap[rel_path] = base64.b64encode(handle.read()).decode("ascii")
-    return snap
 
 
 def code_reviewers(summary, round_num):
@@ -342,7 +330,7 @@ def command_start(args):
         "accepted_tree": worktree_snapshot.work_tree_tree(repo),
         "start_head": resolve_commit(repo, "HEAD"),
         "scope_files": list(summary["files"]),
-        "untracked_snapshot": snapshot_untracked(repo, summary["untracked"]),
+        "untracked_snapshot": untracked_listing.snapshot_untracked(repo, summary["untracked"]),
         "change_at_start": change_at_start(repo) if summary["files"] else None,
         "check_cmd": args.check,
         "notes": args.notes,
@@ -521,24 +509,12 @@ def command_rule(args):
     return 0
 
 
-def restore_deleted_untracked(repo, snapshot, fix_targets):
-    restored = []
-    for rel_path, encoded in snapshot.items():
-        if rel_path in fix_targets:
-            continue
-        abs_path = os.path.join(repo, rel_path)
-        if os.path.exists(abs_path):
-            continue
-        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
-        script_utils.write_text_atomically(abs_path, base64.b64decode(encoded))
-        restored.append(rel_path)
-    return sorted(restored)
-
-
 def final_check_needed(state):
-    """True when the ending has a check command and no receipt valid for the tree."""
+    """True when a scoped check is due or the unscoped ending still needs a full receipt."""
     if not state.get("check_cmd"):
         return False
+    if state.get("review_scope"):
+        return True
     return full_check_receipt.receipt_problem(state["repo"], accepts_skipped=True) is not None
 
 
@@ -546,25 +522,35 @@ def command_check_final(args):
     """Runs the final check `rule` marked due, then clears the mark. The driver calls it on --resume: a ruling call
     is a short foreground command and must not run a suite."""
     state = load_state(args.state)
+    replace_check = args.check is not None and state.get("review_scope") and args.check != state.get("check_cmd")
+    if replace_check:
+        state["check_cmd"] = args.check
     if state.get("final_check_due") or state.get("rejected_pending_resume"):
         if state.get("final_check_due"):
             check_final_tree(state)
         state["final_check_due"] = False
         state["rejected_pending_resume"] = False
         save_and_log(args.state, state)
+    elif replace_check:
+        save_state(args.state, state)
     print(json.dumps({"next": next_action(state)}, indent=2))
     return 0
 
 
 def check_final_tree(state):
     """Runs the check command once at an ending no verify pass checked (zero findings, every ask rejected), so a
-    full_check.py check leaves the receipt the credit needs. A receipt already valid for the tree, or no check
-    command, runs nothing. The result never changes the ending: credit is refused when no valid receipt results."""
+    scoped check verifies that tree, or an unscoped run leaves the full receipt its credit needs. A failing scoped
+    check blocks the ending; an unscoped run's credit is refused when it leaves no valid full receipt."""
     if not final_check_needed(state):
         return
     check_result = stray_guard.run_check_cmd(state["repo"], state.get("check_cmd"), state["round"])
     if check_result is not None:
         state["checks"].append(check_result)
+        if state.get("review_scope") and check_result["exit_code"] != 0:
+            import full_check
+
+            reason = CHECK_SETUP_FAULT if full_check.targeted_setup_failed(check_result) else CHECK_STILL_FAILING
+            stop(state, reason, check_result["tail"])
 
 
 def unrunnable_check_result(repo, run_id_before):
@@ -654,6 +640,10 @@ def settle_fixes(state, skips):
 def failed_check_step(state, check_result, unrunnable):
     """The next action after a failing check: a stop naming the result when the check could not run, else a fix pass
     for it."""
+    import full_check
+
+    if full_check.targeted_setup_failed(check_result):
+        unrunnable = check_result["tail"] or "targeted check setup failed"
     if not unrunnable:
         return record_check_failure(state, check_result)
     stop(state, CHECK_SETUP_FAULT, f"the check could not run, so no fix pass can make it pass: {unrunnable}")
@@ -712,7 +702,8 @@ def command_verify(args):
     head_moved = stray_guard.foreign_head(repo, state.get("start_head")) is not None
     restored = []
     if not head_moved:
-        restored = restore_deleted_untracked(repo, state.get("untracked_snapshot", {}), pending_fix_files)
+        restored = untracked_listing.restore_deleted_untracked(
+            repo, state.get("untracked_snapshot", {}), pending_fix_files)
     log_path = f"{os.path.abspath(args.state)}.check.log"
     run_id_before = full_check_receipt.latest_run_id(repo)
     out, reason, blocker = stray_guard.guard_pass(state, args.state, scope | grown, log_path)
@@ -819,6 +810,7 @@ def main(argv=None):
     p_verify.set_defaults(func=command_verify)
 
     p_final = sub.add_parser("check-final", help="run the final check a rule marked due, then clear the mark")
+    p_final.add_argument("--check", help="replace the check command of a scoped run on resume")
     p_final.add_argument("--state", required=True)
     p_final.set_defaults(func=command_check_final)
 

@@ -215,7 +215,7 @@ FENCE = (
 
 SCOPED_TESTS = (
     "Run only the tests for the files you changed. Do not run lint suites, the full test suite or other repo-wide "
-    "checks: the loop runs the full check after your pass."
+    "checks: the loop verifies your pass."
 )
 
 OUT_OF_SCOPE_RULE = (

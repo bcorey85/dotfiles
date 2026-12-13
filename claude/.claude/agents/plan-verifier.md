@@ -16,7 +16,7 @@ You run at branch end, after `/review` converged every phase — correctness is 
 
 ## Your scope
 
-`scope: branch`, run by the review loop's Step 7 for `/close-branch`. It is the only scope you have.
+`scope: branch`, run after the review loop's close check. It is the only scope you have.
 
 | Oracle                 | **the ticket's ACs, always** + every phase's criteria               |
 | ---------------------- | ------------------------------------------------------------------- |
@@ -81,6 +81,10 @@ that ran carries the real `rc=`. `GREEN` is a pass; `RED`, `BROKEN`, `ENV`, `UNP
 it is a failed check; `CLOSING` lines are not run. The script exits 1 whenever any check is GREEN, so its exit
 code says nothing at branch end: read only the lines.
 
+
+When the dispatch supplies a `close check:`, add `--scoped-only` to that call. A `DEFERRED_FULL` line is not a pass:
+cite the close check only when it covers that command's verification, otherwise report the missing evidence. Do not
+run any whole-suite Agent-run or Manual Verification command yourself; use the same evidence rule for those items.
 An item tagged N/A, none, CI-verified or human-only is not a check. Run each Agent-run item yourself, as its text says,
 and record pass or fail with its `rc=` and output. Any other listed command with no `CHECK` line is a failed check, and
 so is any other output of the script, such as a format error or a traceback. Never batch the script's commands by hand,

@@ -11,6 +11,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(SCRIPTS_DIR / "lib"), str(SCRIPTS_DIR / "code")]
 import check_scope
 import gate_env
+import memory_cap_scope
 import plan_format
 import pytest_config
 import script_utils
@@ -24,7 +25,7 @@ CARGO_CLIPPY = "cargo clippy --all-targets -- -D warnings"
 # The scopes of a test, example or bench target, which the clippy step lints with no added `--tests`.
 TEST_TARGET_FLAGS = ("--test", "--example", "--bench")
 # One cargo target flag of a scope, with its name when it takes one: `--test orders`, `--bin tool`, `--lib`.
-CARGO_TARGET_FLAG = re.compile(r"--(?:test|bin|example|bench) \S+|\S+")
+CARGO_NAMED_TARGET_FLAGS = {"--test", "--bin", "--example", "--bench"}
 UNKNOWN_FAMILY = "unknown"
 # The lock file that names a package manager, then the program that runs a package script.
 PACKAGE_MANAGERS = (("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("package-lock.json", "npm"))
@@ -391,7 +392,7 @@ def cargo_test_scope(crate_dir, file_in_crate):
 
     is_under_bin_directory = parts[1] == "bin" and len(parts) > 2
     if is_under_bin_directory:
-        return f"--bin {parts[2]}"
+        return shlex.join(["--bin", parts[2]])
 
     return crate_unit_scope(crate_dir)
 
@@ -401,11 +402,11 @@ def target_directory_scope(crate_dir, parts, single_flag, all_flag):
     # `<folder>/<name>` and any file of `<folder>/<name>/` that has a main.rs are the target `<name>` (single_flag);
     # a file of a folder without one is a helper any target can include, so every target runs (all_flag).
     if len(parts) == 2:
-        return f"{single_flag} {parts[1]}"
+        return shlex.join([single_flag, parts[1]])
 
     is_target_main_file = parts[2:] == ("main",)
     is_target_directory = is_target_main_file or (crate_dir / parts[0] / parts[1] / "main.rs").is_file()
-    return f"{single_flag} {parts[1]}" if is_target_directory else all_flag
+    return shlex.join([single_flag, parts[1]]) if is_target_directory else all_flag
 
 
 def crate_unit_scope(crate_dir):
@@ -445,6 +446,12 @@ def example_or_bench_scope(crate_dir, path_in_crate):
     return target_directory_scope(crate_dir, parts, single_flag, all_flag)
 
 
+def cargo_scope_flags(scope):
+    words = iter(closed_segment_words(scope) or ())
+    for word in words:
+        yield shlex.join([word, next(words)]) if word in CARGO_NAMED_TARGET_FLAGS else word
+
+
 def scoped_clippy_commands(repo_dir, paths):
     # One clippy per crate, on the targets the named files belong to, with warnings denied, for a phase whose listed
     # cargo commands run no clippy. A manifest, or a file outside `src/`, `tests/`, `examples/` and `benches/`,
@@ -468,7 +475,7 @@ def scoped_clippy_commands(repo_dir, paths):
         if not is_test_target_scope:
             clippy_scope += " --tests"
 
-        target_flags = CARGO_TARGET_FLAG.findall(clippy_scope)
+        target_flags = cargo_scope_flags(clippy_scope)
         crate_scopes += [target_flag for target_flag in target_flags if target_flag not in crate_scopes]
 
     commands = []
@@ -479,7 +486,7 @@ def scoped_clippy_commands(repo_dir, paths):
     return commands
 
 
-def cargo_commands(repo_dir, paths, derives_tests):
+def cargo_commands(repo_dir, paths, derives_tests, *, targeted=False):
     commands_by_crate = {}
     for path in paths:
         crate_file = crate_of_rust_path(repo_dir, path)
@@ -487,7 +494,7 @@ def cargo_commands(repo_dir, paths, derives_tests):
             continue
 
         crate_dir, path_in_crate, is_rust_file = crate_file
-        crate_commands = commands_by_crate.setdefault(crate_dir, [CARGO_CLIPPY])
+        crate_commands = commands_by_crate.setdefault(crate_dir, [] if targeted else [CARGO_CLIPPY])
         if not is_rust_file or not derives_tests:
             continue
 
@@ -496,10 +503,10 @@ def cargo_commands(repo_dir, paths, derives_tests):
         if test_command and test_command not in crate_commands:
             crate_commands.append(test_command)
 
-    commands = []
+    commands = scoped_clippy_commands(repo_dir, paths) if targeted else []
     for crate_dir, crate_commands in commands_by_crate.items():
         if "cargo test --tests" in crate_commands:
-            crate_commands = [CARGO_CLIPPY, "cargo test --tests"]
+            crate_commands = ["cargo test --tests"] if targeted else [CARGO_CLIPPY, "cargo test --tests"]
 
         crate_rel = script_utils.directory_relative_to(repo_dir, crate_dir)
         commands += [crate_command(command, crate_rel) for command in crate_commands]
@@ -534,7 +541,7 @@ def derive_gate_commands(repo_dir, phase_section, env=None):
     return derive_gate_commands_for(repo_dir, paths, listed, env)
 
 
-def derive_gate_commands_for(repo_dir, paths, listed, env=None):
+def derive_gate_commands_for(repo_dir, paths, listed, env=None, *, include_changed_tests=False):
     # The gate commands for the named `paths` and the phase's `listed` commands, by the rules of derive_gate_commands.
     by_package = {}
     for path in paths:
@@ -542,19 +549,23 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None):
         if package_dir is not None:
             by_package.setdefault(package_dir, []).append(path)
 
-    listed_tests = [command for command in listed if takes_listed_test_command(command, repo_dir)]
+    listed_tests = [command for command in listed if takes_listed_test_command(command, repo_dir)
+                    and (not include_changed_tests or not memory_cap_scope.whole_verification_command(
+                        command, str(repo_dir)))]
     listed_families = set().union(*(test_command_families(command) for command in listed_tests))
-    derives_js_tests = not listed_families & {"js", UNKNOWN_FAMILY}
-    derives_python_tests = not listed_families & {"python", UNKNOWN_FAMILY}
+    derives_js_tests = include_changed_tests or not listed_families & {"js", UNKNOWN_FAMILY}
+    derives_python_tests = include_changed_tests or not listed_families & {"python", UNKNOWN_FAMILY}
     derives_cargo_tests = not listed_families & {"cargo", UNKNOWN_FAMILY}
 
     commands = []
     for package_dir, package_paths in by_package.items():
         commands += script_package_commands(repo_dir, package_dir, package_paths, derives_js_tests)
     listed_cargo = [command for command in listed if runs_cargo(command)
-                    and not check_scope.runs_whole_check(command, str(repo_dir))]
+                    and not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
     lists_clippy = any(check_scope.runs_cargo_clippy(command) for command in listed_cargo)
-    if not listed_cargo:
+    if include_changed_tests:
+        commands += list(dict.fromkeys([*cargo_commands(repo_dir, paths, True, targeted=True), *listed_cargo]))
+    elif not listed_cargo:
         commands += cargo_commands(repo_dir, paths, derives_cargo_tests)
     elif lists_clippy:
         commands += listed_cargo
@@ -569,18 +580,51 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None):
     return commands
 
 
-def plan_gate_commands(repo_dir, plan, phase, env=None):
+def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
     # Returns (commands, has_section): the gate commands of one plan phase, or of the whole plan when it has no entry
-    # for the phase, and whether the plan has that entry. With no plan (`-`) there are no files to read, so there are
-    # no commands.
+    # for the phase, and whether the plan has that entry. Explicit paths replace the plan's named paths; with
+    # no plan (`-`), only those paths are used.
     if plan == NO_PLAN:
-        return [], False
+        return derive_gate_commands_for(repo_dir, paths or (), [], env, include_changed_tests=paths is not None), False
 
     plan_lines = (repo_dir / plan).read_text().splitlines()
     section = plan_format.phase_text(plan_lines, phase)
     has_section = section is not None
     phase_section = section if has_section else "\n".join(plan_lines)
-    return derive_gate_commands(repo_dir, phase_section, env), has_section
+    if paths is None:
+        return derive_gate_commands(repo_dir, phase_section, env), has_section
+    tests = [path for path in plan_format.named_paths(phase_section, repo_dir)
+             if is_runnable_test_file(path, counts_jest_tests_folder=True)
+             or is_runnable_test_file(path, discovers_django_tests=True)
+             or (path.endswith(".rs") and "tests" in pathlib.PurePosixPath(path).parts)]
+    covered_paths = list(dict.fromkeys([*paths, *tests]))
+    commands = derive_gate_commands_for(repo_dir, covered_paths, listed_commands(repo_dir, phase_section), env,
+                                        include_changed_tests=True)
+    from coder_gate_commands import fill_files
+
+    filled = [fill_files(command, str(repo_dir), paths=covered_paths) for command in commands]
+    return list(filter(None, filled)), has_section
+
+
+def go_test_commands(repo_dir, paths):
+    """Use the current-package test command for each changed package inside a Go module."""
+    packages = dict.fromkeys((repo_dir / path).parent for path in paths
+                             if path.endswith(".go") and nearest_directory_with(repo_dir, path, "go.mod"))
+    return [f"cd {shlex.quote(str(package.relative_to(repo_dir)))} && go test ."
+            for package in packages if any(package.glob("*.go"))]
+
+
+def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
+    """Derive test and lint commands for the actual diff, without running a whole check."""
+    from coder_gate_commands import fill_files
+
+    changed = script_utils.changed_files(repo_dir, base, with_deleted=True)
+    paths = [path for path in changed if (repo_dir / path).is_file()]
+    commands, _ = plan_gate_commands(repo_dir, plan, phase, env, paths=paths)
+    commands = list(dict.fromkeys([*commands, *go_test_commands(repo_dir, changed)]))
+    commands = filter(None, (fill_files(command, str(repo_dir), paths=paths) for command in commands))
+    return [command for command in commands if not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
+
 
 
 def main(argv):

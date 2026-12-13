@@ -20,6 +20,7 @@ capped or not: a main session's tool call must run it with run_in_background so 
 of one or a few named test files is not one."""
 import os
 import re
+import shlex
 import shutil
 import sys
 import uuid
@@ -441,6 +442,34 @@ def foreground_full_suite(command):
 
 
 # Wrappers that run the next program in the folder the shell is in.
+def scoped_whole_step(words):
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    words = check_scope.launched_runner(words)
+    if not words:
+        return False
+    if step_is_full_suite(words):
+        return True
+    program = os.path.basename(words[0])
+    if program == "go" and check_scope.step_runs_tests(words):
+        return check_scope.WHOLE_GO_MODULE in words and not check_scope.runner_names_part_of_suite(words)
+    runs_named_runner = (program in {"rspec", "phpunit", "bats"}
+                         or (program == "dotnet" and words[1:2] == ["test"]))
+    if program in check_scope.RUNNER_VALUE_FLAGS and (runs_named_runner or check_scope.step_runs_tests(words)):
+        return not check_scope.runner_names_part_of_suite(words)
+    has_package = any(word in {"-p", "--package"} or word.startswith("--package=") for word in words)
+    return (program == "cargo" and "--all-targets" in words and not has_package
+            and check_scope.runs_cargo_clippy(shlex.join(words)))
+
+
+def whole_verification_command(command, start_dir):
+    """Recognize whole suites in both direct checks and resolved Make recipes."""
+    import check_scope  # pylint: disable=import-outside-toplevel
+
+    scan = check_scope.scanned_command(command, start_dir, extra_whole=scoped_whole_step)
+    return scan.runs_whole() or scan.scope == "unresolved"
+
+
 STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",
                               "setsid", "detach", "ionice", "unbuffer", "taskset", "nocorrect", "noglob", "-"})
 # The systemd-run flags (options with no value) a scope may carry and still run the program in the shell's folder.

@@ -39,6 +39,7 @@ notes_tree is valid only while HEAD still names the commit in its head and its t
 A later started run with no finished row (a killed run) leaves no older receipt valid.
 """
 import datetime
+import hashlib
 import json
 import pathlib
 import sys
@@ -52,6 +53,7 @@ import unittest_scope
 from iso_time import parse_zoned_iso_timestamp
 
 RECEIPTS_GIT_PATH = "full-check/receipts.jsonl"
+TARGETED_EVIDENCE_GIT_PATH = "full-check/targeted-evidence.jsonl"
 STARTED, STEP, FINISHED = "started", "step", "finished"
 # The started row's source for a run whose command the review loop took from `--test` arguments after a setup-fault in
 # the default check, or an environment gap in it, or an earlier overridden run: its test steps are targeted by design,
@@ -351,6 +353,111 @@ def run_tested_tree(repo, run_id_before):
     return any(row.get("kind") == STEP and row.get("runs_tests") for row in rows)
 
 
+def targeted_evidence_rows(repo):
+    path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
+    return script_utils.read_jsonl(path) if path else []
+
+
+def latest_targeted_evidence(repo):
+    rows = targeted_evidence_rows(repo)
+    return rows[-1] if rows else {}
+
+
+def start_targeted_evidence(repo, base, plan, phase):
+    """Invalidate prior targeted evidence before a new attempt can fail or be interrupted."""
+    path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
+    run_id = uuid.uuid4().hex
+    if path:
+        script_utils.append_jsonl(path, {
+            "run_id": run_id, "base": base, "phase": phase, "plan": targeted_plan_path(repo, plan),
+            "at": datetime.datetime.now(datetime.timezone.utc).timestamp(),
+        })
+    return run_id
+
+
+def targeted_plan_path(repo, plan):
+    return str((pathlib.Path(repo) / plan).resolve()) if plan else None
+
+
+def plan_digest(plan):
+    if not plan:
+        return None
+    try:
+        return hashlib.sha256(pathlib.Path(plan).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def write_targeted_evidence(repo, run_id, log, tree, base, plan, phase, tested):
+    """Record completed targeted verification separately from full-check receipts."""
+    log = str(pathlib.Path(log).resolve())
+    path = script_utils.git_path(repo, TARGETED_EVIDENCE_GIT_PATH)
+    if path and tree:
+        note_tree = notes_free_tree(repo, base, log) if plan and phase else None
+        script_utils.append_jsonl(path, {
+            "run_id": run_id, "tree": tree, "log": log, "tested": tested,
+            "head": current_head(repo),
+            "base": base, "plan": targeted_plan_path(repo, plan), "phase": phase,
+            "plan_digest": plan_digest(targeted_plan_path(repo, plan)),
+            "notes_tree": note_tree, "at": datetime.datetime.now(datetime.timezone.utc).timestamp(),
+        })
+
+
+def targeted_tested_tree(repo, run_id_before):
+    row = latest_targeted_evidence(repo)
+    return bool(row.get("tested") and row.get("tree") and row["run_id"] != run_id_before
+                and row.get("head") == current_head(repo)
+                and row["tree"] == current_tree(repo, row["log"]))
+
+
+def check_run_ids(repo):
+    """Capture both evidence streams before a review check runs."""
+    return latest_run_id(repo), latest_targeted_evidence(repo).get("run_id")
+
+
+def review_test_evidence(repo, before, scoped):
+    """Whether the check gives enough test evidence to keep a fix after stray-file cleanup."""
+    full_before, scoped_before = before
+    tested = run_tested_tree(repo, full_before)
+    if not scoped:
+        return tested is not False
+    return targeted_tested_tree(repo, scoped_before) if tested is None else tested
+
+
+def current_phase_evidence(repo, plan, phase, base, started=0):
+    """Find the latest check evidence only if it covers the current phase tree."""
+    row = latest_phase_attempt(repo, plan, phase, base, started)
+    if (row and row.get("plan_digest") and row["plan_digest"] == plan_digest(plan)
+            and row.get("notes_tree") and row["notes_tree"] == notes_free_tree(repo, base, row["log"])):
+        return row
+    return None
+
+
+def record_phase_completion(repo, plan, phase, base):
+    """Bind a clean phase-review decision to its exact targeted-check attempt, not to branch credit."""
+    row = current_phase_evidence(repo, (pathlib.Path(repo) / plan).resolve(), phase, base)
+    path = script_utils.git_path(repo, "code-phase/targeted-review.json")
+    if not row or not path:
+        return False
+    script_utils.write_json_atomically(path, {"run_id": row["run_id"]})
+    return True
+
+
+def phase_review_completed(repo, plan, phase, base, started):
+    row = current_phase_evidence(repo, plan, phase, base, started)
+    path = script_utils.git_path(repo, "code-phase/targeted-review.json")
+    return bool(row and path and script_utils.read_json_object(path).get("run_id") == row["run_id"])
+
+
+
+def latest_phase_attempt(repo, plan, phase, base, started):
+    return next((row for row in reversed(targeted_evidence_rows(repo))
+                 if row.get("plan") == str(plan) and row.get("phase") == phase and row.get("base") == base
+                 and isinstance(row.get("at"), (int, float)) and row["at"] >= started), None)
+
+
+def phase_check_attempted(repo, plan, phase, base, started):
+    return latest_phase_attempt(repo, plan, phase, base, started) is not None
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the
     latest run, or None when it never finished). Reads the receipts file once. A run the caller or the setting skipped

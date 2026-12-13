@@ -157,6 +157,8 @@ def and_step_texts(parsed):
     """The text of each outer step, with its `!` and redirects, when the steps are joined only by `&&` and none runs in
     the background, else None (also None for text that cannot be read or that holds a heredoc outside a substitution).
     A subshell is one step: an operator inside it stays in that step."""
+    if not parsed.readable:
+        return None
     steps = outer_steps(parsed)
     for step in steps[1:]:
         if list_operator(step.first) != "&&":

@@ -159,25 +159,21 @@ class HerdrWorktreeTest(HerdrWorktreeFixture):
         herdr_args = self.herdr_args.read_text().splitlines()
         self.assertEqual(herdr_args[herdr_args.index("--base") + 1], linked_head)
 
-    def test_a_run_from_a_worktree_of_a_bare_repo_refuses_and_creates_nothing(self):
-        bare = self.root / "bare.git"
+    def test_a_run_from_a_worktree_of_a_bare_repo_creates_worktree_inside_project_folder(self):
+        project = self.root / "myproj"
+        bare = project / ".bare"
+        project.mkdir()
         git(self.root, "clone", "-q", "--bare", str(self.main_checkout), str(bare))
-        bare_worktree = self.root / "bare-linked"
+        (project / ".git").write_text("gitdir: ./.bare\n")
+        bare_worktree = project / "master"
         git(bare, "worktree", "add", "-q", str(bare_worktree), "-b", "other")
 
         finished = self.run_herdr_worktree(bare_worktree, "fix/new-thing")
 
-        self.assertEqual(finished.returncode, 1)
-        self.assertIn("is bare, missing or not a work tree", finished.stderr)
-        self.assertFalse(self.herdr_args.exists())
-        listing = subprocess.run(
-            ["git", "-C", str(bare), "worktree", "list", "--porcelain"], check=True, capture_output=True, text=True
-        ).stdout
-        self.assertEqual(listing.count("worktree "), 2, listing)
-        branches = subprocess.run(
-            ["git", "-C", str(bare), "branch", "--list", "fix/new-thing"], check=True, capture_output=True, text=True
-        ).stdout
-        self.assertEqual(branches, "")
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        herdr_args = self.herdr_args.read_text().splitlines()
+        self.assertEqual(herdr_args[herdr_args.index("--path") + 1], str(project / "new-thing"))
+        self.assertEqual(herdr_args[herdr_args.index("--label") + 1], "myproj-new-thing")
 
     def test_a_run_from_a_worktree_of_a_separate_git_dir_repo_refuses_and_creates_nothing(self):
         separate = self.root / "separate"

@@ -35,6 +35,7 @@ from script_core import (
     ItemNumberError,
     agent_evals_dir,
     blob_at_commit,
+    branch_worktree,
     canonical_json,
     closed_fence_indexes,
     commits_since,

@@ -1,21 +1,11 @@
 """Walks over a Bash AST root that list its simple commands: the words of each, and the folder each runs in with `cd`
 tracked per scope."""
 import os
-import typing
 
 from bash_ast_words import command_words
 
 SCOPE_ISOLATING_KINDS = frozenset({"subshell", "command_substitution", "process_substitution"})
 UNREAD_DIRECTORY = "<unread>"
-
-
-class PlacedCommand(typing.NamedTuple):
-    words: tuple
-    raw_words: tuple
-    directory: str
-    in_subshell: bool
-    start: int
-    end: int
 
 
 def cd_target(words, raw_words, current_dir):

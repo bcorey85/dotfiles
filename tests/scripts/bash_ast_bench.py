@@ -32,6 +32,8 @@ UNREADABLE_VALUES = {
     "check_scope.command_check_scope": "unresolved", "check_scope.runs_whole_check": False,
     "check_scope.runs_tests": False, "check_scope.runs_cargo_clippy": False, "criteria_verdict.has_pipe": False,
     "suites_on_github.may_run_locally": False,
+    "bash_opened_paths.bash_opened_paths": [],
+    "docker_run_names.unnamed_docker_runs": [],
 }
 AND_STEP_PROBE = "check_scope.and_step_scopes"
 READ_PROBES = frozenset(UNREADABLE_VALUES) | {AND_STEP_PROBE}

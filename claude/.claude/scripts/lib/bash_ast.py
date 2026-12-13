@@ -24,7 +24,7 @@ from bash_ast_steps import (  # noqa: F401  (re-exported: callers import the ste
     step_runs_in_background,
     step_surely_ran,
 )
-from bash_ast_walk import PlacedCommand, has_error, has_substitution, walk_scoped, walk_simple_commands  # noqa: F401
+from bash_ast_walk import has_error, has_substitution, walk_scoped, walk_simple_commands  # noqa: F401
 from bash_ast_words import (  # noqa: F401  (decode_ansi_c is re-exported)
     COMMAND_WORD_KINDS,
     REDIRECT_KINDS,
@@ -146,21 +146,6 @@ def ast_simple_commands(command):
         return None
     out = []
     walk_simple_commands(root, out)
-    return out
-
-
-def ast_placed_commands(command, start_dir="."):
-    """Return list of `PlacedCommand` nodes across `command` with scoped `cd` tracking, or None if unavailable."""
-    root = parse_bash(command)
-    if root is None:
-        return None
-    out = []
-
-    def collect(node, directory, in_subshell, words, raw_words):
-        if words:
-            out.append(PlacedCommand(words, raw_words, directory, in_subshell, node.start, node.end))
-
-    walk_scoped(root, [start_dir], False, collect)
     return out
 
 
@@ -525,31 +510,37 @@ class _Reader:
             self.add_simple(body, place, redirects, node, gap_words)
         else:
             self.walk_item(body, place)
-            file_redirects = [r for r in redirects if r.kind == "redirect"]
-            self.attach_redirect_words(file_redirects, body.kind == "list")
+            attached = redirects if body.kind == "list" else [r for r in redirects if r.kind == "redirect"]
+            scan = self.attach_redirect_words(attached, body.kind == "list", gap_words)
+            if scan is not None:
+                self.walk_substitutions(scan.targets, place)
             self.walk_heredoc_bodies(redirects, place)
         for heredoc in (r for r in redirects if r.kind == "heredoc"):
             self.walk_followers(heredoc, place)
 
-    def attach_redirect_words(self, redirects, binds_to_last):
+    def attach_redirect_words(self, redirects, binds_to_last, gap_words=()):
         # A redirect over a whole list owns the words after its target; they are the last command's words.
         # In a list, the redirect itself binds to the last command only, as the shell reads it.
         scan = self.read_redirects(redirects)
         if self.last_direct < 0:
-            return
+            return scan
         last = self.statements[self.last_direct]
-        words = tuple(w.text for w in scan.words)
-        raw_words = tuple(w.raw for w in scan.words)
-        word_nodes = tuple(w.node for w in scan.words)
+        extra = sorted([*gap_words, *scan.words], key=lambda word: word.start)
+        words = tuple(w.text for w in extra)
+        raw_words = tuple(w.raw for w in extra)
+        word_nodes = tuple(w.node for w in extra)
         last = last._replace(
             words=last.words + words, raw_words=last.raw_words + raw_words, word_nodes=last.word_nodes + word_nodes
         )
         if binds_to_last:
-            end = max([last.span.end, *(r.span.end for r in scan.redirects)])
+            end = max([last.span.end, *(r.span.end for r in scan.redirects), *(self.char(w.end) for w in extra)])
             last = last._replace(
-                redirects=last.redirects + tuple(scan.redirects), span=Span(last.span.start, end)
+                redirects=last.redirects + tuple(scan.redirects),
+                heredocs=last.heredocs + tuple(scan.heredocs),
+                span=Span(last.span.start, end),
             )
         self.statements[self.last_direct] = last
+        return scan
 
     def walk_heredoc_bodies(self, redirects, place):
         for heredoc in (r for r in redirects if r.kind == "heredoc"):
@@ -710,11 +701,11 @@ class _Reader:
         descriptor = next((c.text for c in node.children if c.kind == "file_descriptor"), "")
         destinations = _destinations(node, operator)
         scan.words.extend(self.word(extra) for extra in destinations[1:])
-        scan.targets.extend(destinations)
         if not destinations:
             scan.redirects.append(Redirect(operator, descriptor, "", "", self.span_of(node)))
             return
         target = destinations[0]
+        scan.targets.append(target)
         span = Span(self.char(node.start), self.char(target.end))
         scan.redirects.append(Redirect(operator, descriptor, unquote_word(target), target.text, span))
 
@@ -847,6 +838,20 @@ def quoted_spans(parsed):
     spans = []
     _collect_quoted(parsed.root, spans, True, _offset_converter(parsed.text))
     return tuple(sorted(spans))
+
+
+def code_text(parsed):
+    """The text of the ParsedCommand with each comment and each heredoc body cut out."""
+    cuts = list(parsed.comments)
+    for statement in parsed.statements:
+        cuts.extend(heredoc.body_span for heredoc in statement.heredocs)
+    pieces = []
+    cursor = 0
+    for cut in sorted(cuts):
+        pieces.append(parsed.text[cursor:max(cursor, cut.start)])
+        cursor = max(cursor, cut.end)
+    pieces.append(parsed.text[cursor:])
+    return "".join(pieces)
 
 
 def word_quoted_positions(node):

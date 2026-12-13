@@ -171,9 +171,9 @@ class UnnamedDockerRunsTest(unittest.TestCase):
         forms = self.unnamed("docker run img --help")
         self.assertEqual(forms, ["docker run --rm --name <ticket>-<purpose> img --help"])
 
-    def test_a_run_whose_quotes_the_raw_reader_cannot_close_is_built_from_its_words(self):
+    def test_a_run_whose_quotes_are_glued_keeps_its_original_quoting(self):
         forms = self.unnamed('docker run -e A=" x " img')
-        self.assertEqual(forms, ["docker run --rm --name <ticket>-<purpose> -e 'A= x ' img"])
+        self.assertEqual(forms, ['docker run --rm --name <ticket>-<purpose> -e A=" x " img'])
 
     def test_a_step_with_an_unknown_folder_gets_no_branch_ticket(self):
         self.on_branch("ABC-12-x")
@@ -196,19 +196,6 @@ class UnnamedDockerRunsTest(unittest.TestCase):
         for command, expected in cases.items():
             with self.subTest(command=command):
                 self.assertEqual(self.unnamed(command), [expected])
-
-    def test_a_run_whose_text_cannot_be_matched_is_built_from_its_words(self):
-        step = "docker run --rm=false -v a img"
-        raw_words = ["docker", "run", "--rm=false", "-v", "a", "img"]
-        span = docker_run_names.RunSpan(first=0, run_end=2, image_end=5)
-        form = docker_run_names.fixed_form(step.replace(" -v", "\\\n -v"), raw_words, span, str(self.folder))
-        self.assertEqual(form, "docker run --rm --name <ticket>-<purpose> -v a img")
-
-    def test_a_rebuilt_form_drops_the_closer_of_its_subshell(self):
-        raw_words = ["docker", "run", "--rm=false", "-v", "a", "img)"]
-        span = docker_run_names.RunSpan(first=0, run_end=2, image_end=5)
-        form = docker_run_names.fixed_form("no match", raw_words, span, str(self.folder))
-        self.assertEqual(form, "docker run --rm --name <ticket>-<purpose> -v a img")
 
     def test_an_empty_name_counts_as_no_name(self):
         for command in ("docker run --name= img", 'docker run --name "" img'):
@@ -245,9 +232,8 @@ class UnnamedDockerRunsTest(unittest.TestCase):
     def test_an_unreadable_step_alone_gives_nothing(self):
         self.assertEqual(self.unnamed("echo 'unterminated; docker run img"), [])
 
-    def test_a_readable_run_is_listed_beside_an_unreadable_step(self):
-        self.assertEqual(self.unnamed("docker run img; echo $("),
-                         ["docker run --rm --name <ticket>-<purpose> img"])
+    def test_a_syntax_error_anywhere_in_the_command_gives_nothing(self):
+        self.assertEqual(self.unnamed("docker run img; echo $("), [])
 
 
 if __name__ == "__main__":

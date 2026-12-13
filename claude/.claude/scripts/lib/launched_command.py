@@ -849,6 +849,17 @@ def script_call_arguments(command, script_name):
     return calls
 
 
+def command_word_index(statement, name):
+    """The index in `statement.words` of the command word, once the wrapper words are peeled, when it names `name` by
+    its basename; None when the statement runs another command. A `name` among the arguments of another command
+    (`grep tee *.py`) is no match."""
+    words = list(statement.words)
+    called = command_after_wrappers(words, peel_containers=False)
+    if not called or not command_words.word_names_command(called[0], name):
+        return None
+    return len(words) - len(called)
+
+
 class PlacedStatement(NamedTuple):
     """A statement that is no `cd`, `pushd` or `popd`, its words after the wrappers, and the folder the shell is in
     as it runs (None when unknown)."""

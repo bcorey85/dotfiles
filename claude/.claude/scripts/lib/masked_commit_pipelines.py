@@ -1,19 +1,22 @@
 """masked_commit_pipelines.py: whether a `git commit` runs only after the success of a pipeline into tail or head, with
-pipefail off. Walks `lib/bash_ast.py` (tree-sitter-bash) AST nodes and reads their words through `read_command`."""
+pipefail off. Walks `lib/bash_ast.py` (tree-sitter-bash) AST nodes and reads their words through `read_command`. Text
+the reader cannot read is walked as far as its partial tree goes, with pipefail read as off, so a commit in it is still
+refused."""
 import os
 import re
 import typing
 
 import bash_ast
-import shell_pipelines
-from bash_ast_words import command_words
+import bash_ast_words
+import command_words
 from git_commit_calls import git_call_starts
-from shell_command import command_after_wrappers, git_subcommand, nested_code_text
-from shell_steps import legacy_runs_only_after_success, step_parts
+from git_subcommand_options import git_subcommand
+from launched_command import command_after_wrappers, nested_code_text, nested_pipefail_start
 
 OUTPUT_CUTTERS = frozenset({"tail", "head"})
 NESTED_CODE_DEPTH = 3
 UNCLOSED_GIT_COMMIT = re.compile(r"\bgit\b[^\n;&|]*\bcommit\b(?!-)")
+ERROR_PIPE_CUTTER = re.compile(r"\|&?\s*(?:tail|head)\b")
 LOOP_KINDS = frozenset({"for_statement", "c_style_for_statement", "while_statement", "until_statement"})
 SHELL_NAMES = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
 
@@ -21,6 +24,8 @@ SHELL_NAMES = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
 class _Reading(typing.NamedTuple):
     parsed: bash_ast.ParsedCommand
     source_bytes: bytes
+    start_pipefail: bool
+    states: list | None
 
 
 def _unread_command_words(node):
@@ -33,7 +38,7 @@ def _unread_command_words(node):
         node = bash_ast.unwrap_node(node)
     if node.kind != "command":
         return []
-    words, _raw = command_words(node)
+    words, _raw = bash_ast_words.command_words(node)
     return command_after_wrappers([*words, *extra])
 
 
@@ -46,6 +51,28 @@ def _peeled_command_words(reading, node):
     if statement is None or statement.kind != "command":
         return []
     return command_after_wrappers(list(statement.words))
+
+
+def _first_statement(reading, node):
+    statement = bash_ast.statement_at(reading.parsed, node)
+    if statement is not None:
+        return statement
+    for child in node.children:
+        found = _first_statement(reading, child)
+        if found is not None:
+            return found
+    return None
+
+
+def _pipefail_at(reading, node):
+    """Whether pipefail is on where the node starts. Text that cannot be read has no statements, so the state the
+    reading started with stands for all of it."""
+    if reading.states is None:
+        return reading.start_pipefail
+    statement = _first_statement(reading, node)
+    if statement is None:
+        return reading.start_pipefail
+    return reading.states[statement.index]
 
 
 def _heredoc_body_text(node):
@@ -79,46 +106,27 @@ def _pipeline_ends_in_cutter(node, reading):
     return False
 
 
-def _node_exits_with_cutter(node, reading, pipefail):
+def _node_exits_with_cutter(node, reading):
     core = bash_ast.unwrap_node(node)
+    if core.kind == "ERROR":
+        return not reading.start_pipefail and ERROR_PIPE_CUTTER.search(core.text) is not None
     if core.kind == "pipeline":
-        return not pipefail and _pipeline_ends_in_cutter(core, reading)
+        return not _pipefail_at(reading, core) and _pipeline_ends_in_cutter(core, reading)
     if core.kind in ("compound_statement", "subshell", "else_clause", "elif_clause"):
-        return _sequence_exits_with_cutter(bash_ast.sequence_steps(core, reading.source_bytes), reading, pipefail)
+        return _sequence_exits_with_cutter(bash_ast.sequence_steps(core, reading.source_bytes), reading)
     if core.kind in LOOP_KINDS:
-        return any(_sequence_exits_with_cutter(bash_ast.sequence_steps(c, reading.source_bytes), reading, pipefail)
+        return any(_sequence_exits_with_cutter(bash_ast.sequence_steps(c, reading.source_bytes), reading)
                    for c in core.children if c.kind == "do_group")
     if core.kind == "if_statement":
-        return any(_node_exits_with_cutter(c, reading, pipefail) for c in core.children[1:])
+        return any(_node_exits_with_cutter(c, reading) for c in core.children[1:])
     return False
 
 
-def _pipefail_states_for_steps(steps, start_pipefail, reading):
-    states, current = [], start_pipefail
-    for _op, stmt, _bg in steps:
-        states.append(current)
-        core = bash_ast.unwrap_node(stmt)
-        targets = [core] if core.kind == "command" else (
-            [bash_ast.unwrap_node(s) for _, s, _ in bash_ast.sequence_steps(core, b"")]
-            if core.kind == "compound_statement" else []
-        )
-        for target in targets:
-            if target.kind == "command":
-                setting = shell_pipelines.pipefail_setting(_peeled_command_words(reading, target))
-                if setting is not None:
-                    current = setting
-    return states
-
-
-def _sequence_exits_with_cutter(steps, reading, start_pipefail):
-    if not steps:
-        return False
-    states = _pipefail_states_for_steps(steps, start_pipefail, reading)
-    for idx in range(len(steps) - 1, -1, -1):
-        op, stmt, bg = steps[idx]
+def _sequence_exits_with_cutter(steps, reading):
+    for op, stmt, bg in reversed(steps):
         if bg:
             return False
-        if _node_exits_with_cutter(stmt, reading, states[idx]):
+        if _node_exits_with_cutter(stmt, reading):
             return True
         if op != "&&":
             break
@@ -129,7 +137,7 @@ def _nested_commits(nested, depth):
     parsed = bash_ast.read_command(nested)
     if parsed.root is None:
         return False
-    reading = _Reading(parsed, bash_ast.encode_source(nested))
+    reading = _Reading(parsed, bash_ast.encode_source(nested), False, None)
     return _node_commits(parsed.root, reading, depth - 1)
 
 
@@ -142,6 +150,9 @@ def _node_commits(node, reading, depth):
         return False
     if node.kind == "ERROR":
         return UNCLOSED_GIT_COMMIT.search(node.text) is not None
+    if (not reading.parsed.readable and node.kind in ("subshell", "arithmetic_expansion")
+            and UNCLOSED_GIT_COMMIT.search(node.text)):
+        return True
     core = bash_ast.unwrap_node(node)
     if core.kind == "command":
         words = _peeled_command_words(reading, node)
@@ -153,87 +164,104 @@ def _node_commits(node, reading, depth):
     return any(_node_commits(child, reading, depth) for child in children)
 
 
-def _check_nested_code(node, reading, pipefail, depth):
+def _check_nested_code(node, reading, depth):
     if depth <= 0 or node.kind in ("command_substitution", "process_substitution"):
         return False
     heredoc, core = _heredoc_body_text(node), bash_ast.unwrap_node(node)
     if core.kind == "command":
         words = _peeled_command_words(reading, node)
+        pipefail = _pipefail_at(reading, node)
         nested = nested_code_text(words)
         if nested is not None:
-            start = shell_pipelines.nested_pipefail_start(words, pipefail)
+            start = nested_pipefail_start(words, pipefail)
             if has_masked_commit(nested, start, depth - 1):
                 return True
         return heredoc is not None and bool(words) and os.path.basename(words[0]) in SHELL_NAMES and has_masked_commit(
             heredoc, pipefail, depth - 1
         )
-    return any(_check_nested_code(child, reading, pipefail, depth) for child in core.children)
+    return any(_check_nested_code(child, reading, depth) for child in core.children)
 
 
-def _check_node_internal(node, reading, pipefail, depth):
-    if _check_nested_code(node, reading, pipefail, depth):
+def _check_node_internal(node, reading, depth):
+    if _check_nested_code(node, reading, depth):
         return True
     core = bash_ast.unwrap_node(node)
     if core.kind in ("list", "compound_statement", "subshell", "do_group", "else_clause", "elif_clause"):
-        return _check_sequence(bash_ast.sequence_steps(core, reading.source_bytes), reading, pipefail, depth)
+        steps = bash_ast.sequence_steps(core, reading.source_bytes)
+        if len(steps) == 1 and bash_ast.unwrap_node(steps[0][1]) is core:
+            return any(_check_node_internal(child, reading, depth) for child in core.children)
+        return _check_sequence(steps, reading, depth)
     if core.kind in LOOP_KINDS:
-        return any(
-            _check_node_internal(c, reading, pipefail, depth)
-            for c in core.children if c.kind == "do_group"
-        )
+        return any(_check_node_internal(c, reading, depth) for c in core.children if c.kind == "do_group")
     if core.kind == "if_statement":
-        return any(_check_node_internal(c, reading, pipefail, depth) for c in core.children[1:])
+        return any(_check_node_internal(c, reading, depth) for c in core.children[1:])
+    if core.kind == "ERROR":
+        return not reading.start_pipefail and ERROR_PIPE_CUTTER.search(core.text) is not None
     if core.kind == "pipeline":
-        return any(_check_node_internal(c, reading, pipefail, depth) for c in core.children)
+        return any(_check_node_internal(c, reading, depth) for c in core.children)
     return False
 
 
-def _check_sequence(steps, reading, start_pipefail, depth):
-    states = _pipefail_states_for_steps(steps, start_pipefail, reading)
+def _broken_list_masks_later_commit(stmt, later_steps, reading, depth):
+    if reading.parsed.readable or stmt.kind != "list" or not stmt.children:
+        return False
+    head_node = stmt.children[0]
+    if not _node_exits_with_cutter(head_node, reading):
+        return False
+    has_and = b"&&" in reading.source_bytes[head_node.end:stmt.end]
+    has_close = b")" in reading.source_bytes[stmt.end:]
+    return has_and and has_close and any(_node_commits(s, reading, depth) for _, s, _ in later_steps)
+
+
+def _following_steps_commit(stmt, later_steps, reading, depth):
+    prev_end = stmt.end
+    saw_error = False
+    for next_op, next_stmt, next_bg in later_steps:
+        if next_stmt.kind in ("ERROR", "variable_name", "word"):
+            saw_error = True
+        if next_op != "&&":
+            between = reading.source_bytes[prev_end:next_stmt.start].rstrip()
+            if not reading.parsed.readable and (between.endswith(b"&&") or saw_error):
+                if _node_commits(next_stmt, reading, depth):
+                    return True
+                prev_end = next_stmt.end
+                continue
+            return False
+        if bash_ast.unwrap_node(next_stmt).kind == "case_statement":
+            return False
+        if _node_commits(next_stmt, reading, depth):
+            return True
+        if next_bg:
+            return False
+        prev_end = next_stmt.end
+    return False
+
+
+def _check_sequence(steps, reading, depth):
     for idx, (_op, stmt, bg) in enumerate(steps):
-        pf = states[idx]
-        if _check_node_internal(stmt, reading, pf, depth):
+        if _check_node_internal(stmt, reading, depth):
             return True
-        if bg or not _node_exits_with_cutter(stmt, reading, pf):
+        if bg:
             continue
-        for next_op, next_stmt, next_bg in steps[idx + 1:]:
-            if next_op != "&&" or bash_ast.unwrap_node(next_stmt).kind == "case_statement":
-                break
-            if _node_commits(next_stmt, reading, depth):
+        if not _node_exits_with_cutter(stmt, reading):
+            if _broken_list_masks_later_commit(stmt, steps[idx + 1:], reading, depth):
                 return True
-            if next_bg:
-                break
-    return False
-
-
-def _fallback_has_masked_commit(command, pipefail, depth):
-    steps = shell_pipelines.command_steps(command)
-    states = shell_pipelines.legacy_pipefail_states(steps, pipefail)
-    commit_indexes = []
-    for i, (_op, text) in enumerate(steps):
-        words = shell_pipelines.command_words(step_parts(text)[0])
-        if _words_commit(words):
-            commit_indexes.append(i)
-        elif (
-            depth > 0
-            and (nested := nested_code_text(words)) is not None
-            and has_masked_commit(nested, shell_pipelines.nested_pipefail_start(words, states[i]), depth - 1)
-        ):
+            continue
+        if _following_steps_commit(stmt, steps[idx + 1:], reading, depth):
             return True
-    for i in range(len(steps)):
-        last = shell_pipelines.last_stage_words(steps, i)
-        if not states[i] and last and os.path.basename(last[0]) in OUTPUT_CUTTERS:
-            later = [ci for ci in commit_indexes if ci > i]
-            if later and legacy_runs_only_after_success(steps[i:], 0, later[0] - i):
-                return True
     return False
 
 
 def has_masked_commit(command, pipefail=False, depth=NESTED_CODE_DEPTH):
     """True when a step whose pipeline ends in tail or head, with pipefail off, has a later `git commit` step that runs
-    only after its success, in the command or in shell text it hands on (down to `depth` levels)."""
+    only after its success, in the command or in shell text it hands on (down to `depth` levels). Text that cannot be
+    read is walked as far as its partial tree goes, with pipefail read as `pipefail` throughout; with no tree, the
+    answer is False."""
     parsed = bash_ast.read_command(command)
-    if not parsed.readable:
-        return _fallback_has_masked_commit(command, pipefail, depth)
-    reading = _Reading(parsed, bash_ast.encode_source(command))
-    return _check_sequence(bash_ast.sequence_steps(parsed.root, reading.source_bytes), reading, pipefail, depth)
+    if parsed.root is None:
+        return False
+    states = None
+    if parsed.readable:
+        states = command_words.pipefail_states(parsed, pipefail)
+    reading = _Reading(parsed, bash_ast.encode_source(command), pipefail, states)
+    return _check_sequence(bash_ast.sequence_steps(parsed.root, reading.source_bytes), reading, depth)

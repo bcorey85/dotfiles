@@ -20,6 +20,7 @@ from launched_command import (
     attached_inline_code,
     command_after_wrappers,
     command_call_arguments,
+    command_word_index,
     docker_forwarded_variables,
     docker_set_variables,
     interpreter_family,
@@ -29,6 +30,7 @@ from launched_command import (
     option_takes_next_word,
     placed_statements,
     read_launcher_options,
+    reads_heredoc_as_data,
     runs_script_file,
     script_call_arguments,
     shell_code_argument,
@@ -632,6 +634,58 @@ class CommandCallArgumentsTest(unittest.TestCase):
                  "echo tee /f": [], "rg tee /f": []}
         for command, expected in cases.items():
             self.assertEqual(command_call_arguments(command, "tee"), expected, command)
+
+
+class CommandWordIndexTest(unittest.TestCase):
+    def test_a_quoted_escaped_path_or_wrapped_word_finds_the_command_index(self):
+        cases = {
+            "tee a": 0,
+            '"tee" a': 0,
+            "\\tee a": 0,
+            "'t'ee a": 0,
+            "/usr/bin/tee a": 0,
+            't""ee a': 0,
+            "te''e a": 0,
+            "(tee a)": 0,
+            "env A=1 tee a": 2,
+            "sudo -u root tee a": 3,
+            "A=1 tee a": 0,
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command):
+                statement = bash_ast.read_command(command).statements[0]
+                self.assertEqual(command_word_index(statement, "tee"), expected)
+
+    def test_a_name_among_arguments_of_another_command_is_no_match(self):
+        for command in ("grep tee *.py", "grep 'a;' tee x", "echo tee", "env A=1", "tee-x a"):
+            with self.subTest(command=command):
+                statement = bash_ast.read_command(command).statements[0]
+                self.assertIsNone(command_word_index(statement, "tee"))
+
+
+class HeredocDataTest(unittest.TestCase):
+    def test_reads_heredoc_as_data_distinguishes_storage_from_shell_code(self):
+        data_cases = (
+            "cat > out.txt <<'EOF'\nbody\nEOF",
+            "cat <<EOF > bash\nbody\nEOF",
+            "tee out.txt <<EOF\nbody\nEOF",
+        )
+        for command in data_cases:
+            with self.subTest(data=command):
+                stmt = bash_ast.read_command(command).statements[0]
+                self.assertTrue(stmt.heredocs)
+                self.assertTrue(reads_heredoc_as_data(list(stmt.all_words), stmt.redirect_pairs))
+
+        code_cases = (
+            "bash <<'EOF' # it's\nsed -i s/a/b/ f\nEOF",
+            "sudo sh <<EOF\nrm f\nEOF",
+            "cat <<EOF\nbody\nEOF",
+        )
+        for command in code_cases:
+            with self.subTest(code=command):
+                stmt = bash_ast.read_command(command).statements[0]
+                self.assertTrue(stmt.heredocs)
+                self.assertFalse(reads_heredoc_as_data(list(stmt.all_words), stmt.redirect_pairs))
 
 
 if __name__ == "__main__":

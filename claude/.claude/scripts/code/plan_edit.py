@@ -20,7 +20,7 @@ import plan_format
 import review_credit
 import reviewed_tree
 import script_utils
-from review_scope_names import SCOPE_PHASE
+from review_scope_names import SCOPE_BRANCH_EXIT, SCOPE_PHASE
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
@@ -73,9 +73,40 @@ def _require_phase_run(repo, plan, phase_id):
     return base, phase_file
 
 
+def _runs_close_branch(plan, phase_id):
+    parsed = plan_format.parse_plan_with_closing_phases(plan.read_text().splitlines())
+    return any(
+        entry["number"] == phase_id and entry["closing"] == plan_format.CLOSE_PASS_SKILL for entry in parsed["entries"]
+    )
+
+
+def _current_credit(repo, base, phase_file):
+    credit = review_credit.check_credit(repo, target=None).record
+    if not (credit and isinstance(credit.get("at"), str) and isinstance(credit.get("merge_base"), str)):
+        return None
+    reviewed_at = iso_time.parse_zoned_iso_timestamp(credit["at"])
+    if reviewed_at.timestamp() < phase_file.stat().st_mtime:
+        return None
+    if not script_utils.is_ancestor(repo, credit["merge_base"], base):
+        return None
+    return credit
+
+
 def _require_review(plan, phase_id):
     repo = script_utils.repo_root(plan.parent)
     base, phase_file = _require_phase_run(repo, plan, phase_id)
+
+    # A /close-branch phase ticks only on its Step 4 loop; a phase review or an unchanged tree never covers it.
+    if _runs_close_branch(plan, phase_id):
+        credit = _current_credit(repo, base, phase_file)
+        review = credit.get("review") if credit else None
+        if isinstance(review, dict) and review.get("scope") == SCOPE_BRANCH_EXIT:
+            return
+        raise ValueError(
+            f"Phase {phase_id} is a /close-branch phase and lacks current {SCOPE_BRANCH_EXIT} review "
+            f"credit; run /close-branch Step 4, the review loop with scope {SCOPE_BRANCH_EXIT}, "
+            "before tick"
+        )
 
     # Check the live work tree, not HEAD or a previous loop's result. A branch review can cover a narrower phase.
     if reviewed_tree.tree_fingerprint(repo, base=base) == reviewed_tree.NO_CHANGE_FINGERPRINT:

@@ -6,7 +6,7 @@ names its containers.
 
 Owner of the docker and podman `run` name check: import it, never add a second copy.
 
-Known limit: the image is found by `shell_command.container_run`, which skips the value of each option in
+Known limit: the image is found by `launched_command.container_run`, which skips the value of each option in
 DOCKER_VALUE_OPTIONS. A missing global option skips the whole call; a missing run option reads its value as the image.
 A trailing `&` is not part of the step text, so the fixed form leaves it off. A run inside backticks or inside a
 double-quoted `$( ... )` is never read, so the gate passes it. When the call's words and image match the step text in
@@ -17,9 +17,9 @@ import os
 import re
 from typing import NamedTuple
 
+import launched_command
 import plan_format
 import script_utils
-import shell_command
 import shell_command_words
 import shell_statements
 import shell_steps
@@ -55,12 +55,12 @@ def find_container_run(raw_words):
     """(command_index, ContainerRun) of the docker or podman `run` call behind any wrappers, the indexes counted in
     raw_words and the run's own indexes counted from the program word; None when the words are no such call."""
     unquoted = [shell_command_words.unquoted_word(word) for word in raw_words]
-    for name in shell_command.CONTAINER_PROGRAMS:
+    for name in launched_command.CONTAINER_PROGRAMS:
         command_index = shell_command_words.command_word_index(raw_words, name)
         if command_index is None:
             continue
         # command_word_index proved the word names the program, so a path such as /usr/bin/docker reads as `name`.
-        run = shell_command.container_run([name, *unquoted[command_index + 1 :]])
+        run = launched_command.container_run([name, *unquoted[command_index + 1 :]])
         if run is not None:
             return command_index, run
     return None
@@ -107,7 +107,7 @@ def branch_ticket(directory):
 def leading_group_word_count(raw_words):
     """How many words at the start open the step (`do`, `then`, `{`) without being part of the docker command."""
     count = 0
-    while count < len(raw_words) and raw_words[count] in shell_command.GROUP_WORDS:
+    while count < len(raw_words) and raw_words[count] in launched_command.GROUP_WORDS:
         count += 1
     return count
 
@@ -166,7 +166,7 @@ def fixed_form(step, raw_words, span, directory):
 
 def names_container_program(word):
     """True when the word is the docker or podman command, by its basename."""
-    return any(shell_command_words.word_names_command(word, name) for name in shell_command.CONTAINER_PROGRAMS)
+    return any(shell_command_words.word_names_command(word, name) for name in launched_command.CONTAINER_PROGRAMS)
 
 
 def unnamed_docker_runs(command, directory):
@@ -176,7 +176,7 @@ def unnamed_docker_runs(command, directory):
     code = shell_statements.shell_code(command)
     placed_calls = shell_steps.placed_commands(
         code, os.path.abspath(directory), peel_containers=False, skip_unread=True,
-        warn_commands=shell_command.CONTAINER_PROGRAMS,
+        warn_commands=launched_command.CONTAINER_PROGRAMS,
     )
     forms = []
     for placed in placed_calls:

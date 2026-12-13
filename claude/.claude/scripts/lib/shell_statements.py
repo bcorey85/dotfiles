@@ -1,7 +1,6 @@
 """Read a shell command as statements of words, ignoring heredoc bodies (except one fed to a shell interpreter, which
 is code, and the `$(...)` and backtick spans of an unquoted one, which the shell runs), quoted strings and comments."""
 import os
-import pathlib
 import re
 import shlex
 from typing import NamedTuple
@@ -9,26 +8,28 @@ from typing import NamedTuple
 import shell_command
 import shell_quoting
 from bash_ast import decode_ansi_c
+from launched_command import (
+    COMMAND_VALUE_FLAGS,
+    INTERPRETER_LAUNCHER_SCRIPTS,
+    NOT_SCRIPT_PROGRAMS,
+    OTHER_CODE_RUNNING_PROGRAMS,
+    SHELL_INTERPRETERS,
+    given_script_file_after_value_options,
+    in_skill_scripts,
+    is_code_running_program,
+    launcher_as_interpreter,
+    names_code_runner,
+    names_command_value_flag,
+    reads_heredoc_as_data,
+    runs_script_file,
+    runs_shell,
+    toolkit_dirs,
+    trusted_script_path,
+)
 
 SKIP_WORDS = {"do", "then", "else", "elif", "if", "!", "time"}
-# More programs that run their argument or stdin as code, or are git itself, so a path to one is no script run.
-OTHER_CODE_RUNNING_PROGRAMS = ("git", "find", "fish", "busybox", "csh", "tcsh", "mksh", "nu", "pwsh", "awk", "gawk",
-                               "sed", "expect", "runuser", "sg", "tmux", "nix-shell")
-# A path to one of these runs its argument or stdin as commands (or is git), so it is no script run.
-NOT_SCRIPT_PROGRAMS = (
-    shell_command.SHELL_INTERPRETERS
-    | set(shell_command.LAUNCHER_PROGRAMS)
-    | set(shell_command.ARGUMENT_RUNNER_PROGRAMS)
-    | set(shell_command.CONTAINER_PROGRAMS)
-    | set(OTHER_CODE_RUNNING_PROGRAMS)
-)
 # Shell builtins that run a file's text as commands.
 SOURCE_WORDS = ("source", ".")
-# Scripts in the trusted toolkit folders that run `exec <interpreter> "$@"`: each is read as that interpreter.
-INTERPRETER_LAUNCHER_SCRIPTS = {"hook-python": "python3"}
-# A later word of these flags, alone or as `<flag>=<value>`, makes a run no script run: `review_fix.py launch --test`
-# and `review_loop_script.py --gate-command` run the value as a command, and a test runner runs files as code.
-COMMAND_VALUE_FLAGS = ("--test", "--gate-command")
 # The delimiter is the whole shell word after `<<`: unquoted characters, quoted strings and escapes.
 HEREDOC = re.compile(r"""(?<!<)<<(?!<)-?[ \t]*((?:[^\s|&;()<>'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+)""")
 DELIMITER_PART = re.compile(r"""\\(.)|'([^']*)'|"((?:[^"\\]|\\.)*)"|([^'"\\]+)""")
@@ -244,117 +245,6 @@ def stores_heredoc_text(line):
     return True
 
 
-def reads_heredoc_as_data(words, redirections):
-    # cat or tee that writes a file, or a script run (`runs_script_file`): stdin is text it stores or reads.
-    words = shell_command.command_after_wrappers(words)
-    if not words:
-        return False
-
-    words = launcher_as_interpreter(words)
-    program = os.path.basename(words[0])
-    if program in {"cat", "tee"}:
-        writes_file = any(shell_command.redirection_writes_file(operator, target) for operator, target in redirections)
-        tee_file = program == "tee" and bool(shell_command.tee_file_operands(words[1:]))
-        return writes_file or tee_file
-    is_interpreter = shell_command.INTERPRETER.fullmatch(program)
-    if is_interpreter and shell_command.reads_code_from_stdin(words, redirections, False):
-        return False
-    return runs_script_file(words)
-
-
-def names_command_value_flag(word):
-    """True when the word is a flag of COMMAND_VALUE_FLAGS, alone or with its value attached by `=`."""
-    flag = word.split("=", 1)[0]
-    return flag in COMMAND_VALUE_FLAGS
-
-
-def runs_script_file(words):
-    """True when the simple command runs a script file, so its arguments and stdin are data for that script: an
-    interpreter given a script file after value-taking options only, or a first word that is a path to a program in
-    the installed toolkit's scripts folder, the toolkit this module is loaded from, or a skill's scripts folder (see
-    trusted_script_path), when no later word names a program of NOT_SCRIPT_PROGRAMS or an interpreter (`mise exec --
-    bash` runs that shell), and no later word is a flag of COMMAND_VALUE_FLAGS (names_command_value_flag: the value
-    may run as a command). An interpreter
-    that reads its code from stdin is no script run: reads_heredoc_as_data checks that before it calls this. A trusted
-    program's argv and stdin are trusted as data, except a launcher of INTERPRETER_LAUNCHER_SCRIPTS, which is read as
-    the interpreter it runs (see launcher_as_interpreter). Any other wrapper in those folders that runs its argument
-    as code is not detected."""
-    words = shell_command.command_after_wrappers(words)
-    if not words:
-        return False
-
-    words = launcher_as_interpreter(words)
-    passes_command_value = any(names_command_value_flag(word) for word in words[1:])
-    if passes_command_value:
-        return False
-
-    program = os.path.basename(words[0])
-    names_code_runner = any(is_code_running_program(word) for word in words[1:])
-    if shell_command.INTERPRETER.fullmatch(program):
-        return given_script_file_after_value_options(words) and not names_code_runner
-    if "/" not in words[0]:
-        return False
-    return trusted_script_path(words[0]) and not names_code_runner
-
-
-def is_code_running_program(word):
-    """True when the word names a program of NOT_SCRIPT_PROGRAMS or an interpreter (shell_command.INTERPRETER)."""
-    program = os.path.basename(word)
-    return program in NOT_SCRIPT_PROGRAMS or bool(shell_command.INTERPRETER.fullmatch(program))
-
-
-def launcher_as_interpreter(words):
-    """The words with a trusted toolkit launcher of INTERPRETER_LAUNCHER_SCRIPTS replaced by the interpreter it runs,
-    so the interpreter rules apply: a script file after options is a script run, inline code or stdin is not. Any
-    other words are returned as they are."""
-    if not words or os.path.basename(words[0]) not in INTERPRETER_LAUNCHER_SCRIPTS:
-        return words
-    if not trusted_script_path(words[0]):
-        return words
-    return [INTERPRETER_LAUNCHER_SCRIPTS[os.path.basename(words[0])], *words[1:]]
-
-
-def trusted_script_path(word):
-    """True when the real path of the absolute path-form word (the home mark expanded, links and `..` resolved) lies
-    in the scripts folder of the installed toolkit or of the toolkit this module is loaded from, or in
-    `skills/<skill>/scripts/` beside either, all read by real path. A
-    word with `$` or a backtick, a relative word, and a path elsewhere (the work tree, a plugin, a downloaded tool, a
-    bin folder) are not trusted: they may run their arguments as code."""
-    if "$" in word or "`" in word:
-        return False
-    expanded = os.path.expanduser(word)
-    if not os.path.isabs(expanded):
-        return False
-
-    resolved = os.path.realpath(expanded)
-    for toolkit_dir in toolkit_dirs():
-        scripts_dir = os.path.realpath(os.path.join(toolkit_dir, "scripts")) + os.sep
-        if resolved.startswith(scripts_dir):
-            return True
-        skills_dir = os.path.realpath(os.path.join(toolkit_dir, "skills")) + os.sep
-        if in_skill_scripts(resolved, skills_dir):
-            return True
-    return False
-
-
-def toolkit_dirs():
-    """The toolkit folders whose scripts are trusted: the installed one under the home folder and the one this module
-    sits in. The second root keeps a script path trusted when stow links each skill on its own, so the real path of
-    a skill script no longer lies under the real path of the installed skills folder."""
-    toolkit_dir = os.path.join(os.path.expanduser("~"), ".claude")
-    own_dir = str(pathlib.Path(__file__).resolve().parents[2])
-    return [toolkit_dir, own_dir]
-
-
-def in_skill_scripts(resolved, skills_dir):
-    """True when the resolved path lies in `<skills_dir><skill>/scripts/` (skills_dir ends with a separator)."""
-    if not resolved.startswith(skills_dir):
-        return False
-
-    below_skills = resolved[len(skills_dir):].split(os.sep)
-    return len(below_skills) > 2 and below_skills[1] == "scripts"
-
-
 def blank_script_run_quotes(command):
     """The command with each quoted string emptied to `""` in each step that is one script run (see runs_script_file):
     its quoted arguments are data. Every other step stays as written, so does a step that a `|` follows when a later
@@ -388,12 +278,12 @@ def feeds_code_runner(steps, position):
 
 
 def step_names_code_runner(step):
-    """True when a word of the step is a code runner: shell_command.names_code_runner, or any word of the step that is
+    """True when a word of the step is a code runner: names_code_runner, or any word of the step that is
     a program of NOT_SCRIPT_PROGRAMS (shells, launchers, argument runners; this covers `fish` and `nu`, which
     names_code_runner misses), an interpreter that reads code from stdin (`| python3`), or `source` or `.`
     (`| source /dev/stdin`). A step this reading cannot parse counts as one, and so does a simple command whose first
     word is an expansion (starts with `$` or a backtick)."""
-    if shell_command.names_code_runner(step):
+    if names_code_runner(step):
         return True
     try:
         simple_commands = shell_command.split_simple_commands(step)
@@ -429,27 +319,6 @@ def blank_if_script_run(step):
         return step
 
     return QUOTED.sub('""', step)
-
-
-def given_script_file_after_value_options(words):
-    # True when the interpreter's options are all value-taking ones and a script file follows them. Any other option
-    # (-i, -d, -m, --interactive) may read stdin as code, so the body stays readable. An inline-code option takes
-    # code as its value (`php -r 'system(...)' x`): the word after it is no script file, even when the family also
-    # lists the option as value-taking.
-    family = shell_command.interpreter_family(words[0])
-    rules = shell_command.INTERPRETER_FAMILIES[family]
-    value_options = rules["value_options"]
-    index = 1
-    while index < len(words):
-        word = words[index]
-        if not word.startswith("-"):
-            return True
-        if shell_command.is_inline_code_option(word, rules):
-            return False
-        if word not in value_options:
-            return False
-        index += 2
-    return False
 
 
 def heredoc_bodies(lines, start, delimiters):
@@ -505,7 +374,7 @@ def opens_shell_heredoc(line):
         piped_commands = shell_command.parse_piped_commands(shell_quoting.strip_comments(line))
     except ValueError:
         words = re.split(r"[\s|&;()<>]+", line)
-        return any(os.path.basename(word.strip("'\"")) in shell_command.SHELL_INTERPRETERS for word in words)
+        return any(os.path.basename(word.strip("'\"")) in SHELL_INTERPRETERS for word in words)
     for index, (_words, redirections, _piped) in enumerate(piped_commands):
         if not any(operator == "<<" for operator, _target in redirections):
             continue
@@ -520,7 +389,7 @@ def pipeline_runs_shell(piped_commands, start):
         words, _redirections, piped = piped_commands[index]
         if index > start and not piped:
             return False
-        if shell_command.runs_shell(words):
+        if runs_shell(words):
             return True
     return False
 
@@ -661,3 +530,17 @@ def resolved_word(word, quotes):
         parts.append(content)
     parts.append(re.sub(r"\\(.)", r"\1", word[position:]))
     return "".join(parts)
+
+
+__all__ = [
+    "COMMAND_VALUE_FLAGS",
+    "INTERPRETER_LAUNCHER_SCRIPTS",
+    "NOT_SCRIPT_PROGRAMS",
+    "OTHER_CODE_RUNNING_PROGRAMS",
+    "given_script_file_after_value_options",
+    "in_skill_scripts",
+    "launcher_as_interpreter",
+    "names_command_value_flag",
+    "toolkit_dirs",
+    "trusted_script_path",
+]

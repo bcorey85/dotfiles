@@ -4,10 +4,10 @@
 
 Owner of the raw, still-quoted words of a placed simple command (`placed_raw_words`): import it, never add a second
 copy."""
-import os
 import shlex
 import sys
 
+from command_words import word_names_command
 from shell_command import (
     closed_segment_words,
     command_after_wrappers,
@@ -26,11 +26,6 @@ def unquoted_word(raw_word):
     """The raw word with its quotes removed, or the raw word when a quote never closes."""
     words = closed_segment_words(raw_word)
     return words[0] if words else raw_word
-
-
-def word_names_command(word, name):
-    """Whether the word, quotes removed, is the command `name` by its basename (`tee`, `/usr/bin/tee`)."""
-    return os.path.basename(word) == name
 
 
 def raw_word_names_command(raw_word, name):

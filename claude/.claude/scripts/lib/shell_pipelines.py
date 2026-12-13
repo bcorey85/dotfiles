@@ -2,12 +2,20 @@
 `while`, `until`, `select` or `if` command read as a group; each `|&` made a `|` step), the last stage of a
 pipeline, and whether pipefail is on at a step. Knows shell steps only: no git, no tail.
 Owner of the pipefail option names and of a pipeline's last stage. Import it; never read either a second way."""
-import itertools
-import os
 import re
 
+from command_words import (
+    OPTION_FLAG,
+    PIPEFAIL_NAME,
+    SETTERS_BY_OPTION_WORDS,
+    last_pipefail_name,
+    pipefail_option,
+    pipefail_setting,
+    pipefail_value,
+    shopt_setting,
+)
+from launched_command import nested_pipefail_start
 from shell_command import (
-    shell_code_argument,
     split_command_steps,
     step_words,
     without_process_substitutions,
@@ -21,10 +29,6 @@ CLOSER_START = re.compile(r"[ \t\n]*[})]")
 LOOP_OR_IF_START = re.compile(r"([ \t\n({]*)(?:for|while|until|select|if)(?=[ \t\n(]|$)")
 BODY_START = re.compile(r"[ \t\n]*(?:do|then|else|elif)(?=[ \t\n(]|$)")
 END_WORD_START = re.compile(r"[ \t\n]*(?:done|fi)(?=[ \t\n;&|<>)}]|$)")
-# A flag word that ends in `o`: `-o`, `+o`, `-eo`, `-euo`. The next word names the option.
-OPTION_FLAG = re.compile(r"[-+][A-Za-z]*o$")
-PIPEFAIL_NAME = "pipefail"
-SETTERS_BY_OPTION_WORDS = ("set", "emulate")
 
 
 def command_steps(command):
@@ -146,83 +150,7 @@ def last_stage_words(steps, index):
     return command_words(step_parts(steps[index][1])[0])
 
 
-def pipefail_value(word):
-    """True for the option name `pipefail`, False for `nopipefail`, None for any other word. Names compare in lower
-    case without `_`, so `PIPE_FAIL` and `NO_PIPE_FAIL` read as the same two names."""
-    name = word.lower().replace("_", "")
-    if name == PIPEFAIL_NAME:
-        return True
-    if name == "no" + PIPEFAIL_NAME:
-        return False
-    return None
-
-
-def pipefail_option(words):
-    """True, False or None from each `-o <name>` or `+o <name>` pair in the words (`-eo`, `-euo` too) that names
-    pipefail: `-` gives the name's value, `+` the opposite. The last pair wins."""
-    state = None
-    for flag, name in itertools.pairwise(words):
-        if not OPTION_FLAG.match(flag):
-            continue
-        value = pipefail_value(name)
-        if value is None:
-            continue
-        state = value if flag[0] == "-" else not value
-    return state
-
-
-def last_pipefail_name(words):
-    """The value of the last word that names pipefail, None when none does."""
-    values = [pipefail_value(word) for word in words]
-    named = [value for value in values if value is not None]
-    if not named:
-        return None
-    return named[-1]
-
-
-def shopt_setting(arguments):
-    """The state `shopt` sets: only `-s` or `-u` together with `-o` count, over the letters of all its `-` words."""
-    letters = "".join(word[1:] for word in arguments if word.startswith("-"))
-    if "o" not in letters or not ("s" in letters or "u" in letters):
-        return None
-    value = last_pipefail_name([word for word in arguments if not word.startswith("-")])
-    if value is None:
-        return None
-    if "s" in letters:
-        return value
-    return not value
-
-
-def pipefail_setting(words):
-    """The pipefail state a simple command sets (`set`, `emulate`, `setopt`, `unsetopt`, `shopt`), None when it sets
-    none."""
-    if not words:
-        return None
-    command = words[0]
-    arguments = words[1:]
-    if command in SETTERS_BY_OPTION_WORDS:
-        return pipefail_option(arguments)
-    if command == "setopt":
-        return last_pipefail_name(arguments)
-    if command == "unsetopt":
-        value = last_pipefail_name(arguments)
-        return None if value is None else not value
-    if command == "shopt":
-        return shopt_setting(arguments)
-    return None
-
-
-def nested_pipefail_start(words, outer_state):
-    """The pipefail state the text a step hands on starts with: a shell's `-c` code has that shell's own option, ssh
-    text has a new remote shell with it off, and `eval` text keeps the outer state."""
-    if shell_code_argument(words) is not None:
-        return bool(pipefail_option(words))
-    if os.path.basename(words[0]) == "ssh":
-        return False
-    return outer_state
-
-
-def pipefail_states(steps, start):
+def legacy_pipefail_states(steps, start):
     """One bool per step: whether pipefail is on as that step runs, from `start`. A step in a pipeline is read as
     setting nothing: bash runs it in a subshell, and zsh's last stage, which runs in the current shell, is not told
     apart. The state is saved for each `( )` group a step opens and restored for each it closes,
@@ -244,3 +172,15 @@ def pipefail_states(steps, start):
             if saved:
                 current = saved.pop()
     return states
+
+
+__all__ = [
+    "OPTION_FLAG",
+    "PIPEFAIL_NAME",
+    "SETTERS_BY_OPTION_WORDS",
+    "last_pipefail_name",
+    "nested_pipefail_start",
+    "pipefail_option",
+    "pipefail_value",
+    "shopt_setting",
+]

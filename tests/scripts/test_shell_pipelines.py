@@ -116,51 +116,9 @@ class LastStageTest(unittest.TestCase):
         self.assertIsNone(shell_pipelines.last_stage_words([("", "tail log"), ("&&", " b")], 0))
 
 
-class PipefailValueTest(unittest.TestCase):
-    def test_a_name_reads_in_lower_case_without_underscores(self):
-        for word, expected in (("pipefail", True), ("PIPE_FAIL", True), ("pipe_fail", True),
-                               ("nopipefail", False), ("NO_PIPE_FAIL", False), ("errexit", None), ("", None)):
-            with self.subTest(word=word):
-                self.assertEqual(shell_pipelines.pipefail_value(word), expected)
-
-
-class PipefailOptionTest(unittest.TestCase):
-    def test_each_spelling_of_an_option_flag(self):
-        for words, expected in ((["-o", "pipefail"], True), (["-eo", "pipefail"], True), (["-euo", "pipefail"], True),
-                                (["-e", "-o", "pipefail"], True), (["-o", "errexit", "-o", "pipefail"], True),
-                                (["+o", "pipefail"], False), (["-o", "nopipefail"], False),
-                                (["+o", "NO_PIPE_FAIL"], True), (["-o", "errexit"], None), (["pipefail"], None),
-                                (["-o"], None), ([], None)):
-            with self.subTest(words=words):
-                self.assertEqual(shell_pipelines.pipefail_option(words), expected)
-
-    def test_the_last_option_wins(self):
-        self.assertIs(shell_pipelines.pipefail_option(["-o", "pipefail", "+o", "pipefail"]), False)
-        self.assertIs(shell_pipelines.pipefail_option(["+o", "pipefail", "-o", "pipefail"]), True)
-
-
-class PipefailSettingTest(unittest.TestCase):
-    def test_the_state_each_simple_command_sets(self):
-        cases = (
-            (["set", "-o", "pipefail"], True), (["set", "+o", "pipefail"], False), (["set", "-eu"], None),
-            (["emulate", "-R", "zsh", "-o", "pipefail"], True),
-            (["setopt", "pipefail"], True), (["setopt", "NO_PIPE_FAIL"], False), (["setopt", "errexit"], None),
-            (["setopt", "pipefail", "nopipefail"], False),
-            (["unsetopt", "pipefail"], False), (["unsetopt", "NO_PIPE_FAIL"], True),
-            (["shopt", "-so", "pipefail"], True), (["shopt", "-uo", "pipefail"], False),
-            (["shopt", "-os", "pipefail"], True), (["shopt", "-s", "-o", "pipefail"], True),
-            (["shopt", "-o", "-s", "pipefail"], True),
-            (["shopt", "-s", "pipefail"], None), (["shopt", "-o", "pipefail"], None),
-            (["echo", "pipefail"], None), ([], None),
-        )
-        for words, expected in cases:
-            with self.subTest(words=words):
-                self.assertEqual(shell_pipelines.pipefail_setting(words), expected)
-
-
 class PipefailStatesTest(unittest.TestCase):
     def states_of(self, command, start=False):
-        return shell_pipelines.pipefail_states(shell_pipelines.command_steps(command), start)
+        return shell_pipelines.legacy_pipefail_states(shell_pipelines.command_steps(command), start)
 
     def test_a_setting_holds_from_the_next_step_on(self):
         self.assertEqual(self.states_of("set -o pipefail; a && b"), [False, True, True])

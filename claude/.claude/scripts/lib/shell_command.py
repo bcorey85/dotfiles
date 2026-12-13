@@ -1,13 +1,65 @@
 """Read a shell command line as steps joined by operators, without running or fully parsing it."""
 
-import itertools
-import os
-import posixpath
 import re
 import shlex
-from typing import NamedTuple
 
-from shell_directory import UNREAD_FOLDER, path_word, path_word_is_absolute
+from command_words import (
+    UNREAD_FOLDER,
+    command_options,
+    contains_word_run,
+    first_value_letter,
+    flags_before_value,
+    is_long_prefix,
+    is_short_cluster,
+    one_letter_options,
+    operand_positions,
+    option_values,
+    option_words,
+    options_before_separator,
+    path_word,
+    path_word_is_absolute,
+    skip_options,
+    tee_file_operands,
+    tee_file_positions,
+    value_letter_ends_cluster,
+    without_assignments,
+    without_flag_values,
+)
+from git_subcommand_options import (
+    DIRECTORY_FREE_CONFIG,
+    GIT_EQUALS_OPTIONS,
+    GIT_GLOBAL_FLAGS,
+    GIT_VALUE_OPTIONS,
+    git_c_directory,
+    git_c_is_absolute,
+    git_c_settings,
+    git_options,
+    git_subcommand,
+    is_git_word,
+    is_known_git_global_option,
+)
+from launched_command import (
+    ContainerRun,
+    command_after_wrappers,
+    container_run,
+    container_subcommand,
+    docker_command_start,
+    docker_environment_values,
+    docker_forwarded_variables,
+    docker_set_variables,
+    launched_arguments,
+    launched_command,
+    names_code_runner,
+    nested_code_text,
+    peeled_commands,
+    reads_code_from_stdin,
+    runs_shell,
+    shell_code_argument,
+    unwrap_docker,
+    word_moves_directory,
+    wrapper_chain,
+    wrapper_moves_directory,
+)
 from shell_options import (
     _REDIRECT_BASE,
     ADJACENT_BANG_CLOBBER,
@@ -59,399 +111,6 @@ from shell_options import (
     without_redirection_words,
 )
 from shell_quoting import join_line_continuations, quoted_positions, strip_comments
-
-
-def unwrap_docker(words):
-    """The command that a `docker compose exec|run`, `docker-compose exec|run`, `docker exec|run` or `docker
-    container exec|run` call runs inside its container, as a list of words (empty when it names none). None when the
-    words are not such a call. An option that takes a value is skipped with its value; any other option is a flag."""
-    command_start = docker_command_start(words)
-    if command_start is None:
-        return None
-    return words[command_start:]
-
-
-def docker_command_start(words):
-    # The index in words where the command run inside the container starts, or None when the words are not a docker
-    # exec or run call.
-    if not words:
-        return None
-
-    group_words = ("compose", "container") if words[0] == "docker" else ()
-    found = container_subcommand(words, COMPOSE_PROGRAMS, group_words, ("exec", "run"))
-    if found is None:
-        return None
-    # The word after the options is the service, container or image; the rest is the command.
-    return min(found[1] + 1, len(words))
-
-
-def container_subcommand(words, programs, group_words, verbs):
-    """(verb_index, target_index) of a docker or podman call whose words start at the program: the index of the verb
-    after the global options and an optional group word, and the index of the service, container or image after the
-    verb's own options (len(words) when the call names none). None when the program is not in `programs` or the verb
-    is not in `verbs`."""
-    if not words or words[0] not in programs:
-        return None
-    index = skip_options(words, 1, DOCKER_VALUE_OPTIONS, clusters_take_values=True)
-    if index < len(words) and words[index] in group_words:
-        index = skip_options(words, index + 1, DOCKER_VALUE_OPTIONS, clusters_take_values=True)
-    if index >= len(words) or words[index] not in verbs:
-        return None
-    target_index = skip_options(words, index + 1, DOCKER_VALUE_OPTIONS, clusters_take_values=True)
-    return index, target_index
-
-
-class ContainerRun(NamedTuple):
-    """Where a container run call sits in its words: `run_index` is the index of the `run` word, `image_index` the
-    index of the image word, len(words) when the call names none."""
-    run_index: int
-    image_index: int
-
-
-def container_run(words):
-    """Where the `run` word and the image sit in a docker or podman `run` or `container run` call whose words start
-    at the program, as a ContainerRun; image_index is len(words) when the call names no image. None when the words
-    are not such a call."""
-    found = container_subcommand(words, CONTAINER_PROGRAMS, ("container",), ("run",))
-    if found is None:
-        return None
-    return ContainerRun(*found)
-
-
-def docker_forwarded_variables(words):
-    """The names of the host variables that a docker exec or run call passes into the container with `-e NAME`,
-    `--env NAME`, `--env=NAME` or `-eNAME` (an option that sets a value, `-e NAME=value`, forwards none). An empty
-    set when the words are not such a call."""
-    return {value for value in docker_environment_values(words) if "=" not in value}
-
-
-def docker_set_variables(words):
-    """The names of the variables that a docker exec or run call sets inside the container with `-e NAME=value`,
-    `--env NAME=value`, `--env=NAME=value` or `-eNAME=value`. An empty set when the words are not such a call."""
-    return {value.split("=", 1)[0] for value in docker_environment_values(words) if "=" in value}
-
-
-def docker_environment_values(words):
-    # The value of each -e or --env option of a docker exec or run call: `NAME` or `NAME=value`.
-    command_start = docker_command_start(words)
-    if command_start is None:
-        return []
-
-    values = []
-    index = 1
-    while index < command_start:
-        word = words[index]
-        index += 1
-        value = None
-        if word in ("-e", "--env"):
-            value = words[index] if index < command_start else None
-            index += 1
-        else:
-            value = _attached_environment_value(word)
-        if value is None and word in DOCKER_VALUE_OPTIONS:
-            index += 1
-        if value:
-            values.append(value)
-    return values
-
-
-def _attached_environment_value(word):
-    # The value in `--env=NAME` or `-eNAME`, or None when the word is neither.
-    if word.startswith("--env="):
-        return word[len("--env="):]
-    if word.startswith("-e") and not word.startswith("--"):
-        return word[2:]
-    return None
-
-
-def one_letter_options(value_options):
-    # The letters of the one-letter options (`-C`) in value_options.
-    return {option[1] for option in value_options if len(option) == 2 and option[0] == "-"}
-
-
-def first_value_letter(word, value_options):
-    # The first letter of a short cluster (`-vC`) that is a one-letter option of value_options; None for a word that
-    # is no cluster or holds none.
-    if not is_short_cluster(word):
-        return None
-    position = len(flags_before_value(word, one_letter_options(value_options)))
-    if position == len(word) - 1:
-        return None
-    return word[1 + position]
-
-
-def value_letter_ends_cluster(word, value_letters):
-    # True when a short cluster's first value-taking letter is its last, so the value is the next word (`-iC /dir`).
-    return is_short_cluster(word) and len(flags_before_value(word, value_letters)) == len(word) - 2
-
-
-def skip_options(words, index, value_options, clusters_take_values=False):
-    # The index of the first word from index on that is no option: an option that takes a value is skipped with it.
-    # With clusters_take_values, a short cluster that ends in a value letter takes the next word too.
-    while index < len(words) and words[index].startswith("-"):
-        takes_next = words[index] in value_options
-        if clusters_take_values and value_letter_ends_cluster(words[index], one_letter_options(value_options)):
-            takes_next = True
-        index += 2 if takes_next else 1
-    return index
-
-
-# git's own options that take the next word as their value.
-GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix",
-                     "--attr-source"}
-GIT_GLOBAL_FLAGS = ("-p", "--paginate", "-P", "--no-pager", "--bare", "--no-replace-objects", "--literal-pathspecs",
-                    "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks",
-                    "--no-lazy-fetch", "--no-advice", "--exec-path")
-# Options that take a value in the `--name=value` form; --exec-path takes one only in this form.
-GIT_EQUALS_OPTIONS = GIT_VALUE_OPTIONS | {"--exec-path"}
-
-
-def is_known_git_global_option(option):
-    name, has_value, _ = option.partition("=")
-    return option in GIT_GLOBAL_FLAGS or (bool(has_value) and name in GIT_EQUALS_OPTIONS)
-
-
-def git_c_settings(options):
-    """The `-c key=value` settings in git_options output, as {lowercased key: raw value}; the last one wins. A bare
-    `-c key` is read by git as true, so it is stored as "true"; `-c key=` stays empty."""
-    settings = {}
-    for option, value in options:
-        if option == "-c" and value is not None:
-            key, equals, setting = value.partition("=")
-            settings[key.lower()] = setting if equals else "true"
-    return settings
-
-
-def option_values(options, name):
-    """The value of each `name` option in a command_options pair list, in order, from `--name value` or
-    `--name=value`. The pairs may come from any command's options, git's or another's."""
-    for option, value in options:
-        if option == name and value is not None:
-            yield value
-        elif option.startswith(name + "="):
-            yield option.partition("=")[2]
-
-
-def command_options(words, value_options):
-    """The (option, value) pairs of a command's own options in its words after the command name, and the index of the
-    first word after them; a flag's value is None. An option in `value_options` takes the next word as its value.
-    A caller that must skip past short clusters such as `-iC dir`, and needs only the index after them,
-    uses skip_options(..., clusters_take_values=True)."""
-    options = []
-    index = 1
-    while index < len(words) and words[index].startswith("-"):
-        option = words[index]
-        takes_value = option in value_options and index + 1 < len(words)
-        options.append((option, words[index + 1] if takes_value else None))
-        index += 2 if takes_value else 1
-    return options, index
-
-
-def git_options(words):
-    """The (option, value) pairs of git's own options in the words of a git call, and the index of the first word
-    after them; a flag's value is None."""
-    return command_options(words, GIT_VALUE_OPTIONS)
-
-
-def is_git_word(word):
-    """True when the word's base name is `git`, so a path to git counts."""
-    return posixpath.basename(word) == "git"
-
-
-def is_short_cluster(argument):
-    """True for a bundle of short flags such as `-SW`; a bare `-` and a `--long` option are not."""
-    return argument[:1] == "-" and argument[1:2] not in ("", "-")
-
-
-def is_long_prefix(argument, option, shortest):
-    """True when the argument is `option` or an abbreviation of it, at least as long as `shortest`, that git's option
-    parser accepts."""
-    return len(argument) >= len(shortest) and option.startswith(argument)
-
-
-def flags_before_value(argument, value_letters):
-    """The flag letters of a short cluster before the first letter that takes a value.
-
-    `-sSTABLE` holds the value `STABLE` for `-s`, so its `S` is not the `-S` flag.
-    """
-    letters = argument[1:]
-    for position, letter in enumerate(letters):
-        if letter in value_letters:
-            return letters[:position]
-    return letters
-
-
-def options_before_separator(arguments):
-    """The arguments up to a bare `--`; what follows is a path, not an option."""
-    if "--" in arguments:
-        return arguments[:arguments.index("--")]
-    return arguments
-
-
-def option_words(arguments):
-    """The option words among the arguments before a bare `--`."""
-    return [word for word in options_before_separator(arguments) if word.startswith("-") and word != "-"]
-
-
-def operand_positions(arguments, takes_next):
-    """The positions of the arguments that are no option and no option's value. `takes_next(word)` says whether an
-    option word takes the next one as its value; the first `--` ends the options."""
-    positions = []
-    skip_next = False
-    options_done = False
-    for position, word in enumerate(arguments):
-        if skip_next:
-            skip_next = False
-            continue
-        if not options_done and word == "--":
-            options_done = True
-            continue
-        if not options_done and word.startswith("-") and word != "-":
-            skip_next = takes_next(word)
-            continue
-        positions.append(position)
-    return positions
-
-
-def git_subcommand(words):
-    """The subcommand of the git call in the words, after git's own options; None when it names none."""
-    _options, index = git_options(words)
-    if index == len(words):
-        return None
-    return words[index]
-
-
-def without_assignments(words):
-    """The words with the leading NAME=value words dropped."""
-    while words and "=" in words[0] and not words[0].startswith("-"):
-        words = words[1:]
-    return words
-
-
-def without_flag_values(words, value_flags=(), takes_value=None):
-    # The words with the value word after each of value_flags, or after each word takes_value accepts, dropped.
-    # The flag itself stays.
-    kept_words = []
-    skip_value = False
-    for word in words:
-        if skip_value:
-            skip_value = False
-            continue
-        skip_value = word in value_flags or (takes_value is not None and takes_value(word))
-        kept_words.append(word)
-    return kept_words
-
-
-def contains_word_run(words, run):
-    # True when the words hold the words of run next to each other, in order, anywhere in the list.
-    return any(words[start:start + len(run)] == run for start in range(len(words) - len(run) + 1))
-
-
-def tee_file_positions(operands):
-    """The positions in the words after `tee` of the files it writes: the words that do not start with `-`, where
-    the first `--` ends the options and is not a file."""
-    positions = []
-    options_done = False
-    for position, word in enumerate(operands):
-        if word == "--" and not options_done:
-            options_done = True
-        elif options_done or not word.startswith("-"):
-            positions.append(position)
-    return positions
-
-
-def tee_file_operands(operands):
-    """The words after `tee` that name the files it writes (see `tee_file_positions`)."""
-    return [operands[position] for position in tee_file_positions(operands)]
-
-
-def launched_arguments(launcher_arguments, program_name):
-    """The words after the first `program_name` among a launcher's words (`xargs -n 1 tee f` gives `f` for `tee`), or
-    an empty list. The launcher's own flags are not parsed, so `xargs grep tee f` reads as a `tee` of `f` too."""
-    launched = launched_command(launcher_arguments, (program_name,))
-    return launched[1] if launched else []
-
-
-def launched_command(launcher_arguments, program_names):
-    """(basename, the words after it) of the first word among a launcher's words whose basename is in
-    `program_names`, or None. The launcher's own flags are not parsed (see `launched_arguments`)."""
-    for position, word in enumerate(launcher_arguments):
-        program = os.path.basename(word)
-        if program in program_names:
-            return program, launcher_arguments[position + 1:]
-    return None
-
-
-def command_after_wrappers(words, peel_containers=True):
-    """The words of the command that a simple command finally runs, with the wrapper words, their flags and their
-    values dropped: each WRAPPER_VALUE_OPTIONS word (env, sudo, timeout, setsid, detach, ...) with its flags and
-    values (but not `command -v`/`-V`, which is the command itself), NAME=value assignments, uv/poetry/pipenv run,
-    a leading group word (GROUP_WORDS) and, unless peel_containers is False, a docker exec or run call. Words that
-    name no wrapper come back as they are; an empty list when the wrappers name no command."""
-    word_lists = list(_peeled_word_lists(words, peel_containers))
-    return word_lists[-1]
-
-
-def wrapper_chain(words):
-    """The basename of each wrapper word that command_after_wrappers drops, in order, then the basename of the final
-    command word. Empty only when the words are empty or only NAME=value assignments; words that are only wrappers
-    give just the wrapper names."""
-    return [os.path.basename(step[0]) for step in _peeled_word_lists(words) if step]
-
-
-def _peeled_word_lists(words, peel_containers=True):
-    # Each word list on the way through the wrappers, assignments dropped: first the whole command, then the words
-    # after each peeled wrapper, last the command the wrappers run. Only the last one can be empty: the wrappers
-    # named no command.
-    while True:
-        words = without_assignments(words)
-        yield words
-        if not words:
-            return
-
-        peeled = _peel_wrapper_once(words, peel_containers)
-        if peeled is None:
-            return
-        words = peeled
-
-
-def _peel_wrapper_once(words, peel_containers):
-    # The words after the one wrapper that words starts with, or None when it starts with no wrapper to peel.
-    name = os.path.basename(words[0])
-    container_command = unwrap_docker(words) if peel_containers else None
-    if container_command is not None:
-        return container_command
-    if words[0] in GROUP_WORDS:
-        return words[1:]
-    if name in RUNNER_WRAPPERS:
-        return _peel_runner_wrapper(words, name)
-    if name in WRAPPER_VALUE_OPTIONS:
-        return _peel_option_wrapper(words, name)
-    return None
-
-
-def _peel_runner_wrapper(words, name):
-    # The words after `uv run`, `poetry run` or `pipenv run` and its options, or None for any other subcommand.
-    if len(words) < 2 or words[1] != "run":
-        return None
-    command_start = skip_options(words, 2, RUNNER_WRAPPERS[name])
-    return words[command_start:]
-
-
-def _peel_option_wrapper(words, name):
-    # The words after a WRAPPER_VALUE_OPTIONS wrapper, its options and its leading value; None for `command -v`.
-    if name == "command" and words[1:2] in (["-v"], ["-V"]):
-        return None
-    rest = words[skip_options(words, 1, WRAPPER_VALUE_OPTIONS[name], clusters_take_values=True):]
-    if name in WRAPPERS_WITH_A_LEADING_VALUE:
-        return rest[1:]
-    return rest
-
-
-def peeled_commands(simple_commands):
-    # The words of each simple command with its wrappers peeled; a command that is only wrappers is dropped.
-    unwrapped = (command_after_wrappers(words) for words in simple_commands)
-    return [words for words in unwrapped if words]
 
 
 def resolved_command_words(command):
@@ -545,62 +204,6 @@ def _raw_words(text, quoted):
     if current:
         raw_words.append(current)
     return raw_words
-
-
-def names_code_runner(command):
-    """True when the command text names a code runner (CODE_RUNNERS) as a word."""
-    return bool(CODE_RUNNERS.search(command))
-
-
-def runs_shell(words):
-    """True when the simple command, once its wrapper words are dropped, runs a shell interpreter."""
-    words = command_after_wrappers(words)
-    return bool(words) and os.path.basename(words[0]).lower() in SHELL_INTERPRETERS
-
-
-def shell_code_argument(words):
-    """The code text a shell interpreter runs from its `-c` option (`-c`, `-lc`, `-x -c`), once wrapper words are
-    dropped; None when the words run no shell or give it no `-c` code."""
-    words = command_after_wrappers(words)
-    if not words or os.path.basename(words[0]).lower() not in SHELL_INTERPRETERS:
-        return None
-
-    index = 1
-    while index < len(words) and words[index].startswith(("-", "+")):
-        word = words[index]
-        if word.startswith("-") and not word.startswith("--") and "c" in word[1:]:
-            return _code_after_option(words, index)
-        # An option takes the next word as its value: a long option named in SHELL_VALUE_OPTIONS, or a short-option
-        # cluster ending in `o` or `O` (`-o`, `+o`, `-euo`).
-        takes_value = word in SHELL_VALUE_OPTIONS or (not word.startswith("--") and word[-1] in "oO")
-        index += 2 if takes_value else 1
-    return None
-
-
-def nested_code_text(words):
-    """The command text a step hands to another command line: a shell's `-c` code (shell_code_argument), an `eval`
-    step's joined arguments, or an `ssh` step's last word when it holds a blank. None when the step carries none."""
-    shell_code = shell_code_argument(words)
-    if shell_code is not None:
-        return shell_code
-
-    program_words = command_after_wrappers(words)
-    if len(program_words) < 2:
-        return None
-    program = os.path.basename(program_words[0])
-    if program == "eval":
-        return " ".join(program_words[1:])
-    if program == "ssh" and re.search(r"\s", program_words[-1]):
-        return program_words[-1]
-    return None
-
-
-def _code_after_option(words, index):
-    # The `-c` code text in the word after the option at index, or None when the option is last.
-    if index + 1 >= len(words):
-        return None
-    # The shell removes a backslash before `$` or a backtick inside double quotes; shlex keeps it.
-    return re.sub(r"\\([$`])", r"\1", words[index + 1])
 
 
 def continues_list(operator, code_text):
@@ -772,98 +375,6 @@ def _backtick_span_end(text, start):
     return len(text) if end == -1 else end
 
 
-# The `-c` settings that move no directory, in lower case: git reads section and key names without case.
-DIRECTORY_FREE_CONFIG = ("alias.", "core.editor=", "sequence.editor=", "user.name=", "user.email=")
-
-
-def git_c_directory(words, directory):
-    """The directory a git call in `words` runs in, from `directory`, moved by each `-C <dir>` before the subcommand
-    (`~` expanded; a `-c alias.<name>=<value>`, `-c core.editor=<value>`, `-c sequence.editor=<value>`,
-    `-c user.name=<value>` or `-c user.email=<value>` moves nothing). None when git's options are ones the gate does
-    not follow: `--git-dir`, `--work-tree`, `--config-env`, any other `-c`, a `-C` with no or an empty value or a
-    value the shell expands (`$X`, a substitution, a glob, a `~user` home, a brace), or an option git
-    is not known to have."""
-    options, _index = git_options(words)
-    for option, value in options:
-        if option == "-C":
-            if not value or UNREAD_FOLDER.search(value):
-                return None
-            directory = os.path.normpath(os.path.join(directory, path_word(value)))
-            continue
-        if option == "-c" and (value or "").lower().startswith(DIRECTORY_FREE_CONFIG):
-            continue  # moves no directory; the caller reads what an alias expands to
-        if not is_known_git_global_option(option) or option.startswith(("--git-dir", "--work-tree", "--config-env")):
-            return None
-    return directory
-
-
-def git_c_is_absolute(words):
-    """True when a `-C` value of the git call in `words` is an absolute path once quotes are dropped and `~`
-    is expanded (see `shell_directory.path_word_is_absolute`)."""
-    options, _index = git_options(words)
-    return any(path_word_is_absolute(value) for value in option_values(options, "-C"))
-
-
-def word_moves_directory(word, move_letter, wrapper):
-    # True for `--chdir`, `-<move_letter>...`, or a short cluster whose first value letter is move_letter.
-    if word.startswith("--chdir") or word.startswith("-" + move_letter):
-        return True
-    letter = first_value_letter(word, WRAPPER_VALUE_OPTIONS[wrapper])
-    return letter == move_letter
-
-
-def wrapper_moves_directory(words):
-    """True when an `env` or `sudo` wrapper of the simple command `words` runs the command in another directory:
-    `env -C <dir>`, `env -C<dir>`, `env --chdir`, `sudo -D <dir>`, `sudo -D<dir>`, `sudo --chdir`, and a short
-    cluster whose first value letter is that letter (`env -vC <dir>`). (`sudo -C` is close-from, not a directory
-    move.)"""
-    word_lists = list(_peeled_word_lists(words))
-    for before, after in itertools.pairwise(word_lists):
-        wrapper = os.path.basename(before[0])
-        if wrapper not in ("env", "sudo"):
-            continue
-        move_letter = "C" if wrapper == "env" else "D"
-        wrapper_words = before[1:len(before) - len(after)]
-        if any(word_moves_directory(word, move_letter, wrapper) for word in wrapper_words):
-            return True
-    return False
-
-
-
-def reads_code_from_stdin(words, redirections, piped):
-    """True when the simple command runs a bare interpreter whose program text arrives on stdin: `python3 -`, a
-    heredoc or here-string into it, or a pipe into it. An interpreter given a script file (also by `<`), `-m` or a
-    version flag reads stdin as data, not as code. `manage.py shell` is a bare interpreter: it runs stdin as code."""
-    words = command_after_wrappers(words)
-    if not words:
-        return False
-
-    if os.path.basename(words[0]) == MANAGE_SCRIPT:
-        words = ["python", *words]
-    if not INTERPRETER.fullmatch(os.path.basename(words[0])):
-        return False
-
-    family = interpreter_family(words[0])
-    value_options = INTERPRETER_FAMILIES[family]["value_options"]
-    no_stdin_code_flags = INTERPRETER_FAMILIES[family]["no_stdin_code_flags"]
-    index = 1
-    while index < len(words):
-        word = words[index]
-        if word in STDIN_PROGRAM_FILES:
-            return True
-        if os.path.basename(word) == MANAGE_SCRIPT and words[index + 1:index + 2] == ["shell"]:
-            break
-        if family == "python" and word.startswith("-m") and len(word) > 2:
-            return False
-        if word in no_stdin_code_flags or not word.startswith("-"):
-            return False
-        if word in value_options and words[index + 1:index + 2] and words[index + 1] in STDIN_PROGRAM_FILES:
-            return True
-        index += 2 if word in value_options else 1
-
-    has_stdin_code = any(operator in STDIN_CODE_REDIRECTIONS for operator, _target in redirections)
-    return piped or has_stdin_code
-
 __all__ = [
     "ADJACENT_BANG_CLOBBER",
     "ARGUMENT_RUNNER_PROGRAMS",
@@ -872,8 +383,12 @@ __all__ = [
     "CODE_RUNNERS",
     "COMPOSE_PROGRAMS",
     "CONTAINER_PROGRAMS",
+    "DIRECTORY_FREE_CONFIG",
     "DOCKER_VALUE_OPTIONS",
     "FILE_DESCRIPTOR_TARGET",
+    "GIT_EQUALS_OPTIONS",
+    "GIT_GLOBAL_FLAGS",
+    "GIT_VALUE_OPTIONS",
     "GROUP_WORDS",
     "HIDDEN_OPERATOR",
     "INTERPRETER",
@@ -892,25 +407,72 @@ __all__ = [
     "SPACED_REDIRECT_NUMBER",
     "STDIN_CODE_REDIRECTIONS",
     "STDIN_PROGRAM_FILES",
+    "UNREAD_FOLDER",
     "WORD_END_CHARACTERS",
     "WRAPPERS_WITH_A_LEADING_VALUE",
     "WRAPPER_VALUE_OPTIONS",
     "_REDIRECT_BASE",
+    "ContainerRun",
     "_PipedCommandReader",
     "_read_commands",
     "attached_inline_code",
     "code_letter_position",
+    "command_after_wrappers",
+    "command_options",
+    "container_run",
+    "container_subcommand",
+    "contains_word_run",
+    "docker_command_start",
+    "docker_environment_values",
+    "docker_forwarded_variables",
+    "docker_set_variables",
+    "first_value_letter",
+    "flags_before_value",
+    "git_c_directory",
+    "git_c_is_absolute",
+    "git_c_settings",
+    "git_options",
+    "git_subcommand",
     "interpreter_family",
+    "is_git_word",
     "is_inline_code_option",
+    "is_known_git_global_option",
+    "is_long_prefix",
     "is_redirect_word",
+    "is_short_cluster",
     "kept_outside_redirections",
+    "launched_arguments",
+    "launched_command",
+    "names_code_runner",
+    "nested_code_text",
+    "one_letter_options",
+    "operand_positions",
+    "option_values",
+    "option_words",
+    "options_before_separator",
     "parse_piped_commands",
     "parse_raw_simple_commands",
     "parse_simple_commands",
+    "path_word",
+    "path_word_is_absolute",
+    "peeled_commands",
+    "reads_code_from_stdin",
     "redirect_takes_next_word",
     "redirection_writes_file",
+    "runs_shell",
     "runs_through_launcher",
+    "shell_code_argument",
+    "skip_options",
     "split_simple_commands",
+    "tee_file_operands",
+    "tee_file_positions",
+    "unwrap_docker",
+    "value_letter_ends_cluster",
     "with_bang_clobber_as_pipe",
+    "without_assignments",
+    "without_flag_values",
     "without_redirection_words",
+    "word_moves_directory",
+    "wrapper_chain",
+    "wrapper_moves_directory",
 ]

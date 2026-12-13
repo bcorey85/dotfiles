@@ -44,7 +44,7 @@ def locates_code_through_home(line):
 PRINTED = "command or message printed to a person, not a lookup"
 DATA_FILE = "data file under the home folder"
 ALLOWED_HITS = [
-    ("scripts/lib/shell_statements.py", 'toolkit_dir = os.path.join(os.path.expanduser("~"), ".claude")',
+    ("scripts/lib/launched_command.py", 'toolkit_dir = os.path.join(os.path.expanduser("~"), ".claude")',
      "names the live install folders that scripts are run from: a command's path is judged against them"),
     ("scripts/lib/steering_files.py", 'candidate = pathlib.Path.home() / "dotfiles"',
      "names the main checkout's agent file, whose lines a hillclimb run lists; no code is loaded from it"),

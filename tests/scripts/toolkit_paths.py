@@ -41,11 +41,14 @@ HOOK_INPUT_LIB_MODULES = (
     "hook_input.py", "script_utils.py", "script_core.py",
     "script_state_io.py", "import_guard.py", "gate_refusal.py",
     "shell_command.py", "shell_options.py", "shell_directory.py", "shell_quoting.py", "code_text.py",
+    "command_words.py", "launched_command.py", "git_subcommand_options.py", "bash_ast.py", "bash_ast_steps.py",
+    "bash_ast_words.py", "bash_ast_walk.py", "tree_sitter_xml.py",
 )
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = (
     "criteria_verdict.py", "coder_gate_commands.py", "shell_command.py", "shell_options.py",
-    "shell_directory.py", "shell_quoting.py",
+    "shell_directory.py", "shell_quoting.py", "command_words.py", "launched_command.py",
+                          "git_subcommand_options.py",
                           "makefile_text.py",
                           "test_run_output.py", "check_output.py", "check_scope.py", "numstat.py", "source_paths.py",
                           "worktree_snapshot.py", "expected_red.py", "full_check_receipt.py",

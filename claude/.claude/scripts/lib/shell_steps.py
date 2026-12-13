@@ -145,7 +145,7 @@ def _command_words_pattern(commands):
     return re.compile(rf"(?<![^\s;&|(/])(?:{escaped})(?![^\s;&|)])")
 
 
-def _report_unread(step, error, on_unread, warn_commands, warn_pattern):
+def _legacy_report_unread(step, error, on_unread, warn_commands, warn_pattern):
     if on_unread is not None:
         on_unread(step)
         return
@@ -173,7 +173,7 @@ def placed_commands(command, start_dir, peel_containers=True, skip_unread=False,
         except ValueError as error:
             if not skip_unread:
                 raise
-            _report_unread(step, error, on_unread, warn_commands, warn_pattern)
+            _legacy_report_unread(step, error, on_unread, warn_commands, warn_pattern)
             if DIRECTORY_MOVE_IN_TEXT.search(step):
                 shell.current = None
             simple_commands = []

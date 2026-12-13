@@ -208,7 +208,7 @@ def _check_sequence(steps, reading, start_pipefail, depth):
 
 def _fallback_has_masked_commit(command, pipefail, depth):
     steps = shell_pipelines.command_steps(command)
-    states = shell_pipelines.pipefail_states(steps, pipefail)
+    states = shell_pipelines.legacy_pipefail_states(steps, pipefail)
     commit_indexes = []
     for i, (_op, text) in enumerate(steps):
         words = shell_pipelines.command_words(step_parts(text)[0])

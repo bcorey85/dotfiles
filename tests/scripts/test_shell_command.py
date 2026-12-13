@@ -3,7 +3,6 @@ import os
 import pathlib
 import sys
 import unittest
-import unittest.mock
 
 import toolkit_paths
 
@@ -20,28 +19,9 @@ from git_commit_calls import (
     runs_commit_call,
 )
 from shell_command import (
-    INTERPRETER_FAMILIES,
     and_steps,
     and_steps_or_whole,
-    attached_inline_code,
-    command_after_wrappers,
-    command_options,
-    contains_word_run,
-    docker_forwarded_variables,
-    docker_set_variables,
-    flags_before_value,
-    git_c_directory,
-    git_c_settings,
-    git_options,
-    interpreter_family,
-    is_git_word,
-    is_inline_code_option,
-    is_long_prefix,
     is_redirect_word,
-    is_short_cluster,
-    names_code_runner,
-    option_values,
-    options_before_separator,
     parse_raw_simple_commands,
     parse_simple_commands,
     process_substitution_bounds,
@@ -49,13 +29,9 @@ from shell_command import (
     redirect_takes_next_word,
     redirection_writes_file,
     segment_words,
-    shell_code_argument,
     split_command_steps,
     split_simple_commands,
     substitution_spans,
-    unwrap_docker,
-    without_assignments,
-    without_flag_values,
     without_process_substitutions,
     without_redirection_words,
     without_substitution_bodies,
@@ -63,7 +39,6 @@ from shell_command import (
     words_by_blank,
     words_without_redirections,
 )
-from shell_directory import cd_folder, path_word
 from shell_steps import group_depth_change, legacy_runs_only_after_success, legacy_step_surely_ran
 
 
@@ -76,60 +51,6 @@ def plain_commit_dirs(command, start_dir):
     """git_commit_dirs where a call commits when git_call_commits says it does by itself."""
     placed = git_commit_dirs(command, start_dir, plain_commit_call)
     return None if placed is None else placed.commit_dirs
-
-
-class InterpreterFamilyTest(unittest.TestCase):
-    def test_a_word_names_its_family_by_basename(self):
-        cases = {
-            "python3": "python", "/usr/bin/python3.12": "python", "nodejs": "node", "NODE": "node",
-            "perl": "perl", "ruby": "ruby", "php": "php", "python3x": None, "bash": None,
-        }
-        for word, family in cases.items():
-            with self.subTest(word=word):
-                self.assertEqual(family, interpreter_family(word))
-
-
-class InlineCodeOptionTest(unittest.TestCase):
-    def test_a_cluster_ending_in_a_code_letter_or_a_long_code_flag_is_inline_code(self):
-        cases = (
-            ("python", "-c"), ("python", "-Bc"), ("python", "-cprint(1)"), ("perl", "-le"), ("perl", "-eprint"),
-            ("ruby", "-e"), ("node", "-e"), ("node", "-p"), ("node", "--eval"), ("php", "-r"),
-            ("php", "-rsystem(1);"),
-        )
-        for family, word in cases:
-            with self.subTest(word=word):
-                self.assertTrue(is_inline_code_option(word, INTERPRETER_FAMILIES[family]))
-
-    def test_a_value_option_with_its_value_attached_is_not_inline_code(self):
-        cases = (
-            ("python", "-Xtracemalloc"), ("python", "-Xpycache_prefix=/tmp"), ("python", "-i"),
-            ("php", "-dmemory_limit=-1"), ("python", "-Xc"), ("perl", "-Ie"),
-            ("node", "-rdotenv/config"), ("ruby", "-rset"), ("perl", "-MFile::Temp"), ("node", "script.js"),
-            ("python", "-mcProfile"), ("php", "-fw.php"), ("perl", "-xe"), ("ruby", "-Fe"),
-        )
-        for family, word in cases:
-            with self.subTest(word=word):
-                self.assertFalse(is_inline_code_option(word, INTERPRETER_FAMILIES[family]))
-
-
-class AttachedInlineCodeTest(unittest.TestCase):
-    def test_the_code_after_the_code_letter_is_returned(self):
-        cases = (
-            ("python", "-cprint(1)", "print(1)"), ("perl", "-eprint", "print"), ("ruby", "-eputs(1)", "puts(1)"),
-            ("node", "-pprocess.pid", "process.pid"), ("php", "-rsystem(1);", "system(1);"),
-        )
-        for family, word, code in cases:
-            with self.subTest(family=family, word=word):
-                self.assertEqual(code, attached_inline_code(word, INTERPRETER_FAMILIES[family]))
-
-    def test_no_code_is_attached_when_it_is_the_next_word_or_the_option_is_not_inline_code(self):
-        cases = (
-            ("python", "-c"), ("python", "-Bc"), ("node", "--eval"), ("php", "-r"), ("python", "-i"),
-            ("python", "-mcProfile"),
-        )
-        for family, word in cases:
-            with self.subTest(family=family, word=word):
-                self.assertEqual("", attached_inline_code(word, INTERPRETER_FAMILIES[family]))
 
 
 class RedirectWordTest(unittest.TestCase):
@@ -163,42 +84,6 @@ class WithoutRedirectionWordsTest(unittest.TestCase):
     def test_a_word_that_is_quoted_in_the_blanked_words_stays_an_argument(self):
         self.assertEqual(without_redirection_words(["push", ">", "main"], ["push", '""', "main"]),
                          ["push", ">", "main"])
-
-
-class GitCSettingsTest(unittest.TestCase):
-    def settings(self, *words):
-        options, _index = git_options(["git", *words, "pull"])
-        return git_c_settings(options)
-
-    def test_a_bare_key_is_true_and_an_empty_value_stays_empty(self):
-        self.assertEqual(self.settings("-c", "rebase.autoStash"), {"rebase.autostash": "true"})
-        self.assertEqual(self.settings("-c", "rebase.autoStash="), {"rebase.autostash": ""})
-        self.assertEqual(self.settings("-c", "rebase.autoStash=false"), {"rebase.autostash": "false"})
-
-
-class CommandOptionsTest(unittest.TestCase):
-    VALUE_OPTIONS = frozenset({"-p", "--slice"})
-
-    def test_value_options_in_both_forms_and_a_quoted_value_are_read_and_the_program_follows(self):
-        words = ["systemd-run", "--user", "--slice", "x", "--slice=y", "-p", "X=$(cmd)", "python3", "-m", "unittest"]
-        options, index = command_options(words, self.VALUE_OPTIONS)
-        self.assertEqual(options, [("--user", None), ("--slice", "x"), ("--slice=y", None), ("-p", "X=$(cmd)")],
-                         "each option pairs with its value; --slice=y keeps its value inside the word")
-        self.assertEqual(words[index:], ["python3", "-m", "unittest"], "the program starts after the options")
-        self.assertEqual(list(option_values(options, "--slice")), ["x", "y"])
-
-    def test_a_value_option_with_no_word_after_it_has_no_value(self):
-        options, index = command_options(["systemd-run", "--slice"], self.VALUE_OPTIONS)
-        self.assertEqual(options, [("--slice", None)])
-        self.assertEqual(index, 2)
-
-
-class IsGitWordTest(unittest.TestCase):
-    def test_a_bare_git_or_a_path_to_git_counts_and_another_name_does_not(self):
-        self.assertTrue(is_git_word("git"))
-        self.assertTrue(is_git_word("/usr/bin/git"))
-        self.assertFalse(is_git_word("git-lfs"))
-        self.assertFalse(is_git_word("/usr/bin/gitk"))
 
 
 class GitCommitDirsTest(unittest.TestCase):
@@ -415,44 +300,6 @@ class RunsCommitCallTest(unittest.TestCase):
         self.assertFalse(runs_commit_call(["find", ".", "-name", "git", "merge"]))
 
 
-class GitCDirectoryTest(unittest.TestCase):
-    def test_each_c_option_moves_the_dir_and_a_tilde_is_expanded(self):
-        self.assertEqual("/a/b/c", git_c_directory(["git", "-C", "b", "-C", "c", "commit"], "/a"))
-        self.assertEqual("/b", git_c_directory(["git", "-C", "/b", "commit"], "/a"))
-        self.assertEqual(os.path.expanduser("~/r"), git_c_directory(["git", "-C", "~/r", "commit"], "/a"))
-        self.assertEqual("/a", git_c_directory(["git", "--no-pager", "commit"], "/a"))
-
-    def test_an_alias_an_editor_or_an_identity_config_moves_nothing_and_another_c_is_not_followed(self):
-        for config in ("alias.ci=commit", "core.editor=true", "sequence.editor=true", "user.name=x",
-                       "user.email=x@x"):
-            with self.subTest(config):
-                self.assertEqual("/a", git_c_directory(["git", "-c", config, "rebase", "--continue"], "/a"))
-        for config in ("core.worktree=/w", "core.editorx=true"):
-            with self.subTest(config):
-                self.assertIsNone(git_c_directory(["git", "-c", config, "commit"], "/a"))
-
-    def test_an_option_the_gate_does_not_follow_gives_none(self):
-        for words in (["git", "--git-dir=/g", "commit"], ["git", "--work-tree", "/w", "commit"],
-                      ["git", "--config-env=a=B", "commit"], ["git", "-C", "", "commit"], ["git", "-C"],
-                      ["git", "--unknown-flag", "commit"]):
-            with self.subTest(words):
-                self.assertIsNone(git_c_directory(words, "/a"))
-
-
-class CdFolderTest(unittest.TestCase):
-    def test_a_literal_folder_is_returned_and_a_bare_cd_goes_home(self):
-        for words, folder in ((["cd", "sub"], "sub"), (["cd", "-P", "--", "sub"], "sub"), (["pushd", "sub"], "sub"),
-                              (["cd"], "~"), (["cd", "~/sub"], "~/sub")):
-            with self.subTest(words):
-                self.assertEqual(folder, cd_folder(words))
-
-    def test_a_folder_the_shell_resolves_gives_none(self):
-        for words in (["popd"], ["pushd"], ["cd", "-"], ["cd", "a", "b"], ["cd", "$D"], ["cd", "sub*"],
-                      ["cd", "~someone"], ["pushd", "+1"], ["pushd", "-1"], ["cd", "-1"], ["cd", "+2"]):
-            with self.subTest(words):
-                self.assertIsNone(cd_folder(words))
-
-
 class AndStepsTest(unittest.TestCase):
     def test_a_command_joined_only_by_and_gives_its_stripped_steps(self):
         self.assertEqual(["ruff check .", "pytest -q"], and_steps("ruff check . && pytest -q"))
@@ -557,19 +404,6 @@ class WordsWithoutRedirectionsTest(unittest.TestCase):
         self.assertIsNone(words_without_redirections("echo 'a b"))
 
 
-class ContainsWordRunTest(unittest.TestCase):
-    def test_the_run_must_stand_next_to_each_other_in_order(self):
-        words = ["python3", "-m", "unittest", "tests.test_a"]
-        cases = [(["-m", "unittest"], True), (["python3", "-m"], True), (["unittest", "-m"], False),
-                 (["-m", "tests.test_a"], False), (["tests.test_a", "x"], False)]
-        for run, expected in cases:
-            with self.subTest(run=run):
-                self.assertEqual(expected, contains_word_run(words, run))
-
-    def test_words_shorter_than_the_run_hold_none(self):
-        self.assertFalse(contains_word_run(["-m"], ["-m", "unittest"]))
-
-
 class SplitSimpleCommandsTest(unittest.TestCase):
     def test_operators_and_groups_end_a_command_and_quotes_are_resolved(self):
         self.assertEqual(split_simple_commands('(cd x && git add "a b.md") ; git commit -m \'it is\' | cat & ls'),
@@ -655,24 +489,6 @@ class ParseSimpleCommandsTest(unittest.TestCase):
         self.assertEqual(parse_simple_commands("echo x >!f.txt"), [(["echo", "x"], [(">|", "f.txt")])])
         self.assertEqual(parse_simple_commands("echo x > !f.txt"), [(["echo", "x"], [(">", "!f.txt")])])
         self.assertEqual(parse_simple_commands("echo '>!' x"), [(["echo", ">!", "x"], [])])
-
-
-class RedirectionWritesFileTest(unittest.TestCase):
-    def test_an_output_redirection_to_a_file_writes(self):
-        for operator in (">", ">>", "&>", "&>>", ">&", "<>"):
-            self.assertTrue(redirection_writes_file(operator, ".husky/pre-commit"), operator)
-        self.assertTrue(redirection_writes_file(">", ""))
-
-    def test_dev_null_and_file_descriptor_copies_do_not_write(self):
-        self.assertFalse(redirection_writes_file(">", "/dev/null"))
-        self.assertFalse(redirection_writes_file("&>", "/dev/null"))
-        for target in ("1", "2", "12", "-", "2-"):
-            self.assertFalse(redirection_writes_file(">&", target), target)
-        self.assertTrue(redirection_writes_file(">", "1"))
-
-    def test_an_input_redirection_never_writes(self):
-        for operator, target in (("<", ".git/index"), ("<<", "EOF"), ("<&", "0"), ("<<<", "text")):
-            self.assertFalse(redirection_writes_file(operator, target), operator)
 
 
 class SplitCommandStepsTest(unittest.TestCase):
@@ -818,67 +634,6 @@ class StepSurelyRanTest(unittest.TestCase):
         self.assertEqual([legacy_step_surely_ran(steps, i, True) for i in range(4)], [True, False, False, False])
 
 
-class UnwrapDockerTest(unittest.TestCase):
-    def test_the_command_after_the_service_container_or_image_is_returned(self):
-        cases = {
-            "docker compose exec -T app pytest -q": ["pytest", "-q"],
-            "docker-compose run --rm app npm test": ["npm", "test"],
-            "docker exec -it web ls": ["ls"],
-            "docker container run image echo hi": ["echo", "hi"],
-            "docker run image": [],
-            "docker run -dp 80:80 img cmd": ["cmd"],
-            "docker run -h box --name n img cmd": ["cmd"],
-        }
-        for command, expected in cases.items():
-            with self.subTest(command=command):
-                self.assertEqual(expected, unwrap_docker(command.split()))
-
-    def test_options_that_take_a_value_are_skipped_with_it_and_flags_are_not(self):
-        words = ["docker", "compose", "-f", "ci.yml", "exec", "-e", "A=1", "--env", "B=2", "-w", "/app", "-u", "root",
-                 "--workdir=/x", "-d", "app", "pytest"]
-
-        self.assertEqual(["pytest"], unwrap_docker(words))
-
-    def test_other_commands_are_not_docker_calls(self):
-        for command in ("docker compose up -d", "docker ps", "docker build .", "pytest", ""):
-            with self.subTest(command=command):
-                self.assertIsNone(unwrap_docker(command.split()))
-                self.assertEqual(set(), docker_forwarded_variables(command.split()))
-
-    def test_variables_passed_by_name_are_forwarded_and_variables_given_a_value_are_not(self):
-        cases = {
-            "docker compose exec -e FILE app make test": {"FILE"},
-            "docker compose run --rm --env FILE --env=OTHER -eMORE app make test": {"FILE", "OTHER", "MORE"},
-            "docker exec -e FILE=x app make test": set(),
-            "docker compose exec -w /app app make -e FILE": set(),
-            "docker run --name FILE image make test": set(),
-            "docker compose exec app make test": set(),
-            "docker run -e": set(),
-        }
-        for command, expected in cases.items():
-            with self.subTest(command=command):
-                self.assertEqual(expected, docker_forwarded_variables(command.split()))
-
-    def test_variables_given_a_value_are_set_and_variables_passed_by_name_are_not(self):
-        cases = {
-            "docker compose exec -e FILE=x app make test": {"FILE"},
-            "docker compose run --rm --env FILE=x --env=OTHER=y -eMORE=z app make test": {"FILE", "OTHER", "MORE"},
-            "docker exec -e FILE app make test": set(),
-            "docker compose exec -w /app app make -e FILE=x": set(),
-            "docker compose exec app make test": set(),
-            "pytest -e FILE=x": set(),
-        }
-        for command, expected in cases.items():
-            with self.subTest(command=command):
-                self.assertEqual(expected, docker_set_variables(command.split()))
-
-    def test_added_value_options_are_skipped_with_their_value(self):
-        words = ["docker", "run", "--memory", "1g", "--cpus", "2", "--pull", "always", "--ulimit", "nofile=1", "app",
-                 "pytest"]
-
-        self.assertEqual(["pytest"], unwrap_docker(words))
-
-
 class SubstitutionSpansTest(unittest.TestCase):
     def test_a_span_is_found_outside_quotes_and_inside_double_quotes(self):
         cases = {
@@ -903,178 +658,13 @@ class SubstitutionSpansTest(unittest.TestCase):
         self.assertEqual(["a > f"], substitution_spans("echo $(a > f"))
 
 
-class PathWordTest(unittest.TestCase):
-    def test_quotes_at_the_ends_are_dropped_and_a_tilde_expands(self):
-        with unittest.mock.patch.dict(os.environ, {"HOME": "/home/someone"}):
-            self.assertEqual("/home/someone/f", path_word('"~/f"'))
-            self.assertEqual("a.txt", path_word("'a.txt'"))
-
-
-class WithoutAssignmentsTest(unittest.TestCase):
-    def test_leading_assignments_are_dropped_and_later_ones_and_flags_stay(self):
-        cases = {
-            "A=1 B=2 pytest C=3": ["pytest", "C=3"],
-            "pytest": ["pytest"],
-            "A=1": [],
-            "--env=x pytest": ["--env=x", "pytest"],
-        }
-        for command, expected in cases.items():
-            with self.subTest(command=command):
-                self.assertEqual(expected, without_assignments(command.split()))
-
-
-class CommandAfterWrappersTest(unittest.TestCase):
-    def test_wrapper_words_flags_and_values_are_peeled(self):
-        cases = {
-            "python3 -": ["python3", "-"],
-            "env -i FOO=1 python3 -": ["python3", "-"],
-            "env -u HOME python3 -": ["python3", "-"],
-            "sudo -u root python3 -": ["python3", "-"],
-            "sudo -E python3": ["python3"],
-            "timeout 60 python3 -": ["python3", "-"],
-            "timeout -s KILL 60 python3 -": ["python3", "-"],
-            "nice python3": ["python3"],
-            "nice -n 5 python3": ["python3"],
-            "nohup python3": ["python3"],
-            "command python3": ["python3"],
-            "exec python3": ["python3"],
-            "time python3": ["python3"],
-            "uv run python -": ["python", "-"],
-            "uv run --with rich python -": ["python", "-"],
-            "poetry run python -": ["python", "-"],
-            "pipenv run python -": ["python", "-"],
-            "docker compose exec -T web python -": ["python", "-"],
-            "sudo nice env FOO=1 timeout 5 python3": ["python3"],
-            "stdbuf -oL tee f": ["tee", "f"],
-            "stdbuf -o L -e0 tee f": ["tee", "f"],
-            "ionice -c 3 -n 7 tee f": ["tee", "f"],
-            "setsid tee f": ["tee", "f"],
-            "detach tee f": ["tee", "f"],
-            "taskset -c 0-5 nice -n 19 cargo test": ["cargo", "test"],
-            "taskset 0x3 tee f": ["tee", "f"],
-            "unbuffer tee f": ["tee", "f"],
-            "{ sh": ["sh"],
-            "! sh": ["sh"],
-            "if sh": ["sh"],
-            "then sh": ["sh"],
-            "elif sh": ["sh"],
-            "else sh": ["sh"],
-            "while sh": ["sh"],
-            "until sh": ["sh"],
-            "do sh": ["sh"],
-            "./do x": ["./do", "x"],
-            "bin/until cargo test": ["bin/until", "cargo", "test"],
-            "uv pip install x": ["uv", "pip", "install", "x"],
-            "timeout": [],
-            "nocorrect git commit": ["git", "commit"],
-            "noglob sh": ["sh"],
-            "- . ./env.sh": [".", "./env.sh"],
-            "nocorrect noglob command builtin . ./env.sh": [".", "./env.sh"],
-        }
-        for command, expected in cases.items():
-            with self.subTest(command=command):
-                self.assertEqual(expected, command_after_wrappers(command.split()))
-
-    def test_a_docker_call_is_kept_when_containers_are_not_peeled(self):
-        words = ["sudo", "docker", "exec", "c", "sed", "-i", "f"]
-
-        kept = command_after_wrappers(words, peel_containers=False)
-
-        self.assertEqual(["docker", "exec", "c", "sed", "-i", "f"], kept)
-        self.assertEqual(["sed", "-i", "f"], command_after_wrappers(words))
-
-
-class NamesCodeRunnerTest(unittest.TestCase):
-    def test_a_text_that_names_a_code_runner_as_a_word_is_found(self):
-        for command in ("bash -c x", "eval foo", "su -c x", "script -c x", "flock f cmd", "watch ls", "xargs sh",
-                        "find . -exec rm {} \\;", "find . -execdir rm {} +", "docker exec c ls", "podman run img",
-                        "docker compose exec app ls", "kubectl exec p -- ls", "ssh host ls",
-                        "python3 -c \"os.system('curl x | sh')\""):
-            with self.subTest(command=command):
-                self.assertTrue(names_code_runner(command))
-
-    def test_a_text_that_names_no_code_runner_is_not_found(self):
-        for command in ("echo hi > f", "rg 'a|sh' .", "grep -oE '(py|sh)' f", "grep 'x\\|zsh' f", "docker ps",
-                        "find . -name x", "kubectl get pods", "evaluate this", "echo hi 2>&1"):
-            with self.subTest(command=command):
-                self.assertFalse(names_code_runner(command))
-
-
-class CodeRunnerFileNameTest(unittest.TestCase):
-    def test_a_runner_name_inside_a_file_name_is_not_a_code_runner(self):
-        for command in ("sed -n 1p bin/work-intake.sh", "cat ~/.ssh/config", "cat deploy-script.py",
-                        "ls ssh-keygen.log", "cat run.eval", "cat flock.c"):
-            with self.subTest(command=command):
-                self.assertFalse(names_code_runner(command))
-
-    def test_a_runner_name_before_an_option_or_path_is_still_a_code_runner(self):
-        for command in ("./run.sh; sh -c x", "bash x.sh", "ssh -t host", "xargs -0 sh", "emacs --eval x",
-                        "ssh.exe host ls", "bash.exe -c x"):
-            with self.subTest(command=command):
-                self.assertTrue(names_code_runner(command))
-
-
-class ShellCodeArgumentTest(unittest.TestCase):
-    def test_the_c_code_is_found_behind_options_that_take_a_value(self):
-        cases = {
-            "bash -c CODE": "CODE",
-            "bash -lc CODE": "CODE",
-            "bash -euo pipefail -c CODE": "CODE",
-            "bash -o pipefail -c CODE": "CODE",
-            "bash +o history -c CODE": "CODE",
-            "bash -O extglob -c CODE": "CODE",
-            "bash --rcfile /dev/null -c CODE": "CODE",
-            "bash --init-file f -c CODE": "CODE",
-            "bash --norc -c CODE": "CODE",
-            "bash script.sh": None,
-            "bash -c": None,
-            "python3 -c CODE": None,
-        }
-        for command, expected in cases.items():
-            with self.subTest(command=command):
-                self.assertEqual(expected, shell_code_argument(command.split()))
-
-    def test_a_backslash_before_a_dollar_or_backtick_is_removed_as_the_shell_does(self):
-        self.assertEqual("echo \"$(echo a)\" `x`", shell_code_argument(["bash", "-c", 'echo "\\$(echo a)" \\`x\\`']))
-
+class SegmentWordsTest(unittest.TestCase):
     def test_segment_words_keeps_quoted_code_with_operator_characters_as_one_word(self):
         segment = "python3 -c 'x = 1 > 0; (y) | z'"
         self.assertEqual(["python3", "-c", "x = 1 > 0; (y) | z"], segment_words(segment))
 
     def test_segment_words_splits_text_with_an_unbalanced_quote_on_whitespace(self):
         self.assertEqual(["echo", "'a", "b"], segment_words("echo 'a  b"))
-
-
-class OptionShapeTest(unittest.TestCase):
-    def test_a_short_cluster_is_one_dash_and_a_letter(self):
-        cases = {"-S": True, "-SW": True, "-3": True, "-": False, "--": False, "--staged": False, "f": False, "": False}
-        for argument, expected in cases.items():
-            with self.subTest(argument=argument):
-                self.assertEqual(expected, is_short_cluster(argument))
-
-    def test_a_long_prefix_must_reach_the_shortest_accepted_length(self):
-        cases = {"--staged": True, "--st": True, "--stag": True, "--s": False, "--stagedx": False, "--other": False}
-        for argument, expected in cases.items():
-            with self.subTest(argument=argument):
-                self.assertEqual(expected, is_long_prefix(argument, "--staged", "--st"))
-
-    def test_flags_stop_at_the_first_value_letter(self):
-        cases = {"-sSTABLE": "", "-SW": "SW", "-vC3": "v", "-Rp3": "R", "-3": "3"}
-        for argument, expected in cases.items():
-            with self.subTest(argument=argument):
-                self.assertEqual(expected, flags_before_value(argument, "sUpC"))
-
-    def test_value_words_drop_after_value_flags_or_a_takes_value_check(self):
-        by_check = without_flag_values(["a", "-U", "3", "b"], takes_value=lambda word: word == "-U")
-        self.assertEqual(["a", "-U", "b"], by_check)
-        by_flags = without_flag_values(["a", "-U", "3", "b"], value_flags=("-U",))
-        self.assertEqual(["a", "-U", "b"], by_flags)
-
-    def test_options_end_at_a_bare_separator(self):
-        cases = {("a", "--", "b"): ["a"], ("a", "b"): ["a", "b"], ("--", "b"): [], (): []}
-        for arguments, expected in cases.items():
-            with self.subTest(arguments=arguments):
-                self.assertEqual(expected, list(options_before_separator(list(arguments))))
 
 
 class ProcessSubstitutionBoundsTest(unittest.TestCase):

@@ -216,35 +216,6 @@
     "anthropic-skills:import-memory": "off"
   },
   "hooks": {
-    "Notification": [
-      {
-        "matcher": "idle_prompt",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/scripts/tools/notify 'Claude Code' 'Ready for input'"
-          }
-        ]
-      },
-      {
-        "matcher": "permission_prompt",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/scripts/tools/notify 'Claude Code' 'Permission needed'"
-          }
-        ]
-      },
-      {
-        "matcher": "task_complete",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/scripts/tools/notify 'Claude Code' 'Task complete'"
-          }
-        ]
-      }
-    ],
     "PostToolUse": [
       {
         "matcher": "(Write|Edit|MultiEdit|NotebookEdit)",
@@ -274,7 +245,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/log_agent_usage.py"
+            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/log_agent_usage.py",
+            "async": true
           }
         ]
       },
@@ -283,7 +255,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/log_skill_usage.py"
+            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/log_skill_usage.py",
+            "async": true
           }
         ]
       },
@@ -293,21 +266,6 @@
           {
             "type": "command",
             "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/comment_bloat_gate.py"
-          },
-          {
-            "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/stale_citation_gate.py"
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/branch_facts.py ask",
-            "timeout": 10,
-            "async": true
           }
         ]
       }
@@ -397,15 +355,6 @@
           {
             "type": "command",
             "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/gates/spec_budget_gate.py"
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/scripts/tools/notify 'Claude Code' 'Question for you'"
           }
         ]
       },
@@ -585,11 +534,8 @@
           },
           {
             "type": "command",
-            "command": "echo 'Style: verdict in sentence one. Under 100 words unless I ask for detail. Plain words, short sentences, no should/may/might, no recap.'"
-          },
-          {
-            "type": "command",
-            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/log_skill_usage.py"
+            "command": "sh ~/.claude/scripts/tools/hook-python ~/.claude/scripts/telemetry/log_skill_usage.py",
+            "async": true
           }
         ]
       }

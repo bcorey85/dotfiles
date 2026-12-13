@@ -76,13 +76,6 @@ Write a test only for a ticket AC, a plan/test-strategy test, the two async test
 
 After independent search, before checks or hand-back, run `python3 ~/.claude/skills/refactor/scripts/refactor_flow.py helpers -- <your added/edited .py/.ts/.tsx/.rs/.sql paths>` once from repo root. Skip if none. Follow `NEXT:`; on failure report `HELPER TRIAL: incomplete — <reason>` and continue.
 
-When an existing test fails, trace the failure to the intended behavior before editing the test. Actual output is not authority. Respect stricter repo rules and planned coverage.
-
-- Fix a regression in production code. For an interface change, adapt the setup without weakening the check.
-- Change an expectation only when the ticket or an approved decision supersedes it. Never loosen an assertion, refresh a snapshot blindly or mock away the failure.
-- If the intended behavior is unresolved or approval is needed, leave the disputed change unapplied and use `OPEN QUESTIONS`.
-- For each material expectation change, include the old and new guarantee and what authorized the change in `WHY:`. Omit routine setup changes.
-
 Packet delegates checks to `SubagentHandback`? Skip those checks, fix returned failures and retry hand-back. Otherwise:
 
 - Run typecheck, lint and tests on changed files only: phase command (replace whole-suite with scoped repo runner), else documented runner (`CLAUDE.md`, `Makefile`, package scripts), else `pytest`.

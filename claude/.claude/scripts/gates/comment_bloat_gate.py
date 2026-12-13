@@ -28,10 +28,10 @@ import sys
 from typing import NamedTuple
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")]
+import bash_ast
 import hook_input
 import script_utils
 import shebang
-import shell_statements
 import source_paths
 import source_text
 from hook_input import emit_stderr
@@ -249,7 +249,9 @@ def classified_lines(language_path, file_lines):
 
     heredoc = frozenset()
     if SHELL_FILE.search(language_path):
-        heredoc = shell_statements.heredoc_body_line_numbers("\n".join(file_lines))
+        heredoc = bash_ast.heredoc_body_line_numbers("\n".join(file_lines))
+        if heredoc is None:
+            return [source_text.LineTexts("", "", "", False, False) for _ in file_lines]
     return source_text.line_texts(file_lines, style, heredoc)
 
 

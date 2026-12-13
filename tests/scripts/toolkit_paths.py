@@ -40,12 +40,15 @@ WORK_HOOKS = ("scripts/bash-safety-gate.sh", "scripts/block-credential-read.sh",
 HOOK_INPUT_LIB_MODULES = (
     "hook_input.py", "script_utils.py", "script_core.py",
     "script_state_io.py", "import_guard.py", "gate_refusal.py",
-    "shell_command.py", "shell_options.py", "shell_directory.py", "shell_quoting.py", "code_text.py",
+    "code_text.py",
+    "command_words.py", "launched_command.py", "git_subcommand_options.py", "bash_ast.py", "bash_ast_steps.py",
+    "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_parse.py", "tree_sitter_xml.py",
 )
 # The lib modules a copied coder_gate.py imports.
 CODER_GATE_LIB_MODULES = (
-    "criteria_verdict.py", "coder_gate_commands.py", "shell_command.py", "shell_options.py",
-    "shell_directory.py", "shell_quoting.py",
+    "criteria_verdict.py", "coder_gate_commands.py",
+    "command_words.py", "launched_command.py",
+                          "git_subcommand_options.py",
                           "makefile_text.py",
                           "test_run_output.py", "check_output.py", "check_scope.py", "numstat.py", "source_paths.py",
                           "worktree_snapshot.py", "expected_red.py", "full_check_receipt.py",
@@ -54,15 +57,15 @@ CODER_GATE_LIB_MODULES = (
                           "ansi_text.py", "path_list.py", "code_text.py",
                           "gate_env.py", "plan_format.py", "plan_sections.py", "plan_criteria.py",
                           "source_text.py", "collision_retry.py",
-                          "ask_outcome_words.py", "import_guard.py", "shell_command_words.py", "code_run_names.py",
+                          "ask_outcome_words.py", "import_guard.py", "code_run_names.py",
                           "fork_review.py", "stored_result.py", "loop_transcript.py", "transcript_time.py",
                           "iso_time.py",
-                          "stop_file_names.py", "shell_statements.py", "shell_expansion.py", "memory_cap_scope.py",
+                          "stop_file_names.py", "memory_cap_scope.py",
                           "message_text.py", "agent_names.py", "fork_close_pass.py", "close_pass_boxes.py",
                           "session_registry.py", "process_group.py", "file_lock.py", "bash_ast.py",
-                          "repo_file_writes.py", "command_file_writes.py", "inline_python_writes.py",
-                          "python_calls.py",
-                          "tree_sitter_xml.py")
+                          "bash_ast_steps.py", "bash_ast_words.py", "bash_ast_walk.py", "bash_ast_parse.py",
+                          "bash_ast_file_writes.py", "repo_file_writes.py", "command_file_writes.py",
+                          "inline_python_writes.py", "python_calls.py", "tree_sitter_xml.py")
 
 
 def first_python_that_starts(names):

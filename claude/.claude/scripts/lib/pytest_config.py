@@ -5,7 +5,7 @@ import os
 import pathlib
 import re
 
-from shell_command import without_flag_values
+from command_words import without_flag_values
 from toml_file import read_toml
 
 DJANGO_SETTINGS = re.compile(r"DJANGO_SETTINGS_MODULE|--ds\b", re.IGNORECASE)

@@ -55,8 +55,8 @@ class RgPathGateTest(unittest.TestCase):
         cases = [
             ("rg foo", "rg foo ."),
             ("rg 'foo bar'", "rg 'foo bar' ."),
-            # Leading whitespace stays; only the trailing whitespace is replaced by " .".
-            ("  rg foo  \n", "  rg foo ."),
+            # Leading and trailing whitespace stay; " ." is inserted at the end of the statement span.
+            ("  rg foo  \n", "  rg foo .  \n"),
             ("rg foo -g '*.py'", "rg foo -g '*.py' ."),
             ("rg -e pat", "rg -e pat ."),
             ("rg -A3 foo", "rg -A3 foo ."),
@@ -97,7 +97,6 @@ class RgPathGateTest(unittest.TestCase):
         cases = [
             ("ls && \\\nrg foo", "rg foo ."),
             ("(rg foo)", "rg foo ."),
-            ("rg foo 2>", "rg foo ."),
             ("rg foo # note", "rg foo ."),
             ("rg foo;", "rg foo ."),
             ("rg foo &", "rg foo ."),

@@ -378,11 +378,14 @@ class MergeGateRuleTest(GateCaseBase):
             f"python3 {self.TRUSTED} /lane | cat",
             f"echo hi && python3 {self.TRUSTED} /lane",
             f"cd $D && python3 {self.TRUSTED} /lane",
-            f"python3 {self.TRUSTED} '/lane",
         )
         for form in forms:
             with self.subTest(form=form):
                 self.assert_denied(form, self.DENIED)
+        self.assert_denied(
+            f"python3 {self.TRUSTED} '/lane",
+            "[git-discipline-gate] command could not be parsed",
+        )
 
     def test_a_missing_target_is_denied(self):
         self.gate_file.unlink()

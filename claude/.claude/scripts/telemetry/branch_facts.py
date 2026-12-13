@@ -26,6 +26,7 @@ from typing import NamedTuple
 TELEMETRY_DIR = pathlib.Path(__file__).resolve().parent
 # lib goes first so that `import branch_facts` is the lib module, not this script.
 sys.path[:0] = [str(TELEMETRY_DIR.parent / "lib"), str(TELEMETRY_DIR.parent / "tools")]
+import bash_ast
 import branch_facts
 import branch_identity
 import file_lock
@@ -134,7 +135,7 @@ def repo_tops(payload):
     cwd = payload.get("cwd") or os.getcwd()
     directories = [cwd]
     placed = git_commit_calls.git_commit_dirs(command_of(payload), cwd, any_git_call)
-    if placed is not None:
+    if placed is not None and placed is not bash_ast.UNREADABLE:
         directories.extend(placed.commit_dirs)
 
     tops = []

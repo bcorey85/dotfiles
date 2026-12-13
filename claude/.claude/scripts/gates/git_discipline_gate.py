@@ -90,19 +90,27 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__
 import import_guard
 
 import_guard.guard("git-discipline-gate", __name__)
+import bash_ast
+import command_words
 import directory_emptying_deletes
 import docker_run_names
 import git_destructive_calls
+import git_subcommand_options
 import hook_input
 import land_lane_calls
+import launched_command
 import masked_commit_pipelines
 import review_credit
 import script_utils
-import shell_command
-import shell_quoting
-import shell_statements
 import suites_on_github
 import user_prompts
+from command_words import (
+    flags_before_value,
+    is_long_prefix,
+    is_short_cluster,
+    options_before_separator,
+    without_flag_values,
+)
 from direct_edit_repo import is_direct_edit_repo
 from git_calls import git_calls, git_dir_holder, is_linked_worktree
 from git_destructive_calls import (
@@ -125,12 +133,10 @@ from git_subcommand_options import (
     takes_separate_value,
 )
 from hook_input import JqError, jq_get, jq_str
-from shell_command import (
-    flags_before_value,
-    is_long_prefix,
-    is_short_cluster,
-    options_before_separator,
-    without_flag_values,
+
+UNREADABLE_DENY_WORDS = re.compile(
+    r"\b(?:git|gh|rm|" + "|".join(re.escape(name) for name in land_lane_calls.LANDING_SCRIPT_NAMES) + r")\b",
+    re.I,
 )
 
 S =r"[ \t\r\f\v]+"
@@ -416,6 +422,22 @@ def check_autostash(calls):
                     f"checks review credit and pushes. {MERGE_WITH_WORK_UNCOMMITTED}")
 
 
+def _handle_unreadable(command, parsed):
+    if parsed.unreadable_reason == bash_ast.UNREADABLE_NO_PARSER:
+        print(
+            "[git-discipline-gate] no bash grammar found — run install/tree-sitter-bash; git rules are off for "
+            "this call",
+            file=sys.stderr,
+        )
+        return
+    if UNREADABLE_DENY_WORDS.search(command):
+        raise DenyError(
+            f"[git-discipline-gate] command could not be parsed ({parsed.unreadable_reason}) and names a git, gh, "
+            "rm or land-lane command — failing closed. Fix the shell syntax and retry."
+        )
+    print(f"[git-discipline-gate] command not read ({parsed.unreadable_reason}); passing", file=sys.stderr)
+
+
 def run(raw):
     try:
         payload = payload_of(raw)
@@ -427,8 +449,15 @@ def run(raw):
     if not command:
         return
 
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        _handle_unreadable(command, parsed)
+        return
+
     payload_cwd = jq_str(jq_get(payload, "cwd")) or "."
     calls = git_calls(command, payload_cwd)
+    if calls is bash_ast.UNREADABLE:
+        return
 
     check_coder_index(payload, calls)
 
@@ -496,10 +525,8 @@ def check_land_lane(payload, command):
 
 
 def check_masked_commit(command):
-    """Rule 13: a `git commit` that runs only after the success of a pipeline into tail or head, with pipefail off.
-    Fails open on text its readers cannot split, except that a `git commit` whose own arguments hold an unclosed
-    quote is still blocked; the shell rejects such a command. The catch-all in main() stays."""
-    if not masked_commit_pipelines.has_masked_commit(command):
+    """Rule 13: a `git commit` that runs only after the success of a pipeline into tail or head, with pipefail off."""
+    if masked_commit_pipelines.has_masked_commit(command) is not True:
         return
     raise DenyError(MASKED_COMMIT_DENIED)
 
@@ -526,7 +553,7 @@ def check_docker_run_names(command, payload_cwd):
 def check_directory_emptying(command, payload_cwd):
     """Rule 9: plain `rm` calls whose targets cover every entry of an existing directory."""
     folders = directory_emptying_deletes.emptied_directories(command, payload_cwd)
-    if not folders:
+    if not folders or folders is bash_ast.UNREADABLE:
         return
     folder = folders[0]
     raise DenyError(f"[git-discipline-gate] rm of every entry in {folder} empties it: this is the recursive "
@@ -537,8 +564,11 @@ def check_directory_emptying(command, payload_cwd):
 
 def opens_pull_request(command):
     """True when a step of the command runs `gh pr create`."""
-    code = shell_statements.shell_code(command)
-    for words in shell_command.step_words(code):
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return False
+    for statement in parsed.statements:
+        words = list(statement.words)
         if len(words) >= 3 and os.path.basename(words[0]) == "gh" and words[1:3] == ["pr", "create"]:
             return True
     return False
@@ -567,14 +597,14 @@ def push_sends_checked_out_branch(call, folder):
     cluster `-uo x`, an abbreviation `--push-opt x`, `--recurse-submodules check`) is read as the remote or a
     refspec."""
     words = git_destructive_calls.push_arguments(call)
-    value_letters = shell_command.one_letter_options(git_destructive_calls.PUSH_VALUE_OPTIONS)
+    value_letters = command_words.one_letter_options(git_destructive_calls.PUSH_VALUE_OPTIONS)
     pushes_tags = False
     for word in words:
-        if any(shell_command.is_long_prefix(word, *option) for option in NO_BRANCH_PUSH_OPTIONS):
+        if any(is_long_prefix(word, *option) for option in NO_BRANCH_PUSH_OPTIONS):
             return False
-        if shell_command.is_long_prefix(word, *TAGS_OPTION):
+        if is_long_prefix(word, *TAGS_OPTION):
             pushes_tags = True
-        if shell_command.is_short_cluster(word) and "d" in shell_command.flags_before_value(word, value_letters):
+        if is_short_cluster(word) and "d" in flags_before_value(word, value_letters):
             return False
     all_refspecs = [word for word in words if not word.startswith("-")][1:]
     if not all_refspecs:
@@ -688,28 +718,50 @@ def moved_head_before(call, calls, folder):
     return False
 
 
-def _word_has_shell_expansion(raw_word):
-    """True when `raw_word` holds a `$` or backtick outside single quotes and not backslash-escaped."""
-    literal = shell_quoting.literal_positions(raw_word)
-    return any(char in "$`" and index not in literal for index, char in enumerate(raw_word))
+def _node_has_shell_expansion(node):
+    """True when `node` holds a `$` or backtick expansion outside single quotes and not backslash-escaped."""
+    if node.kind in ("expansion", "simple_expansion", "command_substitution", "arithmetic_expansion"):
+        return True
+    if node.kind in ("raw_string", "ansi_c_string"):
+        return False
+    return any(_node_has_shell_expansion(child) for child in node.children)
+
+
+def _push_positional_nodes(words, nodes):
+    positionals = []
+    pos = 0
+    while pos < len(words):
+        word = words[pos]
+        if word == "--":
+            positionals.extend(nodes[pos + 1:])
+            break
+        if word in git_destructive_calls.PUSH_VALUE_OPTIONS:
+            pos += 2
+            continue
+        if not word.startswith("-"):
+            positionals.append(nodes[pos])
+        pos += 1
+    return positionals
 
 
 def _raw_push_has_expanding_refspec(command):
-    """True when any `git push` step in `command` has a raw refspec word holding an unquoted shell expansion."""
-    code = shell_statements.shell_code(command)
-    for _operator, step in shell_command.split_command_steps(code):
-        raw_words = shell_command.raw_words_without_redirections(step)
-        if not raw_words:
+    """True when any `git push` step in `command` has a refspec word holding an unquoted shell expansion."""
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return False
+    for statement in parsed.statements:
+        words = list(statement.words)
+        nodes = list(statement.word_nodes)
+        peeled = launched_command.command_after_wrappers(words)
+        if not peeled or not git_subcommand_options.is_git_word(peeled[0]):
             continue
-        words = shell_command.command_after_wrappers(raw_words)
-        if not words or not shell_command.is_git_word(words[0]):
+        shift = len(words) - len(peeled)
+        peeled_nodes = nodes[shift:]
+        _options, index = git_subcommand_options.git_options(peeled)
+        if index >= len(peeled) or peeled[index] != "push":
             continue
-        _options, index = shell_command.git_options(words)
-        if index >= len(words) or words[index] != "push":
-            continue
-        push_words = without_flag_values(words[index + 1:], value_flags=git_destructive_calls.PUSH_VALUE_OPTIONS)
-        positionals = [word for word in push_words if not word.startswith("-")]
-        if any(_word_has_shell_expansion(word) for word in positionals[1:]):
+        positionals = _push_positional_nodes(peeled[index + 1:], peeled_nodes[index + 1:])
+        if any(_node_has_shell_expansion(node) for node in positionals[1:]):
             return True
     return False
 

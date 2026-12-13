@@ -4,16 +4,18 @@ printed output (additional context a hook added is left out), a run of lookup ca
 assistant text that ends a turn, an agent, message or skill call and its result, and a file write or commit. A reader
 sees each anchor with ROWS_BEFORE rows before it and ROWS_AFTER after it.
 Rows outside the run's window are no anchor. The rows and their numbers come from `transcript_pages.transcript_rows`.
-Needs `agy_transcripts`, `command_file_writes`, `git_commit_calls`, `loop_transcript`, `shell_command`,
-`stored_result`, `transcript_pages` and `transcript_waste`."""
+Needs `agy_transcripts`, `command_file_writes`, `git_commit_calls`, `loop_transcript`, `command_words`,
+`git_subcommand_options`, `launched_command`, `stored_result`, `transcript_pages` and `transcript_waste`."""
 import agy_transcripts
 import command_file_writes
 import git_commit_calls
 import loop_transcript
-import shell_command
 import stored_result
 import transcript_pages
 import transcript_waste
+from command_words import option_words
+from git_subcommand_options import git_subcommand
+from launched_command import resolved_command_words
 
 ROWS_BEFORE = 6
 ROWS_AFTER = 3
@@ -77,7 +79,7 @@ def is_lookup_call(name, tool_input):
     command = tool_input.get("command")
     if not isinstance(command, str):
         return False
-    steps = shell_command.step_words(command)
+    steps = resolved_command_words(command)
     return bool(steps) and all(_is_lookup_step(words) for words in steps)
 
 
@@ -86,17 +88,17 @@ def _is_lookup_step(words):
         return True
     program = words[0].rsplit("/", 1)[-1]
     if program in command_file_writes.SED_PROGRAMS:
-        options = shell_command.option_words(words[1:])
+        options = option_words(words[1:])
         return not any(command_file_writes.sed_is_in_place(word) for word in options)
     if program == "git":
-        return shell_command.git_subcommand(words) in LOOKUP_GIT_SUBCOMMANDS
+        return git_subcommand(words) in LOOKUP_GIT_SUBCOMMANDS
     return program in LOOKUP_PROGRAMS
 
 
 def _commits(command):
     if not isinstance(command, str):
         return False
-    return any(git_commit_calls.runs_commit_call(words) for words in shell_command.step_words(command))
+    return any(git_commit_calls.runs_commit_call(words) for words in resolved_command_words(command))
 
 
 def _is_quiet_hook(attachment):

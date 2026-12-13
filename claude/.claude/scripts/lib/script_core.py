@@ -77,18 +77,34 @@ ENV_PREFIX = re.compile(rf"(?:{ENV_NAME}={ENV_PREFIX_VALUE}\s+)+{COMMAND_WORD_AH
 def environment_from_assignments(assignments):
     """{name: value} for NAME=value shell words such as `A=1` or `B="two words"`. Raises ValueError on a word that is
     not one."""
-    import shell_command
+    import bash_ast
 
     environment = {}
     for assignment in assignments:
-        words = shell_command.closed_segment_words(assignment) or []
-        is_one_assignment = len(words) == 1 and ENV_ASSIGNMENT_NAME.match(words[0])
-        if not is_one_assignment:
+        parsed = bash_ast.read_command(assignment)
+        one_assignment = _single_assignment(parsed)
+        if one_assignment is None:
             raise ValueError(f"needs NAME=value, got {assignment!r}")
 
-        name, value = words[0].split("=", 1)
-        environment[name] = value
+        environment[one_assignment.name] = one_assignment.value
     return environment
+
+
+def _single_assignment(parsed):
+    """The one Assignment a readable command holds as its only statement, or None when it is anything else or its name
+    is no environment name."""
+    if not parsed.readable or len(parsed.statements) != 1:
+        return None
+    statement = parsed.statements[0]
+    if statement.kind != "assignment" or len(statement.assignments) != 1:
+        return None
+    assignment = statement.assignments[0]
+    plain_start = assignment.name + "="
+    if not ENV_ASSIGNMENT_NAME.fullmatch(plain_start) or not assignment.raw.startswith(plain_start):
+        return None
+    if assignment.value_node is not None and assignment.value_node.kind == "array":
+        return None
+    return assignment
 
 
 def last_per_name(assignments):

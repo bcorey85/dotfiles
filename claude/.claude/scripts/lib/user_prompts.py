@@ -7,7 +7,7 @@ hook itself."""
 import re
 
 import script_utils
-from shell_command_words import command_call_arguments
+from launched_command import command_call_arguments
 
 # Text inside a typed prompt that the user did not write: a paste, and a reminder the harness appends.
 NOT_USER_WORDS = re.compile(r"<(pasted_content|system-reminder)\b.*?</\1[^>]*>", re.S | re.I)

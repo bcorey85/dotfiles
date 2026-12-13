@@ -2,7 +2,7 @@
 [{"desc":"omp bridge spawned .py gates with bare python3; an old python3 would deny every call","file":"omp/.omp/agent/hooks/pre/claude-security-bridge.ts","line":155,"class":"bug","actioned":"fixed"},
 {"desc":"restore -sStable . read S/W inside a value as --staged/--worktree","file":"claude/.claude/scripts/lib/git_destructive_calls.py","line":94,"class":"bug","actioned":"fixed"},
 {"desc":"clean -fdx -enode_modules read n inside -e value as dry run","file":"claude/.claude/scripts/lib/git_destructive_calls.py","line":73,"class":"bug","actioned":"fixed"},
-{"desc":"env -C<dir> and sudo -D moved git without marking the call unplaced","file":"claude/.claude/scripts/lib/shell_command.py","line":937,"class":"bug","actioned":"fixed"},
+{"desc":"env -C<dir> and sudo -D moved git without marking the call unplaced","file":"claude/.claude/scripts/lib/command_words.py","line":937,"class":"bug","actioned":"fixed"},
 {"desc":"calls cut from launcher text stayed placed","file":"claude/.claude/scripts/lib/git_calls.py","line":219,"class":"bug","actioned":"fixed"},
 {"desc":"--git-dir naming a lane with no --work-tree passed from a main checkout","file":"claude/.claude/scripts/lib/git_calls.py","line":273,"class":"bug","actioned":"fixed"},
 {"desc":"rule 7 read the hook process cwd, not the payload cwd","file":"claude/.claude/scripts/gates/git_discipline_gate.py","line":395,"class":"bug","actioned":"fixed"},

@@ -45,6 +45,7 @@ import pathlib
 import sys
 import uuid
 
+import bash_ast
 import check_output
 import notes_paths
 import reviewed_tree
@@ -65,6 +66,8 @@ SOURCE_OVERRIDDEN = "overridden"
 SOURCE_LOCAL = "local"
 SCOPE_ACCEPTING_SOURCES = (SOURCE_OVERRIDDEN, SOURCE_LOCAL)
 SKIPPED_PROBLEM = "the caller skipped the full check"
+UNREADABLE_COMMAND_PROBLEM = ("the latest full check run's command text cannot be read as bash, so what it ran is "
+                              "unknown")
 # The finished row's `skipped_by` for a run the suites-on-GitHub setting turned off, and the reader's text for it.
 SKIPPED_BY_SETTING = "setting"
 SETTING_SKIPPED_PROBLEM = "the suites-on-GitHub setting skipped the full check"
@@ -468,6 +471,15 @@ def latest_phase_attempt(repo, plan, phase, base, started):
 
 def phase_check_attempted(repo, plan, phase, base, started):
     return latest_phase_attempt(repo, plan, phase, base, started) is not None
+def command_is_readable(started):
+    """False when the started row names a command text that cannot be read as bash: its exit and summary then say
+    nothing about what ran. A row with no command text is left to the other checks."""
+    command = started.get("command")
+    if not isinstance(command, str):
+        return True
+    return bash_ast.read_command(command).readable
+
+
 def latest_receipt(repo, accepts_skipped=False):
     """(why no receipt is valid for the work tree of `repo` as it stands, or None when one is; the finished row of the
     latest run, or None when it never finished). Reads the receipts file once. A run the caller or the setting skipped
@@ -484,6 +496,8 @@ def latest_receipt(repo, accepts_skipped=False):
         return (SETTING_SKIPPED_PROBLEM if by_setting else SKIPPED_PROBLEM), finished
     if not finished.get("satisfied"):
         return f"the latest full check run did not verify the tree: {finished.get('result')}", finished
+    if not command_is_readable(started):
+        return UNREADABLE_COMMAND_PROBLEM, finished
 
     # A targeted test step is refused unless the started row's source is in SCOPE_ACCEPTING_SOURCES. A step whose
     # scope cannot be read (a make call with a NAME=value argument) or that was scored none (cargo test, go test ./...,

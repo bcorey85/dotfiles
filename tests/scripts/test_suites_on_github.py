@@ -255,6 +255,20 @@ class MayRunLocallyTest(unittest.TestCase):
                              "make suite", "make test", "sh -c 'pytest -q'", "bats tests", "rspec spec",
                              "python -m unittest discover -s tests -p 'test_*.py'", "npx jest", "dotnet test")
 
+    def test_a_redirect_target_that_expands_is_left_out_and_a_plain_one_runs(self):
+        run = "python3 tests/parallel_tests.py test_x.py"
+        self.assert_left_out(f"{run} > $S/reads.log", f"{run} > *.log", f"{run} > {{a,b}}.log",
+                             f"{run} 2> ${{S}}/r.log", f'{run} > "$S/x.log"', f"{run} > ~/x.log")
+        self.assert_runs(f"{run} > x.log", f'{run} > "x.log"', f"{run} > '~/x.log'")
+
+    def test_a_redirect_after_an_and_list_is_read_like_one_on_a_lone_step(self):
+        run = "python3 tests/parallel_tests.py test_x.py"
+        self.assert_left_out(f"S=/t && {run} > $S/reads.log 2>&1")
+        self.assert_runs(f"S=/t && {run} > reads.log 2>&1")
+
+    def test_unreadable_text_is_never_run_locally(self):
+        self.assert_left_out('pytest tests/test_x.py "a', "pytest tests/test_x.py f(N)")
+
     def test_a_test_step_with_no_present_test_file_is_left_out(self):
         self.assert_left_out("pytest tests/test_gone.py", "pytest -k foo", "python3 -m unittest tests.test_x",
                              "go test ./pkg", "pytest pkg", "cd pkg && pytest tests/test_x.py")
@@ -324,6 +338,7 @@ class MayRunLocallyTest(unittest.TestCase):
         self.assert_left_out("pytest tests/test_x.py 'open", "ruff check $(pytest)", "ruff check `rspec`",
                              "pytest tests/test_x.py $ARGS", "pytest tests/test_x.py test*",
                              "cd $X && pytest tests/test_x.py",
+                             "pytest tests/test_x.py <<E\n$(bash tests/run.sh)\nE",
                              "pytest tests/test_x.py {tests,pkg}", "cd $(rspec) && ruff check .", "")
 
 

@@ -956,6 +956,11 @@ class QualityCheckCapTest(unittest.TestCase):
         finished = self.fire_raw(json.dumps(payload))
         self.assertEqual((finished.returncode, finished.stdout), (5, ""))
 
+    def test_ruff_check_fix_counts_as_editing_files_before_ruff_check(self):
+        self.assert_allowed(self.pre("ruff check x"))
+        self.post("ruff check x")
+        self.assert_allowed(self.pre("ruff check --fix x && ruff check x"))
+
 
 if __name__ == "__main__":
     unittest.main()

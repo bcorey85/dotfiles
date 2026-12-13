@@ -126,6 +126,35 @@ class CheckForPhaseTest(unittest.TestCase):
         self.assertEqual((QUALITY_CHECK, []), expected_red.check_for_phase(QUALITY_CHECK, ["# Notes"], "2"))
 
 
+class AndStepsTest(unittest.TestCase):
+    def test_a_command_joined_only_by_and_gives_its_stripped_steps(self):
+        self.assertEqual(["ruff check .", "pytest -q"], expected_red.and_steps("ruff check . && pytest -q"))
+
+    def test_an_operator_inside_a_parenthesised_group_stays_in_its_step(self):
+        cases = {
+            "lint && (cd web && npm exec -- vitest run)": ["lint", "(cd web && npm exec -- vitest run)"],
+            "(cd web && npm test) && (cd api; pytest | tail || true)": ["(cd web && npm test)",
+                                                                       "(cd api; pytest | tail || true)"],
+            "(a && b) | c": None,
+            "(a && b) || c": None,
+            "'(' && x": ["'('", "x"],
+        }
+        for command, expected in cases.items():
+            with self.subTest(command):
+                self.assertEqual(expected, expected_red.and_steps(command))
+
+    def test_any_other_operator_gives_none(self):
+        for command in ("a || b", "a | b", "a && b; c", "a & b"):
+            with self.subTest(command):
+                self.assertIsNone(expected_red.and_steps(command))
+
+
+class AndStepsOrWholeTest(unittest.TestCase):
+    def test_any_other_operator_gives_the_stripped_command_as_the_one_step(self):
+        self.assertEqual(["ruff check .", "pytest -q"], expected_red.and_steps_or_whole(" ruff check . && pytest -q "))
+        self.assertEqual(["a && b; c"], expected_red.and_steps_or_whole(" a && b; c "))
+
+
 class EarlierPhasePathsTest(unittest.TestCase):
     def test_the_first_phase_has_no_earlier_path(self):
         self.assertEqual([], expected_red.plan_phase_paths(plan_lines(), "1").earlier)

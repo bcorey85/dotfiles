@@ -25,21 +25,17 @@ import sys
 from typing import NamedTuple
 
 import bash_ast
+import command_words
+import git_subcommand_options
+import launched_command
 import script_core
-import shell_command
-import shell_directory
-import shell_statements
-import shell_steps
 
-SUBSHELL_CD = re.compile(r"(?<!\$)\(.*\bcd\b", re.S)
-STACK_MOVE_WORDS = tuple(word for word in shell_directory.DIRECTORY_MOVE_WORDS if word != shell_directory.CD_WORD)
-PUSHD_OR_POPD = re.compile(r"\b(?:" + "|".join(STACK_MOVE_WORDS) + r")\b")
-CD_WORD_PATTERN = re.compile(r"\b" + shell_directory.CD_WORD + r"\b")
+STACK_MOVE_WORDS = tuple(word for word in command_words.DIRECTORY_MOVE_WORDS if word != command_words.CD_WORD)
 # Words in front of a statement's real command: a `cd` behind one of them is not followed.
 DIRECTORY_MOVE_PREFIXES = ("{", "builtin", "command", "while", "until", "!")
 CD_OPTIONS = ("-L", "-P", "-e", "-@", "--")
-# Quote characters the parser left in a path word: a quoted string the gate cannot read. (The characters the shell
-# expands are shell_directory.UNREAD_FOLDER's.)
+# Quote characters left in a raw path word: a quoted string the gate does not read. (The characters the shell expands
+# are command_words.UNREAD_FOLDER's.)
 UNREAD_PATH_QUOTES = ('"', "'")
 # An assignment that moves the repo (`GIT_DIR=x git ...`, `env GIT_WORK_TREE=x git ...`, `export GIT_DIR=x`).
 REPO_ENVIRONMENT_NAMES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
@@ -49,18 +45,14 @@ REPO_ENVIRONMENT_NAMES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")
 CONFIG_ENVIRONMENT_NAMES = ("GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
                             "GIT_CONFIG")
 PLACEMENT_ENVIRONMENT_NAMES = (*REPO_ENVIRONMENT_NAMES, "CDPATH", "HOME", *CONFIG_ENVIRONMENT_NAMES)
-PLACEMENT_ENVIRONMENT = re.compile(r"\b(?:" + "|".join(PLACEMENT_ENVIRONMENT_NAMES) + ")=")
-CONFIG_ENVIRONMENT = re.compile(r"\b(?:" + "|".join(CONFIG_ENVIRONMENT_NAMES) + ")=")
-# Statement heads that open and close a compound command whose body runs only on a condition or in a loop.
-BLOCK_OPENERS = {"if", "case", "for", "select", "while", "until"}
-BLOCK_CLOSERS = {"fi", "esac", "done"}
-# A step after or before a `|` (or `|&`) runs in a subshell, so a `cd` there does not move the shell. A step after a `&`
-# is read as conditional too: the gate does not track which list the `&` ended, so it fails closed. (`|&` stays inside
-# its step: a step that holds one is a pipeline.)
-SUBSHELL_OPERATORS = {"|", "&"}
-# The characters read_part strips before a pipe part's first word: shell_steps.STEP_OPENERS without `{`, because a
-# `{ cd` group is a move the gate does not follow, so its `{` must stay a word.
-PART_OPENERS = shell_steps.STEP_OPENERS.replace("{", "")
+ASSIGNMENT_WORD = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=")
+REDIRECTION_WORD = re.compile(r"^(?:\d*|[&])(?:>>?|<<?[-<]?|<>|>&|<&|\|>)(.*)$")
+# Compound kinds whose body runs conditionally, in a loop, or in a subshell (so a `cd` inside is not followed).
+CONDITIONAL_COMPOUNDS = frozenset({
+    "if", "case", "case_item", "for", "select", "while", "until", "subshell", "compound_statement",
+    "if_statement", "case_statement", "for_statement", "c_style_for_statement",
+    "while_statement", "until_statement", "select_statement", "brace_group",
+})
 # The path component that stands for a `-C` or `cd` target the gate cannot read.
 UNREAD_DIRECTORY = "<unread>"
 REV_PARSE_TIMEOUT_SECONDS = 10
@@ -103,8 +95,8 @@ class GitCall(NamedTuple):
 
 
 def has_unread_mark(path):
-    # shell_directory.UNREAD_FOLDER owns what the shell expands (a `~user` home and a brace included).
-    return shell_directory.UNREAD_FOLDER.search(path) is not None or any(mark in path for mark in UNREAD_PATH_QUOTES)
+    # command_words.UNREAD_FOLDER owns what the shell expands (a `~user` home and a brace included).
+    return command_words.UNREAD_FOLDER.search(path) is not None or any(mark in path for mark in UNREAD_PATH_QUOTES)
 
 
 def readable_directory(directory):
@@ -122,7 +114,7 @@ def readable_directory(directory):
 def option_path(options, name, directory):
     """The path the last `name` option of git's own options gives, in `--name value` or `--name=value` form, joined to
     `directory`; None when there is none."""
-    values = list(shell_command.option_values(options, name))
+    values = list(command_words.option_values(options, name))
     if not values:
         return None
     return os.path.join(directory, os.path.expanduser(values[-1]))
@@ -174,10 +166,25 @@ def readable_option_words(resolved_words, blanked_words):
 def config_env_pairs(options):
     """{lowercased key: lowercased variable name} for each `--config-env key=VAR` or `--config-env=key=VAR` option."""
     pairs = {}
-    for setting in shell_command.option_values(options, "--config-env"):
+    for setting in command_words.option_values(options, "--config-env"):
         key, _equals, variable = setting.partition("=")
         pairs[key.lower()] = variable.lower()
     return pairs
+
+
+def _without_redirection_words(words, raw_words):
+    kept = []
+    skip_next = False
+    for word, raw in zip(words, raw_words, strict=True):
+        if skip_next:
+            skip_next = False
+            continue
+        match = REDIRECTION_WORD.match(raw) if raw == word else None
+        if match:
+            skip_next = not match.group(1) and not raw.endswith(">&-") and not raw.endswith("<&-")
+            continue
+        kept.append(word)
+    return kept
 
 
 def call_is_placed(context, wrapper_moves, directory_is_unread, option_paths, config, config_env_settings):
@@ -198,16 +205,16 @@ def git_call(words, directory=".", context=NO_CONTEXT, resolved_words=None):
     `-C`, `--git-dir` and `--work-tree` values are read only when unquoted, so a quoted target stays unread."""
     if resolved_words is None:
         resolved_words = words
-    wrapper_moves = shell_command.wrapper_moves_directory(resolved_words)
-    argument_words = shell_command.command_after_wrappers(resolved_words)
+    wrapper_moves = launched_command.wrapper_moves_directory(resolved_words)
+    argument_words = launched_command.command_after_wrappers(resolved_words)
     if not argument_words or os.path.basename(argument_words[0]).lower() != "git":
         return None
     # The wrappers drop leading words only, so the tail of the blanked words lines up with the resolved ones.
     words = words[len(words) - len(argument_words):]
 
     config = {}
-    options, index = shell_command.git_options(argument_words)
-    for key, setting in shell_command.git_c_settings(options).items():
+    options, index = git_subcommand_options.git_options(argument_words)
+    for key, setting in git_subcommand_options.git_c_settings(options).items():
         config[key] = setting.lower()
     config_env_settings = config_env_pairs(options)
     for key in config_env_settings:
@@ -215,7 +222,7 @@ def git_call(words, directory=".", context=NO_CONTEXT, resolved_words=None):
     # The option names are read from the resolved words, so a quoted or escaped `-C` counts; a quoted value stays
     # unread.
     option_words = readable_option_words(argument_words, words)
-    directory_options, _directory_index = shell_command.git_options(option_words)
+    directory_options, _directory_index = git_subcommand_options.git_options(option_words)
     for option, value in directory_options:
         if option == "-C" and value is not None:
             directory = joined_directory(directory, value)
@@ -228,7 +235,7 @@ def git_call(words, directory=".", context=NO_CONTEXT, resolved_words=None):
     placed = call_is_placed(context, wrapper_moves, directory_is_unread, (git_dir, work_tree), config,
                             config_env_settings)
     # A redirection (`> main`, `2>&1`) is no argument of the subcommand; a quoted word is never one.
-    arguments = shell_command.without_redirection_words(argument_words[index + 1:], words[index + 1:])
+    arguments = _without_redirection_words(argument_words[index + 1:], words[index + 1:])
     return GitCall(argument_words[index].lower(), arguments, config, directory, git_dir, work_tree, placed,
                    context.environment_sets_config)
 
@@ -282,138 +289,114 @@ def is_linked_worktree(call):
     return True
 
 
-def has_unfollowed_directory_move(code, follows_cds):
-    """True when the code may run a call in a folder the gate does not follow: a `cd` it skips (subshell, code
-    runner text), a `pushd` or `popd`, a `cd` that runs only on a condition (after `||`, after a left side that is not
-    a `cd`, or inside an `if`, `case`, `for`, `select`, `while` or `until` body), or a `cd` behind `builtin`,
-    `command`, `{`, `while` or `until`, or a `cd`, `pushd` or `popd` spelled with quotes or escapes (`"cd"`, `\\cd`,
-    `builtin "cd"`). Every call in such a command is unplaced."""
-    if not follows_cds or PUSHD_OR_POPD.search(code):
-        return True
-    if has_conditional_cd(code):
-        return True
-    if shell_command.names_code_runner(code) and CD_WORD_PATTERN.search(code):
-        return True
-    return has_hidden_directory_move(code)
+def _statement_head(statement):
+    head = list(statement.words)
+    while head and head[0] in DIRECTORY_MOVE_PREFIXES:
+        head = head[1:]
+    return head
 
 
-def has_hidden_directory_move(code):
-    """True when a statement runs `cd`, `pushd` or `popd` in a spelling the gate does not follow. The gate follows a
-    `cd` only as the plain first word of the blanked statement; the resolved words (quotes and escapes removed), with
-    the prefix words dropped, show the command the shell runs."""
-    for pair in shell_statements.statement_word_pairs(code):
-        head = pair.resolved
-        while head and head[0] in DIRECTORY_MOVE_PREFIXES:
-            head = head[1:]
-        if not head or head[0] not in shell_directory.DIRECTORY_MOVE_WORDS:
-            continue
-        if pair.blanked[0] != shell_directory.CD_WORD:
+def _statement_is_cd(statement):
+    head = _statement_head(statement)
+    return bool(head and head[0] == command_words.CD_WORD)
+
+
+def _has_conditional_cd(parsed):
+    previous_is_cd = False
+    for index, statement in enumerate(parsed.statements):
+        in_block = any(
+            (entry[0] if isinstance(entry, tuple) else parsed.compounds[entry].kind) in CONDITIONAL_COMPOUNDS
+            for entry in statement.compound
+        )
+        is_cd = _statement_is_cd(statement)
+        if in_block and (is_cd or command_words.CD_WORD in statement.words):
             return True
+        if is_cd:
+            next_piped = index + 1 < len(parsed.statements) and bash_ast.is_piped(parsed.statements[index + 1])
+            in_pipeline = bash_ast.is_piped(statement) or next_piped
+            same_line_after_bg = (
+                statement.operator == "&"
+                and index > 0
+                and "\n" not in parsed.text[parsed.statements[index - 1].span.end:statement.span.start]
+            )
+            if (in_pipeline or same_line_after_bg
+                    or bash_ast.step_runs_in_background(parsed, index)
+                    or bash_ast.step_may_be_skipped(parsed, index)
+                    or (statement.operator == "&&" and not previous_is_cd)):
+                return True
+        previous_is_cd = is_cd
     return False
 
 
 def has_conditional_cd(code):
-    """True when a `cd` may not run: it follows `||` in its list, follows `&&` after a statement that is not a `cd`,
-    or sits in an `if`, `case`, `for`, `select`, `while` or `until` body or condition (any `cd` word of a step in
-    one counts, a `case` pattern's `)` hides the command after it), or sits after or before `|` or `|&` (a subshell),
-    or runs in the background; a step after a `&` counts too (fail closed: the gate does not track which list the
-    `&` ended)."""
-    steps = shell_command.split_command_steps(shell_statements.shell_code(code))
-    block_depth = 0
-    previous_is_cd = False
-    for index in range(len(steps)):
-        reading = read_step(steps, index, block_depth, previous_is_cd)
-        if reading.conditional:
+    """True when a `cd` in `code` may not run unconditionally in the main shell."""
+    parsed = bash_ast.read_command(code)
+    if not parsed.readable:
+        return False
+    return _has_conditional_cd(parsed)
+
+
+def _has_unfollowed_directory_move(parsed):
+    """True when any statement moves the directory in a way the gate does not follow: `pushd`/`popd`, a quoted/prefixed
+    `cd`, a `cd` in a compound/pipeline/background/conditional position, or a code runner beside a `cd`."""
+    has_cd = False
+    has_runner = False
+    for statement in parsed.statements:
+        head = _statement_head(statement)
+        if head and head[0] in STACK_MOVE_WORDS:
             return True
-        block_depth = reading.block_depth
-        previous_is_cd = reading.previous_is_cd
-    return False
-
-
-class StepReading(NamedTuple):
-    conditional: bool
-    block_depth: int
-    previous_is_cd: bool
-
-
-def read_step(steps, index, block_depth, previous_is_cd):
-    """What one step tells has_conditional_cd: whether it holds a `cd` that may not run, and the block depth and
-    previous-step-is-cd state after it."""
-    operator, step = steps[index]
-    parts = shell_statements.split_on_pipe_both(step)
-    next_operator = steps[index + 1][0] if index + 1 < len(steps) else ""
-    runs_in_subshell = (len(parts) > 1 or operator in SUBSHELL_OPERATORS or next_operator == "|"
-                        or shell_steps.step_runs_in_background(steps, index))
-    runs_after_other = operator == "&&" and not previous_is_cd
-    may_not_run = (runs_in_subshell or runs_after_other or shell_steps.step_may_be_skipped(steps, index))
-    for part in parts:
-        reading = read_part(part, block_depth)
-        if reading is None:
-            continue
-        block_depth = reading.block_depth
-        if reading.cd_in_block or (reading.is_cd and may_not_run):
-            return StepReading(True, block_depth, previous_is_cd)
-        previous_is_cd = reading.is_cd
-    return StepReading(False, block_depth, previous_is_cd)
-
-
-class PartReading(NamedTuple):
-    block_depth: int
-    is_cd: bool
-    cd_in_block: bool
-
-
-def read_part(part, block_depth):
-    """What one pipe part of a step tells has_conditional_cd: the block depth after it, whether it runs `cd`, and
-    whether a `cd` word sits in an open block. None for a part with no words."""
-    words = shell_command.raw_words_without_redirections(part.lstrip(PART_OPENERS))
-    words = shell_statements.without_leading_noise(words, kept_words=("if",))
-    if not words:
-        return None
-    block_depth = block_depth_after(block_depth, words[0])
-    while words and words[0] in ("if", "!"):
-        words = words[1:]
-    is_cd = words[:1] == [shell_directory.CD_WORD]
-    cd_in_block = block_depth > 0 and shell_directory.CD_WORD in words
-    return PartReading(block_depth, is_cd, cd_in_block)
-
-
-def block_depth_after(block_depth, head):
-    """The depth of nested `if`/`case`/loop blocks after a statement that starts with the word `head`."""
-    if head in BLOCK_OPENERS:
-        return block_depth + 1
-    if head in BLOCK_CLOSERS:
-        return max(block_depth - 1, 0)
-    return block_depth
-
-
-def quoted_environment_sets(code, names):
-    """True when a word before a statement's `git` word, once its quotes are removed, assigns a name in `names`
-    (`env "GIT_CONFIG_COUNT=1" git ...`). A statement with no `git` word and the words after `git` do not count, so
-    `echo "HOME=x"` and a commit message that names the variable are no assignment."""
-    for pair in shell_statements.statement_word_pairs(code):
-        git_positions = [index for index, word in enumerate(pair.resolved) if os.path.basename(word) == "git"]
-        if not git_positions:
-            continue
-        for word in pair.resolved[:git_positions[0]]:
-            assignment = shell_statements.ASSIGNMENT.match(word)
-            if assignment and assignment.group()[:-1] in names:
+        if head and launched_command.names_code_runner(os.path.basename(head[0])):
+            has_runner = True
+        if _statement_is_cd(statement):
+            has_cd = True
+            if not statement.raw_words or statement.raw_words[0] != command_words.CD_WORD:
                 return True
+            cd_args = [word for word in statement.words[1:] if word not in CD_OPTIONS]
+            if cd_args and cd_args[0].startswith("-"):
+                return True
+    if _has_conditional_cd(parsed):
+        return True
+    return has_runner and has_cd
+
+
+def has_unfollowed_directory_move(code, follows_cds=True):
+    """True when `code` moves its directory in a way the gate does not follow."""
+    if not follows_cds:
+        return True
+    parsed = bash_ast.read_command(code)
+    if not parsed.readable:
+        return False
+    return _has_unfollowed_directory_move(parsed)
+
+
+def _environment_sets(parsed, names):
+    """True when any statement assigns a variable in `names` (bare assignment, `export`, or before `git`)."""
+    name_set = set(names)
+    for statement in parsed.statements:
+        if any(assignment.name in name_set for assignment in statement.assignments):
+            return True
+        words = list(statement.words)
+        if words and words[0] == "export":
+            for word in words[1:]:
+                match = ASSIGNMENT_WORD.match(word)
+                if match and match.group(1) in name_set:
+                    return True
+        git_positions = [idx for idx, word in enumerate(words) if os.path.basename(word).lower() == "git"]
+        if git_positions:
+            for word in words[:git_positions[0]]:
+                match = ASSIGNMENT_WORD.match(word)
+                if match and match.group(1) in name_set:
+                    return True
     return False
 
 
-def command_context(code, follows_cds, context):
-    """`context` with what the code's own text adds: the placement-moving environment, the config-setting
-    environment and the unfollowed directory move."""
-    # Searched with quoted text blanked, so a message that names GIT_CONFIG_COUNT= is no assignment.
-    unquoted_code = shell_statements.clean(code)
+def command_context(parsed, context):
+    """`context` with what the parsed command adds: placement-moving env, config-setting env, and unfollowed moves."""
     environment_moves_placement = (context.environment_moves_placement
-                                   or PLACEMENT_ENVIRONMENT.search(unquoted_code) is not None
-                                   or quoted_environment_sets(code, PLACEMENT_ENVIRONMENT_NAMES))
+                                   or _environment_sets(parsed, PLACEMENT_ENVIRONMENT_NAMES))
     environment_sets_config = (context.environment_sets_config
-                               or CONFIG_ENVIRONMENT.search(unquoted_code) is not None
-                               or quoted_environment_sets(code, CONFIG_ENVIRONMENT_NAMES))
-    unfollowed_move = context.unfollowed_move or has_unfollowed_directory_move(code, follows_cds)
+                               or _environment_sets(parsed, CONFIG_ENVIRONMENT_NAMES))
+    unfollowed_move = context.unfollowed_move or _has_unfollowed_directory_move(parsed)
     return context._replace(environment_moves_placement=environment_moves_placement,
                             unfollowed_move=unfollowed_move, environment_sets_config=environment_sets_config)
 
@@ -422,7 +405,7 @@ def _rebase_exec_texts(words):
     """Return any `--exec` / `-x` command strings passed to `git rebase`."""
     if not words or os.path.basename(words[0]).lower() != "git":
         return []
-    _options, index = shell_command.git_options(words)
+    _options, index = git_subcommand_options.git_options(words)
     if index >= len(words) or words[index] != "rebase":
         return []
     texts = []
@@ -442,13 +425,18 @@ def _rebase_exec_texts(words):
     return texts
 
 
+def _nested_git_calls(text, directory, context):
+    found = git_calls(text, directory, context, quoted_only=False)
+    return [] if found is bash_ast.UNREADABLE else found
+
+
 def _runner_git_calls(words, directory, context):
     """Extract git calls hidden inside a code-runner, container, rebase --exec, or launcher command."""
     text_context = context._replace(from_code_text=True)
-    nested = shell_command.nested_code_text(words)
+    nested = launched_command.nested_code_text(words)
     if nested is not None:
-        return git_calls(nested, directory, text_context, quoted_only=False)
-    docker_inner = shell_command.unwrap_docker(words)
+        return _nested_git_calls(nested, directory, text_context)
+    docker_inner = launched_command.unwrap_docker(words)
     if docker_inner:
         return _runner_git_calls(docker_inner, directory, text_context) or (
             [call] if (call := git_call(docker_inner, directory, text_context, resolved_words=docker_inner)) else []
@@ -457,40 +445,40 @@ def _runner_git_calls(words, directory, context):
     if rebase_execs:
         calls = []
         for cmd_text in rebase_execs:
-            calls += git_calls(cmd_text, directory, text_context, quoted_only=False)
+            calls += _nested_git_calls(cmd_text, directory, text_context)
         return calls
     cmd_name = os.path.basename(words[0])
-    if not shell_command.names_code_runner(cmd_name) and not shell_command.runs_through_launcher(words):
+    if not launched_command.names_code_runner(cmd_name) and not launched_command.runs_through_launcher(words):
         return []
     calls = []
     for idx, word in enumerate(words[1:], start=1):
-        if shell_command.is_git_word(word):
+        if git_subcommand_options.is_git_word(word):
             call = git_call(words[idx:], directory, text_context, resolved_words=words[idx:])
             if call:
                 calls.append(call)
         elif "git" in word.lower():
-            calls += git_calls(word, directory, text_context, quoted_only=False)
+            calls += _nested_git_calls(word, directory, text_context)
     return calls
 
 
-def _ast_git_calls(command, directory, context, quoted_only=False):
-    """Extract git calls via `bash_ast` (tree-sitter-bash)."""
-    placed = bash_ast.ast_placed_commands(command, directory)
-    if placed is None:
-        return []
+def _ast_git_calls(parsed, directory, context, quoted_only=False):
+    """Extract git calls via `bash_ast` (tree-sitter-bash) and `launched_command.placed_statements`."""
     calls = []
-    for item in placed:
-        words = list(item.words)
-        raw_words = list(item.raw_words)
+    for placed in launched_command.placed_statements(parsed, directory, peel_containers=False):
+        statement = placed.statement
+        words = list(statement.words)
+        raw_words = list(statement.raw_words)
         if not words:
             continue
-        runner_calls = _runner_git_calls(words, item.directory, context)
+        call_dir = placed.directory if placed.directory is not None else directory
+        call_ctx = context if placed.directory is not None else context._replace(unfollowed_move=True)
+        runner_calls = _runner_git_calls(placed.words, call_dir, call_ctx)
         if runner_calls:
             calls += runner_calls
             continue
         if quoted_only:
             continue
-        call = git_call(raw_words, item.directory, context, resolved_words=words)
+        call = git_call(raw_words, call_dir, call_ctx, resolved_words=words)
         if call:
             calls.append(call)
     return calls
@@ -500,9 +488,10 @@ def git_calls(command, directory=".", context=NO_CONTEXT, quoted_only=False):
     """Every GitCall the command makes in command position, those inside `$(...)`, backticks, and code runners
     included. A call runs in the directory an earlier `cd` of the command moved to, else in `directory`. With
     `quoted_only`, only calls inside code-runner or launcher arguments are returned, not top-level git calls.
-    `context` holds what the code around the command already does; the command's own text adds to it."""
-    code = shell_statements.shell_code(command)
-    # A `cd` after a `(` may run in a subshell, whose directory does not carry on, so none is followed.
-    follows_cds = SUBSHELL_CD.search(code) is None
-    context = command_context(code, follows_cds, context)
-    return _ast_git_calls(command, directory, context, quoted_only=quoted_only)
+    `context` holds what the code around the command already does; the command's own text adds to it. Unreadable
+    text returns `[]`."""
+    parsed = bash_ast.read_command(command)
+    if not parsed.readable:
+        return bash_ast.UNREADABLE
+    context = command_context(parsed, context)
+    return _ast_git_calls(parsed, directory, context, quoted_only=quoted_only)

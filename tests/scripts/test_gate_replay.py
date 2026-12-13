@@ -160,6 +160,15 @@ class GateReplayTest(unittest.TestCase):
         self.assertNotIn("-", head_cells)
         self.assertIn("HEAD: 0 calls against their labels", finished.stdout)
 
+    def test_ref_prints_one_line_for_a_call_the_two_sides_decide_differently(self):
+        claude_copy = self.copy_toolkit_scripts()
+        (claude_copy / "scripts" / "gates" / "git_discipline_gate.py").write_text("")
+
+        finished = self.run_replay([corpus_call("stash", "git stash", "deny")], ["--ref", "HEAD"],
+                                   extra_environment={"TOOLKIT_CLAUDE_DIR": str(claude_copy)})
+
+        self.assertIn("git-discipline-gate stash: HEAD deny -> working tree allow", finished.stdout)
+
     def test_ref_without_a_gate_file_fails_instead_of_skipping_it(self):
         adding_commit = subprocess.run(
             ["git", "-C", str(TREE_ROOT), "log", "--diff-filter=A", "--format=%H", "--",

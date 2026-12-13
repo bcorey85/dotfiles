@@ -4,7 +4,7 @@ once, and the rows the harness writes on its own; and the first call that names 
 transcript is streamed line by line; a result's text is kept as a hash and a length. Row numbers and times are the
 ones the pages print (`transcript_pages`). Needs
 `bash_opened_paths`, `code_context`, `hook_input`, `loop_transcript`, `reader_compaction`, `run_transcripts`,
-`script_utils`, `shell_command_words`, `stored_result`, `transcript_lines` and `transcript_pages`."""
+`script_utils`, `launched_command`, `stored_result`, `transcript_lines` and `transcript_pages`."""
 import collections
 import dataclasses
 import itertools
@@ -14,11 +14,11 @@ import agy_transcripts
 import bash_opened_paths
 import code_context
 import hook_input
+import launched_command
 import loop_transcript
 import reader_compaction
 import run_transcripts
 import script_utils
-import shell_command_words
 import stored_result
 import transcript_lines
 import transcript_pages
@@ -426,7 +426,7 @@ class _Reader:
             is_write = name in loop_transcript.WRITE_TOOL_NAMES
             has_sleep = False
             if isinstance(command, str):
-                sleep_calls = shell_command_words.command_call_arguments(command, "sleep")
+                sleep_calls = launched_command.command_call_arguments(command, "sleep")
                 has_sleep = bool(sleep_calls)
             input_chars = len(script_utils.canonical_json(tool_input))
             call = _Call(len(self.calls), name, call_key(name, tool_input), call_target(tool_input), is_write,

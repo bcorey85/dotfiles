@@ -7,6 +7,7 @@ generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-12T21:26:55-06:0
 seq: 57
 kind: "fix"
 components: ["script/fork-close-pass", "script/coder-gate"]
+asked: "2026-12-12: the user approved this lane's bug and stale-text fixes in its held components"
 evidence: ["reproduction"]
 watches: []
 test: "tests/scripts/test_fork_close_pass.py::ForkClosePassTests.test_a_close_pass_the_fork_ticked_itself_with_no_close_branch_call_is_sent_back"

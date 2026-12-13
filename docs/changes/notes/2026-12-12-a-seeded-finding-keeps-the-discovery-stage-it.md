@@ -7,6 +7,7 @@ generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-12T21:26:54-06:0
 seq: 56
 kind: "fix"
 components: ["script/fix-loop-end", "script/log-escape", "skill/escape", "skill/review"]
+asked: "2026-12-12: the user approved this lane's bug and stale-text fixes in its held components"
 evidence: ["reproduction"]
 watches: []
 test: "tests/scripts/test_fix_loop_end.py::SeedAndEscapeTest.test_seed_keeps_the_stage_a_finding_names_and_stamps_cc_only_when_it_names_none"

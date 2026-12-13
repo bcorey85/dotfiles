@@ -7,6 +7,7 @@ generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-12T21:26:58-06:0
 seq: 60
 kind: "fix"
 components: ["agent/test-intent-reviewer", "agent/code-reviewer", "agent/spec-criteria", "agent/spec-leak-check", "agent/spec-research", "agent/spec-questions", "shared/plan-format", "shared/review-loop", "skill/code", "skill/eng-spec", "skill/audit", "skill/escape"]
+asked: "2026-12-12: the user approved this lane's bug and stale-text fixes in its held components"
 evidence: ["census"]
 watches: []
 test: ""

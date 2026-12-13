@@ -7,6 +7,7 @@ generated: {"by": "claude-code/claude-opus-5-5", "at": "2026-12-12T21:26:57-06:0
 seq: 59
 kind: "fix"
 components: ["script/agent-model-guard", "script/quality-check-cap", "script/coder-gate", "script/round-cap-coverage", "script/push-branch", "script/git-discipline-gate", "script/review-credit", "script/deferred-push-check"]
+asked: "2026-12-12: the user approved this lane's bug and stale-text fixes in its held components"
 evidence: ["census"]
 watches: []
 test: ""

@@ -46,6 +46,11 @@ class GateRepoCase(unittest.TestCase):
             (repo / file_name).write_text("y\n")
         return repo
 
+    def write_jsonl(self, name, entries):
+        transcript = self.tmp / name
+        transcript.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
+        return transcript
+
     def run_gate_process(self, message, cwd=None, event="Stop", stop_hook_active=False, transcript_path=None,
                          home=None):
         payload = {"hook_event_name": event, "cwd": str(cwd or self.repo), "last_assistant_message": message,
@@ -144,11 +149,15 @@ class StagedClaimGateTest(GateRepoCase):
         self.assert_passes("`git -C $WT diff --cached` shows a.txt is staged.", transcript_path=transcript)
 
     def write_transcript(self, *commands, name="transcript.jsonl"):
-        transcript = self.tmp / name
         entries = [{"type": "assistant", "message": {"role": "assistant", "content": [
             {"type": "tool_use", "name": "Bash", "input": {"command": command}}]}} for command in commands]
-        transcript.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
-        return transcript
+        return self.write_jsonl(name, entries)
+
+    def write_sub_file(self):
+        sub_file = self.repo / "sub" / "c.txt"
+        sub_file.parent.mkdir()
+        sub_file.write_text("x\n")
+        return sub_file
 
     def stage_in_linked_tree(self, file_name):
         linked = self.tmp / "linked"
@@ -212,15 +221,13 @@ class StagedClaimGateTest(GateRepoCase):
 
     def test_a_file_named_relative_to_a_subdirectory_cwd_is_vouched_for_by_the_linked_tree(self):
         linked = self.stage_in_linked_tree("sub/c.txt")
-        (self.repo / "sub").mkdir()
-        (self.repo / "sub" / "c.txt").write_text("x\n")
+        self.write_sub_file()
         transcript = self.write_transcript(f"git -C {linked} add sub/c.txt")
         self.assert_passes("c.txt is staged.", cwd=self.repo / "sub", transcript_path=transcript)
 
     def test_a_file_staged_outside_the_subdirectory_cwd_is_not_vouched_for_by_the_linked_tree(self):
         linked = self.stage_in_linked_tree("c.txt")
-        (self.repo / "sub").mkdir()
-        (self.repo / "sub" / "c.txt").write_text("x\n")
+        self.write_sub_file()
         transcript = self.write_transcript(f"git -C {linked} add c.txt")
         self.assert_blocked("c.txt is staged.", cwd=self.repo / "sub", transcript_path=transcript)
 
@@ -425,9 +432,7 @@ class StagedClaimGateTest(GateRepoCase):
                 self.assert_blocked(message)
 
     def test_a_file_named_relative_to_a_subdirectory_cwd_is_checked_in_the_index(self):
-        sub = self.repo / "sub"
-        sub.mkdir()
-        (sub / "c.txt").write_text("x\n")
+        sub = self.write_sub_file().parent
         git(self.repo, "add", "sub/c.txt")
         self.assert_passes("c.txt is staged.", cwd=sub)
 
@@ -439,10 +444,8 @@ class StagedClaimGateTest(GateRepoCase):
 
     def test_a_crash_in_one_check_keeps_the_staged_claim_reason(self):
         gate = self.load_gate()
-        hook = {"hook_event_name": "Stop", "cwd": str(self.repo), "transcript_path": "",
-                "last_assistant_message": "The files are staged. Next I'll look at the nits."}
         with mock.patch.object(gate.announced_step, "announced_step", side_effect=RuntimeError("boom")):
-            decision, errors = self.run_main(gate, hook)
+            decision, errors = self.run_main(gate, "The files are staged. Next I'll look at the nits.")
 
         self.assertEqual(decision["decision"], "block")
         self.assertIn("git diff --cached --name-only", decision["reason"])
@@ -450,10 +453,8 @@ class StagedClaimGateTest(GateRepoCase):
 
     def test_a_crash_in_the_staged_claim_check_keeps_the_announced_reason(self):
         gate = self.load_gate()
-        hook = {"hook_event_name": "Stop", "cwd": str(self.repo), "transcript_path": "",
-                "last_assistant_message": "Next I'll look at the nits."}
         with mock.patch.object(gate, "staged_claim_reason", side_effect=RuntimeError("boom")):
-            decision, errors = self.run_main(gate, hook)
+            decision, errors = self.run_main(gate, "Next I'll look at the nits.")
 
         self.assertEqual(decision["decision"], "block")
         self.assertIn(gate.announced_step.REASON, decision["reason"])
@@ -462,20 +463,16 @@ class StagedClaimGateTest(GateRepoCase):
 
     def test_a_crash_in_the_permission_check_keeps_the_staged_claim_reason(self):
         gate = self.load_gate()
-        hook = {"hook_event_name": "Stop", "cwd": str(self.repo), "transcript_path": "",
-                "last_assistant_message": "The files are staged."}
         with mock.patch.object(gate, "permission_question_reason", side_effect=RuntimeError("boom")):
-            decision, errors = self.run_main(gate, hook)
+            decision, errors = self.run_main(gate, "The files are staged.")
 
         self.assertIn("git diff --cached --name-only", decision["reason"])
         self.assertIn("turn-end-gate: permission_question skipped: RuntimeError: boom", errors)
 
     def test_a_crash_in_the_fork_review_check_keeps_the_staged_claim_reason(self):
         gate = self.load_gate()
-        hook = {"hook_event_name": "SubagentStop", "cwd": str(self.repo), "transcript_path": "",
-                "last_assistant_message": "The files are staged."}
         with mock.patch.object(gate.fork_review, "missing_review_reason", side_effect=RuntimeError("boom")):
-            decision, errors = self.run_main(gate, hook)
+            decision, errors = self.run_main(gate, "The files are staged.", event="SubagentStop")
 
         self.assertEqual(decision["decision"], "block")
         self.assertIn("git diff --cached --name-only", decision["reason"])
@@ -494,7 +491,9 @@ class StagedClaimGateTest(GateRepoCase):
         spec.loader.exec_module(gate)
         return gate
 
-    def run_main(self, gate, hook):
+    def run_main(self, gate, message, event="Stop"):
+        hook = {"hook_event_name": event, "cwd": str(self.repo), "transcript_path": "",
+                "last_assistant_message": message}
         output, errors = io.StringIO(), io.StringIO()
         with (mock.patch.object(sys, "stdin", io.StringIO(json.dumps(hook))),
               contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors)):
@@ -517,10 +516,8 @@ class PermissionQuestionTest(GateRepoCase):
         return decision["reason"]
 
     def write_prompts(self, *prompts):
-        transcript = self.tmp / "prompts.jsonl"
         entries = [{"type": "user", "message": {"role": "user", "content": prompt}} for prompt in prompts]
-        transcript.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
-        return transcript
+        return self.write_jsonl("prompts.jsonl", entries)
 
     def test_the_reason_says_to_drop_the_question_not_to_start_the_step(self):
         reason = self.assert_sent_back("Fixed the invoice total. The report has the same bug. Want me to fix it too?")

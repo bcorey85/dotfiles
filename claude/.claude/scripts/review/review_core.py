@@ -75,6 +75,7 @@ SAME_CLAIM_RATIO = 0.6
 # The statuses of an earlier round's finding that a repeat of each status merges into: an advisory already shown, an
 # ask still open or already ruled out. A fixed finding is never one: its repeat says the fix did not hold.
 CARRIED_STATUSES = {ADVISORY: (ADVISORY,), ASK: (ASK, REJECTED)}
+REQUIRED_FINDING_KEYS = ("file", "line", "severity", "title", "detail", "level", "rule_id", "class")
 
 FINDINGS_SCHEMA = {
     "type": "object",
@@ -85,7 +86,7 @@ FINDINGS_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object",
-                "required": ["file", "line", "severity", "title", "detail", "level", "rule_id", "class"],
+                "required": list(REQUIRED_FINDING_KEYS),
                 "additionalProperties": False,
                 "properties": {
                     "file": {"type": "string", "minLength": 1},
@@ -363,7 +364,7 @@ def command_start(args):
 def validate_one_finding(idx, raw):
     if not isinstance(raw, dict):
         raise ValueError(f"findings[{idx}] is not an object")
-    for key in ("file", "line", "severity", "title", "detail", "level", "rule_id", "class"):
+    for key in REQUIRED_FINDING_KEYS:
         if key not in raw:
             raise ValueError(f"findings[{idx}] missing required key {key!r}")
     if not isinstance(raw["file"], str) or not raw["file"].strip():

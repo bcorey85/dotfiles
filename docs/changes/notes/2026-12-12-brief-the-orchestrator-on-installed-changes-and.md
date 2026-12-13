@@ -1,8 +1,8 @@
 ---
 type: "Change"
 change_type: "added"
-title: "Brief the orchestrator on installed changes and combine helper trial reports"
-description: "Code and review orchestrators see selected changes and active trials from the installed toolkit, then report distinct helper observations together."
+title: "Brief the orchestrating session on installed changes and combine helper trial reports"
+description: "Orchestrating sessions see selected changes and active trials from the installed toolkit, then report distinct helper observations together."
 generated: {"by": "pi/gpt-6.3-astra", "at": "2026-12-12T20:39:20-06:00"}
 seq: 52
 kind: "procedure-rule"
@@ -16,7 +16,7 @@ queue: "518"
 
 ## Change
 
-`claude/.claude/scripts/tools/toolkit_brief.py` reads the selected change notes in `docs/changes/weekly.json` at the installed commit. `claude/.claude/scripts/telemetry/append-jsonl-row --toolkit-version` returns the same provenance as review runs without writing a row. `claude/.claude/scripts/tools/merge_gate.py` and the reader share the unchanged note parser in `claude/.claude/scripts/lib/change_note.py`.
+`claude/.claude/scripts/tools/toolkit_brief.py` reads the selected change notes in `docs/changes/weekly.json` at the installed commit. `claude/.claude/scripts/telemetry/append-jsonl-row --toolkit-version` returns the same provenance as review runs without writing a row. The flag must stand alone. `claude/.claude/scripts/tools/merge_gate.py` and the reader share the unchanged note parser in `claude/.claude/scripts/lib/change_note.py`.
 
 `claude/.claude/skills/code/SKILL.md`, `claude/.claude/skills/close-branch/SKILL.md`, `claude/.claude/skills/refactor/SKILL.md` and `claude/.claude/skills/_shared/review-loop.md` call it at the first relevant step, once per task. No new hook, always-loaded rule, reviewer, or dispatch prompt. Skip blinded work. The existing helper lookup gives the observation request to the assigned role, not every agent.
 
@@ -28,7 +28,7 @@ The helper trial already collected feedback after independent search. Forwarding
 
 ## Result
 
-The example installed brief used 95 words (638 bytes) for a descendant. The seven triggered skill bodies grew by 242 words total, not loaded together; descriptions and session startup are unchanged. Median over seven local runs was 60.9 ms with output, 47.7 ms suppressed, 7.5 ms for bare Python. Moving the parser out of the landing CLI preserved field and section results for 1,822 of 1,822 notes. Full lint and 328 focused tests passed. The reader also matched the writer on a tagged install and its descendant and withheld context on a dirty installation. These are procedure controls, not a measured improvement in reuse or review.
+The example installed brief used 96 words (647 bytes) for a descendant. The seven triggered skill bodies grew by 243 words total, not loaded together; descriptions and session startup are unchanged. Median over seven local runs was 60.9 ms with output, 47.7 ms suppressed, 7.5 ms for bare Python. Moving the parser out of the landing CLI preserved field and section results for 1,822 of 1,822 notes. Full lint and 328 focused tests passed. The reader also matched the writer on a tagged install and its descendant and withheld context on a dirty installation. These are procedure controls, not a measured improvement in reuse or review.
 
 ## Watch
 

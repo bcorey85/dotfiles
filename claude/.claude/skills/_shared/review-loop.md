@@ -48,7 +48,7 @@ phase notes from disk before dispatch. Include each nonempty block once, with or
 ## Step 1: the diff of this round
 
 With the first diff, run `python3 ~/.claude/scripts/tools/toolkit_brief.py '<repo>'` once per task. Skip if already read or
-blinded. Weekly notes are for the orchestrator alone, never `<notes>` or agent prompts. Continue on empty output or error.
+blinded. Weekly notes are for the orchestrating session alone, never `<notes>` or agent prompts. Continue on empty output or error.
 
 Run `git -C <repo> diff --stat <base>`, `git -C <repo> diff --numstat <base>` and `git -C <repo> status --short -uall`.
 The round's files are every changed tracked file plus every untracked file. Added lines are the sum of the numstat

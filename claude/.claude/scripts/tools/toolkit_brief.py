@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the installed toolkit's weekly highlights and unexpired trials for an orchestrator.
+"""Print the installed toolkit's weekly highlights and unexpired trials for an orchestrating session.
 
     toolkit_brief.py [repo]     # advisory, no state or network; empty for benches or no applicable notes
     toolkit_brief.py --check    # validate docs/changes/weekly.json and its references before committing
@@ -114,7 +114,7 @@ def main():
             version, label = installed()
         lines = brief(version, datetime.datetime.now(UTC).date())
         if lines:
-            print(f"Toolkit {label} (orchestrator only)", *lines, sep="\n")
+            print(f"Toolkit {label} (orchestrating session only)", *lines, sep="\n")
     except (OSError, KeyError, TypeError, ValueError) as error:
         print(f"toolkit_brief: {WEEKLY}: {error}", file=sys.stderr)
         return 1 if args.check else 0  # Optional context must not stop a dispatch.

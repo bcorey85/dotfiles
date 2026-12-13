@@ -41,7 +41,15 @@ class LaneInspection(NamedTuple):
 
 
 def _toolkit_lib_dir():
-    return pathlib.Path(__file__).resolve().parents[3] / "claude" / ".claude" / "scripts" / "lib"
+    repo_root = pathlib.Path(__file__).resolve().parents[3]
+    for candidate in (
+        repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib",
+        repo_root / "claude" / ".claude" / "scripts" / "lib",
+        pathlib.Path.home() / ".claude" / "scripts" / "lib",
+    ):
+        if candidate.is_dir():
+            return candidate
+    return repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib"
 
 
 def load_lane_entries():

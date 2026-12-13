@@ -1,5 +1,0 @@
-# Plan
-
-## Plan Deviations
-
-- none

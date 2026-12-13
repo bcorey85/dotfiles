@@ -1,4 +1,5 @@
 """Checks for command_words.py: option shapes, cd targets and path words, pipefail settings and shell quoting."""
+
 import os
 import sys
 import unittest
@@ -42,8 +43,11 @@ class CommandOptionsTest(unittest.TestCase):
     def test_value_options_in_both_forms_and_a_quoted_value_are_read_and_the_program_follows(self):
         words = ["systemd-run", "--user", "--slice", "x", "--slice=y", "-p", "X=$(cmd)", "python3", "-m", "unittest"]
         options, index = command_options(words, self.VALUE_OPTIONS)
-        self.assertEqual(options, [("--user", None), ("--slice", "x"), ("--slice=y", None), ("-p", "X=$(cmd)")],
-                         "each option pairs with its value; --slice=y keeps its value inside the word")
+        self.assertEqual(
+            options,
+            [("--user", None), ("--slice", "x"), ("--slice=y", None), ("-p", "X=$(cmd)")],
+            "each option pairs with its value; --slice=y keeps its value inside the word",
+        )
         self.assertEqual(words[index:], ["python3", "-m", "unittest"], "the program starts after the options")
         self.assertEqual(list(option_values(options, "--slice")), ["x", "y"])
 
@@ -88,8 +92,13 @@ class OptionShapeTest(unittest.TestCase):
 class ContainsWordRunTest(unittest.TestCase):
     def test_the_run_must_stand_next_to_each_other_in_order(self):
         words = ["python3", "-m", "unittest", "tests.test_a"]
-        cases = [(["-m", "unittest"], True), (["python3", "-m"], True), (["unittest", "-m"], False),
-                 (["-m", "tests.test_a"], False), (["tests.test_a", "x"], False)]
+        cases = [
+            (["-m", "unittest"], True),
+            (["python3", "-m"], True),
+            (["unittest", "-m"], False),
+            (["-m", "tests.test_a"], False),
+            (["tests.test_a", "x"], False),
+        ]
         for run, expected in cases:
             with self.subTest(run=run):
                 self.assertEqual(expected, contains_word_run(words, run))
@@ -131,14 +140,30 @@ class RedirectionWritesFileTest(unittest.TestCase):
 
 class CdFolderTest(unittest.TestCase):
     def test_a_literal_folder_is_returned_and_a_bare_cd_goes_home(self):
-        for words, folder in ((["cd", "sub"], "sub"), (["cd", "-P", "--", "sub"], "sub"), (["pushd", "sub"], "sub"),
-                              (["cd"], "~"), (["cd", "~/sub"], "~/sub")):
+        for words, folder in (
+            (["cd", "sub"], "sub"),
+            (["cd", "-P", "--", "sub"], "sub"),
+            (["pushd", "sub"], "sub"),
+            (["cd"], "~"),
+            (["cd", "~/sub"], "~/sub"),
+        ):
             with self.subTest(words):
                 self.assertEqual(folder, cd_folder(words))
 
     def test_a_folder_the_shell_resolves_gives_none(self):
-        for words in (["popd"], ["pushd"], ["cd", "-"], ["cd", "a", "b"], ["cd", "$D"], ["cd", "sub*"],
-                      ["cd", "~someone"], ["pushd", "+1"], ["pushd", "-1"], ["cd", "-1"], ["cd", "+2"]):
+        for words in (
+            ["popd"],
+            ["pushd"],
+            ["cd", "-"],
+            ["cd", "a", "b"],
+            ["cd", "$D"],
+            ["cd", "sub*"],
+            ["cd", "~someone"],
+            ["pushd", "+1"],
+            ["pushd", "-1"],
+            ["cd", "-1"],
+            ["cd", "+2"],
+        ):
             with self.subTest(words):
                 self.assertIsNone(cd_folder(words))
 
@@ -152,19 +177,35 @@ class PathWordTest(unittest.TestCase):
 
 class PipefailValueTest(unittest.TestCase):
     def test_a_name_reads_in_lower_case_without_underscores(self):
-        for word, expected in (("pipefail", True), ("PIPE_FAIL", True), ("pipe_fail", True),
-                               ("nopipefail", False), ("NO_PIPE_FAIL", False), ("errexit", None), ("", None)):
+        for word, expected in (
+            ("pipefail", True),
+            ("PIPE_FAIL", True),
+            ("pipe_fail", True),
+            ("nopipefail", False),
+            ("NO_PIPE_FAIL", False),
+            ("errexit", None),
+            ("", None),
+        ):
             with self.subTest(word=word):
                 self.assertEqual(pipefail_value(word), expected)
 
 
 class PipefailOptionTest(unittest.TestCase):
     def test_each_spelling_of_an_option_flag(self):
-        for words, expected in ((["-o", "pipefail"], True), (["-eo", "pipefail"], True), (["-euo", "pipefail"], True),
-                                (["-e", "-o", "pipefail"], True), (["-o", "errexit", "-o", "pipefail"], True),
-                                (["+o", "pipefail"], False), (["-o", "nopipefail"], False),
-                                (["+o", "NO_PIPE_FAIL"], True), (["-o", "errexit"], None), (["pipefail"], None),
-                                (["-o"], None), ([], None)):
+        for words, expected in (
+            (["-o", "pipefail"], True),
+            (["-eo", "pipefail"], True),
+            (["-euo", "pipefail"], True),
+            (["-e", "-o", "pipefail"], True),
+            (["-o", "errexit", "-o", "pipefail"], True),
+            (["+o", "pipefail"], False),
+            (["-o", "nopipefail"], False),
+            (["+o", "NO_PIPE_FAIL"], True),
+            (["-o", "errexit"], None),
+            (["pipefail"], None),
+            (["-o"], None),
+            ([], None),
+        ):
             with self.subTest(words=words):
                 self.assertEqual(pipefail_option(words), expected)
 
@@ -176,16 +217,25 @@ class PipefailOptionTest(unittest.TestCase):
 class PipefailSettingTest(unittest.TestCase):
     def test_the_state_each_simple_command_sets(self):
         cases = (
-            (["set", "-o", "pipefail"], True), (["set", "+o", "pipefail"], False), (["set", "-eu"], None),
+            (["set", "-o", "pipefail"], True),
+            (["set", "+o", "pipefail"], False),
+            (["set", "-eu"], None),
             (["emulate", "-R", "zsh", "-o", "pipefail"], True),
-            (["setopt", "pipefail"], True), (["setopt", "NO_PIPE_FAIL"], False), (["setopt", "errexit"], None),
+            (["setopt", "pipefail"], True),
+            (["setopt", "NO_PIPE_FAIL"], False),
+            (["setopt", "errexit"], None),
             (["setopt", "pipefail", "nopipefail"], False),
-            (["unsetopt", "pipefail"], False), (["unsetopt", "NO_PIPE_FAIL"], True),
-            (["shopt", "-so", "pipefail"], True), (["shopt", "-uo", "pipefail"], False),
-            (["shopt", "-os", "pipefail"], True), (["shopt", "-s", "-o", "pipefail"], True),
+            (["unsetopt", "pipefail"], False),
+            (["unsetopt", "NO_PIPE_FAIL"], True),
+            (["shopt", "-so", "pipefail"], True),
+            (["shopt", "-uo", "pipefail"], False),
+            (["shopt", "-os", "pipefail"], True),
+            (["shopt", "-s", "-o", "pipefail"], True),
             (["shopt", "-o", "-s", "pipefail"], True),
-            (["shopt", "-s", "pipefail"], None), (["shopt", "-o", "pipefail"], None),
-            (["echo", "pipefail"], None), ([], None),
+            (["shopt", "-s", "pipefail"], None),
+            (["shopt", "-o", "pipefail"], None),
+            (["echo", "pipefail"], None),
+            ([], None),
         )
         for words, expected in cases:
             with self.subTest(words=words):
@@ -244,23 +294,50 @@ class HasSubstitutionOrTildeTest(WordNodeTestCase):
 
 class ExpandingWordTest(WordNodeTestCase):
     def test_a_glob_or_a_brace_list_expands_only_outside_quotes(self):
-        cases = {"/tmp/*.log": True, "/tmp/{a,b}": True, "/tmp/f?": True, "/tmp/f[12]": True,
-                 "'/tmp/*'": False, '"/tmp/{a,b}"': False, "${A}": False, "/tmp/${A}/x": False,
-                 "$(ls)": False, "<(cat)": False, "a\\*": False,
-                 "log-$(ls *.txt | head -1)": False, "${arr[1]}": False, "${f%.*}.out": False,
-                 "{a,$(echo b)}": True}
+        cases = {
+            "/tmp/*.log": True,
+            "/tmp/{a,b}": True,
+            "/tmp/f?": True,
+            "/tmp/f[12]": True,
+            "'/tmp/*'": False,
+            '"/tmp/{a,b}"': False,
+            "${A}": False,
+            "/tmp/${A}/x": False,
+            "$(ls)": False,
+            "<(cat)": False,
+            "a\\*": False,
+            "log-$(ls *.txt | head -1)": False,
+            "${arr[1]}": False,
+            "${f%.*}.out": False,
+            "{a,$(echo b)}": True,
+        }
         for word, expected in cases.items():
             self.assertEqual(unquoted_expanding_word(self.word_node(word)), expected, word)
 
     def test_a_leading_equals_before_a_name_expands_unless_quoted_mid_word_or_beside_a_variable(self):
-        cases = {"=python3": True, "=x": True, "a=b": False, "'=x'": False, '"=x"': False, "\\=x": False,
-                 "=": False, "=ls$S": False}
+        cases = {
+            "=python3": True,
+            "=x": True,
+            "a=b": False,
+            "'=x'": False,
+            '"=x"': False,
+            "\\=x": False,
+            "=": False,
+            "=ls$S": False,
+        }
         for word, expected in cases.items():
             self.assertEqual(unquoted_expanding_word(self.word_node(word)), expected, word)
 
     def test_a_brace_pair_with_no_comma_or_sequence_is_a_literal_name(self):
-        cases = {"/tmp/{x}": False, "/tmp/a{}": False, "{a,b": False, "/tmp/{x}/{a,b}": True, "/tmp/{1..3}": True,
-                 "/tmp/{a..c}": True, "/tmp/{a,b}{x}": True}
+        cases = {
+            "/tmp/{x}": False,
+            "/tmp/a{}": False,
+            "{a,b": False,
+            "/tmp/{x}/{a,b}": True,
+            "/tmp/{1..3}": True,
+            "/tmp/{a..c}": True,
+            "/tmp/{a,b}{x}": True,
+        }
         for word, expected in cases.items():
             self.assertEqual(unquoted_expanding_word(self.word_node(word)), expected, word)
 
@@ -323,7 +400,7 @@ class ShellWordTest(unittest.TestCase):
 class WithoutQuoteCharactersTest(unittest.TestCase):
     def test_quotes_and_backslashes_are_dropped_and_other_text_stays(self):
         cases = {
-            "t\"\"ee": "tee",
+            't""ee': "tee",
             "t\\ee": "tee",
             "git 'commit' -m \"a b\"": "git commit -m a b",
             "plain text": "plain text",

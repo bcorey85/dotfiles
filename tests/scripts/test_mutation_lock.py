@@ -1,5 +1,6 @@
 """Checks for mutation_lock.py at its public boundary: argv in, output and exit code out, with a temp HOME, state
 folder and git repo."""
+
 import contextlib
 import hashlib
 import importlib.util
@@ -77,21 +78,44 @@ class MutationLockTest(unittest.TestCase):
         return finished.stdout
 
     def run_script(self, *args, script=SCRIPT):
-        return subprocess.run([sys.executable, str(script), *map(str, args)], capture_output=True, text=True,
-                              env=self.env, cwd=str(self.root), check=False)
+        return subprocess.run(
+            [sys.executable, str(script), *map(str, args)],
+            capture_output=True,
+            text=True,
+            env=self.env,
+            cwd=str(self.root),
+            check=False,
+        )
 
     def lock_args(self, target=None, pid=None):
-        return ["lock", target or self.target, "--class", "off-by-one", "--line", "2",
-                "--owner-pid", pid or os.getpid()]
+        return [
+            "lock",
+            target or self.target,
+            "--class",
+            "off-by-one",
+            "--line",
+            "2",
+            "--owner-pid",
+            pid or os.getpid(),
+        ]
 
     def restore_args(self):
         return ["restore", "--owner-pid", os.getpid(), "--run-id", self.run_id]
 
     def make_lock(self, **overrides):
-        fields = {"ts": now_stamp(), "kind": "mutation-test", "writer": "mutation-tester", "file": "src/a.py",
-                  "backup_path": str(self.backup_file), "pre_hash": sha16(self.original),
-                  "class": "mutant: x", "line": "1", "worktree": str(self.repo), "owner_pid": os.getpid(),
-                  "run_id": self.run_id}
+        fields = {
+            "ts": now_stamp(),
+            "kind": "mutation-test",
+            "writer": "mutation-tester",
+            "file": "src/a.py",
+            "backup_path": str(self.backup_file),
+            "pre_hash": sha16(self.original),
+            "class": "mutant: x",
+            "line": "1",
+            "worktree": str(self.repo),
+            "owner_pid": os.getpid(),
+            "run_id": self.run_id,
+        }
         fields.update(overrides)
         self.state.mkdir(parents=True, exist_ok=True)
         self.lock_file.write_text(json.dumps(fields, indent=2) + "\n")
@@ -188,8 +212,22 @@ class MutationLockTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         self.assert_ends_with(finished, "NEXT:")
         fields = json.loads(self.lock_file.read_text())
-        self.assertEqual(set(fields), {"ts", "kind", "writer", "file", "backup_path", "pre_hash", "class", "line",
-                                       "worktree", "owner_pid", "run_id"})
+        self.assertEqual(
+            set(fields),
+            {
+                "ts",
+                "kind",
+                "writer",
+                "file",
+                "backup_path",
+                "pre_hash",
+                "class",
+                "line",
+                "worktree",
+                "owner_pid",
+                "run_id",
+            },
+        )
         self.assertRegex(fields["ts"], STAMP_FORM)
         self.assertEqual(fields["kind"], "mutation-test")
         self.assertEqual(fields["writer"], "mutation-tester")
@@ -285,9 +323,11 @@ class MutationLockTest(unittest.TestCase):
         lock_before = self.lock_file.read_bytes()
         output = io.StringIO()
 
-        with mock.patch.dict(os.environ, self.env), \
-                mock.patch.object(mutation_lock.file_backup, "restore_changed", return_value=[]), \
-                contextlib.redirect_stdout(output):
+        with (
+            mock.patch.dict(os.environ, self.env),
+            mock.patch.object(mutation_lock.file_backup, "restore_changed", return_value=[]),
+            contextlib.redirect_stdout(output),
+        ):
             argv = ["mutation_lock.py", *map(str, self.restore_args())]
             code = mutation_lock.main(argv)
 
@@ -337,10 +377,12 @@ class MutationLockTest(unittest.TestCase):
         self.assertIn(f"""cp {word(self.backup_file)} '{self.repo}/it'"'"'s $x.py'""", finished.stdout)
 
     def test_restore_refuses_a_stale_lock_of_another_run_and_prints_the_recovery_line(self):
-        cases = {"another owner": {"owner_pid": DEAD_PID}, "another writer": {"writer": "calibrate",
-                                                                                "owner_pid": DEAD_PID},
-                 "another run of the same dead owner": {"run_id": "fedcba9876543210", "owner_pid": DEAD_PID},
-                 "another run, old stamp": {"run_id": "fedcba9876543210", "ts": "2020-01-01T00:00:00Z"}}
+        cases = {
+            "another owner": {"owner_pid": DEAD_PID},
+            "another writer": {"writer": "calibrate", "owner_pid": DEAD_PID},
+            "another run of the same dead owner": {"run_id": "fedcba9876543210", "owner_pid": DEAD_PID},
+            "another run, old stamp": {"run_id": "fedcba9876543210", "ts": "2020-01-01T00:00:00Z"},
+        }
         for name, overrides in cases.items():
             with self.subTest(name):
                 self.make_lock(**overrides)
@@ -356,9 +398,11 @@ class MutationLockTest(unittest.TestCase):
                 self.assertEqual(self.lock_file.read_bytes(), before)
 
     def test_restore_refuses_a_live_lock_of_another_run_and_prints_no_recovery_line(self):
-        cases = {"another owner, alive": {"owner_pid": os.getppid()},
-                 "another writer, alive": {"writer": "calibrate"},
-                 "another run of the same live owner": {"run_id": "fedcba9876543210"}}
+        cases = {
+            "another owner, alive": {"owner_pid": os.getppid()},
+            "another writer, alive": {"writer": "calibrate"},
+            "another run of the same live owner": {"run_id": "fedcba9876543210"},
+        }
         for name, overrides in cases.items():
             with self.subTest(name):
                 self.make_lock(**overrides)
@@ -448,8 +492,13 @@ class MutationLockTest(unittest.TestCase):
         finished = self.run_script("--help")
 
         self.assertEqual(finished.returncode, 0)
-        plan_order = ("regular file", "git work tree", "not under .git", "no calibration or mutation lock",
-                      "backups folder can be written")
+        plan_order = (
+            "regular file",
+            "git work tree",
+            "not under .git",
+            "no calibration or mutation lock",
+            "backups folder can be written",
+        )
         self.assertEqual(len(mutation_lock.PRECONDITIONS), len(plan_order))
         positions = []
         for entry, words in zip(mutation_lock.PRECONDITIONS, plan_order, strict=True):
@@ -510,8 +559,10 @@ class MutationLockTest(unittest.TestCase):
     def test_a_pid_that_is_not_positive_is_a_usage_error_and_writes_no_lock(self):
         lock_call = self.lock_args()
         lock_call[lock_call.index("--owner-pid") + 1] = "0"
-        for name, argv in {"lock pid 0": lock_call,
-                           "restore pid abc": ["restore", "--owner-pid", "abc", "--run-id", self.run_id]}.items():
+        for name, argv in {
+            "lock pid 0": lock_call,
+            "restore pid abc": ["restore", "--owner-pid", "abc", "--run-id", self.run_id],
+        }.items():
             with self.subTest(name):
                 finished = self.run_script(*argv)
 
@@ -654,9 +705,11 @@ class MutationLockTest(unittest.TestCase):
                 yield
 
         output = io.StringIO()
-        with mock.patch.dict(os.environ, self.env), \
-                mock.patch.object(mutation_lock.file_lock, "hold_exclusive", hold_then_plant_lock), \
-                contextlib.redirect_stdout(output):
+        with (
+            mock.patch.dict(os.environ, self.env),
+            mock.patch.object(mutation_lock.file_lock, "hold_exclusive", hold_then_plant_lock),
+            contextlib.redirect_stdout(output),
+        ):
             argv = ["mutation_lock.py", *map(str, self.lock_args())]
             code = mutation_lock.main(argv)
 
@@ -681,8 +734,13 @@ class MutationLockTest(unittest.TestCase):
 
     def test_both_mutation_tester_prompts_call_only_verbs_and_flags_the_script_takes(self):
         call_pattern = re.compile(r"mutation_lock\.py (\w[\w-]*)([^\n`]*)")
-        placeholders = (("<run-id>", "0123456789abcdef"), ("<target>", "f.py"), ("<line>", "1"), ('"$PPID"', "1"),
-                        ('"<one-line description>"', "x"))
+        placeholders = (
+            ("<run-id>", "0123456789abcdef"),
+            ("<target>", "f.py"),
+            ("<line>", "1"),
+            ('"$PPID"', "1"),
+            ('"<one-line description>"', "x"),
+        )
         for prompt_file in MUTATION_TESTER_PROMPTS:
             calls = call_pattern.findall(prompt_file.read_text())
             with self.subTest(str(prompt_file)):

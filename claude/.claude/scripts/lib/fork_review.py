@@ -7,6 +7,7 @@ transcript; the last phase's work tree is read too. It fails open on the transcr
 or another agent's is never judged. It fails closed on a call of phase_start.py, plan_edit.py or full_check.py that
 cannot be read as bash: the phase is not reviewed. gates/turn_end_gate.py (SubagentStop) and code/coder_gate.py
 `hook` (SubagentHandback) call it, and neither checks the event name here."""
+
 import dataclasses
 import os
 import pathlib
@@ -56,11 +57,13 @@ CLOSE_BRANCH_SKILLS = frozenset({"close-branch", "claude:close-branch"})
 PHASE_COMPLETE = re.compile(r"\A\s*(Phase \S+ complete\b|All phases complete\b)")
 RESUME_LINE = re.compile(r"^To go on:\s*\S", re.M)
 
-REASON = ("This /code run dispatched a coder for a phase and shows neither a finished review of it nor an incomplete "
-          "stop. Finish step 4 of the /code skill: the review loop in `~/.claude/skills/_shared/review-loop.md`, then "
-          "step e's change-file check and tick. If the run must stop before the phase ends, write an incomplete stop "
-          f"to `<run folder>/{STOP_FILE}` with the Write tool: what stopped and why, then its `To go on:` line. A "
-          "phase-complete stop does not count without that review.")
+REASON = (
+    "This /code run dispatched a coder for a phase and shows neither a finished review of it nor an incomplete "
+    "stop. Finish step 4 of the /code skill: the review loop in `~/.claude/skills/_shared/review-loop.md`, then "
+    "step e's change-file check and tick. If the run must stop before the phase ends, write an incomplete stop "
+    f"to `<run folder>/{STOP_FILE}` with the Write tool: what stopped and why, then its `To go on:` line. A "
+    "phase-complete stop does not count without that review."
+)
 
 
 class Tick(NamedTuple):
@@ -79,6 +82,7 @@ class Segment:
     """One phase of the run. coder_line is the line of the first coder dispatch, None when the phase dispatched none.
     Every *_lines field holds transcript line numbers, oldest first. phase is the <N> of a `phase_start.py --phase`
     call, and repo the folder the phase's calls ran in."""
+
     coder_line: int | None = None
     review_start_lines: list = dataclasses.field(default_factory=list)
     review_wait_lines: list = dataclasses.field(default_factory=list)
@@ -94,6 +98,7 @@ class Segment:
 
 class Pending(NamedTuple):
     """A call whose result decides evidence: its segment and its kind."""
+
     segment: Segment
     kind: str
 
@@ -164,7 +169,7 @@ def option_value(words, option):
     for index in range(len(words) - 1, -1, -1):
         word = words[index]
         if word.startswith(joined_prefix):
-            return word[len(joined_prefix):]
+            return word[len(joined_prefix) :]
         if word == option:
             return words[index + 1] if index + 1 < len(words) else None
     return None
@@ -194,7 +199,7 @@ def placed_script_calls(command, cwd, script_name):
         words = [expand_assigned(word, known) for word in placed_command.words]
         for index, word in enumerate(words):
             if word_names_command(word, script_name):
-                calls.append((words[index + 1:], folder))
+                calls.append((words[index + 1 :], folder))
                 break
     return calls
 
@@ -443,8 +448,11 @@ def driver_reviewed(segment):
 
 def phase_ticks(segment):
     """The tick calls of the segment's phase after its first coder dispatch."""
-    return [tick for tick in segment.ticks
-            if tick.line > segment.coder_line and tick.phase is not None and tick.phase == segment.phase]
+    return [
+        tick
+        for tick in segment.ticks
+        if tick.line > segment.coder_line and tick.phase is not None and tick.phase == segment.phase
+    ]
 
 
 def phase_checks(segment):
@@ -519,8 +527,10 @@ def last_segment_gaps(segment):
     if segment.coder_line is None:
         return []
     if after(segment.unread_call_lines, segment.coder_line):
-        return ["a call of phase_start.py, plan_edit.py or full_check.py after the coder cannot be read as bash, so "
-                "the phase's end is unknown"]
+        return [
+            "a call of phase_start.py, plan_edit.py or full_check.py after the coder cannot be read as bash, so "
+            "the phase's end is unknown"
+        ]
     if after(segment.stop_lines, segment.coder_line) or driver_reviewed(segment):
         return []
     repo = script_utils.repo_root(segment.repo) if segment.repo else None

@@ -36,9 +36,11 @@ FIXED_FORM = """PLAN-IMPACT:
   acceptance_criteria: <none, or the criteria this changes>
   cause: <plan or toolkit>
   kind: <reword, cut or narrow; leave the line out when none fits>"""
-FIXED_FORM_RULE = ("The header alone on its line with no bold, backticks, list dash or heading mark; each key on one "
-                   "line, indented two spaces; one block per impact. With no plan impact, write the line "
-                   "`PLAN-IMPACT: none`.")
+FIXED_FORM_RULE = (
+    "The header alone on its line with no bold, backticks, list dash or heading mark; each key on one "
+    "line, indented two spaces; one block per impact. With no plan impact, write the line "
+    "`PLAN-IMPACT: none`."
+)
 
 MARKED_LINE = re.compile(r"^[ \t>#*`_-]*PLAN[-_ ]IMPACT(?![-_][A-Z])\b")
 BODY_LINE = re.compile(r"^  (?! )([a-z_]+): (\S.*?)\s*$")
@@ -66,8 +68,10 @@ JSON_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
     "required": list(REQUIRED_KEYS),
-    "description": (f"A plan impact: {', '.join(TEXT_KEYS)} each one non-blank line; cause {' or '.join(CAUSES)}; "
-                    f"optional kind {', '.join(KINDS)}; acceptance_criteria is `{NO_CRITERIA}` when none changes."),
+    "description": (
+        f"A plan impact: {', '.join(TEXT_KEYS)} each one non-blank line; cause {' or '.join(CAUSES)}; "
+        f"optional kind {', '.join(KINDS)}; acceptance_criteria is `{NO_CRITERIA}` when none changes."
+    ),
     "properties": {
         **{key: {"type": "string", "pattern": "^\\S[^\\n]*$"} for key in TEXT_KEYS},
         "cause": {"enum": list(CAUSES)},

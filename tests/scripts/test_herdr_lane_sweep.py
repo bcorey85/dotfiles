@@ -3,6 +3,7 @@
 The stub sits beside a copy of the script, so the script finds it in its own folder. It records each lane it is asked
 to close.
 """
+
 import json
 import os
 import pathlib
@@ -63,13 +64,15 @@ class HerdrLaneSweepTest(unittest.TestCase):
 
     def env(self, failing_lane=""):
         env = dict(os.environ)
-        env.update({
-            "HOME": str(self.root),
-            "XDG_STATE_HOME": str(self.state_home),
-            "HERDR_LANES_CLI": str(LANES_CLI),
-            "EVENTS": str(self.events),
-            "FAILING_LANE": failing_lane,
-        })
+        env.update(
+            {
+                "HOME": str(self.root),
+                "XDG_STATE_HOME": str(self.state_home),
+                "HERDR_LANES_CLI": str(LANES_CLI),
+                "EVENTS": str(self.events),
+                "FAILING_LANE": failing_lane,
+            }
+        )
         return env
 
     def add_lane(self, name, start_ref="master", record_base=True):
@@ -77,8 +80,19 @@ class HerdrLaneSweepTest(unittest.TestCase):
         commit as the base commit unless `record_base` is False."""
         worktree = self.root / name
         git(self.main_checkout, "worktree", "add", "-q", "-b", name, str(worktree), start_ref)
-        command = ["python3", str(LANES_CLI), "add", "--name", name, "--worktree", str(worktree),
-                   "--main-checkout", str(self.main_checkout), "--branch", name]
+        command = [
+            "python3",
+            str(LANES_CLI),
+            "add",
+            "--name",
+            name,
+            "--worktree",
+            str(worktree),
+            "--main-checkout",
+            str(self.main_checkout),
+            "--branch",
+            name,
+        ]
         if record_base:
             command += ["--base-commit", git(self.main_checkout, "rev-parse", start_ref)]
         added = subprocess.run(command, input="brief", capture_output=True, text=True, env=self.env())
@@ -99,15 +113,15 @@ class HerdrLaneSweepTest(unittest.TestCase):
         git(self.main_checkout, "push", "-q", "origin", target)
 
     def sweep(self, failing_lane="", cwd=None):
-        return subprocess.run([str(self.script)], capture_output=True, text=True, env=self.env(failing_lane),
-                              cwd=cwd)
+        return subprocess.run([str(self.script)], capture_output=True, text=True, env=self.env(failing_lane), cwd=cwd)
 
     def sweep_logging_fetches(self):
         """Run the sweep with a git wrapper that logs each fetch; returns the run and the logged fetch lines."""
         fetch_log = self.root / "fetch-log"
         real_git = shutil.which("git")
-        write_stub(self.bin_dir / "git",
-                   f'case " $* " in *" fetch "*) echo "$*" >> {fetch_log};; esac\nexec {real_git} "$@"')
+        write_stub(
+            self.bin_dir / "git", f'case " $* " in *" fetch "*) echo "$*" >> {fetch_log};; esac\nexec {real_git} "$@"'
+        )
         env = self.env()
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
         finished = subprocess.run([str(self.script)], capture_output=True, text=True, env=env)
@@ -237,7 +251,10 @@ class HerdrLaneSweepTest(unittest.TestCase):
 
         finished = subprocess.run(
             ["bash", "-c", 'cd "$1" && rmdir "$1" && exec "$2"', "bash", str(gone), str(self.script)],
-            capture_output=True, text=True, env=self.env())
+            capture_output=True,
+            text=True,
+            env=self.env(),
+        )
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stdout.splitlines(), ["closed lane-a"])
@@ -260,16 +277,18 @@ class HerdrLaneSweepTest(unittest.TestCase):
         self.merge_and_push("lane-a")
         # A stub git is needed: a broken .git file would fail the earlier head check, not the status call.
         real_git = shutil.which("git")
-        write_stub(self.bin_dir / "git",
-                   f'case " $* " in *" status "*) echo "fatal: broken index" >&2; exit 128;; esac\n'
-                   f'exec {real_git} "$@"')
+        write_stub(
+            self.bin_dir / "git",
+            f'case " $* " in *" status "*) echo "fatal: broken index" >&2; exit 128;; esac\nexec {real_git} "$@"',
+        )
         env = self.env()
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
 
         finished = subprocess.run([str(self.script)], capture_output=True, text=True, env=env)
 
-        self.assertEqual(finished.stdout.splitlines(), ["kept lane-a: git status failed: fatal: broken index"],
-                         finished.stderr)
+        self.assertEqual(
+            finished.stdout.splitlines(), ["kept lane-a: git status failed: fatal: broken index"], finished.stderr
+        )
         self.assertEqual(self.closed_calls(), [])
 
     def test_a_dirty_lane_is_kept_even_when_merged(self):
@@ -392,8 +411,7 @@ class HerdrLaneSweepTest(unittest.TestCase):
 
         finished = subprocess.run([str(self.script)], capture_output=True, text=True, env=env, timeout=20)
 
-        self.assertEqual(finished.stdout.splitlines(),
-                         ["kept lane-a: sweep deadline", "kept lane-b: sweep deadline"])
+        self.assertEqual(finished.stdout.splitlines(), ["kept lane-a: sweep deadline", "kept lane-b: sweep deadline"])
         self.assertEqual(self.closed_calls(), [])
 
     def test_a_failed_fetch_is_reported_for_every_lane_of_that_checkout(self):
@@ -429,8 +447,10 @@ class HerdrLaneSweepTest(unittest.TestCase):
         worktree = self.add_lane("lane-a")
         self.commit_in(worktree)
         self.merge_and_push("lane-a")
-        write_stub(self.bin_dir / "herdr-lane-resume",
-                   f'python3 {LANES_CLI} remove "$2" >/dev/null\necho "prune stuck" >&2\nexit 1')
+        write_stub(
+            self.bin_dir / "herdr-lane-resume",
+            f'python3 {LANES_CLI} remove "$2" >/dev/null\necho "prune stuck" >&2\nexit 1',
+        )
 
         finished = self.sweep()
 
@@ -440,8 +460,10 @@ class HerdrLaneSweepTest(unittest.TestCase):
         worktree = self.add_lane("lane-a")
         self.commit_in(worktree)
         self.merge_and_push("lane-a")
-        write_stub(self.bin_dir / "herdr-lane-resume",
-                   f'python3 {LANES_CLI} remove "$2" >/dev/null\nrm -rf {worktree}\necho "prune stuck" >&2\nexit 1')
+        write_stub(
+            self.bin_dir / "herdr-lane-resume",
+            f'python3 {LANES_CLI} remove "$2" >/dev/null\nrm -rf {worktree}\necho "prune stuck" >&2\nexit 1',
+        )
 
         finished = self.sweep()
 
@@ -451,8 +473,7 @@ class HerdrLaneSweepTest(unittest.TestCase):
         worktree = self.add_lane("lane-a")
         self.commit_in(worktree)
         self.merge_and_push("lane-a")
-        write_stub(self.bin_dir / "herdr-lane-resume",
-                   f'rm -rf {worktree}\necho "prune stuck" >&2\nexit 1')
+        write_stub(self.bin_dir / "herdr-lane-resume", f'rm -rf {worktree}\necho "prune stuck" >&2\nexit 1')
 
         finished = self.sweep()
 
@@ -480,8 +501,9 @@ class HerdrLaneSweepTest(unittest.TestCase):
         finished = self.sweep(failing_lane="lane-a")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(finished.stdout.splitlines(),
-                         ["kept lane-a: claude agent in lane-a is working", "closed lane-b"])
+        self.assertEqual(
+            finished.stdout.splitlines(), ["kept lane-a: claude agent in lane-a is working", "closed lane-b"]
+        )
         self.assertEqual(self.closed_calls(), ["--close lane-a", "--close lane-b"])
 
     def test_the_next_sweep_retries_a_lane_whose_close_was_refused(self):
@@ -556,8 +578,7 @@ class HerdrLaneSweepTest(unittest.TestCase):
         env = self.env()
         env["PATH"] = str(empty_path)
 
-        finished = subprocess.run([sys.executable, str(self.script)], capture_output=True, text=True,
-                                  env=env)
+        finished = subprocess.run([sys.executable, str(self.script)], capture_output=True, text=True, env=env)
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertRegex(finished.stdout, r"^kept lane-a: git \S+ did not run")
@@ -570,8 +591,9 @@ class HerdrLaneSweepTest(unittest.TestCase):
         short_timeout_script = self.bin_dir / "herdr-lane-sweep-short"
         script_text = HERDR_LANE_SWEEP.read_text()
         self.assertIn("COMMAND_TIMEOUT_SECONDS = 120\n", script_text)
-        short_timeout_script.write_text(script_text.replace("COMMAND_TIMEOUT_SECONDS = 120\n",
-                                                            "COMMAND_TIMEOUT_SECONDS = 1\n"))
+        short_timeout_script.write_text(
+            script_text.replace("COMMAND_TIMEOUT_SECONDS = 120\n", "COMMAND_TIMEOUT_SECONDS = 1\n")
+        )
         short_timeout_script.chmod(0o755)
         write_stub(self.bin_dir / "git", "exec sleep 30")
         env = self.env()

@@ -1,4 +1,5 @@
 """lib/diff_ranges.py: the test of whether a span of lines touches or is covered by a list of (first, last) ranges."""
+
 import sys
 import unittest
 

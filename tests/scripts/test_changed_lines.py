@@ -1,4 +1,5 @@
 """Checks for changed_lines.py. CHANGED_LINES_MODULE overrides the module path; it defaults to the installed one."""
+
 import importlib.util
 import os
 import pathlib
@@ -36,8 +37,12 @@ class ChangedLineSetsTest(unittest.TestCase):
 class RangeTest(unittest.TestCase):
     def test_touched_needs_one_changed_line_and_added_needs_every_line(self):
         changed = {"a.py": {3, 4, 5}}
-        cases = [("a.py", 3, 5, True, True), ("a.py", 5, 6, True, False), ("a.py", 6, 7, False, False),
-                 ("b.py", 1, 2, False, False)]
+        cases = [
+            ("a.py", 3, 5, True, True),
+            ("a.py", 5, 6, True, False),
+            ("a.py", 6, 7, False, False),
+            ("b.py", 1, 2, False, False),
+        ]
         for path, first, last, touched, added in cases:
             with self.subTest(path=path, first=first, last=last):
                 self.assertEqual(changed_lines.range_touched(changed, path, first, last), touched)

@@ -1,5 +1,6 @@
 """Checks for code_context.py, the warning a /code start gets when the main context is over its limit, and for the
 UserPromptSubmit hook (format_changed.py) that prints it."""
+
 import contextlib
 import io
 import json
@@ -19,8 +20,12 @@ HOOK = toolkit_paths.GATES_DIR / "format_changed.py"
 
 
 def reply(input_tokens=0, cache_write=0, cache_read=0, sidechain=False):
-    usage = {"input_tokens": input_tokens, "cache_creation_input_tokens": cache_write,
-             "cache_read_input_tokens": cache_read, "output_tokens": 500}
+    usage = {
+        "input_tokens": input_tokens,
+        "cache_creation_input_tokens": cache_write,
+        "cache_read_input_tokens": cache_read,
+        "output_tokens": 500,
+    }
     return {"type": "assistant", "isSidechain": sidechain, "message": {"role": "assistant", "usage": usage}}
 
 
@@ -41,8 +46,11 @@ class TranscriptCase(unittest.TestCase):
 
 def synthetic_reply():
     usage = {"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0}
-    return {"type": "assistant", "isSidechain": False,
-            "message": {"role": "assistant", "model": "<synthetic>", "usage": usage}}
+    return {
+        "type": "assistant",
+        "isSidechain": False,
+        "message": {"role": "assistant", "model": "<synthetic>", "usage": usage},
+    }
 
 
 class CodeContextTest(TranscriptCase):
@@ -76,8 +84,12 @@ class CodeContextTest(TranscriptCase):
         self.assertIn("Run /clear, then /code again.", message)
 
     def test_the_newest_main_reply_sets_the_size_and_subagent_replies_are_skipped(self):
-        self.write_transcript(reply(cache_read=150_000), reply(cache_read=40_000),
-                              reply(cache_read=300_000, sidechain=True), prompt_record("next"))
+        self.write_transcript(
+            reply(cache_read=150_000),
+            reply(cache_read=40_000),
+            reply(cache_read=300_000, sidechain=True),
+            prompt_record("next"),
+        )
 
         self.assertEqual(40_000, code_context.context_tokens(str(self.transcript)))
         self.assertIsNone(code_context.code_start_warning("/code", str(self.transcript)))
@@ -89,9 +101,16 @@ class CodeContextTest(TranscriptCase):
 
     def test_only_a_typed_code_run_start_is_checked(self):
         self.write_transcript(reply(cache_read=500_000))
-        cases = [("/code", True), ("  /code docs/plans/x.md 2", True), ("/code +fast fix it", True),
-                 ("/code resume go on", False), ("/code-review", False), ("/codex", False), ("run /code", False),
-                 ("hello", False)]
+        cases = [
+            ("/code", True),
+            ("  /code docs/plans/x.md 2", True),
+            ("/code +fast fix it", True),
+            ("/code resume go on", False),
+            ("/code-review", False),
+            ("/codex", False),
+            ("run /code", False),
+            ("hello", False),
+        ]
         for prompt, warns in cases:
             with self.subTest(prompt=prompt):
                 warning = code_context.code_start_warning(prompt, str(self.transcript))
@@ -119,11 +138,21 @@ class CodeContextTest(TranscriptCase):
 
 class HookTest(TranscriptCase):
     def run_hook(self, prompt, event="UserPromptSubmit"):
-        payload = {"hook_event_name": event, "session_id": "s1", "cwd": str(self.scratch), "prompt": prompt,
-                   "transcript_path": str(self.transcript)}
+        payload = {
+            "hook_event_name": event,
+            "session_id": "s1",
+            "cwd": str(self.scratch),
+            "prompt": prompt,
+            "transcript_path": str(self.transcript),
+        }
         environment = {"PATH": os.environ["PATH"], "HOME": str(self.scratch)}
-        return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload).encode(), capture_output=True,
-                              env=environment, cwd=str(self.scratch))
+        return subprocess.run(
+            [sys.executable, str(HOOK)],
+            input=json.dumps(payload).encode(),
+            capture_output=True,
+            env=environment,
+            cwd=str(self.scratch),
+        )
 
     def test_the_prompt_hook_prints_the_warning_on_a_large_code_start_and_nothing_otherwise(self):
         self.write_transcript(reply(cache_read=180_000))

@@ -18,6 +18,7 @@ gates/inline_interpreter_hint.py says which block answers first.
 foreground_full_suite names a command with a full-suite step (tests/run.sh, `unittest discover`, a bare runner),
 capped or not: a main session's tool call must run it with run_in_background so the conversation stays open. A run
 of one or a few named test files is not one."""
+
 import os
 import re
 import shlex
@@ -31,8 +32,17 @@ import launched_command
 
 MEMORY_MAX = "8G"
 TEST_SLICE = "tests.slice"
-CAPPED_PREFIX_WORDS = ("systemd-run", "--user", "--scope", "--quiet", f"--slice={TEST_SLICE}", "-p",
-                       f"MemoryMax={MEMORY_MAX}", "-p", "MemorySwapMax=0")
+CAPPED_PREFIX_WORDS = (
+    "systemd-run",
+    "--user",
+    "--scope",
+    "--quiet",
+    f"--slice={TEST_SLICE}",
+    "-p",
+    f"MemoryMax={MEMORY_MAX}",
+    "-p",
+    "MemorySwapMax=0",
+)
 CAPPED_PREFIX = " ".join(CAPPED_PREFIX_WORDS)
 # The front of the scope unit name a capped command runs in. systemd-run's own name is built from the pid it runs as,
 # and `--scope` and `sh -c` both exec in place: a command that is a single capped-prefix command (no pipe or list, so
@@ -54,29 +64,65 @@ LOG_REDIRECT = f"> {CHECK_LOG} 2>&1"
 # Each example sends the output to the log with no pipe and no later step, so the call exits with the runner's code.
 # The first names one test module (passes in the foreground); the second is the full suite (needs run_in_background in
 # a main session).
-EXAMPLE_COMMANDS = (f"{CAPPED_PREFIX} python3 -m unittest test_x {LOG_REDIRECT}",
-                    f"{CAPPED_PREFIX} bash tests/run.sh {LOG_REDIRECT}")
-EXIT_CODE_CLAUSE = (f"Send the output to the log with `{LOG_REDIRECT}`, with no pipe and no later step, and read "
-                    f"the log in a later call: a pipe into tail or a later step in the same call can hide a "
-                    f"failing exit. "
-                    f"When another session may be running checks, use a log name of your own in place of the "
-                    f"shared one.")
-DENY_TEXT = (f"A test run outside a memory cap can take all the memory on this machine and end every session on it. "
-             f"Put `{CAPPED_PREFIX}` in front of the test program in each test step: the run must go in the "
-             f"shared slice {TEST_SLICE}, which caps all test runs together. For example "
-             f"`{EXAMPLE_COMMANDS[0]}` or `{EXAMPLE_COMMANDS[1]}` (in a main session the full suite needs "
-             f"run_in_background set to true). "
-             f"A run that goes past {MEMORY_MAX} is then killed alone and your session survives. "
-             f"{EXIT_CODE_CLAUSE}")
+EXAMPLE_COMMANDS = (
+    f"{CAPPED_PREFIX} python3 -m unittest test_x {LOG_REDIRECT}",
+    f"{CAPPED_PREFIX} bash tests/run.sh {LOG_REDIRECT}",
+)
+EXIT_CODE_CLAUSE = (
+    f"Send the output to the log with `{LOG_REDIRECT}`, with no pipe and no later step, and read "
+    f"the log in a later call: a pipe into tail or a later step in the same call can hide a "
+    f"failing exit. "
+    f"When another session may be running checks, use a log name of your own in place of the "
+    f"shared one."
+)
+DENY_TEXT = (
+    f"A test run outside a memory cap can take all the memory on this machine and end every session on it. "
+    f"Put `{CAPPED_PREFIX}` in front of the test program in each test step: the run must go in the "
+    f"shared slice {TEST_SLICE}, which caps all test runs together. For example "
+    f"`{EXAMPLE_COMMANDS[0]}` or `{EXAMPLE_COMMANDS[1]}` (in a main session the full suite needs "
+    f"run_in_background set to true). "
+    f"A run that goes past {MEMORY_MAX} is then killed alone and your session survives. "
+    f"{EXIT_CODE_CLAUSE}"
+)
 # systemd appends `.slice` to a slice name that lacks it.
 SHARED_SLICE_NAMES = {TEST_SLICE, TEST_SLICE.removesuffix(".slice")}
 # Every systemd-run option that takes its value as the next word (`systemd-run --help`); the program starts after them.
-SYSTEMD_RUN_VALUE_OPTIONS = {"-p", "--property", "-u", "--unit", "--slice", "-E", "--setenv", "--description",
-                             "--working-directory", "--root-directory", "--uid", "--gid", "--nice", "-M", "--machine",
-                             "-H", "--host", "-C", "--capsule", "--service-type", "--expand-environment", "--output",
-                             "--json", "--job-mode", "--background", "--path-property", "--socket-property",
-                             "--on-active", "--on-boot", "--on-startup", "--on-unit-active", "--on-unit-inactive",
-                             "--on-calendar", "--timer-property"}
+SYSTEMD_RUN_VALUE_OPTIONS = {
+    "-p",
+    "--property",
+    "-u",
+    "--unit",
+    "--slice",
+    "-E",
+    "--setenv",
+    "--description",
+    "--working-directory",
+    "--root-directory",
+    "--uid",
+    "--gid",
+    "--nice",
+    "-M",
+    "--machine",
+    "-H",
+    "--host",
+    "-C",
+    "--capsule",
+    "--service-type",
+    "--expand-environment",
+    "--output",
+    "--json",
+    "--job-mode",
+    "--background",
+    "--path-property",
+    "--socket-property",
+    "--on-active",
+    "--on-boot",
+    "--on-startup",
+    "--on-unit-active",
+    "--on-unit-inactive",
+    "--on-calendar",
+    "--timer-property",
+}
 
 
 def systemd_run_path():
@@ -98,10 +144,12 @@ def background_deny_text():
     """The block text for a full suite run in the foreground: it names the memory cap only where cap_available."""
     cap_clause = f", inside the cap (`{CAPPED_PREFIX} <test command>`)" if cap_available() else ""
     scoped_cap_clause = " (still inside the cap)" if cap_available() else ""
-    return (f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "
-            f"with the Bash tool's run_in_background set to true{cap_clause}, "
-            f"then go on with other work or end the turn until the completion notice arrives. "
-            f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground{scoped_cap_clause}.")
+    return (
+        f"A full test suite in the foreground blocks the conversation until it ends. Rerun the test command "
+        f"with the Bash tool's run_in_background set to true{cap_clause}, "
+        f"then go on with other work or end the turn until the completion notice arrives. "
+        f"{EXIT_CODE_CLAUSE} A run of one or a few named test files may stay in the foreground{scoped_cap_clause}."
+    )
 
 
 def capped_shell_argv(program, command):
@@ -175,8 +223,7 @@ def program_words(words):
 def runs_tests_in(words):
     import check_scope  # pylint: disable=import-outside-toplevel
 
-    return (check_scope.step_runs_tests(words) or runs_test_script(words)
-            or check_scope.path_program_runs_tests(words))
+    return check_scope.step_runs_tests(words) or runs_test_script(words) or check_scope.path_program_runs_tests(words)
 
 
 def is_own_tests_path(word, name):
@@ -321,7 +368,7 @@ def program_after_systemd_run(words):
     if not is_systemd_run(words):
         return words
 
-    return words[systemd_run_options_end(words):]
+    return words[systemd_run_options_end(words) :]
 
 
 def systemd_run_slice(words):
@@ -335,7 +382,7 @@ def systemd_run_slice(words):
 
 def _discover_pattern(words, discover_value_options):
     """The file pattern given to `unittest discover` (`-p`/`--pattern` or 2nd positional), or None."""
-    after = words[words.index("discover") + 1:]
+    after = words[words.index("discover") + 1 :]
     for idx, word in enumerate(after):
         if word in ("-p", "--pattern") and idx + 1 < len(after):
             return after[idx + 1]
@@ -407,13 +454,16 @@ def scoped_whole_step(words):
     program = os.path.basename(words[0])
     if program == "go" and check_scope.step_runs_tests(words):
         return check_scope.WHOLE_GO_MODULE in words and not check_scope.runner_names_part_of_suite(words)
-    runs_named_runner = (program in {"rspec", "phpunit", "bats"}
-                         or (program == "dotnet" and words[1:2] == ["test"]))
+    runs_named_runner = program in {"rspec", "phpunit", "bats"} or (program == "dotnet" and words[1:2] == ["test"])
     if program in check_scope.RUNNER_VALUE_FLAGS and (runs_named_runner or check_scope.step_runs_tests(words)):
         return not check_scope.runner_names_part_of_suite(words)
     has_package = any(word in {"-p", "--package"} or word.startswith("--package=") for word in words)
-    return (program == "cargo" and "--all-targets" in words and not has_package
-            and check_scope.runs_cargo_clippy(shlex.join(words)))
+    return (
+        program == "cargo"
+        and "--all-targets" in words
+        and not has_package
+        and check_scope.runs_cargo_clippy(shlex.join(words))
+    )
 
 
 def whole_verification_command(command, start_dir):
@@ -424,8 +474,27 @@ def whole_verification_command(command, start_dir):
     return scan.runs_whole() or scan.scope == "unresolved"
 
 
-STAYING_WRAPPERS = frozenset({"env", "timeout", "nice", "nohup", "time", "command", "exec", "builtin", "stdbuf",
-                              "setsid", "detach", "ionice", "unbuffer", "taskset", "nocorrect", "noglob", "-"})
+STAYING_WRAPPERS = frozenset(
+    {
+        "env",
+        "timeout",
+        "nice",
+        "nohup",
+        "time",
+        "command",
+        "exec",
+        "builtin",
+        "stdbuf",
+        "setsid",
+        "detach",
+        "ionice",
+        "unbuffer",
+        "taskset",
+        "nocorrect",
+        "noglob",
+        "-",
+    }
+)
 # The systemd-run flags (options with no value) a scope may carry and still run the program in the shell's folder.
 SCOPE_FLAG_OPTIONS = {"--user", "--scope", "--quiet"}
 CURRENT_FOLDER = "."
@@ -440,7 +509,7 @@ def wrappers_stay_in_folder(words):
         return False
 
     program = launched_command.command_after_wrappers(words)
-    wrapper_words = words[:len(words) - len(program)]
+    wrapper_words = words[: len(words) - len(program)]
     for index, word in enumerate(wrapper_words):
         if os.path.basename(word) == "env" and words[index + 1].startswith("-"):
             return False

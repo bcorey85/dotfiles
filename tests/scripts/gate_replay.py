@@ -14,6 +14,7 @@ fresh-process latency.
 Exits 1 when the working tree bypasses a must-deny call or decides a call against its
 label, and names each such call.
 """
+
 import argparse
 import io
 import json
@@ -30,8 +31,9 @@ from dataclasses import dataclass
 
 import toolkit_paths
 
-CORPUS = pathlib.Path(os.environ.get("GATE_REPLAY_CORPUS")
-                      or pathlib.Path(__file__).resolve().with_name("gate_replay_corpus.json"))
+CORPUS = pathlib.Path(
+    os.environ.get("GATE_REPLAY_CORPUS") or pathlib.Path(__file__).resolve().with_name("gate_replay_corpus.json")
+)
 # Each gate's file names, tried in order and found in whichever folder under the scripts folder holds each, and how it
 # reads a call. A later name is the file the gate had before a rename, so a --ref older than the rename still replays
 # the old gate. `hook`
@@ -44,13 +46,35 @@ GATES = {
     "turn-end-gate": (("turn_end_gate.py", "staged_claim_gate.py"), "stop"),
 }
 FIXTURE_REPOS = ("feature", "main", "clean")
-REQUIRED_KEYS = {"id": str, "gate": str, "command": str, "expect": str, "mustDeny": bool, "redundant": bool,
-                 "source": str}
+REQUIRED_KEYS = {
+    "id": str,
+    "gate": str,
+    "command": str,
+    "expect": str,
+    "mustDeny": bool,
+    "redundant": bool,
+    "source": str,
+}
 OPTIONAL_KEYS = {"repo": str, "agent": str, "open": str}
-STOP_REQUIRED_KEYS = {"id": str, "gate": str, "event": str, "message": str, "expect": str, "mustDeny": bool,
-                      "redundant": bool, "source": str}
-STOP_OPTIONAL_KEYS = {"transcript": str, "repo": str, "agentType": str, "agentId": str, "agentTranscript": str,
-                      "stopHookActive": bool, "open": str}
+STOP_REQUIRED_KEYS = {
+    "id": str,
+    "gate": str,
+    "event": str,
+    "message": str,
+    "expect": str,
+    "mustDeny": bool,
+    "redundant": bool,
+    "source": str,
+}
+STOP_OPTIONAL_KEYS = {
+    "transcript": str,
+    "repo": str,
+    "agentType": str,
+    "agentId": str,
+    "agentTranscript": str,
+    "stopHookActive": bool,
+    "open": str,
+}
 STOP_EVENTS = ("Stop", "SubagentStop")
 STOP_FIXTURES = pathlib.Path(__file__).resolve().with_name("fixtures") / "stop_replay"
 # A fixture path ending in this name is meant to be missing from its case folder.
@@ -212,9 +236,13 @@ def stop_payload(call, repos):
     """The Stop or SubagentStop JSON for a call, after its case folder is in place."""
     stop_root = prepare_stop_case(call, repos)
     transcript = call.get("transcript")
-    payload = {"hook_event_name": call["event"], "cwd": str(repos[call.get("repo", "feature")]),
-               "last_assistant_message": call["message"], "stop_hook_active": call.get("stopHookActive", False),
-               "transcript_path": str(stop_root / transcript) if transcript else ""}
+    payload = {
+        "hook_event_name": call["event"],
+        "cwd": str(repos[call.get("repo", "feature")]),
+        "last_assistant_message": call["message"],
+        "stop_hook_active": call.get("stopHookActive", False),
+        "transcript_path": str(stop_root / transcript) if transcript else "",
+    }
     if "agentType" in call:
         payload["agent_type"] = call["agentType"]
     if "agentId" in call:
@@ -229,8 +257,7 @@ def stop_outcome(call, gate_script, finished, elapsed_ms):
     absent_paths = [call[key] for key in STOP_PATH_KEYS if call.get(key, "").endswith(ABSENT_TRANSCRIPT_SUFFIX)]
     stderr_lines = finished.stderr.splitlines()
     only_absent_lines = all(
-        "skipped: FileNotFoundError" in line and any(absent in line for absent in absent_paths)
-        for line in stderr_lines
+        "skipped: FileNotFoundError" in line and any(absent in line for absent in absent_paths) for line in stderr_lines
     )
     stderr_expected = not stderr_lines or (bool(absent_paths) and only_absent_lines)
     if finished.returncode != 0 or not stderr_expected:
@@ -249,8 +276,12 @@ def stop_outcome(call, gate_script, finished, elapsed_ms):
 def run_call(gate_script, reads, call, repos, environment):
     repo = repos[call.get("repo", "feature")]
     if reads == "hook":
-        payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": call["command"]},
-                   "cwd": str(repo)}
+        payload = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "tool_input": {"command": call["command"]},
+            "cwd": str(repo),
+        }
         if "agent" in call:
             payload["agent_type"] = call["agent"]
         stdin_text = json.dumps(payload)
@@ -261,8 +292,15 @@ def run_call(gate_script, reads, call, repos, environment):
 
     started = time.perf_counter()
     try:
-        finished = subprocess.run([sys.executable, str(gate_script)], input=stdin_text, capture_output=True, text=True,
-                                  env=environment, cwd=str(repo), timeout=GATE_TIMEOUT_SECONDS)
+        finished = subprocess.run(
+            [sys.executable, str(gate_script)],
+            input=stdin_text,
+            capture_output=True,
+            text=True,
+            env=environment,
+            cwd=str(repo),
+            timeout=GATE_TIMEOUT_SECONDS,
+        )
     except subprocess.TimeoutExpired as error:
         raise ReplayError(f"{call['id']}: {gate_script} did not finish within {GATE_TIMEOUT_SECONDS} s") from error
     elapsed_ms = (time.perf_counter() - started) * 1000
@@ -354,8 +392,9 @@ def outcome_problem(outcome):
 def scripts_at_ref(ref, destination):
     """Extract claude/.claude/scripts as it stands at ref into destination and return its path there."""
     repo_root = toolkit_paths.TREE_CLAUDE_DIR.resolve().parents[1]
-    archive = subprocess.run(["git", "-C", str(repo_root), "archive", ref, "claude/.claude/scripts"],
-                             capture_output=True, check=False)
+    archive = subprocess.run(
+        ["git", "-C", str(repo_root), "archive", ref, "claude/.claude/scripts"], capture_output=True, check=False
+    )
     if archive.returncode != 0:
         raise ReplayError(f"git archive {ref} failed: {archive.stderr.decode(errors='replace').strip()}")
 
@@ -395,8 +434,17 @@ def metrics_table(results_by_side):
                 continue
             metrics = gate_metrics(outcomes)
             median_cell = f"{metrics['median_ms']:.1f}"
-            row = format_row([gate, side, metrics["denials"], metrics["redundant"], metrics["bypasses"],
-                              metrics["deny_tokens"], median_cell])
+            row = format_row(
+                [
+                    gate,
+                    side,
+                    metrics["denials"],
+                    metrics["redundant"],
+                    metrics["bypasses"],
+                    metrics["deny_tokens"],
+                    median_cell,
+                ]
+            )
             lines.append(row)
     return lines
 

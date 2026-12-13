@@ -1,5 +1,6 @@
 """Checks for redact_text.py: the home path scrub and the secret filter.
 REDACT_TEXT_MODULE overrides the module path; it defaults to the installed one."""
+
 import importlib.util
 import os
 import pathlib
@@ -19,8 +20,12 @@ class RedactTextTest(unittest.TestCase):
         self.assertEqual(scrubbed, "/home/captured/dev/x.py and /home/captured/y.py and /srv/z.py")
 
     def test_a_secret_email_or_token_text_is_found_and_a_path_is_not(self):
-        for text in ("mail me at a.b@example.com", "the API token is set", "key sk-abcdefghijklmnop1234",
-                     "x" * 20 + "9" + "y" * 20):
+        for text in (
+            "mail me at a.b@example.com",
+            "the API token is set",
+            "key sk-abcdefghijklmnop1234",
+            "x" * 20 + "9" + "y" * 20,
+        ):
             self.assertTrue(redact_text.has_secret(text), text)
         self.assertFalse(redact_text.has_secret("see /home/captured/dev/evals/ab-full/kit/repo/backend/src/x.ts:3"))
 

@@ -1,5 +1,6 @@
 """Walks over a Bash AST root that list its simple commands: the words of each, and the folder each runs in with `cd`
 tracked per scope."""
+
 import os
 
 from bash_ast_words import command_words
@@ -15,9 +16,13 @@ def cd_target(words, raw_words, current_dir):
     if not args:
         return os.path.expanduser("~")
     target, raw_target = args[0]
-    if (target == "-" or target.startswith("-") or raw_target != target
-            or any(ch in raw_target for ch in ("$", "`", "*", "?", "[", "{", '"', "'"))
-            or (raw_target.startswith("~") and len(raw_target) > 1 and raw_target[1] != "/")):
+    if (
+        target == "-"
+        or target.startswith("-")
+        or raw_target != target
+        or any(ch in raw_target for ch in ("$", "`", "*", "?", "[", "{", '"', "'"))
+        or (raw_target.startswith("~") and len(raw_target) > 1 and raw_target[1] != "/")
+    ):
         return os.path.join(current_dir, UNREAD_DIRECTORY)
     expanded = os.path.expanduser(target)
     return os.path.normpath(os.path.join(current_dir, expanded) if not os.path.isabs(expanded) else expanded)

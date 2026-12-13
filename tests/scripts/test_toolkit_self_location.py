@@ -5,6 +5,7 @@ under the home folder.
 The rule is broad: a code line that holds a home reference and `.claude` is a hit unless the path after `.claude`
 is a data path. Each remaining hit is printed text or a deliberate check of the live install, and has an entry in
 ALLOWED_HITS."""
+
 import pathlib
 import re
 import subprocess
@@ -44,18 +45,36 @@ def locates_code_through_home(line):
 PRINTED = "command or message printed to a person, not a lookup"
 DATA_FILE = "data file under the home folder"
 ALLOWED_HITS = [
-    ("scripts/lib/launched_command.py", 'toolkit_dir = os.path.join(os.path.expanduser("~"), ".claude")',
-     "names the live install folders that scripts are run from: a command's path is judged against them"),
-    ("scripts/lib/steering_files.py", 'candidate = pathlib.Path.home() / "dotfiles"',
-     "names the main checkout's agent file, whose lines a hillclimb run lists; no code is loaded from it"),
-    ("scripts/lib/steering_files.py", 'resolved.is_relative_to(real_home / "dotfiles"',
-     "judges a loaded file's path against the main checkout's git-ignored folders"),
-    ("scripts/lib/steering_files.py", 'resolved.parent == real_home / ".claude"',
-     "judges a loaded file's path against the user's own rules folder"),
-    ("scripts/lib/merge_gate_paths.py", "HOOK_SCRIPT_PATTERN = ",
-     "matches the script paths written in settings.json hook commands; nothing is loaded from the home folder"),
-    ("scripts/gates/inline_interpreter_hint.py", "PILOT_OFF_SWITCH = ",
-     "flag file the user touches to turn the security pilot off: a marker under the home folder, not code"),
+    (
+        "scripts/lib/launched_command.py",
+        'toolkit_dir = os.path.join(os.path.expanduser("~"), ".claude")',
+        "names the live install folders that scripts are run from: a command's path is judged against them",
+    ),
+    (
+        "scripts/lib/steering_files.py",
+        'candidate = pathlib.Path.home() / "dotfiles"',
+        "names the main checkout's agent file, whose lines a hillclimb run lists; no code is loaded from it",
+    ),
+    (
+        "scripts/lib/steering_files.py",
+        'resolved.is_relative_to(real_home / "dotfiles"',
+        "judges a loaded file's path against the main checkout's git-ignored folders",
+    ),
+    (
+        "scripts/lib/steering_files.py",
+        'resolved.parent == real_home / ".claude"',
+        "judges a loaded file's path against the user's own rules folder",
+    ),
+    (
+        "scripts/lib/merge_gate_paths.py",
+        "HOOK_SCRIPT_PATTERN = ",
+        "matches the script paths written in settings.json hook commands; nothing is loaded from the home folder",
+    ),
+    (
+        "scripts/gates/inline_interpreter_hint.py",
+        "PILOT_OFF_SWITCH = ",
+        "flag file the user touches to turn the security pilot off: a marker under the home folder, not code",
+    ),
     ("scripts/gates/emit_orchestration.py", "SessionStart hook: inject", "docstring text"),
     ("scripts/gates/emit_orchestration.py", "MISSING_WARNING = ", PRINTED),
     ("scripts/gates/emit_orchestration.py", "os.path.join(os.environ.get", "injects the user's own rules file"),
@@ -64,8 +83,11 @@ ALLOWED_HITS = [
     ("scripts/lib/plan_format.py", "PLAN_CHECK_OWNER_COMMAND = ", PRINTED),
     ("scripts/code/code_wait.py", "code_wait.py agent <agent id>", PRINTED),
     ("scripts/code/code_relay.py", "python3 ~/.claude/scripts/code/code_relay.py", PRINTED),
-    ("scripts/review/review_loop_plan.py", "graded by ~/.claude/skills/_shared/severity-core.md",
-     "reviewer prompt text, not a lookup"),
+    (
+        "scripts/review/review_loop_plan.py",
+        "graded by ~/.claude/skills/_shared/severity-core.md",
+        "reviewer prompt text, not a lookup",
+    ),
     ("scripts/gates/fork_write_scope.py", "review loop (~/.claude/skills/_shared/review-loop.md", PRINTED),
     ("scripts/lib/fork_review.py", "the review loop in `~/.claude/skills/_shared/review-loop.md`", PRINTED),
     ("scripts/review/open_child_gate.py", "code_wait.py agent <agentId>", PRINTED),
@@ -86,8 +108,13 @@ ALLOWED_HITS = [
 
 
 def tracked_files():
-    listed = subprocess.run(["git", "ls-files", "-z", "--", *SCANNED_FOLDERS], cwd=TREE_CLAUDE_DIR,
-                            capture_output=True, text=True, check=True)
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", *SCANNED_FOLDERS],
+        cwd=TREE_CLAUDE_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     names = [name for name in listed.stdout.split("\0") if name]
     return sorted(TREE_CLAUDE_DIR / name for name in names)
 

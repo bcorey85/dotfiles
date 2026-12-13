@@ -1,4 +1,5 @@
 """Gate commands derived from a phase section: what to run for the files the phase names."""
+
 import json
 import os
 import pathlib
@@ -33,8 +34,12 @@ UNKNOWN_FAMILY = "unknown"
 PACKAGE_MANAGERS = (("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("package-lock.json", "npm"))
 DEFAULT_PACKAGE_MANAGER = "npm"
 TYPECHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "tsc"]
-PYTHON_RUNNERS = (("uv.lock", ["uv", "run"]), ("poetry.lock", ["poetry", "run"]), ("pdm.lock", ["pdm", "run"]),
-                  ("Pipfile.lock", ["pipenv", "run"]))
+PYTHON_RUNNERS = (
+    ("uv.lock", ["uv", "run"]),
+    ("poetry.lock", ["poetry", "run"]),
+    ("pdm.lock", ["pdm", "run"]),
+    ("Pipfile.lock", ["pipenv", "run"]),
+)
 SHELL_OPERATORS = {"&&", "||", ";", "|", "&"}
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # `manage.py test` asks before it deletes a test database a killed run left behind; the gate has no one to answer.
@@ -199,7 +204,7 @@ def listed_python_runner(listed):
         if "pytest" not in words:
             continue
 
-        runner = words[:words.index("pytest")]
+        runner = words[: words.index("pytest")]
         if not chains_a_command(runner):
             return runner
     return None
@@ -218,18 +223,19 @@ def listed_django_test(listed):
     # the run to the changed test modules. The manage script is the word as listed: `backend/manage.py`. A command
     # that chains another command first gives none.
     for words in listed_words(listed):
-        manage_index = next((index for index, word in enumerate(words)
-                             if pathlib.PurePosixPath(word).name == "manage.py"), None)
+        manage_index = next(
+            (index for index, word in enumerate(words) if pathlib.PurePosixPath(word).name == "manage.py"), None
+        )
         if manage_index is None:
             continue
 
-        is_test_command = words[manage_index + 1:manage_index + 2] == ["test"]
+        is_test_command = words[manage_index + 1 : manage_index + 2] == ["test"]
         runs_python = manage_index > 0 and pathlib.PurePosixPath(words[manage_index - 1]).name.startswith("python")
         if not (is_test_command and runs_python) or chains_a_command(words[:manage_index]):
             continue
 
         options = []
-        after_test = words[manage_index + 2:]
+        after_test = words[manage_index + 2 :]
         for position, word in enumerate(after_test):
             follows_value_option = position and after_test[position - 1] in check_scope.MANAGE_TEST_VALUE_OPTIONS
             if word.startswith("-") or follows_value_option:
@@ -320,16 +326,19 @@ def runner_script_commands(repo_dir, python_paths, derives_tests):
     if not derives_tests or not runner.is_file():
         return commands
 
-    names = [pathlib.PurePosixPath(path).name for path in python_paths
-             if pathlib.PurePosixPath(path).parent == pathlib.PurePosixPath("tests/scripts")
-             and is_runnable_test_file(path)]
+    names = [
+        pathlib.PurePosixPath(path).name
+        for path in python_paths
+        if pathlib.PurePosixPath(path).parent == pathlib.PurePosixPath("tests/scripts") and is_runnable_test_file(path)
+    ]
     if names:
         commands.append(shlex.join(["python3", f"tests/{check_scope.TEST_RUNNER_SCRIPT}", *names]))
     return commands
 
 
-def python_commands(repo_dir, paths, listed_runner=None, listed_django=None, phase_lists_pytest=False, *,
-                    derives_tests, env=None):
+def python_commands(
+    repo_dir, paths, listed_runner=None, listed_django=None, phase_lists_pytest=False, *, derives_tests, env=None
+):
     # Tests run through the phase's listed runner, else the repo's lock file or virtualenv, else python3. Ruff runs
     # through the same runner, except a bare system python, where ruff is usually its own program. The tests are
     # `manage.py test` when the phase lists one, or when a manage.py sits at the root or above the phase's Python
@@ -552,9 +561,12 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None, *, include_chang
         if package_dir is not None:
             by_package.setdefault(package_dir, []).append(path)
 
-    listed_tests = [command for command in listed if takes_listed_test_command(command, repo_dir)
-                    and (not include_changed_tests or not memory_cap_scope.whole_verification_command(
-                        command, str(repo_dir)))]
+    listed_tests = [
+        command
+        for command in listed
+        if takes_listed_test_command(command, repo_dir)
+        and (not include_changed_tests or not memory_cap_scope.whole_verification_command(command, str(repo_dir)))
+    ]
     listed_families = set().union(*(test_command_families(command) for command in listed_tests))
     derives_js_tests = include_changed_tests or not listed_families & {"js", UNKNOWN_FAMILY}
     derives_python_tests = include_changed_tests or not listed_families & {"python", UNKNOWN_FAMILY}
@@ -563,8 +575,11 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None, *, include_chang
     commands = []
     for package_dir, package_paths in by_package.items():
         commands += script_package_commands(repo_dir, package_dir, package_paths, derives_js_tests)
-    listed_cargo = [command for command in listed if runs_cargo(command)
-                    and not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
+    listed_cargo = [
+        command
+        for command in listed
+        if runs_cargo(command) and not memory_cap_scope.whole_verification_command(command, str(repo_dir))
+    ]
     lists_clippy = any(check_scope.runs_cargo_clippy(command) for command in listed_cargo)
     if include_changed_tests:
         commands += list(dict.fromkeys([*cargo_commands(repo_dir, paths, True, targeted=True), *listed_cargo]))
@@ -577,8 +592,9 @@ def derive_gate_commands_for(repo_dir, paths, listed, env=None, *, include_chang
     listed_runner = listed_python_runner(listed)
     listed_django = listed_django_test(listed)
     phase_lists_pytest = lists_pytest(listed)
-    commands += python_commands(repo_dir, paths, listed_runner, listed_django, phase_lists_pytest,
-                                derives_tests=derives_python_tests, env=env)
+    commands += python_commands(
+        repo_dir, paths, listed_runner, listed_django, phase_lists_pytest, derives_tests=derives_python_tests, env=env
+    )
     commands += [command for command in listed_tests if command not in commands]
     return commands
 
@@ -596,13 +612,17 @@ def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
     phase_section = section if has_section else "\n".join(plan_lines)
     if paths is None:
         return derive_gate_commands(repo_dir, phase_section, env), has_section
-    tests = [path for path in plan_format.named_paths(phase_section, repo_dir)
-             if is_runnable_test_file(path, counts_jest_tests_folder=True)
-             or is_runnable_test_file(path, discovers_django_tests=True)
-             or (path.endswith(".rs") and "tests" in pathlib.PurePosixPath(path).parts)]
+    tests = [
+        path
+        for path in plan_format.named_paths(phase_section, repo_dir)
+        if is_runnable_test_file(path, counts_jest_tests_folder=True)
+        or is_runnable_test_file(path, discovers_django_tests=True)
+        or (path.endswith(".rs") and "tests" in pathlib.PurePosixPath(path).parts)
+    ]
     covered_paths = list(dict.fromkeys([*paths, *tests]))
-    commands = derive_gate_commands_for(repo_dir, covered_paths, listed_commands(repo_dir, phase_section), env,
-                                        include_changed_tests=True)
+    commands = derive_gate_commands_for(
+        repo_dir, covered_paths, listed_commands(repo_dir, phase_section), env, include_changed_tests=True
+    )
     from coder_gate_commands import fill_files
 
     filled = [fill_files(command, str(repo_dir), paths=covered_paths) for command in commands]
@@ -611,10 +631,16 @@ def plan_gate_commands(repo_dir, plan, phase, env=None, *, paths=None):
 
 def go_test_commands(repo_dir, paths):
     """Use the current-package test command for each changed package inside a Go module."""
-    packages = dict.fromkeys((repo_dir / path).parent for path in paths
-                             if path.endswith(".go") and nearest_directory_with(repo_dir, path, "go.mod"))
-    return [f"cd {shlex.quote(str(package.relative_to(repo_dir)))} && go test ."
-            for package in packages if any(package.glob("*.go"))]
+    packages = dict.fromkeys(
+        (repo_dir / path).parent
+        for path in paths
+        if path.endswith(".go") and nearest_directory_with(repo_dir, path, "go.mod")
+    )
+    return [
+        f"cd {shlex.quote(str(package.relative_to(repo_dir)))} && go test ."
+        for package in packages
+        if any(package.glob("*.go"))
+    ]
 
 
 def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
@@ -627,7 +653,6 @@ def changed_gate_commands(repo_dir, base, plan=NO_PLAN, phase=None, env=None):
     commands = list(dict.fromkeys([*commands, *go_test_commands(repo_dir, changed)]))
     commands = filter(None, (fill_files(command, str(repo_dir), paths=paths) for command in commands))
     return [command for command in commands if not memory_cap_scope.whole_verification_command(command, str(repo_dir))]
-
 
 
 def main(argv):

@@ -1,5 +1,6 @@
 """ruled_change_text.py: the words a finding carries when the user, a session or an unnamed ruler changed an ask's
 proposed change, and the reading of a "no code change" ruling out of them. Imports only the standard library."""
+
 import re
 
 USER_CLAUSE = "The user changed it"
@@ -49,7 +50,7 @@ def is_no_code_ruling(note):
     found = NO_CODE_RULING.search(note)
     if found is None:
         return False
-    after_the_words = note[found.end():]
+    after_the_words = note[found.end() :]
     clauses = CLAUSE_BREAK.split(after_the_words)
     return not any(asks_for_test_edit(clause) for clause in clauses)
 

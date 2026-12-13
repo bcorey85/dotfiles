@@ -25,16 +25,50 @@ READ_HANDLERS = {"get", "list", "retrieve", "get_queryset", "filter_queryset", "
 CREATE_HANDLERS = {"post", "create", "perform_create"}
 CREATE_BASE = re.compile(r"Create|^ModelViewSet$")
 QUERYSET_HANDLERS = {"get_queryset", "get_object"}
-UPDATE_HANDLERS = {"put", "patch", "delete", "update", "partial_update", "destroy", "perform_update",
-                   "perform_destroy"}
+UPDATE_HANDLERS = {"put", "patch", "delete", "update", "partial_update", "destroy", "perform_update", "perform_destroy"}
 UPDATE_BASE = re.compile(r"Update|Destroy|^ModelViewSet$")
 ROW_WRITES = {"save", "delete", "bulk_create", "bulk_update"}
 COPY_FIELDS = {"pk", "id"}
 BUILTINS = set(dir(builtins))
-REACH_STOP = {"save", "delete", "get", "filter", "all", "first", "exists", "count", "update", "create", "append",
-              "items", "keys", "values", "pop", "is_valid", "get_serializer", "get_object", "get_queryset", "add",
-              "extend", "setdefault", "select_related", "prefetch_related", "annotate", "order_by", "exclude",
-              "distinct", "none", "atomic", "format", "join", "strip", "split", "lower", "upper", "replace"}
+REACH_STOP = {
+    "save",
+    "delete",
+    "get",
+    "filter",
+    "all",
+    "first",
+    "exists",
+    "count",
+    "update",
+    "create",
+    "append",
+    "items",
+    "keys",
+    "values",
+    "pop",
+    "is_valid",
+    "get_serializer",
+    "get_object",
+    "get_queryset",
+    "add",
+    "extend",
+    "setdefault",
+    "select_related",
+    "prefetch_related",
+    "annotate",
+    "order_by",
+    "exclude",
+    "distinct",
+    "none",
+    "atomic",
+    "format",
+    "join",
+    "strip",
+    "split",
+    "lower",
+    "upper",
+    "replace",
+}
 
 
 class Definition(NamedTuple):
@@ -143,8 +177,9 @@ class PythonIndex:
         """The class a method sits in, or the definition itself when it is a class; None for a module function."""
         if definition.kind == "class":
             return definition
-        holding = [d for d in self.classes(definition.owner)
-                   if d.path == definition.path and d.line < definition.line <= d.end]
+        holding = [
+            d for d in self.classes(definition.owner) if d.path == definition.path and d.line < definition.line <= d.end
+        ]
         if not holding:
             return None
         return max(holding, key=lambda d: d.line)
@@ -153,15 +188,24 @@ class PythonIndex:
         return [d for d in self.by_name.get(name, []) if d.kind == "class"]
 
     def methods_of(self, cls):
-        return [d for d in self.definitions if d.path == cls.path and d.owner == cls.name and d.kind == "def"
-                and cls.line < d.line <= cls.end]
+        return [
+            d
+            for d in self.definitions
+            if d.path == cls.path and d.owner == cls.name and d.kind == "def" and cls.line < d.line <= cls.end
+        ]
 
     def reach(self, definition):
         """The names the definition hands work to: methods it calls, its bases defined in its own module and its
         serializer_class."""
         called = {_call_name(call) for call in _calls(definition.node)}
-        reached = {name for name in called if name[:1].islower() and name not in REACH_STOP and name not in BUILTINS
-                   and not name.startswith("validate")}
+        reached = {
+            name
+            for name in called
+            if name[:1].islower()
+            and name not in REACH_STOP
+            and name not in BUILTINS
+            and not name.startswith("validate")
+        }
         if definition.kind == "class":
             reached.update(base for base in _base_names(definition.node) if base in definition.module_classes)
             reached.update(_serializer_class_names(definition.node))

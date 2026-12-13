@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Where the review-row logger scripts are, and one call of a logger script."""
+
 import script_utils
 
 FAILURE_DETAIL_CHARACTERS = 400

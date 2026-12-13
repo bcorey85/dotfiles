@@ -1,4 +1,5 @@
 """Tests for lib/page_groups.py: page ranges of the groups of a run."""
+
 import copy
 import sys
 import unittest
@@ -12,8 +13,9 @@ from page_groups import ItemPages
 
 def pages_of(groups):
     """Every (item, page) of `groups`, with repeats."""
-    return [(item, page) for ranges in groups.values() for item, first, last in ranges
-            for page in range(first, last + 1)]
+    return [
+        (item, page) for ranges in groups.values() for item, first, last in ranges for page in range(first, last + 1)
+    ]
 
 
 class PageGroupsTests(unittest.TestCase):
@@ -33,8 +35,11 @@ class PageGroupsTests(unittest.TestCase):
         self.assertEqual(groups, {"t1": [["a", 1, 1], ["c", 1, 1]], "s1": [["b", 1, 1]]})
 
     def test_every_page_is_in_exactly_one_group(self):
-        items = [ItemPages("a", "t", (50000,) * 9), ItemPages("b", "s", (170000, 170000, 3)),
-                 ItemPages("c", "s", (1,) * 30)]
+        items = [
+            ItemPages("a", "t", (50000,) * 9),
+            ItemPages("b", "s", (170000, 170000, 3)),
+            ItemPages("c", "s", (1,) * 30),
+        ]
         groups = page_groups.add_groups({}, items)
         expected = [(entry.item, page) for entry in items for page in range(1, len(entry.page_chars) + 1)]
         group_pages = pages_of(groups)

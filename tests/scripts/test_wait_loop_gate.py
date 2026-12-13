@@ -1,6 +1,7 @@
 """Checks for wait_loop_gate.py, the PreToolUse hook that denies unbounded waits in subagent Bash calls.
 
 Set WAIT_LOOP_GATE_SCRIPT to run against another copy, such as a staged one."""
+
 import json
 import os
 import pathlib
@@ -10,8 +11,7 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("WAIT_LOOP_GATE_SCRIPT")
-                      or toolkit_paths.GATES_DIR / "wait_loop_gate.py")
+SCRIPT = pathlib.Path(os.environ.get("WAIT_LOOP_GATE_SCRIPT") or toolkit_paths.GATES_DIR / "wait_loop_gate.py")
 
 sys.path.insert(0, str(SCRIPT.parent.parent / "lib"))
 sys.path.insert(0, str(SCRIPT.parent))
@@ -58,8 +58,12 @@ class WaitLoopGateTest(unittest.TestCase):
         self.assert_denied("while ! docker ps | grep -q db; do\n  sleep 5\ndone")
 
     def test_loop_commands_pass_as_main_session(self):
-        for command in ("until curl -sf localhost:3000; do sleep 2; done", "tail -f app.log", "sleep 300",
-                        "for i in $(seq 100); do sleep 5; done"):
+        for command in (
+            "until curl -sf localhost:3000; do sleep 2; done",
+            "tail -f app.log",
+            "sleep 300",
+            "for i in $(seq 100); do sleep 5; done",
+        ):
             self.assert_passes(command, subagent=False)
 
     def test_agent_id_alone_marks_subagent(self):
@@ -67,12 +71,17 @@ class WaitLoopGateTest(unittest.TestCase):
         self.assertIn("deny", run_hook(json.dumps(payload)).stdout)
 
     def test_a_for_loop_with_a_sleep_passes_only_when_its_count_is_known_and_short(self):
-        passing = ("for i in $(seq 30); do curl -sf localhost:3000 && break; sleep 3; done",
-                   "for i in {1..20}; do check && break; sleep 5; done",
-                   "for i in a b c; do check && break; sleep 10; done",
-                   "for f in a.txt b.txt; do cat $f; done")
-        denied = ("for i in $(seq 100); do curl -sf localhost:3000 && break; sleep 5; done",
-                  "for i in $(ls); do sleep 1; done", "for i in $COUNT; do sleep 1; done")
+        passing = (
+            "for i in $(seq 30); do curl -sf localhost:3000 && break; sleep 3; done",
+            "for i in {1..20}; do check && break; sleep 5; done",
+            "for i in a b c; do check && break; sleep 10; done",
+            "for f in a.txt b.txt; do cat $f; done",
+        )
+        denied = (
+            "for i in $(seq 100); do curl -sf localhost:3000 && break; sleep 5; done",
+            "for i in $(ls); do sleep 1; done",
+            "for i in $COUNT; do sleep 1; done",
+        )
         for command in passing:
             with self.subTest(command=command):
                 self.assert_passes(command)
@@ -81,10 +90,19 @@ class WaitLoopGateTest(unittest.TestCase):
                 self.assert_denied(command)
 
     def test_follow_modes_denied(self):
-        for command in ("tail -f app.log", "tail -F app.log", "tail --follow app.log", "docker logs -f web",
-                        "docker logs --follow web", "docker compose logs -f web",
-                        "docker compose -f dc.yml -p demo logs --follow web", "kubectl logs -f pod/x",
-                        "journalctl -f -u svc", "watch ls", "docker logs -f web | grep ready"):
+        for command in (
+            "tail -f app.log",
+            "tail -F app.log",
+            "tail --follow app.log",
+            "docker logs -f web",
+            "docker logs --follow web",
+            "docker compose logs -f web",
+            "docker compose -f dc.yml -p demo logs --follow web",
+            "kubectl logs -f pod/x",
+            "journalctl -f -u svc",
+            "watch ls",
+            "docker logs -f web | grep ready",
+        ):
             with self.subTest(command=command):
                 self.assert_denied(command)
 
@@ -102,14 +120,22 @@ class WaitLoopGateTest(unittest.TestCase):
         self.assert_denied("sleep 1m")
 
     def test_ordinary_commands_pass(self):
-        for command in ("docker logs --tail 200 x", "docker logs --since 2m x", "make test", "tail -n 50 app.log",
-                        "docker compose -f dc.yml logs --tail 50", "git log --until=2026-01-01"):
+        for command in (
+            "docker logs --tail 200 x",
+            "docker logs --since 2m x",
+            "make test",
+            "tail -n 50 app.log",
+            "docker compose -f dc.yml logs --tail 50",
+            "git log --until=2026-01-01",
+        ):
             with self.subTest(command=command):
                 self.assert_passes(command)
 
     def test_heredoc_text_with_loop_words_passes(self):
-        self.assert_passes("cat > notes.md <<'EOF'\nuntil the build is green, sleep 600 and tail -f the log\n"
-                           "while true; do sleep 1; done\nEOF\nls")
+        self.assert_passes(
+            "cat > notes.md <<'EOF'\nuntil the build is green, sleep 600 and tail -f the log\n"
+            "while true; do sleep 1; done\nEOF\nls"
+        )
 
     def test_heredoc_with_an_escaped_or_hyphenated_delimiter_hides_its_follow_words(self):
         for opener, delimiter in (("<<\\EOF", "EOF"), ("<<'END-DATA'", "END-DATA"), ("<<-RULE.TXT", "RULE.TXT")):
@@ -130,24 +156,42 @@ class WaitLoopGateTest(unittest.TestCase):
         self.assertIn("in the foreground", decision["permissionDecisionReason"])
 
     def test_review_loop_background_flag_as_the_string_true_denied(self):
-        payload = {"tool_name": "Bash", "agent_type": REVIEW_LOOP_AGENT_TYPE, "agent_id": "abc123",
-                   "tool_input": {"command": "make test", "run_in_background": "true"}}
+        payload = {
+            "tool_name": "Bash",
+            "agent_type": REVIEW_LOOP_AGENT_TYPE,
+            "agent_id": "abc123",
+            "tool_input": {"command": "make test", "run_in_background": "true"},
+        }
         decision = json.loads(run_hook(json.dumps(payload)).stdout)["hookSpecificOutput"]
         self.assertEqual(decision["permissionDecision"], "deny")
         self.assertEqual(decision["permissionDecisionReason"], TAG + BACKGROUND_REASON)
 
     def test_review_loop_shell_background_denied(self):
-        for command in ("make test > test.log 2>&1 &", "npm run dev & sleep 5; curl localhost:3000",
-                        "nohup make test > test.log", "setsid pytest -q", "detach pytest -q",
-                        "~/.local/bin/detach pytest -q", "/usr/bin/setsid pytest -q",
-                        "make test & disown", "env A=1 detach pytest -q", "nice nohup make test"):
+        for command in (
+            "make test > test.log 2>&1 &",
+            "npm run dev & sleep 5; curl localhost:3000",
+            "nohup make test > test.log",
+            "setsid pytest -q",
+            "detach pytest -q",
+            "~/.local/bin/detach pytest -q",
+            "/usr/bin/setsid pytest -q",
+            "make test & disown",
+            "env A=1 detach pytest -q",
+            "nice nohup make test",
+        ):
             with self.subTest(command=command):
                 finished = run_command(command, agent_type=REVIEW_LOOP_AGENT_TYPE)
                 self.assertIn("deny", finished.stdout)
 
     def test_review_loop_foreground_call_passes(self):
-        for command in ("make test", "make lint && make test 2>&1 | tail -40", "pytest -q &> test.log",
-                        "make test |& tail", 'echo "a & b"', "cat <<'EOF'\nrun it &\nEOF"):
+        for command in (
+            "make test",
+            "make lint && make test 2>&1 | tail -40",
+            "pytest -q &> test.log",
+            "make test |& tail",
+            'echo "a & b"',
+            "cat <<'EOF'\nrun it &\nEOF",
+        ):
             with self.subTest(command=command):
                 finished = run_command(command, agent_type=REVIEW_LOOP_AGENT_TYPE)
                 self.assertEqual(finished.stdout, "")
@@ -197,23 +241,45 @@ class WaitLoopGateTest(unittest.TestCase):
                 self.assertEqual(run_command(command, subagent=False).stdout, "")
 
     def test_background_call_passes_for_other_agents_and_main_session(self):
-        for finished in (run_command("make test", in_background=True),
-                         run_command("make test", subagent=False, in_background=True)):
+        for finished in (
+            run_command("make test", in_background=True),
+            run_command("make test", subagent=False, in_background=True),
+        ):
             with self.subTest(stdout=finished.stdout):
                 self.assertEqual(finished.stdout, "")
 
     def test_subagent_kill_by_pattern_or_job_spec_denied(self):
-        for command in ('pkill -xf "sleep 30"', "killall node", "/usr/bin/pkill -f vite", "kill %1", "kill -9 %+",
-                        "kill $(pgrep -f sleep)", "sudo kill -9 `pgrep node`", "kill -9 $PID", "kill 0",
-                        "kill -TERM -- -4242", "pgrep -f sleep | xargs kill", "make test && pkill -f pytest",
-                        "timeout 5 killall -q node"):
+        for command in (
+            'pkill -xf "sleep 30"',
+            "killall node",
+            "/usr/bin/pkill -f vite",
+            "kill %1",
+            "kill -9 %+",
+            "kill $(pgrep -f sleep)",
+            "sudo kill -9 `pgrep node`",
+            "kill -9 $PID",
+            "kill 0",
+            "kill -TERM -- -4242",
+            "pgrep -f sleep | xargs kill",
+            "make test && pkill -f pytest",
+            "timeout 5 killall -q node",
+        ):
             with self.subTest(command=command):
                 reason = self.assert_denied(command)
                 self.assertIn("pid you started", reason)
 
     def test_subagent_kill_by_literal_pid_passes(self):
-        for command in ("kill 4242", "kill -9 4242 4243", "kill -s TERM 4242", "kill -KILL -- 4242", "kill $!",
-                        "kill -l", "pgrep -f sleep", "echo pkill -f sleep", "skill-check run"):
+        for command in (
+            "kill 4242",
+            "kill -9 4242 4243",
+            "kill -s TERM 4242",
+            "kill -KILL -- 4242",
+            "kill $!",
+            "kill -l",
+            "pgrep -f sleep",
+            "echo pkill -f sleep",
+            "skill-check run",
+        ):
             with self.subTest(command=command):
                 self.assert_passes(command)
 
@@ -235,8 +301,13 @@ class WaitLoopGateTest(unittest.TestCase):
         self.assert_passes('pgrep -f "run_round3.sh"', subagent=False)
 
     def test_garbage_stdin_passes(self):
-        for stdin in ("", "not json", "[1, 2]", '{"agent_id": "x", "tool_input": null}',
-                      '{"agent_id": "x", "tool_input": {"command": 5}}'):
+        for stdin in (
+            "",
+            "not json",
+            "[1, 2]",
+            '{"agent_id": "x", "tool_input": null}',
+            '{"agent_id": "x", "tool_input": {"command": 5}}',
+        ):
             with self.subTest(stdin=stdin):
                 finished = run_hook(stdin)
                 self.assertEqual(finished.returncode, 0)

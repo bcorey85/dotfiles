@@ -1,5 +1,6 @@
 """transcript_time.py: owner of the conversion of a transcript's ISO 8601 timestamp to epoch seconds. Standard library
 and `iso_time` only, so a hook that runs on every Write can import it cheaply."""
+
 from datetime import timezone
 
 import iso_time

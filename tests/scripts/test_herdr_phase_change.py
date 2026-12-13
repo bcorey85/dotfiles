@@ -2,6 +2,7 @@
 
 Checks that the next phase's prompt goes out only after /clear has taken effect.
 """
+
 import json
 import os
 import pathlib
@@ -124,8 +125,14 @@ class HerdrPhaseChangeTest(unittest.TestCase):
         env["CLAUDE_CODE_SESSION_ID"] = "orch"
         env.pop("CLAUDE_CONFIG_DIR", None)
         env["XDG_STATE_HOME"] = str(self.root / "lane-state")
-        return subprocess.run([str(self.bin_dir / "herdr-phase-change"), *args], env=env, cwd=cwd,
-                              capture_output=True, text=True, timeout=30)
+        return subprocess.run(
+            [str(self.bin_dir / "herdr-phase-change"), *args],
+            env=env,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
 
     def submitted_prompts(self):
         if not self.prompts.exists():
@@ -134,14 +141,34 @@ class HerdrPhaseChangeTest(unittest.TestCase):
 
     def add_lane(self, name, worktree):
         env = dict(os.environ, XDG_STATE_HOME=str(self.root / "lane-state"))
-        subprocess.run(["python3", str(LANES_CLI), "add", "--name", name, "--worktree", str(worktree),
-                        "--main-checkout", str(self.root), "--branch", "b", "--reports-to", "boss"],
-                       input="original brief", env=env, check=True, capture_output=True, text=True)
+        subprocess.run(
+            [
+                "python3",
+                str(LANES_CLI),
+                "add",
+                "--name",
+                name,
+                "--worktree",
+                str(worktree),
+                "--main-checkout",
+                str(self.root),
+                "--branch",
+                "b",
+                "--reports-to",
+                "boss",
+            ],
+            input="original brief",
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
 
     def lane_entry(self, name):
         env = dict(os.environ, XDG_STATE_HOME=str(self.root / "lane-state"))
-        finished = subprocess.run(["python3", str(LANES_CLI), "get", name], env=env,
-                                  check=True, capture_output=True, text=True)
+        finished = subprocess.run(
+            ["python3", str(LANES_CLI), "get", name], env=env, check=True, capture_output=True, text=True
+        )
         return json.loads(finished.stdout)["entry"]
 
     def test_a_phase_change_stores_the_new_session_id_and_the_sent_prompt_in_the_lane_of_the_agents_worktree(self):
@@ -191,11 +218,13 @@ class HerdrPhaseChangeTest(unittest.TestCase):
 
     def test_a_lane_update_that_fails_warns_and_still_exits_0_after_the_prompt_went_out(self):
         lanes_stub = self.root / "stub-lanes.py"
-        lanes_stub.write_text("import sys\n"
-                              "if sys.argv[1] == 'get':\n"
-                              "    print('{\"entry\": {\"name\": \"lane-a\"}}')\n"
-                              "else:\n"
-                              "    sys.exit(1)\n")
+        lanes_stub.write_text(
+            "import sys\n"
+            "if sys.argv[1] == 'get':\n"
+            '    print(\'{"entry": {"name": "lane-a"}}\')\n'
+            "else:\n"
+            "    sys.exit(1)\n"
+        )
         (self.state_dir / "cwd").write_text(str(self.root))
         (self.state_dir / "clear-delay").write_text("0\n")
 
@@ -242,8 +271,9 @@ class HerdrPhaseChangeTest(unittest.TestCase):
         finished = self.run_phase_change("worker", "Option 2. Go on.")
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
-        self.assertEqual(self.submitted_prompts(),
-                         ["/clear", "[from orchestrator pane wS:pA9] Option 2. Go on." + REPORT_TO])
+        self.assertEqual(
+            self.submitted_prompts(), ["/clear", "[from orchestrator pane wS:pA9] Option 2. Go on." + REPORT_TO]
+        )
 
     def test_a_slash_prompt_goes_out_without_the_pane_prefix(self):
         (self.state_dir / "clear-delay").write_text("0\n")
@@ -266,13 +296,15 @@ class HerdrPhaseChangeTest(unittest.TestCase):
 
     def test_a_sender_lookup_that_prints_no_json_sends_nothing_and_says_so(self):
         stub = self.root / "stub-session-pane-silent.py"
-        stub.write_text("import json\n"
-                        "import sys\n"
-                        "\n"
-                        "if sys.argv[1] == 'resolve':\n"
-                        "    print(json.dumps({'pane_id': sys.argv[2], 'via': 'as-given'}))\n"
-                        "    sys.exit(0)\n"
-                        "sys.exit(1)\n")
+        stub.write_text(
+            "import json\n"
+            "import sys\n"
+            "\n"
+            "if sys.argv[1] == 'resolve':\n"
+            "    print(json.dumps({'pane_id': sys.argv[2], 'via': 'as-given'}))\n"
+            "    sys.exit(0)\n"
+            "sys.exit(1)\n"
+        )
         (self.state_dir / "clear-delay").write_text("0\n")
 
         finished = self.run_phase_change("worker", "/code docs/plans/x/plan.md", session_pane=stub)

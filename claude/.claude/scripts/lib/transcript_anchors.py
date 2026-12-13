@@ -6,6 +6,7 @@ sees each anchor with ROWS_BEFORE rows before it and ROWS_AFTER after it.
 Rows outside the run's window are no anchor. The rows and their numbers come from `transcript_pages.transcript_rows`.
 Needs `agy_transcripts`, `command_file_writes`, `git_commit_calls`, `loop_transcript`, `command_words`,
 `git_subcommand_options`, `launched_command`, `stored_result`, `transcript_pages` and `transcript_waste`."""
+
 import agy_transcripts
 import command_file_writes
 import git_commit_calls
@@ -22,8 +23,27 @@ ROWS_AFTER = 3
 LOOKUP_RUN_CALLS = 4
 DELEGATION_TOOLS = ("Agent", "Task", "SendMessage", "Skill")
 LOOKUP_TOOLS = ("Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "LSP")
-LOOKUP_PROGRAMS = ("cd", "rg", "grep", "cat", "sed", "ls", "find", "fd", "head", "tail", "jq", "wc", "file", "stat",
-                   "tree", "which", "echo", "test", "[")
+LOOKUP_PROGRAMS = (
+    "cd",
+    "rg",
+    "grep",
+    "cat",
+    "sed",
+    "ls",
+    "find",
+    "fd",
+    "head",
+    "tail",
+    "jq",
+    "wc",
+    "file",
+    "stat",
+    "tree",
+    "which",
+    "echo",
+    "test",
+    "[",
+)
 LOOKUP_GIT_SUBCOMMANDS = ("log", "show", "diff", "status", "grep", "ls-files", "branch", "rev-parse", "check-ignore")
 EMPTY_RESULTS = ("", "(Bash completed with no output)", "No matches found", "No files found")
 MISSING_WORDS = ("No such file or directory", "cannot access", "command not found", "not found in")

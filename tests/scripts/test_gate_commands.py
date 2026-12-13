@@ -1,4 +1,5 @@
 """Tests for gate_commands.py: the commands derived from the files and Automated Verification items of a phase."""
+
 import importlib.util
 import json
 import os
@@ -51,50 +52,74 @@ class GateCommandsTestCase(unittest.TestCase):
 class PythonCommandsTest(GateCommandsTestCase):
     def test_python_gate_commands_follow_the_runner_and_test_command_the_repo_and_phase_name(self):
         cases = [
-            ("a listed pytest command gives its runner to ruff and the gate",
-             {"pyproject.toml": RUFF_CONFIG, "uv.lock": ""},
-             "**File**: `app/models.py`\n**File**: `tests/test_models.py`\n\n#### Automated Verification:\n\n"
-             "- [ ] **Tests**: models pass - `DJANGO_SETTINGS_MODULE=app.test poetry run pytest tests/`\n",
-             ["DJANGO_SETTINGS_MODULE=app.test poetry run ruff check {files:.py}",
-              "DJANGO_SETTINGS_MODULE=app.test poetry run pytest tests/"]),
-            ("a listed pytest command with no path is replaced by the derived scoped run",
-             {"pyproject.toml": RUFF_CONFIG, "uv.lock": ""},
-             "**File**: `app/models.py`\n**File**: `tests/test_models.py`\n\n#### Automated Verification:\n\n"
-             "- [ ] **Tests**: models pass - `poetry run pytest`\n",
-             ["poetry run ruff check {files:.py}", "poetry run pytest tests/test_models.py"]),
-            ("a django repo without pytest django settings runs manage.py test on dotted labels",
-             {"manage.py": "", "pyproject.toml": "[tool.ruff]\n[tool.pytest.ini_options]\naddopts = '-q'\n"},
-             django_phase(),
-             ["ruff check {files:.py}", "python3 manage.py test app.tests.test_models --noinput"]),
-            ("a django repo runs manage.py test through the runner the lock file names",
-             {"manage.py": "", "pyproject.toml": "", "uv.lock": ""},
-             django_phase(),
-             ["uv run python manage.py test app.tests.test_models --noinput"]),
-            ("a listed whole-suite manage.py test runs on the changed test modules with its runner and options",
-             {"manage.py": "", "pyproject.toml": RUFF_CONFIG, "uv.lock": ""},
-             django_phase("DJANGO_SETTINGS_MODULE=app.test poetry run python manage.py test --keepdb"),
-             ["DJANGO_SETTINGS_MODULE=app.test poetry run python -m ruff check {files:.py}",
-              "DJANGO_SETTINGS_MODULE=app.test poetry run python manage.py test app.tests.test_models --keepdb "
-              "--noinput"]),
-            ("a django phase that names no test file runs no test command",
-             {"manage.py": "", "pyproject.toml": RUFF_CONFIG},
-             "**File**: `app/models.py`\n",
-             ["ruff check {files:.py}"]),
-            ("a listed pytest command that changes directory gives no runner to ruff",
-             {"pyproject.toml": RUFF_CONFIG, "uv.lock": ""},
-             "**File**: `app/models.py`\n\n#### Automated Verification:\n\n"
-             "- [ ] **Tests**: models pass - `cd api && poetry run pytest tests/`\n",
-             ["uv run ruff check {files:.py}", "cd api && poetry run pytest tests/"]),
-            ("a manage.py in the subfolder above the phase files runs manage.py test from there",
-             {"backend/manage.py": ""},
-             BACKEND_FILES,
-             ["npm --prefix backend run typecheck",
-              "python3 backend/manage.py test app.tests.test_models --noinput"]),
-            ("a listed system python runner keeps ruff as its own program",
-             {"pyproject.toml": RUFF_CONFIG},
-             "**File**: `tests/test_models.py`\n\n#### Automated Verification:\n\n"
-             "- [ ] **Tests**: models pass - `python -m pytest tests/`\n",
-             ["ruff check {files:.py}", "python -m pytest tests/"]),
+            (
+                "a listed pytest command gives its runner to ruff and the gate",
+                {"pyproject.toml": RUFF_CONFIG, "uv.lock": ""},
+                "**File**: `app/models.py`\n**File**: `tests/test_models.py`\n\n#### Automated Verification:\n\n"
+                "- [ ] **Tests**: models pass - `DJANGO_SETTINGS_MODULE=app.test poetry run pytest tests/`\n",
+                [
+                    "DJANGO_SETTINGS_MODULE=app.test poetry run ruff check {files:.py}",
+                    "DJANGO_SETTINGS_MODULE=app.test poetry run pytest tests/",
+                ],
+            ),
+            (
+                "a listed pytest command with no path is replaced by the derived scoped run",
+                {"pyproject.toml": RUFF_CONFIG, "uv.lock": ""},
+                "**File**: `app/models.py`\n**File**: `tests/test_models.py`\n\n#### Automated Verification:\n\n"
+                "- [ ] **Tests**: models pass - `poetry run pytest`\n",
+                ["poetry run ruff check {files:.py}", "poetry run pytest tests/test_models.py"],
+            ),
+            (
+                "a django repo without pytest django settings runs manage.py test on dotted labels",
+                {"manage.py": "", "pyproject.toml": "[tool.ruff]\n[tool.pytest.ini_options]\naddopts = '-q'\n"},
+                django_phase(),
+                ["ruff check {files:.py}", "python3 manage.py test app.tests.test_models --noinput"],
+            ),
+            (
+                "a django repo runs manage.py test through the runner the lock file names",
+                {"manage.py": "", "pyproject.toml": "", "uv.lock": ""},
+                django_phase(),
+                ["uv run python manage.py test app.tests.test_models --noinput"],
+            ),
+            (
+                "a listed whole-suite manage.py test runs on the changed test modules with its runner and options",
+                {"manage.py": "", "pyproject.toml": RUFF_CONFIG, "uv.lock": ""},
+                django_phase("DJANGO_SETTINGS_MODULE=app.test poetry run python manage.py test --keepdb"),
+                [
+                    "DJANGO_SETTINGS_MODULE=app.test poetry run python -m ruff check {files:.py}",
+                    "DJANGO_SETTINGS_MODULE=app.test poetry run python manage.py test app.tests.test_models --keepdb "
+                    "--noinput",
+                ],
+            ),
+            (
+                "a django phase that names no test file runs no test command",
+                {"manage.py": "", "pyproject.toml": RUFF_CONFIG},
+                "**File**: `app/models.py`\n",
+                ["ruff check {files:.py}"],
+            ),
+            (
+                "a listed pytest command that changes directory gives no runner to ruff",
+                {"pyproject.toml": RUFF_CONFIG, "uv.lock": ""},
+                "**File**: `app/models.py`\n\n#### Automated Verification:\n\n"
+                "- [ ] **Tests**: models pass - `cd api && poetry run pytest tests/`\n",
+                ["uv run ruff check {files:.py}", "cd api && poetry run pytest tests/"],
+            ),
+            (
+                "a manage.py in the subfolder above the phase files runs manage.py test from there",
+                {"backend/manage.py": ""},
+                BACKEND_FILES,
+                [
+                    "npm --prefix backend run typecheck",
+                    "python3 backend/manage.py test app.tests.test_models --noinput",
+                ],
+            ),
+            (
+                "a listed system python runner keeps ruff as its own program",
+                {"pyproject.toml": RUFF_CONFIG},
+                "**File**: `tests/test_models.py`\n\n#### Automated Verification:\n\n"
+                "- [ ] **Tests**: models pass - `python -m pytest tests/`\n",
+                ["ruff check {files:.py}", "python -m pytest tests/"],
+            ),
         ]
 
         for label, repo_files, phase, expected in cases:
@@ -120,27 +145,37 @@ class PythonCommandsTest(GateCommandsTestCase):
                 self.assertEqual(["python3 -m pytest app/tests/test_models.py"], commands)
 
     def test_a_listed_test_command_the_gate_would_refuse_is_not_taken(self):
-        repo = self.new_repo({"pnpm-lock.yaml": "", "pkg/package.json": '{"devDependencies": {"vitest": "1"}}',
-                              "pkg/src/.keep": ""})
-        phase = ("**File**: `pkg/src/a.test.ts`\n\n#### Automated Verification:\n\n"
-                 "- [ ] **Tests**: all pass - `npm test`\n")
+        repo = self.new_repo(
+            {"pnpm-lock.yaml": "", "pkg/package.json": '{"devDependencies": {"vitest": "1"}}', "pkg/src/.keep": ""}
+        )
+        phase = (
+            "**File**: `pkg/src/a.test.ts`\n\n#### Automated Verification:\n\n- [ ] **Tests**: all pass - `npm test`\n"
+        )
 
-        self.assertEqual(["pnpm -C pkg exec vitest run src/a.test.ts"],
-                         gate_commands.derive_gate_commands(repo, phase))
+        self.assertEqual(["pnpm -C pkg exec vitest run src/a.test.ts"], gate_commands.derive_gate_commands(repo, phase))
 
     def test_a_listed_make_target_replaces_the_derived_vitest_command(self):
         repo = self.new_repo({"pkg/package.json": '{"devDependencies": {"vitest": "1"}}', "pkg/src/.keep": ""})
-        phase = ("**File**: `pkg/src/a.consistency.test.ts`\n\n#### Automated Verification:\n\n"
-                 "- [ ] **Tests**: consistency - `make test-consistency ARGS=\"src/a.consistency.test.ts\"`\n")
+        phase = (
+            "**File**: `pkg/src/a.consistency.test.ts`\n\n#### Automated Verification:\n\n"
+            '- [ ] **Tests**: consistency - `make test-consistency ARGS="src/a.consistency.test.ts"`\n'
+        )
 
-        self.assertEqual(['make test-consistency ARGS="src/a.consistency.test.ts"'],
-                         gate_commands.derive_gate_commands(repo, phase))
+        self.assertEqual(
+            ['make test-consistency ARGS="src/a.consistency.test.ts"'], gate_commands.derive_gate_commands(repo, phase)
+        )
 
 
 class CargoCommandsTest(GateCommandsTestCase):
     def test_cargo_tests_are_the_test_target_binary_or_library_of_each_named_rust_file(self):
-        repo = self.new_repo({"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": "",
-                              "crate/tests/side_streams/main.rs": "", "crate/tests/common/.keep": ""})
+        repo = self.new_repo(
+            {
+                "crate/Cargo.toml": '[package]\nname = "crate"\n',
+                "crate/src/lib.rs": "",
+                "crate/tests/side_streams/main.rs": "",
+                "crate/tests/common/.keep": "",
+            }
+        )
         cases = {
             "crate/tests/side_streams.rs": "cargo test --test side_streams",
             "crate/tests/side_streams/helper.rs": "cargo test --test side_streams",
@@ -157,16 +192,16 @@ class CargoCommandsTest(GateCommandsTestCase):
 
     def test_a_phase_that_lists_cargo_test_without_clippy_gets_a_scoped_clippy_first(self):
         repo = self.new_repo({"Cargo.toml": '[package]\nname = "root"\n', "src/lib.rs": ""})
-        phase = ("**File**: `src/a.rs`\n\n#### Automated Verification:\n\n"
-                 "- [ ] **Tests**: unit - `cargo test --lib`\n")
+        phase = "**File**: `src/a.rs`\n\n#### Automated Verification:\n\n- [ ] **Tests**: unit - `cargo test --lib`\n"
 
         commands = gate_commands.derive_gate_commands(repo, phase)
 
         self.assertEqual(["cargo clippy --lib --bins --tests -- -D warnings", "cargo test --lib"], commands)
 
     def helper_phase_commands(self, verification_line):
-        repo = self.new_repo({"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": "",
-                              "crate/tests/common/mod.rs": ""})
+        repo = self.new_repo(
+            {"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": "", "crate/tests/common/mod.rs": ""}
+        )
         phase = f"**File**: `crate/tests/common/mod.rs`\n\n#### Automated Verification:\n\n{verification_line}\n"
         return gate_commands.derive_gate_commands(repo, phase)
 
@@ -176,10 +211,16 @@ class CargoCommandsTest(GateCommandsTestCase):
         # A `cd` the phase's author wrote: the gate itself derives no `cd`.
         after_cd = "cd crate && cargo test --test orders"
         cases = [
-            ("wrappers", f"- [ ] Orders total passes: `{nextest}`\n- [ ] Crate builds: `{check}`",
-             [f"cargo clippy --tests {CRATE_MANIFEST} -- -D warnings", nextest, check]),
-            ("cd", f"- [ ] Orders test passes: `{after_cd}`",
-             [f"cargo clippy --tests {CRATE_MANIFEST} -- -D warnings", after_cd]),
+            (
+                "wrappers",
+                f"- [ ] Orders total passes: `{nextest}`\n- [ ] Crate builds: `{check}`",
+                [f"cargo clippy --tests {CRATE_MANIFEST} -- -D warnings", nextest, check],
+            ),
+            (
+                "cd",
+                f"- [ ] Orders test passes: `{after_cd}`",
+                [f"cargo clippy --tests {CRATE_MANIFEST} -- -D warnings", after_cd],
+            ),
         ]
         for label, verification_line, expected in cases:
             with self.subTest(label):
@@ -210,70 +251,117 @@ class CargoCommandsTest(GateCommandsTestCase):
         commands = gate_commands.cargo_commands(repo, paths, derives_tests=True)
 
         clippy = "cargo clippy --all-targets --manifest-path {}/Cargo.toml -- -D warnings"
-        self.assertEqual([clippy.format("one"), "cargo test --lib --bins --manifest-path one/Cargo.toml",
-                          clippy.format("two"), "cargo test --lib --bins --manifest-path two/Cargo.toml"], commands)
+        self.assertEqual(
+            [
+                clippy.format("one"),
+                "cargo test --lib --bins --manifest-path one/Cargo.toml",
+                clippy.format("two"),
+                "cargo test --lib --bins --manifest-path two/Cargo.toml",
+            ],
+            commands,
+        )
 
     def test_a_shared_test_helper_change_runs_only_clippy_and_the_all_targets_test(self):
-        repo = self.new_repo({"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": "",
-                              "crate/tests/common/mod.rs": ""})
-        paths = ["crate/tests/side_streams.rs", "crate/src/a.rs", "crate/tests/common/mod.rs", "crate/src/bin/tool.rs",
-                 "crate/tests/orders.rs"]
+        repo = self.new_repo(
+            {"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": "", "crate/tests/common/mod.rs": ""}
+        )
+        paths = [
+            "crate/tests/side_streams.rs",
+            "crate/src/a.rs",
+            "crate/tests/common/mod.rs",
+            "crate/src/bin/tool.rs",
+            "crate/tests/orders.rs",
+        ]
 
         commands = gate_commands.cargo_commands(repo, paths, derives_tests=True)
 
         self.assertEqual([CRATE_CLIPPY, f"cargo test --tests {CRATE_MANIFEST}"], commands)
 
     def test_a_crate_with_no_library_runs_every_file_under_src_with_bins_once(self):
-        repo = self.new_repo({"tool/src/store/.keep": "", "tool/src/main.rs": "",
-                              "tool/Cargo.toml": '[package]\nname = "tool"\n'})
+        repo = self.new_repo(
+            {"tool/src/store/.keep": "", "tool/src/main.rs": "", "tool/Cargo.toml": '[package]\nname = "tool"\n'}
+        )
         paths = ["tool/src/store/query.rs", "tool/src/store/mod.rs", "tool/src/main.rs"]
 
         commands = gate_commands.cargo_commands(repo, paths, derives_tests=True)
 
-        self.assertEqual(["cargo clippy --all-targets --manifest-path tool/Cargo.toml -- -D warnings",
-                          "cargo test --bins --manifest-path tool/Cargo.toml"], commands)
+        self.assertEqual(
+            [
+                "cargo clippy --all-targets --manifest-path tool/Cargo.toml -- -D warnings",
+                "cargo test --bins --manifest-path tool/Cargo.toml",
+            ],
+            commands,
+        )
 
     def test_a_manifest_alone_or_a_file_outside_src_and_tests_gives_clippy_and_no_test(self):
         repo = self.new_repo({"Cargo.toml": '[package]\nname = "root-crate"\n', "src/.keep": ""})
 
-        commands = gate_commands.cargo_commands(repo, ["Cargo.toml", "benches/speed.rs", "build.rs"],
-                                                derives_tests=True)
+        commands = gate_commands.cargo_commands(
+            repo, ["Cargo.toml", "benches/speed.rs", "build.rs"], derives_tests=True
+        )
 
         self.assertEqual([CLIPPY], commands)
 
     def test_scoped_clippy_lints_examples_benches_and_build_scripts_as_their_own_targets(self):
         repo = self.new_repo({"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": ""})
         cases = [
-            ("a changed example and an example folder",
-             ["crate/examples/demo.rs", "crate/examples/wide/main.rs"],
-             f"cargo clippy --example demo --example wide {CRATE_MANIFEST} -- -D warnings"),
-            ("a helper folder of examples and benches",
-             ["crate/examples/common/helpers.rs", "crate/benches/common/helpers.rs"],
-             f"cargo clippy --examples --benches {CRATE_MANIFEST} -- -D warnings"),
-            ("a build script", ["crate/build.rs"],
-             f"cargo clippy --lib --bins --tests {CRATE_MANIFEST} -- -D warnings"),
+            (
+                "a changed example and an example folder",
+                ["crate/examples/demo.rs", "crate/examples/wide/main.rs"],
+                f"cargo clippy --example demo --example wide {CRATE_MANIFEST} -- -D warnings",
+            ),
+            (
+                "a helper folder of examples and benches",
+                ["crate/examples/common/helpers.rs", "crate/benches/common/helpers.rs"],
+                f"cargo clippy --examples --benches {CRATE_MANIFEST} -- -D warnings",
+            ),
+            (
+                "a build script",
+                ["crate/build.rs"],
+                f"cargo clippy --lib --bins --tests {CRATE_MANIFEST} -- -D warnings",
+            ),
         ]
         for name, paths, expected in cases:
             with self.subTest(name):
                 self.assertEqual([expected], gate_commands.scoped_clippy_commands(repo, paths))
 
     def test_scoped_clippy_merges_the_targets_of_one_crate_into_one_run(self):
-        repo = self.new_repo({"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": "",
-                              "tool/Cargo.toml": '[package]\nname = "tool"\n'})
-        paths = ["crate/tests/orders.rs", "crate/src/a.rs", "crate/tests/orders.rs", "crate/src/b.rs",
-                 "crate/tests/side_streams.rs", "crate/src/bin/tool.rs", "tool/Cargo.toml", "notes.md"]
+        repo = self.new_repo(
+            {
+                "crate/Cargo.toml": '[package]\nname = "crate"\n',
+                "crate/src/lib.rs": "",
+                "tool/Cargo.toml": '[package]\nname = "tool"\n',
+            }
+        )
+        paths = [
+            "crate/tests/orders.rs",
+            "crate/src/a.rs",
+            "crate/tests/orders.rs",
+            "crate/src/b.rs",
+            "crate/tests/side_streams.rs",
+            "crate/src/bin/tool.rs",
+            "tool/Cargo.toml",
+            "notes.md",
+        ]
 
         commands = gate_commands.scoped_clippy_commands(repo, paths)
 
-        self.assertEqual(["cargo clippy --test orders --lib --bins --tests --test side_streams --bin tool"
-                          f" {CRATE_MANIFEST} -- -D warnings",
-                          "cargo clippy --bins --tests --manifest-path tool/Cargo.toml -- -D warnings"], commands)
+        self.assertEqual(
+            [
+                "cargo clippy --test orders --lib --bins --tests --test side_streams --bin tool"
+                f" {CRATE_MANIFEST} -- -D warnings",
+                "cargo clippy --bins --tests --manifest-path tool/Cargo.toml -- -D warnings",
+            ],
+            commands,
+        )
 
     def test_a_phase_that_lists_its_own_clippy_gets_no_derived_clippy(self):
         repo = self.new_repo({"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": ""})
-        phase = ("**File**: `crate/tests/orders.rs`\n\n#### Automated Verification:\n\n"
-                 "- [ ] Orders lints clean: `cargo clippy --test orders -- -D warnings`\n"
-                 "- [ ] Orders test passes: `cargo test --test orders`\n")
+        phase = (
+            "**File**: `crate/tests/orders.rs`\n\n#### Automated Verification:\n\n"
+            "- [ ] Orders lints clean: `cargo clippy --test orders -- -D warnings`\n"
+            "- [ ] Orders test passes: `cargo test --test orders`\n"
+        )
 
         commands = gate_commands.derive_gate_commands(repo, phase)
 
@@ -281,8 +369,10 @@ class CargoCommandsTest(GateCommandsTestCase):
 
     def test_a_quoted_cargo_clippy_in_a_listed_command_still_gets_the_scoped_clippy(self):
         repo = self.new_repo({"crate/Cargo.toml": '[package]\nname = "crate"\n', "crate/src/lib.rs": ""})
-        phase = ("**File**: `crate/tests/orders.rs`\n\n#### Automated Verification:\n\n"
-                 "- [ ] Orders test passes: `cargo test --test orders -- 'cargo clippy'`\n")
+        phase = (
+            "**File**: `crate/tests/orders.rs`\n\n#### Automated Verification:\n\n"
+            "- [ ] Orders test passes: `cargo test --test orders -- 'cargo clippy'`\n"
+        )
 
         commands = gate_commands.derive_gate_commands(repo, phase)
 
@@ -291,32 +381,36 @@ class CargoCommandsTest(GateCommandsTestCase):
 
 class ScriptPackageCommandsTest(GateCommandsTestCase):
     def test_a_tsconfig_with_no_typecheck_script_runs_tsc_and_a_lint_script_runs_eslint(self):
-        repo = self.new_repo({
-            "pnpm-lock.yaml": "",
-            "pkg/package.json": json.dumps({"scripts": {"lint": "eslint ."}, "devDependencies": {"vitest": "1"}}),
-            "pkg/tsconfig.json": "{}",
-        })
+        repo = self.new_repo(
+            {
+                "pnpm-lock.yaml": "",
+                "pkg/package.json": json.dumps({"scripts": {"lint": "eslint ."}, "devDependencies": {"vitest": "1"}}),
+                "pkg/tsconfig.json": "{}",
+            }
+        )
         phase = "**File**: `pkg/src/a.ts`\n"
 
         commands = gate_commands.derive_gate_commands(repo, phase)
 
-        self.assertEqual(["pnpm -C pkg exec tsc --noEmit", "pnpm -C pkg exec eslint {files:.ts}"],
-                         commands[:2])
+        self.assertEqual(["pnpm -C pkg exec tsc --noEmit", "pnpm -C pkg exec eslint {files:.ts}"], commands[:2])
 
 
 class PackageBinaryCommandTest(GateCommandsTestCase):
     def test_an_npm_package_in_a_subfolder_has_no_binary_command_but_pnpm_and_yarn_do(self):
         # `npm --prefix <dir> exec` runs the binary in the caller's folder, not <dir>.
         self.assertIsNone(gate_commands.package_binary_command("npm", "pkg", "tsc --noEmit"))
-        self.assertEqual("pnpm -C pkg exec tsc --noEmit",
-                         gate_commands.package_binary_command("pnpm", "pkg", "tsc --noEmit"))
-        self.assertEqual("yarn --cwd pkg run tsc --noEmit",
-                         gate_commands.package_binary_command("yarn", "pkg", "tsc --noEmit"))
+        self.assertEqual(
+            "pnpm -C pkg exec tsc --noEmit", gate_commands.package_binary_command("pnpm", "pkg", "tsc --noEmit")
+        )
+        self.assertEqual(
+            "yarn --cwd pkg run tsc --noEmit", gate_commands.package_binary_command("yarn", "pkg", "tsc --noEmit")
+        )
         self.assertEqual("npm exec -- tsc --noEmit", gate_commands.package_binary_command("npm", "", "tsc --noEmit"))
 
     def test_an_npm_subfolder_package_runs_only_through_its_scripts(self):
-        package_json = json.dumps({"scripts": {"lint": "eslint .", "test": "vitest"},
-                                   "devDependencies": {"vitest": "1"}})
+        package_json = json.dumps(
+            {"scripts": {"lint": "eslint .", "test": "vitest"}, "devDependencies": {"vitest": "1"}}
+        )
         repo = self.new_repo({"pkg/package.json": package_json, "pkg/tsconfig.json": "{}", "pkg/src/a.ts": ""})
 
         commands = gate_commands.derive_gate_commands(repo, "**File**: `pkg/src/a.ts`\n")
@@ -344,8 +438,9 @@ class RootBinaryCommandsTest(GateCommandsTestCase):
         }
         for manager, (lock_files, wanted) in cases.items():
             with self.subTest(manager=manager):
-                repo = self.new_repo({**lock_files, "package.json": package_json, "tsconfig.json": "{}",
-                                      "src/a.ts": ""})
+                repo = self.new_repo(
+                    {**lock_files, "package.json": package_json, "tsconfig.json": "{}", "src/a.ts": ""}
+                )
 
                 commands = gate_commands.derive_gate_commands(repo, "**File**: `src/a.ts`\n")
 
@@ -356,11 +451,13 @@ class RootBinaryCommandsTest(GateCommandsTestCase):
 
 class FolderFlagCommandsTest(GateCommandsTestCase):
     def test_a_pnpm_package_gets_its_folder_through_pnpm_dash_c(self):
-        repo = self.new_repo({
-            "pnpm-lock.yaml": "",
-            "pkg/package.json": json.dumps({"scripts": {"typecheck": "tsc"}, "devDependencies": {"eslint": "9"}}),
-            "pkg/src/a.ts": "",
-        })
+        repo = self.new_repo(
+            {
+                "pnpm-lock.yaml": "",
+                "pkg/package.json": json.dumps({"scripts": {"typecheck": "tsc"}, "devDependencies": {"eslint": "9"}}),
+                "pkg/src/a.ts": "",
+            }
+        )
 
         commands = gate_commands.derive_gate_commands(repo, "**File**: `pkg/src/a.ts`\n")
 
@@ -381,20 +478,28 @@ class FolderFlagCommandsTest(GateCommandsTestCase):
                 self.assertEqual(wanted, commands)
 
     def test_no_derived_command_changes_directory_or_chains(self):
-        repo = self.new_repo({
-            "pkg/package.json": json.dumps({"scripts": {"typecheck": "tsc"}, "devDependencies": {"vitest": "1"}}),
-            "pkg/tsconfig.json": "{}", "pkg/src/a.ts": "", "pkg/src/a.test.ts": "",
-            "crate/Cargo.toml": "", "crate/src/lib.rs": "",
-        })
+        repo = self.new_repo(
+            {
+                "pkg/package.json": json.dumps({"scripts": {"typecheck": "tsc"}, "devDependencies": {"vitest": "1"}}),
+                "pkg/tsconfig.json": "{}",
+                "pkg/src/a.ts": "",
+                "pkg/src/a.test.ts": "",
+                "crate/Cargo.toml": "",
+                "crate/src/lib.rs": "",
+            }
+        )
         phase = "**File**: `pkg/src/a.ts`\n**File**: `crate/src/lib.rs`\n"
 
         commands = gate_commands.derive_gate_commands(repo, phase)
 
-        self.assertEqual([
-            "npm --prefix pkg run typecheck",
-            "cargo clippy --all-targets --manifest-path crate/Cargo.toml -- -D warnings",
-            "cargo test --lib --bins --manifest-path crate/Cargo.toml",
-        ], commands)
+        self.assertEqual(
+            [
+                "npm --prefix pkg run typecheck",
+                "cargo clippy --all-targets --manifest-path crate/Cargo.toml -- -D warnings",
+                "cargo test --lib --bins --manifest-path crate/Cargo.toml",
+            ],
+            commands,
+        )
         for command in commands:
             self.assertNotRegex(command, r"\bcd\b|&&|;", command)
 
@@ -403,14 +508,18 @@ class FolderFlagCommandsTest(GateCommandsTestCase):
 
         commands = gate_commands.cargo_commands(repo, ["crate/src/lib.rs"], derives_tests=True)
 
-        self.assertEqual(["cargo clippy --all-targets --manifest-path crate/Cargo.toml -- -D warnings",
-                          "cargo test --lib --bins --manifest-path crate/Cargo.toml"], commands)
+        self.assertEqual(
+            [
+                "cargo clippy --all-targets --manifest-path crate/Cargo.toml -- -D warnings",
+                "cargo test --lib --bins --manifest-path crate/Cargo.toml",
+            ],
+            commands,
+        )
 
     def test_a_diff_of_only_non_rust_files_under_a_crate_gives_no_cargo_command(self):
         repo = self.new_repo({"crate/Cargo.toml": "", "crate/scripts/tool.py": "", "crate/README.md": ""})
 
-        commands = gate_commands.cargo_commands(repo, ["crate/scripts/tool.py", "crate/README.md"],
-                                                derives_tests=True)
+        commands = gate_commands.cargo_commands(repo, ["crate/scripts/tool.py", "crate/README.md"], derives_tests=True)
 
         self.assertEqual([], commands)
 
@@ -431,8 +540,13 @@ class FolderFlagCommandsTest(GateCommandsTestCase):
         self.assertIn("cargo test --lib --bins", commands)
 
 
-ROOT_AND_NESTED_FILES = {"pyproject.toml": RUFF_CONFIG, "app.py": "", "test_app.py": "", "pkg/b.py": "",
-                         "tests/test_b.py": ""}
+ROOT_AND_NESTED_FILES = {
+    "pyproject.toml": RUFF_CONFIG,
+    "app.py": "",
+    "test_app.py": "",
+    "pkg/b.py": "",
+    "tests/test_b.py": "",
+}
 
 
 class RootFilesTest(GateCommandsTestCase):
@@ -463,14 +577,21 @@ class RootFilesTest(GateCommandsTestCase):
 class GateCommandsCliTest(GateCommandsTestCase):
     def run_cli(self, repo, *args):
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        return subprocess.run([sys.executable, str(toolkit_paths.CODE_DIR / "gate_commands.py"), *args], cwd=repo,
-                              capture_output=True, text=True, check=False)
+        return subprocess.run(
+            [sys.executable, str(toolkit_paths.CODE_DIR / "gate_commands.py"), *args],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
     def test_the_plan_phase_prints_one_gate_command_per_line(self):
-        repo = self.new_repo({
-            "pyproject.toml": RUFF_CONFIG,
-            "docs/plans/p/spec.md": "## Phase 1: First\n\n**File**: `app/models.py`\n",
-        })
+        repo = self.new_repo(
+            {
+                "pyproject.toml": RUFF_CONFIG,
+                "docs/plans/p/spec.md": "## Phase 1: First\n\n**File**: `app/models.py`\n",
+            }
+        )
 
         done = self.run_cli(repo, "docs/plans/p/spec.md", "1")
 
@@ -478,11 +599,15 @@ class GateCommandsCliTest(GateCommandsTestCase):
         self.assertEqual(["ruff check {files:.py}", "python3 -m pytest {tests:.py}"], done.stdout.splitlines())
 
     def test_one_phase_leaves_out_the_test_files_of_another_phase(self):
-        repo = self.new_repo({
-            "pyproject.toml": RUFF_CONFIG,
-            "docs/plans/p/spec.md": ("## Phase 1: First\n\n**File**: `app/models.py`\n\n"
-                                     "## Phase 2: Second\n\n**File**: `tests/test_two.py`\n"),
-        })
+        repo = self.new_repo(
+            {
+                "pyproject.toml": RUFF_CONFIG,
+                "docs/plans/p/spec.md": (
+                    "## Phase 1: First\n\n**File**: `app/models.py`\n\n"
+                    "## Phase 2: Second\n\n**File**: `tests/test_two.py`\n"
+                ),
+            }
+        )
 
         first = self.run_cli(repo, "docs/plans/p/spec.md", "1")
         second = self.run_cli(repo, "docs/plans/p/spec.md", "2")
@@ -506,13 +631,13 @@ class PythonRunnerTest(GateCommandsTestCase):
 
         commands = gate_commands.python_commands(repo, ["app/a.py", "tests/test_a.py"], derives_tests=True)
 
-        self.assertEqual([".venv/bin/python -m ruff check {files:.py}", ".venv/bin/python -m pytest tests/test_a.py"],
-                         commands)
+        self.assertEqual(
+            [".venv/bin/python -m ruff check {files:.py}", ".venv/bin/python -m pytest tests/test_a.py"], commands
+        )
 
     def test_a_listed_manage_py_test_option_keeps_its_value_and_the_labels_go_before_the_options(self):
         cases = {
-            "python manage.py test --settings app.test":
-                "python manage.py test app.tests.test_models --settings app.test --noinput",
+            "python manage.py test --settings app.test": "python manage.py test app.tests.test_models --settings app.test --noinput",
             "python manage.py test --parallel": "python manage.py test app.tests.test_models --parallel --noinput",
             "python manage.py test --no-input": "python manage.py test app.tests.test_models --no-input",
         }
@@ -530,8 +655,10 @@ class PythonRunnerTest(GateCommandsTestCase):
                 self.assertEqual([listed], gate_commands.derive_gate_commands(repo, django_phase(listed)))
 
     def test_a_phase_that_lists_a_whole_suite_pytest_keeps_pytest_in_a_django_repo(self):
-        for listed, expected in (("python -m pytest", "python -m pytest app/tests/test_models.py"),
-                                 ("cd app && pytest", "python3 -m pytest app/tests/test_models.py")):
+        for listed, expected in (
+            ("python -m pytest", "python -m pytest app/tests/test_models.py"),
+            ("cd app && pytest", "python3 -m pytest app/tests/test_models.py"),
+        ):
             with self.subTest(listed=listed):
                 repo = self.new_repo({"manage.py": "", "pyproject.toml": ""})
 
@@ -539,8 +666,10 @@ class PythonRunnerTest(GateCommandsTestCase):
 
     def test_a_listed_test_command_that_changes_directory_is_taken_verbatim(self):
         repo = self.new_repo({"pyproject.toml": "", "poetry.lock": ""})
-        phase = ("**File**: `backend/app/tests/test_models.py`\n\n#### Automated Verification:\n\n"
-                 "- [ ] **Tests**: models pass - `cd backend && poetry run python manage.py test app.tests`\n")
+        phase = (
+            "**File**: `backend/app/tests/test_models.py`\n\n#### Automated Verification:\n\n"
+            "- [ ] **Tests**: models pass - `cd backend && poetry run python manage.py test app.tests`\n"
+        )
 
         commands = gate_commands.derive_gate_commands(repo, phase)
 
@@ -549,8 +678,10 @@ class PythonRunnerTest(GateCommandsTestCase):
 
     def test_a_django_phase_runs_the_tests_module_it_names(self):
         repo = self.new_repo({"manage.py": ""})
-        phase = ("**File**: `app/models.py`\n**File**: `app/tests.py`\n**File**: `app/tests_views.py`\n"
-                 "**File**: `app/orders_test.py`\n")
+        phase = (
+            "**File**: `app/models.py`\n**File**: `app/tests.py`\n**File**: `app/tests_views.py`\n"
+            "**File**: `app/orders_test.py`\n"
+        )
 
         commands = gate_commands.derive_gate_commands(repo, phase)
 
@@ -640,8 +771,9 @@ class CoderTestFilesTest(GateCommandsTestCase):
         }
         for test_script, wanted in expected.items():
             with self.subTest(test_script=test_script):
-                repo_files = {f"pkg/{name}": "export {}\n" for name in ("src/a.js", "src/foo.spec.js",
-                                                                          "src/__tests__/foo.js")}
+                repo_files = {
+                    f"pkg/{name}": "export {}\n" for name in ("src/a.js", "src/foo.spec.js", "src/__tests__/foo.js")
+                }
                 repo_files["pkg/package.json"] = json.dumps({"scripts": {"test": test_script}})
 
                 filled = self.filled_command(repo_files, "**File**: `pkg/src/a.js`\n", "pkg test")
@@ -667,8 +799,14 @@ class CoderTestFilesTest(GateCommandsTestCase):
         self.assertEqual("yarn --cwd pkg test -- src/foo.spec.js", filled)
 
     def test_a_python_phase_naming_no_test_file_runs_every_test_file_the_coder_creates(self):
-        names = ("app/models.py", "app/test_models.py", "app/orders_test.py", "app/conf.py", "tests/__init__.py",
-                 "tests/conftest.py")
+        names = (
+            "app/models.py",
+            "app/test_models.py",
+            "app/orders_test.py",
+            "app/conf.py",
+            "tests/__init__.py",
+            "tests/conftest.py",
+        )
         repo_files = dict.fromkeys(names, "")
         repo_files["pyproject.toml"] = ""
 
@@ -677,10 +815,12 @@ class CoderTestFilesTest(GateCommandsTestCase):
         self.assertEqual("python3 -m pytest app/orders_test.py app/test_models.py", filled)
 
 
-TINY_TEST = ("import unittest\n\n\nclass TinyTest(unittest.TestCase):\n"
-             "    def test_one(self):\n        self.assertTrue(True)\n\n"
-             "    def test_two(self):\n        self.assertTrue(True)\n\n\n"
-             "if __name__ == '__main__':\n    unittest.main()\n")
+TINY_TEST = (
+    "import unittest\n\n\nclass TinyTest(unittest.TestCase):\n"
+    "    def test_one(self):\n        self.assertTrue(True)\n\n"
+    "    def test_two(self):\n        self.assertTrue(True)\n\n\n"
+    "if __name__ == '__main__':\n    unittest.main()\n"
+)
 
 
 if __name__ == "__main__":

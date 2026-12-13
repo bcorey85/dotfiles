@@ -8,6 +8,7 @@ runs (make is read from the Makefile text; a NAME=value argument, a missing Make
 scope "unresolved", which the coder gate refuses; make -n, -q, -t or -h runs no
 recipe line except one marked `+` or one that names `$(MAKE)`, which is not judged). Runner wrappers (poetry,
 pipenv or uv run, env, timeout and the like) are peeled first, so the command they run is the one judged."""
+
 import os
 import pathlib
 import re
@@ -22,8 +23,18 @@ from launched_command import command_after_wrappers, docker_forwarded_variables,
 PYTHON_PROGRAM = re.compile(r"python(3(\.\d+)?)?")
 # `manage.py test` options that take the next word as their value, which is not a test label.
 MANAGE_TEST_VALUE_OPTIONS = {
-    "-v", "--verbosity", "--settings", "--pythonpath", "--parallel", "--testrunner", "-t", "--top-level-directory",
-    "-p", "--pattern", "--tag", "--exclude-tag",
+    "-v",
+    "--verbosity",
+    "--settings",
+    "--pythonpath",
+    "--parallel",
+    "--testrunner",
+    "-t",
+    "--top-level-directory",
+    "-p",
+    "--pattern",
+    "--tag",
+    "--exclude-tag",
 }
 # By runner: the flags that leave files or tests out of a `manage.py test` or CHECK_RUN_PREFIXES run. For the
 # CHECK_RUN_PREFIXES runners their space form already reads its value as a scope word; this list reads the `=` form.
@@ -31,8 +42,17 @@ MANAGE_TEST_VALUE_OPTIONS = {
 # the flags of every runner but ruff.
 LEAVES_OUT_FLAGS = {
     "manage.py": {"--exclude-tag"},
-    "pytest": {"--ignore", "--ignore-glob", "--deselect", "--lf", "--last-failed", "--sw", "--stepwise", "--co",
-               "--collect-only"},
+    "pytest": {
+        "--ignore",
+        "--ignore-glob",
+        "--deselect",
+        "--lf",
+        "--last-failed",
+        "--sw",
+        "--stepwise",
+        "--co",
+        "--collect-only",
+    },
     "vitest": {"--exclude"},
     "jest": {"--testPathIgnorePatterns"},
     "eslint": {"--ignore-pattern", "--ignore-path"},
@@ -48,11 +68,28 @@ PYTEST_MODULE_WORDS = ["-m", "pytest"]
 # script names such as "test:unit". A test root folder after a lint start (`ruff check tests`) is a path that limits
 # the run, so it counts as scope.
 CHECK_RUN_PREFIXES = [
-    ["npm", "test"], ["npm", "t"], ["npm", "run", "test"], ["yarn", "test"], ["yarn", "run", "test"],
-    ["pnpm", "test"], ["pnpm", "run", "test"], ["bun", "test"], ["npx", "vitest"], ["npx", "jest"],
-    ["vitest"], ["jest"], ["pytest"], ["python", *PYTEST_MODULE_WORDS],
-    ["npm", "run", "lint"], ["yarn", "lint"], ["yarn", "run", "lint"], ["pnpm", "lint"], ["pnpm", "run", "lint"],
-    ["npx", "eslint"], ["eslint"], ["ruff", "check"],
+    ["npm", "test"],
+    ["npm", "t"],
+    ["npm", "run", "test"],
+    ["yarn", "test"],
+    ["yarn", "run", "test"],
+    ["pnpm", "test"],
+    ["pnpm", "run", "test"],
+    ["bun", "test"],
+    ["npx", "vitest"],
+    ["npx", "jest"],
+    ["vitest"],
+    ["jest"],
+    ["pytest"],
+    ["python", *PYTEST_MODULE_WORDS],
+    ["npm", "run", "lint"],
+    ["yarn", "lint"],
+    ["yarn", "run", "lint"],
+    ["pnpm", "lint"],
+    ["pnpm", "run", "lint"],
+    ["npx", "eslint"],
+    ["eslint"],
+    ["ruff", "check"],
 ]
 # These are the only prefixes after which naming a test root folder is no scope.
 PYTEST_RUN_PREFIXES = [["pytest"], ["python", *PYTEST_MODULE_WORDS]]
@@ -71,47 +108,199 @@ DISCOVER_VALUE_OPTIONS = {*UNITTEST_START_OPTIONS, "-t", "--top-level-directory"
 UNITTEST_MODULE_WORDS = ["-m", "unittest"]
 # A build always covers the whole package.
 BUILD_PREFIXES = [
-    ["npm", "run", "build"], ["yarn", "build"], ["yarn", "run", "build"], ["pnpm", "build"], ["pnpm", "run", "build"],
+    ["npm", "run", "build"],
+    ["yarn", "build"],
+    ["yarn", "run", "build"],
+    ["pnpm", "build"],
+    ["pnpm", "run", "build"],
     ["bun", "run", "build"],
 ]
 # Runners read by their own flags, not by CHECK_RUN_PREFIXES. One runs on part of its suite when given a positional
 # word (a file, a directory, a package or a test name) or a selector flag. By runner: the flags that take a value
 # word, which is no scope. tsc's and dotnet's project flags name the build file, and a whole run with them reads none.
 RUNNER_VALUE_FLAGS = {
-    "cargo": {"--manifest-path", "--target-dir", "--target", "-j", "--jobs", "--features", "-F", "--profile", "-D",
-              "-A", "-W", "--test-threads", "--color", "--message-format", "--config", "-Z", "--retries",
-              "--failure-output", "--success-output", "--status-level", "--final-status-level",
-              "--max-fail", "--cargo-profile", "--archive-file", "--format", "--logfile", "-P", "--run-ignored"},
-    "go": {"-p", "-coverprofile", "-o", "-count", "-timeout", "-parallel", "-tags", "-cpu", "-covermode",
-           "-shuffle", "-mod", "-vet", "-gcflags", "-ldflags", "-asmflags", "-exec", "-modfile", "-overlay",
-           "-coverpkg", "-bench", "-benchtime", "-blockprofile", "-blockprofilerate", "-cpuprofile", "-memprofile",
-           "-memprofilerate", "-mutexprofile", "-mutexprofilefraction", "-trace", "-outputdir", "-testlogfile",
-           "-fuzztime", "-fuzzminimizetime", "-pgo", "-buildmode", "-buildvcs", "-toolexec", "-compiler",
-           "-installsuffix", "-list"},
-    "mypy": {"--python-version", "--config-file", "--cache-dir", "--python-executable", "--platform",
-             "--follow-imports", "--disable-error-code", "--enable-error-code", "--junit-xml", "--html-report",
-             "--cobertura-xml-report", "--linecount-report", "--custom-typeshed-dir", "--always-true"},
-    "pyright": {"-p", "--project", "--pythonversion", "--pythonpath", "--venvpath", "--level", "--typeshedpath",
-                "--pythonplatform", "--createstub", "--verifytypes"},
+    "cargo": {
+        "--manifest-path",
+        "--target-dir",
+        "--target",
+        "-j",
+        "--jobs",
+        "--features",
+        "-F",
+        "--profile",
+        "-D",
+        "-A",
+        "-W",
+        "--test-threads",
+        "--color",
+        "--message-format",
+        "--config",
+        "-Z",
+        "--retries",
+        "--failure-output",
+        "--success-output",
+        "--status-level",
+        "--final-status-level",
+        "--max-fail",
+        "--cargo-profile",
+        "--archive-file",
+        "--format",
+        "--logfile",
+        "-P",
+        "--run-ignored",
+    },
+    "go": {
+        "-p",
+        "-coverprofile",
+        "-o",
+        "-count",
+        "-timeout",
+        "-parallel",
+        "-tags",
+        "-cpu",
+        "-covermode",
+        "-shuffle",
+        "-mod",
+        "-vet",
+        "-gcflags",
+        "-ldflags",
+        "-asmflags",
+        "-exec",
+        "-modfile",
+        "-overlay",
+        "-coverpkg",
+        "-bench",
+        "-benchtime",
+        "-blockprofile",
+        "-blockprofilerate",
+        "-cpuprofile",
+        "-memprofile",
+        "-memprofilerate",
+        "-mutexprofile",
+        "-mutexprofilefraction",
+        "-trace",
+        "-outputdir",
+        "-testlogfile",
+        "-fuzztime",
+        "-fuzzminimizetime",
+        "-pgo",
+        "-buildmode",
+        "-buildvcs",
+        "-toolexec",
+        "-compiler",
+        "-installsuffix",
+        "-list",
+    },
+    "mypy": {
+        "--python-version",
+        "--config-file",
+        "--cache-dir",
+        "--python-executable",
+        "--platform",
+        "--follow-imports",
+        "--disable-error-code",
+        "--enable-error-code",
+        "--junit-xml",
+        "--html-report",
+        "--cobertura-xml-report",
+        "--linecount-report",
+        "--custom-typeshed-dir",
+        "--always-true",
+    },
+    "pyright": {
+        "-p",
+        "--project",
+        "--pythonversion",
+        "--pythonpath",
+        "--venvpath",
+        "--level",
+        "--typeshedpath",
+        "--pythonplatform",
+        "--createstub",
+        "--verifytypes",
+    },
     "tsc": {"-p", "--project", "-t", "--target", "-m", "--module", "--outDir", "--lib"},
-    "dotnet": {"--project", "-c", "--configuration", "-f", "--framework", "--logger", "-v", "--verbosity", "-r",
-               "--runtime", "-o", "--output", "--settings", "--collect", "-s", "--arch", "-a", "--os",
-               "--test-adapter-path", "--diag", "--results-directory", "-e", "--environment",
-               "--blame-hang-timeout"},
+    "dotnet": {
+        "--project",
+        "-c",
+        "--configuration",
+        "-f",
+        "--framework",
+        "--logger",
+        "-v",
+        "--verbosity",
+        "-r",
+        "--runtime",
+        "-o",
+        "--output",
+        "--settings",
+        "--collect",
+        "-s",
+        "--arch",
+        "-a",
+        "--os",
+        "--test-adapter-path",
+        "--diag",
+        "--results-directory",
+        "-e",
+        "--environment",
+        "--blame-hang-timeout",
+    },
     # bats' -p is --pretty, a switch that takes no value and names no tests.
     "bats": {"-j", "--jobs", "-F", "--formatter", "-o", "--output", "--report-formatter"},
-    "rspec": {"-f", "--format", "-r", "--require", "-I", "--seed", "--order", "--out", "--default-path",
-              "--failure-exit-code", "--deprecation-out", "-O", "--options"},
-    "phpunit": {"-c", "--configuration", "--log-junit", "--bootstrap", "-d", "--coverage-clover",
-                "--coverage-html", "--coverage-xml", "--testdox-html", "--cache-result-file", "--order-by",
-                "--random-order-seed", "--printer", "--test-suffix", "--extensions", "--cache-directory",
-                "--processes", "--log-tap"},
+    "rspec": {
+        "-f",
+        "--format",
+        "-r",
+        "--require",
+        "-I",
+        "--seed",
+        "--order",
+        "--out",
+        "--default-path",
+        "--failure-exit-code",
+        "--deprecation-out",
+        "-O",
+        "--options",
+    },
+    "phpunit": {
+        "-c",
+        "--configuration",
+        "--log-junit",
+        "--bootstrap",
+        "-d",
+        "--coverage-clover",
+        "--coverage-html",
+        "--coverage-xml",
+        "--testdox-html",
+        "--cache-result-file",
+        "--order-by",
+        "--random-order-seed",
+        "--printer",
+        "--test-suffix",
+        "--extensions",
+        "--cache-directory",
+        "--processes",
+        "--log-tap",
+    },
 }
 # By runner: the flags that pick part of the suite, or leave part of it out, and take a value, as `--flag value` or
 # `--flag=value`.
 RUNNER_SELECTOR_VALUE_FLAGS = {
-    "cargo": {"-p", "--package", "--test", "--bench", "--bin", "--example", "-E", "--filterset", "--filter-expr",
-              "--skip", "--partition", "--exclude"},
+    "cargo": {
+        "-p",
+        "--package",
+        "--test",
+        "--bench",
+        "--bin",
+        "--example",
+        "-E",
+        "--filterset",
+        "--filter-expr",
+        "--skip",
+        "--partition",
+        "--exclude",
+    },
     "go": {"-run", "-skip", "-fuzz"},
     "mypy": {"-p", "--package", "-m", "--module", "--exclude"},
     "dotnet": {"--filter"},
@@ -121,8 +310,7 @@ RUNNER_SELECTOR_VALUE_FLAGS = {
 }
 # By runner: the switches that pick part of the suite.
 RUNNER_SELECTOR_SWITCHES = {
-    "cargo": {"--lib", "--doc", "--bins", "--tests", "--benches", "--examples",
-              "--ignored"},
+    "cargo": {"--lib", "--doc", "--bins", "--tests", "--benches", "--examples", "--ignored"},
     "rspec": {"--only-failures", "--next-failure"},
 }
 # nextest's --run-ignored runs only the ignored tests with one of these values; `all` and `default` stay whole.
@@ -149,22 +337,58 @@ TEST_RUNNER_WORDS = ("pytest", "vitest", "jest", "mocha")
 TEST_RUNNER_SCRIPT = "parallel_tests.py"
 # The wide text reading of a test runner: a runner word, `cargo test`, `go test`, `bun test`, or a package manager
 # with a `test` word anywhere after it. A search or print step that names a runner matches it too.
-TEST_RUNNER = re.compile(r"\b(?:" + "|".join(TEST_RUNNER_WORDS) + r"|cargo\s+test|go\s+test|bun\s+test"
-                         r"|(?:npm|pnpm|yarn|npx)\b.*\btest\b)\b")
+TEST_RUNNER = re.compile(
+    r"\b(?:" + "|".join(TEST_RUNNER_WORDS) + r"|cargo\s+test|go\s+test|bun\s+test"
+    r"|(?:npm|pnpm|yarn|npx)\b.*\btest\b)\b"
+)
 # The flags that select tests by name or path and take a value.
-SELECTION_VALUE_FLAGS = ("-k", "-m", "-t", "-run", "--testNamePattern", "--test-name-pattern", "--testPathPattern",
-                         "--grep", "--filter")
+SELECTION_VALUE_FLAGS = (
+    "-k",
+    "-m",
+    "-t",
+    "-run",
+    "--testNamePattern",
+    "--test-name-pattern",
+    "--testPathPattern",
+    "--grep",
+    "--filter",
+)
 # A command-line flag that names which tests to run. `-m` is left out: `python -m pytest` is no filter.
 TEST_FILTER_FLAGS = [flag for flag in SELECTION_VALUE_FLAGS if flag != "-m"] + ["--skip"]
-TEST_FILTER = re.compile(r"(?:^|\s)(?:" + "|".join(re.escape(flag) for flag in TEST_FILTER_FLAGS)
-                         + r")(?:[\s=]|$)|\S::\w")
+TEST_FILTER = re.compile(
+    r"(?:^|\s)(?:" + "|".join(re.escape(flag) for flag in TEST_FILTER_FLAGS) + r")(?:[\s=]|$)|\S::\w"
+)
 TEST_WORD = re.compile(r"^(?:test(?:[:-][\w:.-]*)?|nextest)$")
 # Programs that run a named script or target, and Django's `manage.py`: a `test` word given to one runs tests.
 SCRIPT_RUNNERS = ("npm", "pnpm", "yarn", "bun", "make", "just", "task", "cargo", "go", "deno", "manage.py")
 # Programs whose arguments only name a test: a search, a file check, a print, a directory change.
-NON_TEST_PROGRAMS = ("test", "cd", "git", "rg", "grep", "echo", "cat", "ls", "find", "diff",
-                     "head", "tail", "sed", "less", "more", "tac", "nl", "awk", "cut", "sort", "uniq", "wc", "jq",
-                     "strings", "bat")
+NON_TEST_PROGRAMS = (
+    "test",
+    "cd",
+    "git",
+    "rg",
+    "grep",
+    "echo",
+    "cat",
+    "ls",
+    "find",
+    "diff",
+    "head",
+    "tail",
+    "sed",
+    "less",
+    "more",
+    "tac",
+    "nl",
+    "awk",
+    "cut",
+    "sort",
+    "uniq",
+    "wc",
+    "jq",
+    "strings",
+    "bat",
+)
 NON_PROGRAM_KINDS = ("test", "declaration", "unset")
 DJANGO_TEST_RUN = re.compile(r"\bmanage\.py\s+test\b")
 # The runner families a test command can run, read from its text.
@@ -175,23 +399,66 @@ RUNNER_FAMILY_PATTERNS = {
 }
 
 # What is a check: a test, lint, typecheck or build run. A program here is a check with any arguments.
-CHECK_PROGRAMS = {"tsc", "eslint", "ruff", "mypy", "golangci-lint", "rspec", "phpunit", "shellcheck", "luacheck",
-                  "stylua", "bats", "pyright", *TEST_RUNNER_WORDS}
+CHECK_PROGRAMS = {
+    "tsc",
+    "eslint",
+    "ruff",
+    "mypy",
+    "golangci-lint",
+    "rspec",
+    "phpunit",
+    "shellcheck",
+    "luacheck",
+    "stylua",
+    "bats",
+    "pyright",
+    *TEST_RUNNER_WORDS,
+}
 # By program: the subcommands that make it a check.
 CHECK_SUBCOMMANDS = {
-    "go": {"test", "vet"}, "cargo": {"test", "nextest", "clippy", "check"}, "dotnet": {"test"}, "mvn": {"test"},
-    "gradle": {"test"}, "make": {"test", "lint", "check", "typecheck"},
+    "go": {"test", "vet"},
+    "cargo": {"test", "nextest", "clippy", "check"},
+    "dotnet": {"test"},
+    "mvn": {"test"},
+    "gradle": {"test"},
+    "make": {"test", "lint", "check", "typecheck"},
 }
 PACKAGE_SCRIPT_RUNNERS = {"npm", "pnpm", "yarn", "bun"}
 # Package-manager verbs that add, remove or change a package: a test word after one names a package.
-PACKAGE_VERBS = {"install", "i", "ci", "add", "remove", "uninstall", "rm", "update", "link", "upgrade", "up",
-                 "un"}
+PACKAGE_VERBS = {"install", "i", "ci", "add", "remove", "uninstall", "rm", "update", "link", "upgrade", "up", "un"}
 # Programs that add a package or look one up. One of these programs given a verb of PACKAGE_VERBS_AND_LOOKUPS is a
 # package step.
-PACKAGE_MANAGERS = {"pip", "pip3", "uv", "npm", "pnpm", "yarn", "bun", "poetry", "pipenv", "pdm", "cargo", "pipx",
-                    "brew", "apt", "apt-get", "dnf", "yum", "apk"}
-PACKAGE_VERBS_AND_LOOKUPS = PACKAGE_VERBS | {"show", "list", "ls", "info", "view", "download", "search", "why",
-                                             "outdated"}
+PACKAGE_MANAGERS = {
+    "pip",
+    "pip3",
+    "uv",
+    "npm",
+    "pnpm",
+    "yarn",
+    "bun",
+    "poetry",
+    "pipenv",
+    "pdm",
+    "cargo",
+    "pipx",
+    "brew",
+    "apt",
+    "apt-get",
+    "dnf",
+    "yum",
+    "apk",
+}
+PACKAGE_VERBS_AND_LOOKUPS = PACKAGE_VERBS | {
+    "show",
+    "list",
+    "ls",
+    "info",
+    "view",
+    "download",
+    "search",
+    "why",
+    "outdated",
+}
 # The package-manager flags that take a value word, which is no verb. `-w` takes one in npm only; elsewhere it is a
 # switch (pnpm `--workspace-root`).
 PACKAGE_VALUE_FLAGS = {"--prefix", "--filter", "-F", "--dir", "-w", "--workspace", "--cwd", "-C"}
@@ -244,11 +511,11 @@ def direct_check_scope(words, cwd=None):
     if any(matches_prefix(words, prefix) for prefix in BUILD_PREFIXES):
         return "whole"
 
-    if len(words) >= 3 and words[0] == "python" and os.path.basename(words[1]) == "manage.py" \
-            and words[2] == "test":
+    if len(words) >= 3 and words[0] == "python" and os.path.basename(words[1]) == "manage.py" and words[2] == "test":
         leave_out_words = [word for word in words[3:] if word.split("=", 1)[0] in LEAVES_OUT_FLAGS["manage.py"]]
-        labels = [word for word in without_flag_values(words[3:], MANAGE_TEST_VALUE_OPTIONS)
-                  if not word.startswith("-")]
+        labels = [
+            word for word in without_flag_values(words[3:], MANAGE_TEST_VALUE_OPTIONS) if not word.startswith("-")
+        ]
         return "targeted" if labels or leave_out_words else "whole"
 
     for prefix in CHECK_RUN_PREFIXES:
@@ -266,7 +533,7 @@ def check_run_scope(words, prefix, cwd):
     # "targeted" or "whole" for a command that starts with one of CHECK_RUN_PREFIXES, as direct_check_scope reads it.
     leave_out_flags = LEAVES_OUT_FLAGS["ruff"] if prefix == ["ruff", "check"] else CHECK_RUN_LEAVES_OUT_FLAGS
     pytest_run = prefix in PYTEST_RUN_PREFIXES
-    args = words[len(prefix):]
+    args = words[len(prefix) :]
     if pytest_run:
         from pytest_config import pytest_scope_args
 
@@ -278,11 +545,14 @@ def check_run_scope(words, prefix, cwd):
     # A word that starts with a selection flag has its value attached (`-kfoo`, `--testNamePattern=foo`); the
     # space form already reads its value as a scope word.
     selection_flags = () if prefix == ["ruff", "check"] else SELECTION_VALUE_FLAGS
-    scope_words = [word for word in args
-                  if word.startswith(CHANGED_FILES_FLAGS) or word.startswith(selection_flags)
-                  or word.split("=", 1)[0] in leave_out_flags
-                  or not (word.startswith("-") or word == "run" or word in WHOLE_PACKAGE_PATHS
-                          or os.path.normpath(word) in roots)]
+    scope_words = [
+        word
+        for word in args
+        if word.startswith(CHANGED_FILES_FLAGS)
+        or word.startswith(selection_flags)
+        or word.split("=", 1)[0] in leave_out_flags
+        or not (word.startswith("-") or word == "run" or word in WHOLE_PACKAGE_PATHS or os.path.normpath(word) in roots)
+    ]
     return "targeted" if scope_words else "whole"
 
 
@@ -290,10 +560,10 @@ def names_unittest_module(words):
     # True for `python -m unittest` given a test name, a module, a selection flag (-k, -p, --pattern) or `discover`
     # with both a start directory and a pattern. A bare run and `discover` with at most a start directory run the
     # suite and stay "none".
-    if words[:len(UNITTEST_PREFIX)] != UNITTEST_PREFIX:
+    if words[: len(UNITTEST_PREFIX)] != UNITTEST_PREFIX:
         return False
 
-    unittest_words = words[len(UNITTEST_PREFIX):]
+    unittest_words = words[len(UNITTEST_PREFIX) :]
     if any(word.startswith(UNITTEST_SELECTION_FLAGS) for word in unittest_words):
         return True
 
@@ -304,9 +574,10 @@ def names_unittest_module(words):
         return True
 
     # `discover` takes its start directory and pattern positionally; -s and -t carry theirs as the next word.
-    discover_words = unittest_words[unittest_words.index("discover") + 1:]
-    discover_positionals = [word for word in without_flag_values(discover_words, DISCOVER_VALUE_OPTIONS)
-                            if not word.startswith("-")]
+    discover_words = unittest_words[unittest_words.index("discover") + 1 :]
+    discover_positionals = [
+        word for word in without_flag_values(discover_words, DISCOVER_VALUE_OPTIONS) if not word.startswith("-")
+    ]
     return len(discover_positionals) > 1
 
 
@@ -356,8 +627,8 @@ def launched_runner(words):
         return exec_runner
 
     for launcher in RUNNER_LAUNCHERS:
-        if words[:len(launcher)] == launcher:
-            return words[len(launcher):]
+        if words[: len(launcher)] == launcher:
+            return words[len(launcher) :]
     return words
 
 
@@ -379,9 +650,11 @@ def runner_names_part_of_suite(words):
     # A +toolchain word is cargo's, not a scope. A bare "." names the whole package for every runner but go, where
     # `go test .` runs one package.
     whole_package_words = set() if program == "go" else WHOLE_PACKAGE_PATHS
-    positional_words = [word for word in run_words
-                        if not word.startswith(("-", "+")) and word != WHOLE_GO_MODULE
-                        and word not in whole_package_words]
+    positional_words = [
+        word
+        for word in run_words
+        if not word.startswith(("-", "+")) and word != WHOLE_GO_MODULE and word not in whole_package_words
+    ]
     if program in SUBCOMMAND_RUNNERS:
         subcommand_length = len(NEXTEST_SUBCOMMAND) if positional_words[:2] == NEXTEST_SUBCOMMAND else 1
         positional_words = positional_words[subcommand_length:]
@@ -504,7 +777,7 @@ def cwd_after_command(command, cwd):
 
 def dropped_assignment_names(words, peeled_words):
     # The names of the NAME=value words in the prefix that command_after_wrappers dropped from words.
-    dropped_words = words[:len(words) - len(peeled_words)]
+    dropped_words = words[: len(words) - len(peeled_words)]
     return {word.split("=", 1)[0] for word in dropped_words if "=" in word and not word.startswith("-")}
 
 
@@ -635,7 +908,7 @@ def statement_texts_outside_substitutions(command):
     for statement in parsed.statements:
         if any(kind in bash_ast.SUBSTITUTION_KINDS for kind, _part, _number in statement.compound):
             continue
-        texts.append(parsed.text[statement.span.start:statement.span.end])
+        texts.append(parsed.text[statement.span.start : statement.span.end])
     return texts
 
 
@@ -710,8 +983,12 @@ def step_runs_tests(words):
     if not words or words[0] in NON_TEST_PROGRAMS:
         return False
 
-    return (any(word in TEST_RUNNER_WORDS for word in words) or contains_word_run(words, UNITTEST_MODULE_WORDS)
-            or step_runs_test_script(words) or step_runs_test_runner_script(words))
+    return (
+        any(word in TEST_RUNNER_WORDS for word in words)
+        or contains_word_run(words, UNITTEST_MODULE_WORDS)
+        or step_runs_test_script(words)
+        or step_runs_test_runner_script(words)
+    )
 
 
 def program_runs_tests(words):
@@ -923,9 +1200,10 @@ def is_check(command):
     # script runner given a test word, or any other step that runs tests (a runner word anywhere in the step). A
     # `PACKAGE_MANAGERS` step with a verb of `PACKAGE_VERBS_AND_LOOKUPS`, a `LOOKUP_PROGRAMS` step, or `command -v`
     # is no check, even when it names a runner.
-    return any(not step_installs_or_looks_up(words)
-               and (words_run_a_check(words) or step_runs_tests(words))
-               for words in step_words_after_wrappers(command))
+    return any(
+        not step_installs_or_looks_up(words) and (words_run_a_check(words) or step_runs_tests(words))
+        for words in step_words_after_wrappers(command)
+    )
 
 
 def without_crate_wide_flags(flag_words):

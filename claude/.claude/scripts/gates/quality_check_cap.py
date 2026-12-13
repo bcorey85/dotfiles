@@ -38,6 +38,7 @@ rerun with stdout sent to a file is then allowed, and the block names that form 
 Escape: a trailing `#skip-quality-cap`. Fails closed only on the PreToolUse Bash path; state errors fail open. State
 lives in ~/.claude/state/quality-check/<session>/.
 """
+
 import collections
 import contextlib
 import hashlib
@@ -67,17 +68,33 @@ from memory_cap_scope import CHECK_LOG, LOG_REDIRECT, program_after_systemd_run
 SIGNAL_EXIT_CODES = range(129, 193)
 # 126 (not executable) and 127 (command not found): the shell never started the check.
 NOT_STARTED_EXIT_CODES = (126, 127)
-WS ="[ \t\n\r\f\v]"
+WS = "[ \t\n\r\f\v]"
 SP = " \t\n\r\f\v"
-FORMATTERS = ("cargo fmt|rustfmt|black|gofmt|go fmt|ruff format|prettier|biome (format|check)|eslint|dotnet format|"
-              "(npx )?stylelint|rubocop|php-cs-fixer")
+FORMATTERS = (
+    "cargo fmt|rustfmt|black|gofmt|go fmt|ruff format|prettier|biome (format|check)|eslint|dotnet format|"
+    "(npx )?stylelint|rubocop|php-cs-fixer"
+)
 FORMATTER_START = re.compile("^(" + FORMATTERS + ")(" + WS + "|$)")
 FORMATTER_WRITES = re.compile(r"--write|(^|\s)-w(\s|$)|--fix|--apply")
 FORMATTER_READS_ONLY = re.compile(r"--check|--diff|--dry-run|(^|\s)-l(\s|$)|--list-different")
 FORMATTER_WRITES_BY_DEFAULT = re.compile("^(cargo fmt|rustfmt|black|ruff format|go fmt|dotnet format)")
 # The git subcommands that rewrite the work tree.
-GIT_TREE_REWRITE_SUBCOMMANDS = {"merge", "checkout", "switch", "reset", "pull", "rebase", "restore", "cherry-pick",
-                                "revert", "am", "apply", "clean", "rm", "mv"}
+GIT_TREE_REWRITE_SUBCOMMANDS = {
+    "merge",
+    "checkout",
+    "switch",
+    "reset",
+    "pull",
+    "rebase",
+    "restore",
+    "cherry-pick",
+    "revert",
+    "am",
+    "apply",
+    "clean",
+    "rm",
+    "mv",
+}
 HELP_FLAGS = ("--help", "-h", "--version", "-V")
 SEQ_COUNT = re.compile(r"^\$\(seq" + WS + r"+(\d+)(?:" + WS + r"+(\d+))?" + WS + r"*\)$")
 BRACE_RANGE = re.compile(r"^\{(\d+)\.\.(\d+)\}$")
@@ -89,19 +106,27 @@ FIX_WRITE_FLAGS = ("--fix", "--write")
 # The second line of a run record whose output went through tail, head, grep or rg and was not kept in a file.
 CUT_MARK = "cut"
 REPORT_STOP = "stop retrying: a subagent hands the failure to its caller, and the main session tells the user"
-DENY_TAIL = (f" If it still fails after that batch fix, {REPORT_STOP}. To repeat a check on purpose, run it in one "
-             "loop over two or more values, `for i in 1 2 3; do <check>; done`. If you believe this block is wrong, "
-             f"{REPORT_STOP}, naming the command you were about to run.")
-DENY_TEXT = ("' already ran this session and nothing has been edited since. Re-running unchanged code cannot "
-             "produce a different result. Read that run's whole output, fix every failure in one batch, then run "
-             f"it once more with its output redirected to {CHECK_LOG} and read the WHOLE log." + DENY_TAIL)
-CUT_DENY_TEXT = ("' already ran this session and nothing has been edited since, and that run's output went through "
-                 "tail, head, grep or rg. Run it once more with no tail, head, grep or rg after it and its output "
-                 f"sent to a file, `<check> {LOG_REDIRECT}`, with any file list written out rather than built "
-                 "by a `$( )` substitution. Read the WHOLE log, fix every failure in one batch, then run it once "
-                 "more." + DENY_TAIL)
-CHAIN_DENY_TEXT = (" This call was blocked as a whole because of that fragment alone: none of its other steps ran. "
-                   "Send the other steps again without it, as their own call.")
+DENY_TAIL = (
+    f" If it still fails after that batch fix, {REPORT_STOP}. To repeat a check on purpose, run it in one "
+    "loop over two or more values, `for i in 1 2 3; do <check>; done`. If you believe this block is wrong, "
+    f"{REPORT_STOP}, naming the command you were about to run."
+)
+DENY_TEXT = (
+    "' already ran this session and nothing has been edited since. Re-running unchanged code cannot "
+    "produce a different result. Read that run's whole output, fix every failure in one batch, then run "
+    f"it once more with its output redirected to {CHECK_LOG} and read the WHOLE log." + DENY_TAIL
+)
+CUT_DENY_TEXT = (
+    "' already ran this session and nothing has been edited since, and that run's output went through "
+    "tail, head, grep or rg. Run it once more with no tail, head, grep or rg after it and its output "
+    f"sent to a file, `<check> {LOG_REDIRECT}`, with any file list written out rather than built "
+    "by a `$( )` substitution. Read the WHOLE log, fix every failure in one batch, then run it once "
+    "more." + DENY_TAIL
+)
+CHAIN_DENY_TEXT = (
+    " This call was blocked as a whole because of that fragment alone: none of its other steps ran. "
+    "Send the other steps again without it, as their own call."
+)
 
 UNRESOLVED_PATH = re.compile(r"[$`*?\[]")
 # Written when the cap lets a check start; the run record then carries that start time in a line, so an edit made
@@ -110,7 +135,8 @@ START_SUFFIX = ".start"
 START_PREFIX = "start "
 
 CheckStep = collections.namedtuple(
-    "CheckStep", "index norm run_file cwd in_repeat_loop output_saved output_cut redirect_files")
+    "CheckStep", "index norm run_file cwd in_repeat_loop output_saved output_cut redirect_files"
+)
 
 
 class DenyError(Exception):
@@ -305,7 +331,7 @@ def run_started_ns(run_file):
     for line in run_record_lines(run_file)[1:]:
         if line.startswith(START_PREFIX):
             with contextlib.suppress(ValueError):
-                return int(line[len(START_PREFIX):])
+                return int(line[len(START_PREFIX) :])
     return os.stat(run_file).st_mtime_ns
 
 
@@ -386,7 +412,7 @@ def peel_wrappers(words):
             assignments.append(words[0])
             words = words[1:]
         after_wrappers = launched_command.command_after_wrappers(words, peel_containers=False)
-        wrapper_words = words[:len(words) - len(after_wrappers)]
+        wrapper_words = words[: len(words) - len(after_wrappers)]
         peeled = program_after_systemd_run(after_wrappers)
         if peeled and peeled[0] in LOCAL_WRAPPERS:
             peeled = peeled[1:]
@@ -484,9 +510,7 @@ def should_skip_failure(root_json):
 def is_capped_check(words):
     segment = shlex.join(words)
     return (
-        check_scope.is_check(segment)
-        and not is_help_probe(words)
-        and not check_scope.names_cargo_test_target(segment)
+        check_scope.is_check(segment) and not is_help_probe(words) and not check_scope.names_cargo_test_target(segment)
     )
 
 
@@ -520,8 +544,18 @@ def collect_command_steps(parsed, cwd, home, state_dir, agent_id):
         in_repeat_loop = _statement_in_repeat_loop(parsed, statement)
         output_saved = saves_output(parsed, statement)
         output_cut = not output_saved and cuts_output(parsed, statement.index)
-        checks.append(CheckStep(statement.index, norm, run_file, step_cwd, in_repeat_loop, output_saved, output_cut,
-                                redirect_files(statement, step_cwd)))
+        checks.append(
+            CheckStep(
+                statement.index,
+                norm,
+                run_file,
+                step_cwd,
+                in_repeat_loop,
+                output_saved,
+                output_cut,
+                redirect_files(statement, step_cwd),
+            )
+        )
     return checks, format_indexes
 
 
@@ -530,8 +564,11 @@ def deny_if_cached(checks, state_dir, chain_text):
         if check.in_repeat_loop:
             continue
         ran_after_last_edit = ran_since_last_edit(check.run_file, state_dir + "/edits")
-        if (not ran_after_last_edit or changed_since_run(check.cwd, check.run_file)
-                or tree_changed_since_run(check.cwd, check.run_file)):
+        if (
+            not ran_after_last_edit
+            or changed_since_run(check.cwd, check.run_file)
+            or tree_changed_since_run(check.cwd, check.run_file)
+        ):
             continue
 
         if not recorded_output_was_cut(check.run_file):
@@ -547,8 +584,9 @@ def check_pre_tool_use(checks, parsed, format_indexes, state_dir, skipped):
         return
 
     if format_indexes:
-        every_check_follows_a_formatter = all(follows_a_formatter(parsed, format_indexes, check.index)
-                                              for check in checks)
+        every_check_follows_a_formatter = all(
+            follows_a_formatter(parsed, format_indexes, check.index) for check in checks
+        )
         if every_check_follows_a_formatter:
             clear_run_starts(checks)
             return
@@ -632,8 +670,11 @@ def main():
     if internal is None:
         return 0
     if state["tool"] == "Bash" and state["event"] == "PreToolUse":
-        hook_input.emit_decision("deny", f"[quality-check-cap] internal error (exit {internal}) — failing closed. "
-                                         f"{REPORT_STOP[0].upper()}{REPORT_STOP[1:]}.")
+        hook_input.emit_decision(
+            "deny",
+            f"[quality-check-cap] internal error (exit {internal}) — failing closed. "
+            f"{REPORT_STOP[0].upper()}{REPORT_STOP[1:]}.",
+        )
         return 0
     return internal
 

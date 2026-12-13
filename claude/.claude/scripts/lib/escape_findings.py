@@ -6,6 +6,7 @@ optional stage, line_commit and PR source id.
 
 usage: escape_findings.py check <file>   exits 0 when the file loads, else prints the reason and exits 2.
 """
+
 import json
 import pathlib
 import re
@@ -153,8 +154,14 @@ def load(path):
     payload = read_payload(path)
     check_top_level(payload)
     items = [parse_item(index, raw) for index, raw in enumerate(payload["findings"])]
-    return EscapeFindings(payload.get("stage"), payload.get("branch"), payload.get("line_commit"),
-                          payload.get("seeded_at"), items, payload.get("line_commit_failure"))
+    return EscapeFindings(
+        payload.get("stage"),
+        payload.get("branch"),
+        payload.get("line_commit"),
+        payload.get("seeded_at"),
+        items,
+        payload.get("line_commit_failure"),
+    )
 
 
 def main(argv):

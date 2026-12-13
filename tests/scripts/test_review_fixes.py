@@ -1,6 +1,7 @@
 """One check per review finding on the Python hook ports, plus the crash-to-block path of run_gate.
 
 Set HOOK_SCRIPTS_DIR to run against another directory of scripts."""
+
 import importlib.util
 import json
 import os
@@ -47,11 +48,21 @@ class HookRunTest(unittest.TestCase):
     def run_hook(self, name, stdin, env_extra=None, **options):
         if isinstance(stdin, str):
             stdin = stdin.encode("utf-8")
-        environment = {"PATH": os.environ["PATH"], "HOME": str(self.home), "TMPDIR": self.tmp.name,
-                       "CLAUDE_TOOLKIT_TELEMETRY": "1"}
+        environment = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(self.home),
+            "TMPDIR": self.tmp.name,
+            "CLAUDE_TOOLKIT_TELEMETRY": "1",
+        }
         environment.update(env_extra or {})
-        return subprocess.run([sys.executable, str(hook_script(name.replace("-", "_") + ".py"))], input=stdin,
-                              capture_output=True, env=environment, cwd=str(self.work), **options)
+        return subprocess.run(
+            [sys.executable, str(hook_script(name.replace("-", "_") + ".py"))],
+            input=stdin,
+            capture_output=True,
+            env=environment,
+            cwd=str(self.work),
+            **options,
+        )
 
     def decision(self, finished):
         self.assertEqual(finished.returncode, 0, finished.stderr)
@@ -60,8 +71,13 @@ class HookRunTest(unittest.TestCase):
 
 class QualityCheckCapFindingsTest(HookRunTest):
     def fire(self, event, command, session="s1"):
-        payload = {"hook_event_name": event, "tool_name": "Bash", "session_id": session, "cwd": str(self.work),
-                   "tool_input": {"command": command}}
+        payload = {
+            "hook_event_name": event,
+            "tool_name": "Bash",
+            "session_id": session,
+            "cwd": str(self.work),
+            "tool_input": {"command": command},
+        }
         return self.run_hook("quality-check-cap", json.dumps(payload))
 
     def test_unicode_letter_assignment_prefix_is_still_capped(self):
@@ -77,8 +93,12 @@ class QualityCheckCapFindingsTest(HookRunTest):
         self.fire("PostToolUse", "pytest", session="")
         self.assertEqual([path.name for path in root.glob("run-*")].__len__(), 1)
         self.assertFalse((root / "unknown").exists())
-        payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "cwd": str(self.work),
-                   "tool_input": {"command": "pytest"}}
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Bash",
+            "cwd": str(self.work),
+            "tool_input": {"command": "pytest"},
+        }
         self.run_hook("quality-check-cap", json.dumps(payload))
         self.assertEqual(len(list((root / "unknown").glob("run-*"))), 1)
         for blank in (None, False):
@@ -114,8 +134,7 @@ class InvalidUtf8StdinTest(HookRunTest):
         source = self.work / "a.py"
         note = "# note 1\n" * BLOCKED_RUN_LENGTH
         source.write_text("value = 0\n" + note)
-        body = json.dumps({"tool_name": "Edit", "tool_input": {"file_path": str(source),
-                                                              "new_string": note + "@@"}})
+        body = json.dumps({"tool_name": "Edit", "tool_input": {"file_path": str(source), "new_string": note + "@@"}})
         stdin = body.encode("utf-8").replace(b"@@", self.BAD)
         finished = self.run_hook("comment-bloat-gate", stdin)
         self.assertEqual(finished.returncode, 2)
@@ -131,6 +150,7 @@ class InvalidUtf8StdinTest(HookRunTest):
         finished = self.run_hook("spec-budget-gate", body.encode("utf-8").replace(b"@@", self.BAD))
         self.assertEqual(finished.returncode, 0)
         self.assertIn(b"resident load", finished.stdout)
+
 
 class SpecBudgetWordCountTest(HookRunTest):
     def over_budget(self, separator):
@@ -156,8 +176,7 @@ class IdeographicSpaceTest(HookRunTest):
         source = self.work / "a.py"
         note = "　# note 1\n" * BLOCKED_RUN_LENGTH
         source.write_text("value = 0\n" + note)
-        body = json.dumps({"tool_name": "Edit", "tool_input": {"file_path": str(source),
-                                                              "new_string": note}})
+        body = json.dumps({"tool_name": "Edit", "tool_input": {"file_path": str(source), "new_string": note}})
         finished = self.run_hook("comment-bloat-gate", body)
         self.assertEqual(finished.returncode, 2)
         self.assertIn(b"2: # note 1", finished.stderr)
@@ -166,8 +185,10 @@ class IdeographicSpaceTest(HookRunTest):
 class LoneSurrogateLogTest(HookRunTest):
     def test_log_agent_usage_writes_the_row(self):
         # finding 9
-        body = (b'{"hook_event_name":"PostToolUse","tool_input":{"description":"x\\ud800y","subagent_type":"coder"},'
-                b'"tool_response":{"content":"ok"}}')
+        body = (
+            b'{"hook_event_name":"PostToolUse","tool_input":{"description":"x\\ud800y","subagent_type":"coder"},'
+            b'"tool_response":{"content":"ok"}}'
+        )
         finished = self.run_hook("log-agent-usage", body)
         self.assertEqual((finished.returncode, finished.stderr), (0, b""))
         row = json.loads((self.home / ".claude" / "agent-usage.jsonl").read_text(encoding="utf-8"))
@@ -185,12 +206,17 @@ class GitDisciplineAmendTest(HookRunTest):
 
 
 class RunGateTest(HookRunTest):
-    PORTED = ("calibration-guard",
-              "comment-bloat-gate", "emit-orchestration", "format-changed",
-              "git-discipline-gate", "log-agent-usage", "quality-check-cap",
-              "spec-budget-gate")
-    GATES = ("quality-check-cap", "git-discipline-gate",
-             "comment-bloat-gate", "spec-budget-gate")
+    PORTED = (
+        "calibration-guard",
+        "comment-bloat-gate",
+        "emit-orchestration",
+        "format-changed",
+        "git-discipline-gate",
+        "log-agent-usage",
+        "quality-check-cap",
+        "spec-budget-gate",
+    )
+    GATES = ("quality-check-cap", "git-discipline-gate", "comment-bloat-gate", "spec-budget-gate")
 
     def copy_hook_input_lib(self):
         for name in toolkit_paths.HOOK_INPUT_LIB_MODULES:
@@ -199,8 +225,9 @@ class RunGateTest(HookRunTest):
     def test_crash_escaping_main_blocks_with_exit_2_and_one_line(self):
         driver = pathlib.Path(self.tmp.name) / "crashing-gate.py"
         self.copy_hook_input_lib()
-        driver.write_text("import hook_input\n\n\ndef main():\n    raise RuntimeError('boom')\n\n\n"
-                          "hook_input.run_gate(main)\n")
+        driver.write_text(
+            "import hook_input\n\n\ndef main():\n    raise RuntimeError('boom')\n\n\nhook_input.run_gate(main)\n"
+        )
         finished = subprocess.run([sys.executable, str(driver)], input=b"{}", capture_output=True)
         self.assertEqual(finished.returncode, 2)
         self.assertEqual(finished.stdout, b"")
@@ -220,9 +247,14 @@ class RunGateTest(HookRunTest):
         # stdout closed: the deny cannot be printed, the crash escapes the port's own handler, run_gate exits 2
         payload = json.dumps({"tool_input": {"command": "git stash"}}).encode("utf-8")
         environment = {"PATH": os.environ["PATH"], "HOME": str(self.home)}
-        process = subprocess.Popen([sys.executable, str(hook_script("git_discipline_gate.py"))],
-                                   stdin=subprocess.PIPE, stderr=subprocess.PIPE, env=environment,
-                                   cwd=str(self.work), preexec_fn=lambda: os.close(1))
+        process = subprocess.Popen(
+            [sys.executable, str(hook_script("git_discipline_gate.py"))],
+            stdin=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=environment,
+            cwd=str(self.work),
+            preexec_fn=lambda: os.close(1),
+        )
         _, stderr = process.communicate(payload)
         self.assertEqual(process.returncode, 2)
         message = stderr.decode("utf-8")

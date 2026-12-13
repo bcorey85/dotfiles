@@ -49,8 +49,10 @@ const handler = c;
 def fake_vitest(bin_dir):
     """A vitest that exits 0 for every filter and reports a passed test only for `-t written`."""
     program = bin_dir / "vitest"
-    program.write_text('#!/bin/sh\nif [ "$3" = written ]; then echo "Tests  1 passed (1)"; '
-                       'else echo "No test files found"; fi\nexit 0\n')
+    program.write_text(
+        '#!/bin/sh\nif [ "$3" = written ]; then echo "Tests  1 passed (1)"; '
+        'else echo "No test files found"; fi\nexit 0\n'
+    )
     program.chmod(program.stat().st_mode | stat.S_IEXEC)
 
 
@@ -62,8 +64,12 @@ class CriteriaDryRunTest(unittest.TestCase):
         fake_vitest(self.repo)
         (self.repo / "plan.md").write_text(PLAN)
         env = dict(os.environ, PATH=f"{self.repo}{os.pathsep}{os.environ['PATH']}")
-        self.run_result = subprocess.run([sys.executable, str(SCRIPT), str(self.repo / "plan.md"), "--repo",
-                                          str(self.repo)], capture_output=True, text=True, env=env)
+        self.run_result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(self.repo / "plan.md"), "--repo", str(self.repo)],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
         self.report = self.run_result.stdout
 
     def check_lines(self):
@@ -161,8 +167,9 @@ class SearchItemVerdictTest(unittest.TestCase):
         repo = pathlib.Path(temp.name)
         (repo / "src.txt").write_text("foo\n")
         (repo / "plan.md").write_text(SEARCH_PLAN)
-        finished = subprocess.run([sys.executable, str(SCRIPT), str(repo / "plan.md"), "--repo", str(repo)],
-                                  capture_output=True, text=True)
+        finished = subprocess.run(
+            [sys.executable, str(SCRIPT), str(repo / "plan.md"), "--repo", str(repo)], capture_output=True, text=True
+        )
         self.checks = [line for line in finished.stdout.splitlines() if line.startswith("CHECK")]
 
     def test_a_plain_search_with_ban_wording_that_hits_is_red(self):
@@ -203,8 +210,12 @@ class EnvironmentFailureTest(unittest.TestCase):
             program.chmod(program.stat().st_mode | stat.S_IEXEC)
             (repo / "plan.md").write_text(ENV_PLAN)
             env = dict(os.environ, PATH=f"{repo}{os.pathsep}{os.environ['PATH']}")
-            finished = subprocess.run([sys.executable, str(SCRIPT), str(repo / "plan.md"), "--repo", temp],
-                                      capture_output=True, text=True, env=env)
+            finished = subprocess.run(
+                [sys.executable, str(SCRIPT), str(repo / "plan.md"), "--repo", temp],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
         self.assertIn("CHECK 1.1 ENV rc=1", finished.stdout)
         self.assertIn("FLAG environment failure: mise ERROR Tool not installed for shim: uv", finished.stdout)
         self.assertNotIn(" RED ", finished.stdout)
@@ -218,12 +229,12 @@ class CappedRunTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             repo = pathlib.Path(temp)
             plan = repo / "plan.md"
-            plan.write_text("# Plan\n\n## Phase 1: Tool\n\n#### Automated Verification:\n\n"
-                            "- [ ] `echo hi` exits 0\n")
-            with mock.patch.object(criteria_dry_run.memory_cap_scope, "cap_available", return_value=cap_available), \
-                    mock.patch.object(criteria_dry_run.script_utils, "run_command",
-                                      return_value=(0, "")) as run_command, \
-                    contextlib.redirect_stdout(io.StringIO()):
+            plan.write_text("# Plan\n\n## Phase 1: Tool\n\n#### Automated Verification:\n\n- [ ] `echo hi` exits 0\n")
+            with (
+                mock.patch.object(criteria_dry_run.memory_cap_scope, "cap_available", return_value=cap_available),
+                mock.patch.object(criteria_dry_run.script_utils, "run_command", return_value=(0, "")) as run_command,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
                 criteria_dry_run.dry_run(plan, repo, set(), 5)
         return run_command.call_args.args[0]
 
@@ -245,10 +256,12 @@ class DryRunMissingToolTest(unittest.TestCase):
             probe = repo / "probe.sh"
             probe.write_text("#!/bin/sh\necho 'bash: no-such-tool-for-the-dry-run: command not found' >&2\nexit 127\n")
             probe.chmod(0o755)
-            (repo / "plan.md").write_text("# Plan\n\n## Phase 1: Tool\n\n#### Automated Verification:\n\n"
-                                          "- [ ] `./probe.sh` exits 0\n")
-            finished = subprocess.run([sys.executable, str(SCRIPT), str(repo / "plan.md"), "--repo", temp],
-                                      capture_output=True, text=True)
+            (repo / "plan.md").write_text(
+                "# Plan\n\n## Phase 1: Tool\n\n#### Automated Verification:\n\n- [ ] `./probe.sh` exits 0\n"
+            )
+            finished = subprocess.run(
+                [sys.executable, str(SCRIPT), str(repo / "plan.md"), "--repo", temp], capture_output=True, text=True
+            )
 
         self.assertIn("CHECK 1.1 ENV rc=127", finished.stdout)
         self.assertIn("fix: install no-such-tool-for-the-dry-run or add the pyenv shims to PATH", finished.stdout)
@@ -263,8 +276,23 @@ class PinnedInterpreterTest(unittest.TestCase):
             main_checkout = root / "main"
             linked = root / "linked"
             subprocess.run(["git", "init", "-q", str(main_checkout)], check=True)
-            subprocess.run(["git", "-C", str(main_checkout), "-c", "user.name=t", "-c", "user.email=t@t", "commit",
-                            "-q", "--allow-empty", "-m", "base"], check=True)
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(main_checkout),
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "-m",
+                    "base",
+                ],
+                check=True,
+            )
             subprocess.run(["git", "-C", str(main_checkout), "worktree", "add", "-q", str(linked)], check=True)
             (main_checkout / ".python-version").write_text("3.12.4\n")
             shim = root / "pyenv" / "shims" / "pinned-dry-run-tool"
@@ -274,11 +302,16 @@ class PinnedInterpreterTest(unittest.TestCase):
             probe = linked / "probe.sh"
             probe.write_text("#!/bin/sh\npinned-dry-run-tool\n")
             probe.chmod(0o755)
-            (linked / "plan.md").write_text("# Plan\n\n## Phase 1: Pin\n\n#### Automated Verification:\n\n"
-                                            "- [ ] `./probe.sh` exits 0\n")
+            (linked / "plan.md").write_text(
+                "# Plan\n\n## Phase 1: Pin\n\n#### Automated Verification:\n\n- [ ] `./probe.sh` exits 0\n"
+            )
             env = dict(os.environ, PYENV_ROOT=str(root / "pyenv"))
-            finished = subprocess.run([sys.executable, str(SCRIPT), str(linked / "plan.md"), "--repo", str(linked)],
-                                      capture_output=True, text=True, env=env)
+            finished = subprocess.run(
+                [sys.executable, str(SCRIPT), str(linked / "plan.md"), "--repo", str(linked)],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
 
         self.assertIn("CHECK 1.1 GREEN rc=0 ./probe.sh", finished.stdout)
 
@@ -297,25 +330,29 @@ class SkipTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             plan = pathlib.Path(temp) / "plan.md"
             plan.write_text(PLAN.split("## Phase 2")[0])
-            finished = subprocess.run([sys.executable, str(SCRIPT), str(plan), "--repo", temp, "--skip", "1"],
-                                      capture_output=True, text=True)
+            finished = subprocess.run(
+                [sys.executable, str(SCRIPT), str(plan), "--repo", temp, "--skip", "1"], capture_output=True, text=True
+            )
         self.assertIn("SKIPPED", finished.stdout)
         self.assertEqual(finished.returncode, 0)
 
 
 class ClosingPhaseTest(unittest.TestCase):
     def test_a_closing_phase_item_is_listed_as_closing_and_not_run(self):
-        closing_plan = ("# Plan\n\n## Phase 1: Build\n\n#### Automated Verification:\n\n"
-                        "- [ ] `test -e not-built-yet` exits 0\n\n## Phase 2: Refactor pass\n\n"
-                        "#### Automated Verification:\n\n"
-                        '- [ ] `CHANGED="$(git diff --name-only)" && test -n "$CHANGED"` exits 0\n'
-                        "- [ ] N/A: nothing to run for this pass\n")
+        closing_plan = (
+            "# Plan\n\n## Phase 1: Build\n\n#### Automated Verification:\n\n"
+            "- [ ] `test -e not-built-yet` exits 0\n\n## Phase 2: Refactor pass\n\n"
+            "#### Automated Verification:\n\n"
+            '- [ ] `CHANGED="$(git diff --name-only)" && test -n "$CHANGED"` exits 0\n'
+            "- [ ] N/A: nothing to run for this pass\n"
+        )
 
         with tempfile.TemporaryDirectory() as temp:
             plan = pathlib.Path(temp) / "plan.md"
             plan.write_text(closing_plan)
-            finished = subprocess.run([sys.executable, str(SCRIPT), str(plan), "--repo", temp],
-                                      capture_output=True, text=True)
+            finished = subprocess.run(
+                [sys.executable, str(SCRIPT), str(plan), "--repo", temp], capture_output=True, text=True
+            )
 
         output_lines = finished.stdout.splitlines()
         command_lines = [line for line in output_lines if line.startswith("CHECK 2.2 ")]
@@ -339,12 +376,14 @@ class MiswordedHeadingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             plan = pathlib.Path(temp) / "plan.md"
             plan.write_text(misworded_plan)
-            finished = subprocess.run([sys.executable, str(SCRIPT), str(plan), "--repo", temp],
-                                      capture_output=True, text=True)
+            finished = subprocess.run(
+                [sys.executable, str(SCRIPT), str(plan), "--repo", temp], capture_output=True, text=True
+            )
 
         self.assertEqual(finished.returncode, 1, finished.stdout)
-        self.assertIn("Phase 1: heading `#### Automated Tests Verification:` is not a verification heading",
-                      finished.stdout)
+        self.assertIn(
+            "Phase 1: heading `#### Automated Tests Verification:` is not a verification heading", finished.stdout
+        )
 
 
 if __name__ == "__main__":

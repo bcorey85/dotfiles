@@ -341,8 +341,9 @@ def prep(raw_argument):
 
     report_lines.append("\n## Template")
     template_file = Path(TEMPLATE_PATH)
-    report_lines.append(template_file.read_text().rstrip() if template_file.is_file()
-                        else f"(template missing: {TEMPLATE_PATH})")
+    report_lines.append(
+        template_file.read_text().rstrip() if template_file.is_file() else f"(template missing: {TEMPLATE_PATH})"
+    )
     report_lines.extend(["", MODEL_STEPS_PREP.format(keep_flag=keep_flag)])
     print("\n".join(report_lines))
     return 0
@@ -422,8 +423,10 @@ def header_field_value(header_lines, field):
 
 
 def _check_adr_sections(adr_path, sections, repeats, first_seen):
-    problems = [f"{adr_path}:{repeat_line}: heading `## {name}` repeats line {first_line}"
-                for name, first_line, repeat_line in repeats]
+    problems = [
+        f"{adr_path}:{repeat_line}: heading `## {name}` repeats line {first_line}"
+        for name, first_line, repeat_line in repeats
+    ]
     allowed = ", ".join(f"`## {allowed_name}`" for allowed_name in KNOWN_SECTIONS)
     for name in sections:
         if name not in KNOWN_SECTIONS:
@@ -553,7 +556,7 @@ def non_plan_entries(root, task_dir, status_entries):
         if path.parent != task_dir or path.is_dir() or not is_plan_file(path.name):
             offenders.append(path.relative_to(root).as_posix())
     for _, path in status_entries:
-        inside = path[len(relative) + 1:] if path.startswith(relative + "/") else path
+        inside = path[len(relative) + 1 :] if path.startswith(relative + "/") else path
         if "/" in inside or not is_plan_file(inside):
             offenders.append(path)
     return list(dict.fromkeys(offenders))
@@ -725,8 +728,11 @@ def _finish_delete_task_dir(root, adr_file, adr_path, task_dir_argument, draft_i
         outcome = "Task dir kept." if kept is not None else "Nothing was deleted."
         print(f"REFUSED delete: {refusal}")
         print(f"The draft passed the checks and stays at {adr_path}. {outcome}")
-        print("To finish without deleting the task dir, rerun finish with --keep-task-dir." if kept is not None
-              else "Pass the absolute task dir printed by prep, or omit --task-dir.")
+        print(
+            "To finish without deleting the task dir, rerun finish with --keep-task-dir."
+            if kept is not None
+            else "Pass the absolute task dir printed by prep, or omit --task-dir."
+        )
         return 2
     shutil.rmtree(task_dir)
     print(f"deleted task dir: {task_dir.relative_to(root)}")
@@ -758,8 +764,9 @@ def finish(adr_path, task_dir_argument, draft_is_current, keep_task_dir):
     if keep_task_dir:
         rc = _finish_keep_task_dir(kept, task_dir_argument, draft_inside_task_dir)
     elif task_dir_argument is not None:
-        rc = _finish_delete_task_dir(root, adr_file, adr_path, task_dir_argument, draft_is_current, kept,
-                                     draft_inside_task_dir)
+        rc = _finish_delete_task_dir(
+            root, adr_file, adr_path, task_dir_argument, draft_is_current, kept, draft_inside_task_dir
+        )
     else:
         print("no task dir deleted (none passed)")
         rc = 0
@@ -930,7 +937,7 @@ def _run_finish_cli(rest):
             print("adr-flow: --task-dir needs a value", file=sys.stderr)
             return 1
         task_dir_argument = rest[position + 1]
-        rest = rest[:position] + rest[position + 2:]
+        rest = rest[:position] + rest[position + 2 :]
     draft_is_current = "--draft-is-current" in rest
     keep_task_dir = "--keep-task-dir" in rest
     rest = [argument for argument in rest if argument not in ("--draft-is-current", "--keep-task-dir")]

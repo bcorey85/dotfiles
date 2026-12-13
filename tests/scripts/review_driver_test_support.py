@@ -1,4 +1,5 @@
 """Shared fixtures for the review_driver test files: a throwaway repo, a fake `claude`, driver runs, state reads."""
+
 import json
 import os
 import subprocess
@@ -63,13 +64,25 @@ class ReviewDriverHelpers:
         return {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", **extra}
 
     def scripted_env(self, root, **extra):
-        return self.claude_env(root, SCRIPTED_CLAUDE, HOME=os.path.join(root, "home"),
-                               CLAUDE_CODE_SESSION_ID="driver-test", **extra)
+        return self.claude_env(
+            root, SCRIPTED_CLAUDE, HOME=os.path.join(root, "home"), CLAUDE_CODE_SESSION_ID="driver-test", **extra
+        )
 
     def run_driver(self, root, repo, env, *extra_args):
         return subprocess.run(
-            [sys.executable, SCRIPT, "--harness", "claude", "--repo", repo, "--state", os.path.join(root, "state.json"),
-             "--agents-dir", os.path.join(root, "agents"), *extra_args],
+            [
+                sys.executable,
+                SCRIPT,
+                "--harness",
+                "claude",
+                "--repo",
+                repo,
+                "--state",
+                os.path.join(root, "state.json"),
+                "--agents-dir",
+                os.path.join(root, "agents"),
+                *extra_args,
+            ],
             capture_output=True,
             text=True,
             env=env,
@@ -123,6 +136,7 @@ class ReviewDriverHelpers:
     def assert_merge_gate_gives_no_branch_credit(self, repo, env):
         sys.path.insert(0, str(TOOLS_DIR))
         import merge_gate
+
         head = self.git(repo, "rev-parse", "HEAD")
         with mock.patch.dict(os.environ, {"HOME": env["HOME"]}):
             credit = merge_gate.read_branch_credit(repo)

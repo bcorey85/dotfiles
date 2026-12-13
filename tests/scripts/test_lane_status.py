@@ -1,4 +1,5 @@
 """Runs lane_status.py against stub herdr-api, df and du commands, a temp lane folder and a temp scratch root."""
+
 import importlib.util
 import json
 import os
@@ -55,8 +56,11 @@ class LaneStatusTest(LaneStatusFixture):
         cases = [("Please run /login. API Error: 401", "login expired"), ("API Error: 500 overloaded", "api error")]
         for error_text, reason in cases:
             with self.subTest(reason=reason):
-                error_record = {"type": "assistant", "isApiErrorMessage": True,
-                                "message": {"content": [{"type": "text", "text": error_text}]}}
+                error_record = {
+                    "type": "assistant",
+                    "isApiErrorMessage": True,
+                    "message": {"content": [{"type": "text", "text": error_text}]},
+                }
                 self.stub_agents([self.agent_with_transcript("idle", [*BACKGROUND_RUN, error_record])])
 
                 finished = self.run_status()
@@ -65,8 +69,11 @@ class LaneStatusTest(LaneStatusFixture):
 
     def test_an_api_error_followed_by_bookkeeping_records_still_reads_as_dead(self):
         self.add_lane()
-        error_record = {"type": "assistant", "isApiErrorMessage": True,
-                        "message": {"content": [{"type": "text", "text": "API Error: 500 overloaded"}]}}
+        error_record = {
+            "type": "assistant",
+            "isApiErrorMessage": True,
+            "message": {"content": [{"type": "text", "text": "API Error: 500 overloaded"}]},
+        }
         trailing = [{"type": "system", "subtype": "turn_duration"}, {"type": "last-prompt", "lastPrompt": "go"}]
         self.stub_agents([self.agent_with_transcript("idle", [*BACKGROUND_RUN, error_record, *trailing])])
 
@@ -271,8 +278,7 @@ class LaneStatusTest(LaneStatusFixture):
 
         self.assertEqual(finished.returncode, 1, finished.stderr)
         size_label = system_resources.size_text(process_group.resident_bytes(pid))
-        self.assertEqual(finished.stdout,
-                         f"viewer one: {size_label}, over 0 KB cap (pane w1_p2, pid {pid})\n")
+        self.assertEqual(finished.stdout, f"viewer one: {size_label}, over 0 KB cap (pane w1_p2, pid {pid})\n")
 
     def test_a_viewer_under_the_cap_prints_nothing(self):
         pid = self.live_hunk()
@@ -403,8 +409,7 @@ class LaneStatusTest(LaneStatusFixture):
         finished = self.run_status()
 
         self.assertEqual(finished.returncode, 1, finished.stderr)
-        self.assertRegex(finished.stdout,
-                         rf"^viewer {re.escape(str(self.root))}: .* \(pane w1_p2, pid {pid}\)\n$")
+        self.assertRegex(finished.stdout, rf"^viewer {re.escape(str(self.root))}: .* \(pane w1_p2, pid {pid}\)\n$")
 
     def test_changes_prints_a_viewer_line_once(self):
         pid = self.live_hunk()
@@ -421,8 +426,9 @@ class LaneStatusTest(LaneStatusFixture):
         self.stub_viewer_rows([self.viewer_row("w1_p2", self.root, pid)], TINY_CAP)
         rss_file = self.root / "rss"
         real_ps = shutil.which("ps")
-        write_stub(self.bin_dir / "ps",
-                   f'case "$*" in\n  *rss=*) cat "{rss_file}" ;;\n  *) exec {real_ps} "$@" ;;\nesac')
+        write_stub(
+            self.bin_dir / "ps", f'case "$*" in\n  *rss=*) cat "{rss_file}" ;;\n  *) exec {real_ps} "$@" ;;\nesac'
+        )
         rss_file.write_text("2048\n")
 
         first = self.run_status("--changes")
@@ -441,8 +447,9 @@ class LaneStatusTest(LaneStatusFixture):
         self.stub_viewer_rows([self.viewer_row("w1_p2", self.root, pid)], cap_kilobytes * 1024)
         rss_file = self.root / "rss"
         real_ps = shutil.which("ps")
-        write_stub(self.bin_dir / "ps",
-                   f'case "$*" in\n  *rss=*) cat "{rss_file}" ;;\n  *) exec {real_ps} "$@" ;;\nesac')
+        write_stub(
+            self.bin_dir / "ps", f'case "$*" in\n  *rss=*) cat "{rss_file}" ;;\n  *) exec {real_ps} "$@" ;;\nesac'
+        )
         rss_file.write_text(f"{cap_kilobytes}\n")
 
         at_cap = self.run_status("--changes")
@@ -472,8 +479,10 @@ class LaneStatusTest(LaneStatusFixture):
         rows = [self.viewer_row("w1_p1", self.root, bad_pid), self.viewer_row("w1_p2", self.root, good_pid)]
         self.stub_viewer_rows(rows, TINY_CAP)
         real_ps = shutil.which("ps")
-        write_stub(self.bin_dir / "ps", f'case "$*" in\n  *"-p {bad_pid}") echo broken >&2; exit 2 ;;\n'
-                   f'  *) exec {real_ps} "$@" ;;\nesac')
+        write_stub(
+            self.bin_dir / "ps",
+            f'case "$*" in\n  *"-p {bad_pid}") echo broken >&2; exit 2 ;;\n  *) exec {real_ps} "$@" ;;\nesac',
+        )
 
         finished = self.run_status()
 

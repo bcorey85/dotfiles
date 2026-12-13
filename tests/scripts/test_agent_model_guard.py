@@ -1,6 +1,7 @@
 """Checks for agent-model-guard.sh, the PreToolUse hook that denies an Agent call that would inherit the Opus model.
 
 Set AGENT_MODEL_GUARD to run against another copy of the script."""
+
 import json
 import os
 import pathlib
@@ -29,8 +30,9 @@ def run_guard(tool_input, home_agents=None, project_agents=None, tool_name="Agen
     Returns (exit code, parsed stdout JSON or None)."""
     event = {"tool_name": tool_name, "tool_input": tool_input}
     with tempfile.TemporaryDirectory() as scratch:
-        environment = {key: value for key, value in os.environ.items()
-                       if key not in ("CLAUDE_SKIP_HOOKS", "CLAUDE_PROJECT_DIR")}
+        environment = {
+            key: value for key, value in os.environ.items() if key not in ("CLAUDE_SKIP_HOOKS", "CLAUDE_PROJECT_DIR")
+        }
         environment.update(extra_environment or {})
         home = pathlib.Path(scratch) / "home"
         home.mkdir()
@@ -41,8 +43,9 @@ def run_guard(tool_input, home_agents=None, project_agents=None, tool_name="Agen
             project.mkdir()
             write_agent_files(project, project_agents)
             environment["CLAUDE_PROJECT_DIR"] = str(project)
-        finished = subprocess.run(["bash", str(SCRIPT)], input=json.dumps(event), capture_output=True,
-                                  text=True, env=environment)
+        finished = subprocess.run(
+            ["bash", str(SCRIPT)], input=json.dumps(event), capture_output=True, text=True, env=environment
+        )
     reply = json.loads(finished.stdout) if finished.stdout.strip() else None
     return finished.returncode, reply
 
@@ -83,15 +86,18 @@ class AgentModelGuardTest(unittest.TestCase):
         self.assertIn("no model pin", denial_reason(reply) or "", "only the exact name fork is exempt")
 
     def test_agent_with_model_frontmatter_pin_passes(self):
-        code, reply = run_guard({"subagent_type": "pinned", "prompt": "x"},
-                                home_agents={"pinned": "---\nmodel: sonnet\n---\nbody\n"})
+        code, reply = run_guard(
+            {"subagent_type": "pinned", "prompt": "x"}, home_agents={"pinned": "---\nmodel: sonnet\n---\nbody\n"}
+        )
         self.assertEqual(code, 0)
         self.assertIsNone(reply, "a model: frontmatter line selects the model, so the guard prints no deny")
 
     def test_project_agent_file_is_preferred_over_home(self):
-        code, reply = run_guard({"subagent_type": "pinned", "prompt": "x"},
-                                home_agents={"pinned": "---\nname: pinned\n---\n"},
-                                project_agents={"pinned": "---\nmodel: sonnet\n---\n"})
+        code, reply = run_guard(
+            {"subagent_type": "pinned", "prompt": "x"},
+            home_agents={"pinned": "---\nname: pinned\n---\n"},
+            project_agents={"pinned": "---\nmodel: sonnet\n---\n"},
+        )
         self.assertEqual(code, 0)
         self.assertIsNone(reply, "the pinned project file wins over the unpinned home file")
 
@@ -116,8 +122,12 @@ class AgentModelGuardTest(unittest.TestCase):
         self.assertIn("inherit", denial_reason(reply) or "")
 
     def test_every_denial_opens_with_the_guard_tag(self):
-        cases = [{"subagent_type": "../../etc/x"}, {"subagent_type": "no-such-agent", "model": "opus"},
-                 {"subagent_type": "no-such-agent", "model": "inherit"}, {"subagent_type": "no-such-agent"}]
+        cases = [
+            {"subagent_type": "../../etc/x"},
+            {"subagent_type": "no-such-agent", "model": "opus"},
+            {"subagent_type": "no-such-agent", "model": "inherit"},
+            {"subagent_type": "no-such-agent"},
+        ]
         for tool_input in cases:
             with self.subTest(tool_input=tool_input):
                 code, reply = run_guard({**tool_input, "prompt": "x"})
@@ -125,8 +135,10 @@ class AgentModelGuardTest(unittest.TestCase):
                 self.assertTrue((denial_reason(reply) or "").startswith("[agent-model-guard] "))
 
     def test_skip_hooks_variable_passes_opus(self):
-        code, reply = run_guard({"subagent_type": "no-such-agent", "model": "opus", "prompt": "x"},
-                                extra_environment={"CLAUDE_SKIP_HOOKS": "1"})
+        code, reply = run_guard(
+            {"subagent_type": "no-such-agent", "model": "opus", "prompt": "x"},
+            extra_environment={"CLAUDE_SKIP_HOOKS": "1"},
+        )
         self.assertEqual(code, 0)
         self.assertIsNone(reply, "CLAUDE_SKIP_HOOKS bypasses the guard, so an opus model prints no deny")
 
@@ -152,9 +164,11 @@ class AgentModelGuardTest(unittest.TestCase):
         assert reply is not None
         output = reply["hookSpecificOutput"]
         self.assertEqual(output["permissionDecision"], "allow")
-        self.assertEqual(output["updatedInput"],
-                         {"subagent_type": "web-fetch", "prompt": "read https://example.com", "model": "haiku"},
-                         "the rewrite adds the haiku pin and keeps every other field")
+        self.assertEqual(
+            output["updatedInput"],
+            {"subagent_type": "web-fetch", "prompt": "read https://example.com", "model": "haiku"},
+            "the rewrite adds the haiku pin and keeps every other field",
+        )
 
     def test_web_fetch_with_explicit_sonnet_is_left_alone(self):
         code, reply = run_guard({"subagent_type": "web-fetch", "model": "sonnet", "prompt": "x"})
@@ -174,9 +188,10 @@ class AgentModelGuardTest(unittest.TestCase):
     def test_direct_code_fork_dispatch_is_denied_even_with_a_model(self):
         for model in ("", "sonnet", "opus", "inherit"):
             with self.subTest(model=model):
-                code, reply = run_guard({"subagent_type": "code-fork", "model": model,
-                                         "prompt": "/review resume go on"},
-                                        home_agents={"code-fork": "---\nmodel: sonnet\n---\n"})
+                code, reply = run_guard(
+                    {"subagent_type": "code-fork", "model": model, "prompt": "/review resume go on"},
+                    home_agents={"code-fork": "---\nmodel: sonnet\n---\n"},
+                )
                 self.assertEqual(code, 0)
                 reason = denial_reason(reply)
                 self.assertIsNotNone(reason)

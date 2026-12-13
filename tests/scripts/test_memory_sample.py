@@ -1,4 +1,5 @@
 """Runs memory_sample.py against a fake process table and a temp state folder, and reads the real process table once."""
+
 import datetime
 import importlib.util
 import json
@@ -61,14 +62,18 @@ class MemorySampleTest(unittest.TestCase):
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
         line = self.last_line()
-        self.assertEqual([
-            {"command": "claude", "rss_kb": 1200, "count": 2},
-            {"command": "hunk", "rss_kb": 900, "count": 1},
-            {"command": "zsh", "rss_kb": 100, "count": 1}], line["by_command"])
-        self.assertEqual([
-            {"workspace": "w1", "rss_kb": 1400},
-            {"workspace": "w2", "rss_kb": 700},
-            {"workspace": "", "rss_kb": 100}], line["by_workspace"])
+        self.assertEqual(
+            [
+                {"command": "claude", "rss_kb": 1200, "count": 2},
+                {"command": "hunk", "rss_kb": 900, "count": 1},
+                {"command": "zsh", "rss_kb": 100, "count": 1},
+            ],
+            line["by_command"],
+        )
+        self.assertEqual(
+            [{"workspace": "w1", "rss_kb": 1400}, {"workspace": "w2", "rss_kb": 700}, {"workspace": "", "rss_kb": 100}],
+            line["by_workspace"],
+        )
 
     def test_only_the_top_15_holders_are_kept(self):
         rows = [fake_row(number, number, f"cmd{number}") for number in range(1, 21)]
@@ -201,8 +206,11 @@ class ProcessTableTest(unittest.TestCase):
 
     def read_ps_output(self, stdout):
         finished = mock.Mock(stdout=stdout)
-        with mock.patch.dict(os.environ), mock.patch.object(sys, "platform", "darwin"), \
-                mock.patch.object(script_utils, "run_or_raise", return_value=finished):
+        with (
+            mock.patch.dict(os.environ),
+            mock.patch.object(sys, "platform", "darwin"),
+            mock.patch.object(script_utils, "run_or_raise", return_value=finished),
+        ):
             os.environ.pop(process_table.TABLE_FILE_VARIABLE, None)
             return process_table.read_table()
 

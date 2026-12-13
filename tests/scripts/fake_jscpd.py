@@ -7,6 +7,7 @@ jscpd 5 does, records its argv and cwd in `directory/jscpd_call.txt`, and exits 
 `duplicate(first, second, clone_format)` builds one report entry from two `(name, start, end)` sites, with the
 field names a real 5.4.3 report uses.
 """
+
 import json
 import shlex
 import sys
@@ -21,14 +22,24 @@ sys.exit({exit_code})
 
 
 def fragment(name, start, end):
-    return {"name": name, "start": start, "end": end,
-            "startLoc": {"line": start, "column": 0, "position": 0},
-            "endLoc": {"line": end, "column": 0, "position": 0}}
+    return {
+        "name": name,
+        "start": start,
+        "end": end,
+        "startLoc": {"line": start, "column": 0, "position": 0},
+        "endLoc": {"line": end, "column": 0, "position": 0},
+    }
 
 
 def duplicate(first, second, clone_format="python"):
-    return {"format": clone_format, "lines": first[2] - first[1], "tokens": 50, "kind": "exact",
-            "firstFile": fragment(*first), "secondFile": fragment(*second)}
+    return {
+        "format": clone_format,
+        "lines": first[2] - first[1],
+        "tokens": 50,
+        "kind": "exact",
+        "firstFile": fragment(*first),
+        "secondFile": fragment(*second),
+    }
 
 
 def stub_command(directory, duplicates, exit_code=0, report_text=None):

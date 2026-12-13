@@ -3,6 +3,7 @@
 Knows nothing about what the caller does with the syntax trees: it finds the CLI and the grammar folder and returns
 the XML root, or a note that says why there is none.
 """
+
 import os
 import shutil
 import subprocess
@@ -47,7 +48,7 @@ def node_source_text(lines, element):
     if start_row == end_row:
         raw = lines[start_row][start_col:end_col]
     else:
-        raw = b" ".join([lines[start_row][start_col:], *lines[start_row + 1:end_row], lines[end_row][:end_col]])
+        raw = b" ".join([lines[start_row][start_col:], *lines[start_row + 1 : end_row], lines[end_row][:end_col]])
     return " ".join(raw.decode("utf-8", "replace").split())
 
 
@@ -63,10 +64,23 @@ def run_tree_sitter(command, grammar_file, language, absolute_paths):
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write("\n".join(absolute_paths) + "\n")
         try:
-            done = subprocess.run([command, "parse", "--lib-path", str(grammar_file), "--lang-name", language,
-                                   "--xml", "--paths", str(list_file)],
-                                  capture_output=True, text=True, timeout=TREE_SITTER_TIMEOUT_SECONDS,
-                                  stdin=subprocess.DEVNULL)
+            done = subprocess.run(
+                [
+                    command,
+                    "parse",
+                    "--lib-path",
+                    str(grammar_file),
+                    "--lang-name",
+                    language,
+                    "--xml",
+                    "--paths",
+                    str(list_file),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=TREE_SITTER_TIMEOUT_SECONDS,
+                stdin=subprocess.DEVNULL,
+            )
         except (subprocess.TimeoutExpired, OSError) as error:
             return None, f"tree-sitter did not run: {type(error).__name__} {error}"
     # A file with a syntax error makes the exit status non-zero while the XML is still written.

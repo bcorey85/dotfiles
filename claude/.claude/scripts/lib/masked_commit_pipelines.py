@@ -2,6 +2,7 @@
 pipefail off. Walks `lib/bash_ast.py` (tree-sitter-bash) AST nodes and reads their words through `read_command`. Text
 the reader cannot read is walked as far as its partial tree goes, with pipefail read as off, so a commit in it is still
 refused."""
+
 import os
 import re
 import typing
@@ -115,8 +116,11 @@ def _node_exits_with_cutter(node, reading):
     if core.kind in ("compound_statement", "subshell", "else_clause", "elif_clause"):
         return _sequence_exits_with_cutter(bash_ast.sequence_steps(core, reading.source_bytes), reading)
     if core.kind in LOOP_KINDS:
-        return any(_sequence_exits_with_cutter(bash_ast.sequence_steps(c, reading.source_bytes), reading)
-                   for c in core.children if c.kind == "do_group")
+        return any(
+            _sequence_exits_with_cutter(bash_ast.sequence_steps(c, reading.source_bytes), reading)
+            for c in core.children
+            if c.kind == "do_group"
+        )
     if core.kind == "if_statement":
         return any(_node_exits_with_cutter(c, reading) for c in core.children[1:])
     return False
@@ -150,8 +154,11 @@ def _node_commits(node, reading, depth):
         return False
     if node.kind == "ERROR":
         return UNCLOSED_GIT_COMMIT.search(node.text) is not None
-    if (not reading.parsed.readable and node.kind in ("subshell", "arithmetic_expansion")
-            and UNCLOSED_GIT_COMMIT.search(node.text)):
+    if (
+        not reading.parsed.readable
+        and node.kind in ("subshell", "arithmetic_expansion")
+        and UNCLOSED_GIT_COMMIT.search(node.text)
+    ):
         return True
     core = bash_ast.unwrap_node(node)
     if core.kind == "command":
@@ -176,8 +183,12 @@ def _check_nested_code(node, reading, depth):
             start = nested_pipefail_start(words, pipefail)
             if has_masked_commit(nested, start, depth - 1) is True:
                 return True
-        return (heredoc is not None and bool(words) and os.path.basename(words[0]) in SHELL_NAMES
-                and has_masked_commit(heredoc, pipefail, depth - 1) is True)
+        return (
+            heredoc is not None
+            and bool(words)
+            and os.path.basename(words[0]) in SHELL_NAMES
+            and has_masked_commit(heredoc, pipefail, depth - 1) is True
+        )
     return any(_check_nested_code(child, reading, depth) for child in core.children)
 
 
@@ -207,8 +218,8 @@ def _broken_list_masks_later_commit(stmt, later_steps, reading, depth):
     head_node = stmt.children[0]
     if not _node_exits_with_cutter(head_node, reading):
         return False
-    has_and = b"&&" in reading.source_bytes[head_node.end:stmt.end]
-    has_close = b")" in reading.source_bytes[stmt.end:]
+    has_and = b"&&" in reading.source_bytes[head_node.end : stmt.end]
+    has_close = b")" in reading.source_bytes[stmt.end :]
     return has_and and has_close and any(_node_commits(s, reading, depth) for _, s, _ in later_steps)
 
 
@@ -219,7 +230,7 @@ def _following_steps_commit(stmt, later_steps, reading, depth):
         if next_stmt.kind in ("ERROR", "variable_name", "word"):
             saw_error = True
         if next_op != "&&":
-            between = reading.source_bytes[prev_end:next_stmt.start].rstrip()
+            between = reading.source_bytes[prev_end : next_stmt.start].rstrip()
             if not reading.parsed.readable and (between.endswith(b"&&") or saw_error):
                 if _node_commits(next_stmt, reading, depth):
                     return True
@@ -243,10 +254,10 @@ def _check_sequence(steps, reading, depth):
         if bg:
             continue
         if not _node_exits_with_cutter(stmt, reading):
-            if _broken_list_masks_later_commit(stmt, steps[idx + 1:], reading, depth):
+            if _broken_list_masks_later_commit(stmt, steps[idx + 1 :], reading, depth):
                 return True
             continue
-        if _following_steps_commit(stmt, steps[idx + 1:], reading, depth):
+        if _following_steps_commit(stmt, steps[idx + 1 :], reading, depth):
             return True
     return False
 

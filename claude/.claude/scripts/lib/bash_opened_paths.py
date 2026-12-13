@@ -1,5 +1,6 @@
 """bash_opened_paths.py: the files that the reader steps of a Bash command open (`cat`, `head`, `tail`, `sed`, `less`,
 `bat`, `nl`). Reads no transcript. Needs `bash_ast`, `command_file_writes`, `command_words` and `launched_command`."""
+
 import os
 
 import bash_ast
@@ -9,8 +10,11 @@ import launched_command
 
 # The options of each reader that take the next word as their value.
 VALUE_OPTIONS = {
-    "cat": (), "head": ("-n", "-c", "--lines", "--bytes"), "tail": ("-n", "-c", "--lines", "--bytes"),
-    "sed": command_file_writes.SED_VALUE_OPTIONS, "less": ("-p", "-b", "-h", "-j", "-t", "-x", "-y", "-z"),
+    "cat": (),
+    "head": ("-n", "-c", "--lines", "--bytes"),
+    "tail": ("-n", "-c", "--lines", "--bytes"),
+    "sed": command_file_writes.SED_VALUE_OPTIONS,
+    "less": ("-p", "-b", "-h", "-j", "-t", "-x", "-y", "-z"),
     "bat": ("-l", "--language", "-r", "--line-range", "--theme", "--style", "-H", "--highlight-line"),
     "nl": ("-b", "-d", "-f", "-h", "-i", "-l", "-n", "-s", "-v", "-w"),
 }

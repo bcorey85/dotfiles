@@ -1,5 +1,6 @@
 """stored_result.py: whether a transcript tool result is a stored result, and the name of its file. Owner of that test.
 Import it; never read the tag or the header another way. Standard library and `script_utils`."""
+
 import pathlib
 import re
 

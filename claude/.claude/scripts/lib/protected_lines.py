@@ -3,6 +3,7 @@
 It knows nothing about what the lines mean: the caller names the 1-based line numbers of the earlier text to protect.
 `changed_line_ranges` gives the changed stretches of both texts; `changed_stretches` filters it to the first text's.
 `lines_rewritten_in_place` says whether replaced lines are rewrites of their old lines."""
+
 import difflib
 import typing
 
@@ -130,20 +131,17 @@ def consecutive_runs(entries):
 
 def consecutive_entry_runs(entries):
     """The (number, text) `entries` split into blocks, one for each run of consecutive line numbers."""
-    return [[entry for entry in entries if first <= entry[0] <= last]
-            for first, last in consecutive_runs(entries)]
+    return [[entry for entry in entries if first <= entry[0] <= last] for first, last in consecutive_runs(entries)]
 
 
 def in_span_with(number, spans, named_lines):
     """True when `number` lies in a (first, last) span that also holds one of `named_lines`."""
-    return any(
-        first <= number <= last and any(first <= line <= last for line in named_lines)
-        for first, last in spans
-    )
+    return any(first <= number <= last and any(first <= line <= last for line in named_lines) for first, last in spans)
 
 
-def restore_protected_lines(before_text, after_text, protected_numbers, whole_stretch=True, may_replace=None,
-                            in_place=False):
+def restore_protected_lines(
+    before_text, after_text, protected_numbers, whole_stretch=True, may_replace=None, in_place=False
+):
     """`after_text` with each protected line of `before_text` that it changed or removed put back. `protected_numbers`
     are 1-based line numbers of `before_text`. A stretch that was removed is restored whole, or only at its protected
     lines when `whole_stretch` is False. In a stretch that was rewritten, each protected line replaces its closest
@@ -161,11 +159,13 @@ def restore_protected_lines(before_text, after_text, protected_numbers, whole_st
         elif tag == "delete" and lost_in_stretch:
             restored += [before_lines[index] for index in lost_in_stretch]
         elif tag == "replace" and lost_in_stretch and in_place and before_end - before_start == after_end - after_start:
-            restored += in_place_stretch(before_lines, lost_in_stretch, after_lines[after_start:after_end],
-                                         before_start)
+            restored += in_place_stretch(
+                before_lines, lost_in_stretch, after_lines[after_start:after_end], before_start
+            )
         elif tag == "replace" and lost_in_stretch:
-            restored += rewritten_stretch(before_lines, lost_in_stretch, after_lines[after_start:after_end],
-                                          may_replace)
+            restored += rewritten_stretch(
+                before_lines, lost_in_stretch, after_lines[after_start:after_end], may_replace
+            )
         else:
             restored += after_lines[after_start:after_end]
     return "".join(restored)

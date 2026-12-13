@@ -1,5 +1,6 @@
 """Tests for phase_start.py, the record of the tree a /code phase starts from, and the held files code_review_start.py
 reads from it. Set PHASE_START_SCRIPT to run against another copy."""
+
 import contextlib
 import importlib.util
 import io
@@ -21,8 +22,12 @@ ENV = {**os.environ, "CLAUDE_CODE_SESSION_ID": "test-session"}
 
 
 def git(repo, *args):
-    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                          capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
 def held_by_rows(header_lines):
@@ -54,18 +59,36 @@ class PhaseStartTest(unittest.TestCase):
         return self.phase_start_with()
 
     def phase_start_with(self, *flags, session_id="test-session"):
-        environment = {**ENV, "XDG_STATE_HOME": str(self.home / "state"), "HOME": str(self.home),
-                       "CLAUDE_CONFIG_DIR": str(self.config_dir), "CLAUDE_CODE_SESSION_ID": session_id}
-        return subprocess.run([sys.executable, str(PHASE_START), *flags], cwd=self.repo, capture_output=True,
-                              text=True, check=False, env=environment)
+        environment = {
+            **ENV,
+            "XDG_STATE_HOME": str(self.home / "state"),
+            "HOME": str(self.home),
+            "CLAUDE_CONFIG_DIR": str(self.config_dir),
+            "CLAUDE_CODE_SESSION_ID": session_id,
+        }
+        return subprocess.run(
+            [sys.executable, str(PHASE_START), *flags],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=environment,
+        )
 
     def write_lane(self, reports_to):
         """A lane file whose worktree is the repo, reporting to `reports_to`, under a temp XDG state folder."""
         lanes = self.home / "state" / "herdr-lanes"
         lanes.mkdir(parents=True, exist_ok=True)
-        entry = {"name": "lane", "worktree": str(self.repo), "main_checkout": str(self.repo), "branch": "b",
-                 "brief": "x", "session_id": "", "reports_to": reports_to,
-                 "started_at": "2026-11-24T00:00:00+00:00"}
+        entry = {
+            "name": "lane",
+            "worktree": str(self.repo),
+            "main_checkout": str(self.repo),
+            "branch": "b",
+            "brief": "x",
+            "session_id": "",
+            "reports_to": reports_to,
+            "started_at": "2026-11-24T00:00:00+00:00",
+        }
         (lanes / "lane.json").write_text(json.dumps(entry))
 
     def write_live_session(self, name):
@@ -84,7 +107,6 @@ class PhaseStartTest(unittest.TestCase):
     def recorded_dirty(self):
         return sorted(json.loads((self.repo / ".git/code-phase/start.json").read_text())["dirty"])
 
-
     def test_a_second_phase_start_at_the_same_head_keeps_the_first_record(self):
         (self.repo / "theirs.py").write_text("# another session's edit\n")
         self.phase_start()
@@ -96,7 +118,6 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), git(self.repo, "rev-parse", "HEAD"))
         self.assertEqual(self.recorded_dirty(), ["theirs.py"])
-
 
     def test_a_new_run_whose_report_to_session_is_not_live_stops_and_lists_the_live_names(self):
         self.write_lane("ghost-orchestrator")
@@ -114,8 +135,13 @@ class PhaseStartTest(unittest.TestCase):
 
     def test_a_new_run_reporting_to_a_derived_name_session_goes_on_with_a_note(self):
         self.write_lane("agent-evals-c3")
-        row = {"name": "agent-evals-18", "nameSource": "derived", "sessionId": "s-derived", "pid": os.getpid(),
-               "cwd": "/home/someone/agent-evals"}
+        row = {
+            "name": "agent-evals-18",
+            "nameSource": "derived",
+            "sessionId": "s-derived",
+            "pid": os.getpid(),
+            "cwd": "/home/someone/agent-evals",
+        }
         (self.config_dir / "sessions" / f"{os.getpid()}.json").write_text(json.dumps(row))
         result = self.phase_start_with("--new-run")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -123,8 +149,13 @@ class PhaseStartTest(unittest.TestCase):
 
     def test_a_derived_name_row_of_another_folder_does_not_excuse_a_missing_report_to_session(self):
         self.write_lane("agent-evals-c3")
-        row = {"name": "other-18", "nameSource": "derived", "sessionId": "s-derived", "pid": os.getpid(),
-               "cwd": "/home/someone/other"}
+        row = {
+            "name": "other-18",
+            "nameSource": "derived",
+            "sessionId": "s-derived",
+            "pid": os.getpid(),
+            "cwd": "/home/someone/other",
+        }
         (self.config_dir / "sessions" / f"{os.getpid()}.json").write_text(json.dumps(row))
         self.assertNotEqual(self.phase_start_with("--new-run").returncode, 0)
 
@@ -232,9 +263,14 @@ class PhaseStartTest(unittest.TestCase):
         self.assertIn("phase_start: could not move", done.stderr)
         self.assertEqual(done.stdout.strip(), git(self.repo, "rev-parse", "HEAD"))
 
-
-    def register_live_session(self, session_id, cwd, name="lane-b", wrote=("theirs.py", "shared.py", "mine.py"),
-                              timestamp=edit_transcripts.AFTER_HEAD):
+    def register_live_session(
+        self,
+        session_id,
+        cwd,
+        name="lane-b",
+        wrote=("theirs.py", "shared.py", "mine.py"),
+        timestamp=edit_transcripts.AFTER_HEAD,
+    ):
         """A live registry row (this test process's pid) for a session working in `cwd`, and a transcript with one
         Edit call, after the HEAD commit, on each file named in `wrote` (relative to the repo)."""
         row = {"pid": os.getpid(), "sessionId": session_id, "name": name, "cwd": str(cwd)}
@@ -243,8 +279,6 @@ class PhaseStartTest(unittest.TestCase):
         projects = self.config_dir / "projects" / "p"
         projects.mkdir(parents=True, exist_ok=True)
         (projects / f"{session_id}.jsonl").write_text(transcript)
-
-
 
     def test_the_record_names_head_and_every_dirty_file_and_the_sha_is_printed(self):
         (self.repo / "theirs.py").write_text("# another session's edit\n")
@@ -259,13 +293,8 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(record["head"], head)
         self.assertEqual(sorted(record["dirty"]), ["new.txt", "theirs.py"])
 
-
     def unregister_live_session(self, session_id):
         (self.config_dir / "sessions" / f"{session_id}.json").unlink()
-
-
-
-
 
     def write_own_coder_transcript(self, session_id, written):
         """A subagent transcript of `session_id` with an Edit, after the HEAD commit, on each repo file in `written`."""
@@ -273,18 +302,6 @@ class PhaseStartTest(unittest.TestCase):
         subagents = self.config_dir / "projects" / "p" / session_id / "subagents"
         subagents.mkdir(parents=True, exist_ok=True)
         (subagents / "agent-coder.jsonl").write_text(transcript)
-
-
-
-
-
-
-
-
-
-
-
-
 
     def test_the_last_phases_review_scope_is_moved_aside(self):
         self.phase_start()
@@ -294,11 +311,9 @@ class PhaseStartTest(unittest.TestCase):
         self.phase_start()
 
         self.assertFalse(scope_file.exists())
-        self.assertEqual((self.repo / ".git/code-phase/review-scope.prev.json").read_text(),
-                         '{"held_changed": ["old.py"]}')
-
-
-
+        self.assertEqual(
+            (self.repo / ".git/code-phase/review-scope.prev.json").read_text(), '{"held_changed": ["old.py"]}'
+        )
 
     def test_resume_records_the_head_and_tree_and_a_plain_start_removes_the_record(self):
         self.phase_start()
@@ -326,17 +341,24 @@ class PhaseStartTest(unittest.TestCase):
     def test_a_git_fault_while_recording_the_resume_exits_naming_what_was_written_and_the_rerun(self):
         module = self.load_phase_start_module()
         fault = module.script_utils.GitCallError("could not fingerprint the tree")
-        environment = {"HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.config_dir),
-                       "CLAUDE_CODE_SESSION_ID": "test-session"}
+        environment = {
+            "HOME": str(self.home),
+            "CLAUDE_CONFIG_DIR": str(self.config_dir),
+            "CLAUDE_CODE_SESSION_ID": "test-session",
+        }
         printed = io.StringIO()
         stale_resume = self.repo / ".git/code-phase/resume.json"
         stale_resume.parent.mkdir(exist_ok=True)
         stale_resume.write_text('{"stale": true}')
 
-        with (mock.patch.dict(os.environ, environment), mock.patch.object(sys, "argv", ["phase_start.py", "--resume"]),
-              mock.patch.object(module.resume_review_gate, "record_resume", side_effect=fault),
-              mock.patch.object(pathlib.Path, "cwd", return_value=self.repo), contextlib.redirect_stdout(printed),
-              self.assertRaises(SystemExit) as raised):
+        with (
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(sys, "argv", ["phase_start.py", "--resume"]),
+            mock.patch.object(module.resume_review_gate, "record_resume", side_effect=fault),
+            mock.patch.object(pathlib.Path, "cwd", return_value=self.repo),
+            contextlib.redirect_stdout(printed),
+            self.assertRaises(SystemExit) as raised,
+        ):
             module.main()
 
         message = str(raised.exception.code)
@@ -357,10 +379,6 @@ class PhaseStartTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "unrelated")
         return git(self.repo, "rev-parse", "HEAD")
 
-
-
-
-
     def test_resume_after_the_phase_was_committed_prints_the_head_the_run_started_from(self):
         started_from = self.phase_start().stdout.strip()
         (self.repo / "mine.py").write_text("# the phase's change\n")
@@ -376,8 +394,10 @@ class PhaseStartTest(unittest.TestCase):
         """Commit a plan file with its phases marked `first_mark` and `second_mark` ("x" ticks one)."""
         plan_file = self.repo / "docs/plans/x/plan.md"
         plan_file.parent.mkdir(parents=True, exist_ok=True)
-        plan_file.write_text(f"## Phase Status\n\n- [{first_mark}] Phase 1: first (risk: low)\n"
-                             f"- [{second_mark}] Phase 2: second (risk: low)\n\n## Phase 1: first\n")
+        plan_file.write_text(
+            f"## Phase Status\n\n- [{first_mark}] Phase 1: first (risk: low)\n"
+            f"- [{second_mark}] Phase 2: second (risk: low)\n\n## Phase 1: first\n"
+        )
         git(self.repo, "add", "docs")
         git(self.repo, "commit", "-q", "-m", message)
 
@@ -392,8 +412,10 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), head)
         self.assertEqual(self.start_json()["head"], head)
-        self.assertIn("phase 1 of docs/plans/x/plan.md was ticked since the start record; starting a new record at "
-                      "HEAD", done.stderr)
+        self.assertIn(
+            "phase 1 of docs/plans/x/plan.md was ticked since the start record; starting a new record at HEAD",
+            done.stderr,
+        )
 
     def test_resume_after_ticking_a_git_ignored_plan_starts_a_new_record_at_head(self):
         (self.repo / ".gitignore").write_text("docs/plans/\n")
@@ -414,8 +436,10 @@ class PhaseStartTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), head)
         self.assertEqual(self.start_json()["head"], head)
-        self.assertIn("phase 1 of docs/plans/x/plan.md was ticked since the start record; starting a new record at "
-                      "HEAD", done.stderr)
+        self.assertIn(
+            "phase 1 of docs/plans/x/plan.md was ticked since the start record; starting a new record at HEAD",
+            done.stderr,
+        )
 
     def test_resume_after_a_commit_that_ticked_no_phase_keeps_the_recorded_head(self):
         self.commit_plan(" ", "the plan")
@@ -508,13 +532,25 @@ class PhaseStartTest(unittest.TestCase):
         (other / ".git/code-phase").mkdir()
         (other / ".git/code-phase/stop.md").write_text("Stopped.\n\nTo go on: /code resume <your feedback>\n")
         env = {**ENV, "HOME": str(self.home)}
-        subprocess.run([sys.executable, str(PHASE_START.parent / "code_relay.py")], cwd=other, capture_output=True,
-                       text=True, check=True, env=env)
+        subprocess.run(
+            [sys.executable, str(PHASE_START.parent / "code_relay.py")],
+            cwd=other,
+            capture_output=True,
+            text=True,
+            check=True,
+            env=env,
+        )
         return other, env
 
     def resume_in_repo(self, env):
-        return subprocess.run([sys.executable, str(PHASE_START), "--resume"], cwd=self.repo, capture_output=True,
-                              text=True, check=False, env=env)
+        return subprocess.run(
+            [sys.executable, str(PHASE_START), "--resume"],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
 
     def test_resume_in_a_repo_with_no_stop_while_the_session_stopped_in_another_names_both(self):
         other, env = self.other_repo_with_recorded_stop()
@@ -530,8 +566,14 @@ class PhaseStartTest(unittest.TestCase):
         other, env = self.other_repo_with_recorded_stop()
         (other / ".git/code-phase/stop.md").write_text("Run finished.")
         (other / ".git/code-phase/relayed").unlink()
-        subprocess.run([sys.executable, str(PHASE_START.parent / "code_relay.py")], cwd=other, capture_output=True,
-                       text=True, check=True, env=env)
+        subprocess.run(
+            [sys.executable, str(PHASE_START.parent / "code_relay.py")],
+            cwd=other,
+            capture_output=True,
+            text=True,
+            check=True,
+            env=env,
+        )
 
         done = self.resume_in_repo(env)
 
@@ -585,8 +627,9 @@ class PhaseStartTest(unittest.TestCase):
             with self.subTest(name):
                 record_dir = self.home / ".claude/code-stop-sessions"
                 record_dir.mkdir(parents=True, exist_ok=True)
-                (record_dir / "test-session.json").write_text(json.dumps(
-                    {"runFolder": str(recorded_folder), "repoTop": str(self.repo), "goOn": "", "time": 1.0}))
+                (record_dir / "test-session.json").write_text(
+                    json.dumps({"runFolder": str(recorded_folder), "repoTop": str(self.repo), "goOn": "", "time": 1.0})
+                )
 
                 done = self.resume_in_repo({**ENV, "HOME": str(self.home)})
 
@@ -636,36 +679,49 @@ class PhaseStartTest(unittest.TestCase):
         sessions = self.home / ".claude" / "sessions"
         sessions.mkdir(parents=True, exist_ok=True)
         holder_pid = os.getpid()
-        (sessions / f"{holder_pid}.json").write_text(json.dumps(
-            {"pid": holder_pid, "sessionId": "holder-session", "name": "holder-alpha", "cwd": str(self.repo)}
-        ))
+        (sessions / f"{holder_pid}.json").write_text(
+            json.dumps(
+                {"pid": holder_pid, "sessionId": "holder-session", "name": "holder-alpha", "cwd": str(self.repo)}
+            )
+        )
         project = self.home / ".claude" / "projects" / "-repo"
         project.mkdir(parents=True, exist_ok=True)
-        edit = {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": "t1", "name": "Edit", "input": {"file_path": str(edited_file)}}]}}
+        edit = {
+            "type": "assistant",
+            "message": {
+                "content": [{"type": "tool_use", "id": "t1", "name": "Edit", "input": {"file_path": str(edited_file)}}]
+            },
+        }
         (project / "holder-session.jsonl").write_text(json.dumps(edit) + "\n")
-        return {**ENV, "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.home / ".claude"),
-                "CLAUDE_CODE_SESSION_ID": "second-session"}
+        return {
+            **ENV,
+            "HOME": str(self.home),
+            "CLAUDE_CONFIG_DIR": str(self.home / ".claude"),
+            "CLAUDE_CODE_SESSION_ID": "second-session",
+        }
 
     def test_a_live_session_that_only_edits_outside_the_checkout_does_not_hold_it(self):
         env = self.register_other_session(self.home / "peer-review-worktree" / "app.py")
 
-        allowed = subprocess.run([sys.executable, str(PHASE_START), "--new-run"], cwd=self.repo,
-                                 capture_output=True, text=True, env=env)
+        allowed = subprocess.run(
+            [sys.executable, str(PHASE_START), "--new-run"], cwd=self.repo, capture_output=True, text=True, env=env
+        )
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
     def test_refuses_when_another_live_session_holds_the_checkout_and_allows_a_linked_worktree(self):
         env = self.register_other_session(self.repo / "app.py")
 
-        refused = subprocess.run([sys.executable, str(PHASE_START), "--new-run"], cwd=self.repo,
-                                 capture_output=True, text=True, env=env)
+        refused = subprocess.run(
+            [sys.executable, str(PHASE_START), "--new-run"], cwd=self.repo, capture_output=True, text=True, env=env
+        )
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("holder-alpha", refused.stderr)
 
         worktree = self.repo.parent / "linked-wt"
         git(self.repo, "worktree", "add", "-q", "-b", "lane-branch", str(worktree))
-        allowed = subprocess.run([sys.executable, str(PHASE_START), "--new-run"], cwd=worktree,
-                                 capture_output=True, text=True, env=env)
+        allowed = subprocess.run(
+            [sys.executable, str(PHASE_START), "--new-run"], cwd=worktree, capture_output=True, text=True, env=env
+        )
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
 
 

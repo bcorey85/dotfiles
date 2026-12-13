@@ -6,6 +6,7 @@ nothing reaches a real log.
 
 Script location: LOG_ESCAPE_SCRIPT, defaulting to ~/.claude/scripts/telemetry/log_escape.py.
 """
+
 import datetime
 import importlib.util
 import json
@@ -22,8 +23,14 @@ import toolkit_paths
 
 SCRIPT = pathlib.Path(os.environ.get("LOG_ESCAPE_SCRIPT") or toolkit_paths.TELEMETRY_DIR / "log_escape.py")
 
-GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
-           "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+}
 
 BRANCH = "planted-branch-zq"
 SESSION = "session-credited"
@@ -33,8 +40,17 @@ TITLE = "planted title zq"
 
 
 def finding_item(**overrides):
-    item = {"file": "src/a.py", "line": 7, "severity": "fix", "title": TITLE, "detail": "planted detail zq",
-            "level": "must-fix", "rule_id": "core:M3", "class": "bug", "user_reported": True}
+    item = {
+        "file": "src/a.py",
+        "line": 7,
+        "severity": "fix",
+        "title": TITLE,
+        "detail": "planted detail zq",
+        "level": "must-fix",
+        "rule_id": "core:M3",
+        "class": "bug",
+        "user_reported": True,
+    }
     return {**item, **overrides}
 
 
@@ -56,18 +72,34 @@ class LogEscapeTest(unittest.TestCase):
         self.base = self.git("rev-parse", "HEAD")
 
     def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True,
-                              capture_output=True, text=True).stdout.strip()
+        return subprocess.run(
+            ["git", *args], cwd=self.repo, env={**os.environ, **GIT_ENV}, check=True, capture_output=True, text=True
+        ).stdout.strip()
 
     def environment(self, **extra):
-        caller_env = {key: value for key, value in os.environ.items()
-                      if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")}
-        return {**caller_env, **GIT_ENV, **self.row_env, "HOME": str(self.home),
-                "REVIEW_GATE_DIR": str(self.gate_dir), "CLAUDE_TOOLKIT_TELEMETRY": "1", **extra}
+        caller_env = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("CLAUDE_TOOLKIT_TELEMETRY", "CLAUDE_CODE_SESSION_ID")
+        }
+        return {
+            **caller_env,
+            **GIT_ENV,
+            **self.row_env,
+            "HOME": str(self.home),
+            "REVIEW_GATE_DIR": str(self.gate_dir),
+            "CLAUDE_TOOLKIT_TELEMETRY": "1",
+            **extra,
+        }
 
     def run_writer(self, *args, env=None):
-        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.repo, env=env or self.environment(),
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            cwd=self.repo,
+            env=env or self.environment(),
+            capture_output=True,
+            text=True,
+        )
 
     def write_findings(self, items, **top_level):
         findings_path = self.temp_root / "findings.json"
@@ -106,8 +138,9 @@ class LogEscapeTest(unittest.TestCase):
 
     def test_telemetry_off_writes_nothing(self):
         self.seed_standard_credit()
-        done = self.run_writer("--findings", self.write_findings([finding_item()]),
-                               env=self.environment(CLAUDE_TOOLKIT_TELEMETRY="0"))
+        done = self.run_writer(
+            "--findings", self.write_findings([finding_item()]), env=self.environment(CLAUDE_TOOLKIT_TELEMETRY="0")
+        )
         self.assertEqual((done.returncode, done.stdout), (0, "not logged: toolkit telemetry is off\n"))
         self.assertEqual((self.escape_rows(), self.text_rows()), ([], []))
 
@@ -160,9 +193,19 @@ class LogEscapeTest(unittest.TestCase):
 
     def test_an_unfixed_defect_with_loop_end_is_actioned_none_and_a_fixed_one_fixed(self):
         loop_end = self.temp_root / "loop-end.json"
-        loop_end.write_text(json.dumps({"repo": str(self.repo), "reason": "clean", "blocker": None, "findings": [
-            {"file": "src/a.py", "line": 7, "title": "t", "status": "fixed"},
-            {"file": "src/a.py", "line": 9, "title": "t", "status": "open"}]}))
+        loop_end.write_text(
+            json.dumps(
+                {
+                    "repo": str(self.repo),
+                    "reason": "clean",
+                    "blocker": None,
+                    "findings": [
+                        {"file": "src/a.py", "line": 7, "title": "t", "status": "fixed"},
+                        {"file": "src/a.py", "line": 9, "title": "t", "status": "open"},
+                    ],
+                }
+            )
+        )
         items = [finding_item(line=7), finding_item(line=9)]
         done = self.run_writer("--findings", self.write_findings(items), "--loop-end", str(loop_end))
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -192,10 +235,17 @@ class LogEscapeTest(unittest.TestCase):
         self.assertIn("miss_reason", json.loads(done.stdout)["failed"][0]["failed"])
 
     def test_the_same_file_and_line_on_another_branch_is_logged_again(self):
-        credits = [credit_seed.credit("2026-01-01T10:00:20.000Z", "session-a", self.base),
-                   credit_seed.credit("2026-01-02T10:00:20.000Z", "session-b", self.base)]
-        self.seed(credits, [self.run_row("session-a", RUN_DATE, "run-a", "branch-a"),
-                            self.run_row("session-b", "2026-01-02T10:00:10Z", "run-b", "branch-b")])
+        credits = [
+            credit_seed.credit("2026-01-01T10:00:20.000Z", "session-a", self.base),
+            credit_seed.credit("2026-01-02T10:00:20.000Z", "session-b", self.base),
+        ]
+        self.seed(
+            credits,
+            [
+                self.run_row("session-a", RUN_DATE, "run-a", "branch-a"),
+                self.run_row("session-b", "2026-01-02T10:00:10Z", "run-b", "branch-b"),
+            ],
+        )
         on_a = self.run_writer("--findings", self.write_findings([finding_item()], branch="branch-a"))
         self.assertEqual(on_a.returncode, 0, on_a.stderr)
         on_b = self.run_writer("--findings", self.write_findings([finding_item()], branch="branch-b"))
@@ -242,14 +292,17 @@ class LogEscapeTest(unittest.TestCase):
             self.assertEqual(len(rows), 2)
             marker = rows[-1]
             self.assertEqual((marker["withdrawn"], marker["reason"]), (1, "user reversed"))
-            self.assertEqual((marker["retract_of"], marker["file"], marker["line"]),
-                             (rows[0]["date"], "src/a.py", 7))
+            self.assertEqual((marker["retract_of"], marker["file"], marker["line"]), (rows[0]["date"], "src/a.py", 7))
 
     def test_a_credit_from_another_branch_in_the_same_worktree_is_skipped(self):
-        credits = [credit_seed.credit("2026-01-02T10:00:20.000Z", "session-other", self.base),
-                   credit_seed.credit(CREDIT_AT, SESSION, self.base)]
-        rows = [self.run_row("session-other", "2026-01-02T10:00:10Z", "run-other", "other-branch"),
-                self.run_row(SESSION, RUN_DATE, "run-mine", BRANCH)]
+        credits = [
+            credit_seed.credit("2026-01-02T10:00:20.000Z", "session-other", self.base),
+            credit_seed.credit(CREDIT_AT, SESSION, self.base),
+        ]
+        rows = [
+            self.run_row("session-other", "2026-01-02T10:00:10Z", "run-other", "other-branch"),
+            self.run_row(SESSION, RUN_DATE, "run-mine", BRANCH),
+        ]
         self.seed(credits, rows)
         done = self.run_writer("--findings", self.write_findings([finding_item()]))
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -257,14 +310,18 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual((row["credit_at"], row["run_id"]), (CREDIT_AT, ["run-mine"]))
 
     def test_the_credit_before_the_stamp_names_its_session_run_rows_on_this_branch(self):
-        credits = [credit_seed.credit("2026-01-01T10:00:05.500Z", SESSION, self.base),
-                   credit_seed.credit(CREDIT_AT, SESSION, self.base),
-                   credit_seed.credit("2026-01-01T10:01:00.000Z", SESSION, self.base)]
-        rows = [self.run_row(SESSION, "2026-01-01T10:00:05Z", "run-same-second", BRANCH),
-                self.run_row(SESSION, "2026-01-01T10:00:12Z", "run-second", BRANCH),
-                self.run_row("session-other", "2026-01-01T10:00:09Z", "run-other-session", BRANCH),
-                self.run_row(SESSION, "2026-01-01T10:00:08Z", "run-first", BRANCH),
-                self.run_row(SESSION, "2026-01-01T10:00:30Z", "run-after", BRANCH)]
+        credits = [
+            credit_seed.credit("2026-01-01T10:00:05.500Z", SESSION, self.base),
+            credit_seed.credit(CREDIT_AT, SESSION, self.base),
+            credit_seed.credit("2026-01-01T10:01:00.000Z", SESSION, self.base),
+        ]
+        rows = [
+            self.run_row(SESSION, "2026-01-01T10:00:05Z", "run-same-second", BRANCH),
+            self.run_row(SESSION, "2026-01-01T10:00:12Z", "run-second", BRANCH),
+            self.run_row("session-other", "2026-01-01T10:00:09Z", "run-other-session", BRANCH),
+            self.run_row(SESSION, "2026-01-01T10:00:08Z", "run-first", BRANCH),
+            self.run_row(SESSION, "2026-01-01T10:00:30Z", "run-after", BRANCH),
+        ]
         self.seed(credits, rows)
         findings = self.write_findings([finding_item()], seeded_at="2026-01-01T10:00:40.000Z")
         done = self.run_writer("--findings", findings)
@@ -360,13 +417,17 @@ class LogEscapeTest(unittest.TestCase):
         self.assertEqual(json.loads(done.stdout)["pre_credit"], 1)
         self.assertEqual((self.escape_rows(), self.text_rows()), ([], []))
         (row,) = row_files.local_rows(self.row_env, "review_finding")
-        self.assertEqual((row["gate"], row["scope"], row["iter"], row["disposition"], row["actioned"]),
-                         ("pr-human", "standalone", 0, "fix", "none"))
+        self.assertEqual(
+            (row["gate"], row["scope"], row["iter"], row["disposition"], row["actioned"]),
+            ("pr-human", "standalone", 0, "fix", "none"),
+        )
         self.assertEqual((row["file"], row["line"], row["branch"]), ("src/a.py", 7, BRANCH))
 
     def test_a_credit_with_no_run_rows_writes_the_row_with_failed_and_exits_4(self):
-        credits = [credit_seed.credit("2026-01-01T10:00:05.100Z", SESSION, self.base),
-                   credit_seed.credit(CREDIT_AT, SESSION, self.base)]
+        credits = [
+            credit_seed.credit("2026-01-01T10:00:05.100Z", SESSION, self.base),
+            credit_seed.credit(CREDIT_AT, SESSION, self.base),
+        ]
         self.seed(credits, [self.run_row(SESSION, "2026-01-01T10:00:05Z", "run-same-second", BRANCH)])
         done = self.run_writer("--findings", self.write_findings([finding_item()]))
         self.assertEqual(done.returncode, 4, done.stderr)
@@ -393,20 +454,34 @@ class LogEscapeTest(unittest.TestCase):
         credits = [credit_seed.credit(CREDIT_AT, SESSION, self.base)]
         run = self.run_row(SESSION, RUN_DATE, "run-1", BRANCH, diff_base=self.base, head=head)
         seen = "2026-01-01T10:00:11Z"
-        rows = [run,
-                credit_seed.finding_row(SESSION, seen, "f1", BRANCH, "reviewed.py", 12, actioned="fixed"),
-                credit_seed.finding_row(SESSION, seen, "f2", BRANCH, "dismissed.py", 4, actioned="skipped_fp"),
-                credit_seed.finding_row(SESSION, seen, "f3", BRANCH, "elsewhere.py", 1, actioned="fixed")]
+        rows = [
+            run,
+            credit_seed.finding_row(SESSION, seen, "f1", BRANCH, "reviewed.py", 12, actioned="fixed"),
+            credit_seed.finding_row(SESSION, seen, "f2", BRANCH, "dismissed.py", 4, actioned="skipped_fp"),
+            credit_seed.finding_row(SESSION, seen, "f3", BRANCH, "elsewhere.py", 1, actioned="fixed"),
+        ]
         self.seed(credits, rows)
-        reported = [("reviewed.py", 10), ("dismissed.py", 3), ("elsewhere.py", 100), ("not_in_diff.py", 1),
-                    ("overlooked.py", 1)]
+        reported = [
+            ("reviewed.py", 10),
+            ("dismissed.py", 3),
+            ("elsewhere.py", 100),
+            ("not_in_diff.py", 1),
+            ("overlooked.py", 1),
+        ]
         items = [finding_item(file=file_name, line=line) for file_name, line in reported]
         done = self.run_writer("--findings", self.write_findings(items))
         self.assertEqual(done.returncode, 0, done.stderr)
         buckets = {row["file"]: row["miss_reason"] for row in self.escape_rows()}
-        self.assertEqual(buckets, {"reviewed.py": "seen-fixed-wrong", "dismissed.py": "seen-dismissed",
-                                   "elsewhere.py": "seen-elsewhere", "not_in_diff.py": "not-reviewed",
-                                   "overlooked.py": "overlooked"})
+        self.assertEqual(
+            buckets,
+            {
+                "reviewed.py": "seen-fixed-wrong",
+                "dismissed.py": "seen-dismissed",
+                "elsewhere.py": "seen-elsewhere",
+                "not_in_diff.py": "not-reviewed",
+                "overlooked.py": "overlooked",
+            },
+        )
 
 
 if __name__ == "__main__":

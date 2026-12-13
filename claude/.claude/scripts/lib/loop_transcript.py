@@ -275,9 +275,7 @@ class LoopTranscript:
         delivered SubagentHandback (the caller already holds the packet)."""
         open_launches = self.open_launches()
         open_resumes = [
-            resume
-            for resume in self.resumes
-            if self.resume_is_open(resume[0], resume[1], resume[2], open_launches)
+            resume for resume in self.resumes if self.resume_is_open(resume[0], resume[1], resume[2], open_launches)
         ]
         last_handback = max(self.handback_lines, default=-1)
         open_shells = [

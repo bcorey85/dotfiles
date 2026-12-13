@@ -1,5 +1,6 @@
 """lib/human_turn_lookup.py: a relay is backed by a real user turn of one live named session, or the lookup
 refuses."""
+
 import json
 import os
 import pathlib
@@ -80,8 +81,12 @@ class HumanTurnLookupTest(unittest.TestCase):
 
     def test_the_latest_turn_is_returned(self):
         self.register()
-        self.transcript([user_row("rule it accepted", HUMAN, timestamp="2026-11-15T06:10:00.000Z"),
-                         user_row("rule it accepted", HUMAN, timestamp="2026-11-15T06:30:00.000Z")])
+        self.transcript(
+            [
+                user_row("rule it accepted", HUMAN, timestamp="2026-11-15T06:10:00.000Z"),
+                user_row("rule it accepted", HUMAN, timestamp="2026-11-15T06:30:00.000Z"),
+            ]
+        )
         self.assertEqual(self.verified().timestamp, "2026-11-15T06:30:00.000Z")
 
     def test_a_peer_message_is_not_a_user_turn(self):
@@ -112,8 +117,12 @@ class HumanTurnLookupTest(unittest.TestCase):
 
     def test_an_assistant_row_is_not_a_user_turn(self):
         self.register()
-        row = {"type": "assistant", "origin": HUMAN, "message": {"role": "assistant", "content": "rule it accepted"},
-               "timestamp": "2026-11-15T06:22:12.305Z"}
+        row = {
+            "type": "assistant",
+            "origin": HUMAN,
+            "message": {"role": "assistant", "content": "rule it accepted"},
+            "timestamp": "2026-11-15T06:22:12.305Z",
+        }
         self.transcript([row])
         self.assertIn("no human turn", self.refused())
 
@@ -127,20 +136,33 @@ class HumanTurnLookupTest(unittest.TestCase):
         for leading in leading_texts:
             with self.subTest(leading=leading):
                 self.register()
-                self.transcript([user_row(f"{leading}{cut_off_turn.PROMPT_MARKER} go on", HUMAN,
-                                          timestamp="2026-11-15T06:30:00.000Z")])
+                self.transcript(
+                    [
+                        user_row(
+                            f"{leading}{cut_off_turn.PROMPT_MARKER} go on", HUMAN, timestamp="2026-11-15T06:30:00.000Z"
+                        )
+                    ]
+                )
                 self.assertIn("no human turn", self.refused())
 
     def test_a_lane_continue_prompt_after_the_ask_does_not_back_a_real_turn_typed_before_it(self):
         self.register()
-        self.transcript([user_row("rule it accepted", HUMAN, timestamp="2026-11-15T05:00:00.000Z"),
-                         user_row(f"{cut_off_turn.PROMPT_MARKER} go on", HUMAN, timestamp="2026-11-15T06:30:00.000Z")])
+        self.transcript(
+            [
+                user_row("rule it accepted", HUMAN, timestamp="2026-11-15T05:00:00.000Z"),
+                user_row(f"{cut_off_turn.PROMPT_MARKER} go on", HUMAN, timestamp="2026-11-15T06:30:00.000Z"),
+            ]
+        )
         self.assertIn("older than the ask", self.refused())
 
     def test_a_real_turn_after_the_lane_continue_prompt_backs_the_relay(self):
         self.register()
-        self.transcript([user_row(f"{cut_off_turn.PROMPT_MARKER} go on", HUMAN, timestamp="2026-11-15T06:10:00.000Z"),
-                         user_row("rule it accepted", HUMAN, timestamp="2026-11-15T06:30:00.000Z")])
+        self.transcript(
+            [
+                user_row(f"{cut_off_turn.PROMPT_MARKER} go on", HUMAN, timestamp="2026-11-15T06:10:00.000Z"),
+                user_row("rule it accepted", HUMAN, timestamp="2026-11-15T06:30:00.000Z"),
+            ]
+        )
         self.assertEqual("2026-11-15T06:30:00.000Z", self.verified().timestamp)
 
     def test_a_turn_older_than_the_ask_is_refused(self):
@@ -180,8 +202,13 @@ class HumanTurnLookupTest(unittest.TestCase):
         self.register()
         no_timestamp = user_row("rule it accepted", HUMAN)
         del no_timestamp["timestamp"]
-        self.transcript([no_timestamp, user_row("rule it accepted", HUMAN, timestamp="not a time"),
-                         user_row("rule it accepted", HUMAN, timestamp=12)])
+        self.transcript(
+            [
+                no_timestamp,
+                user_row("rule it accepted", HUMAN, timestamp="not a time"),
+                user_row("rule it accepted", HUMAN, timestamp=12),
+            ]
+        )
         self.assertIn("no human turn", self.refused())
 
     def test_a_row_with_a_bool_pid_is_not_live(self):
@@ -233,7 +260,7 @@ class HumanTurnLookupTest(unittest.TestCase):
         self.assertIn("no live session has the id or the name", self.refused())
 
     def test_a_row_whose_pid_is_dead_is_not_live(self):
-        self.register(pid=2 ** 22 + 12345)
+        self.register(pid=2**22 + 12345)
         self.transcript([user_row("rule it accepted", HUMAN)])
         self.assertIn("no live session has the id or the name", self.refused())
 
@@ -290,7 +317,7 @@ class HumanTurnLookupTest(unittest.TestCase):
         self.assertIn("holds no name", str(caught.exception))
 
     def test_the_id_of_a_dead_session_is_refused(self):
-        self.register(pid=2 ** 22 + 12345)
+        self.register(pid=2**22 + 12345)
         self.transcript([user_row("rule it accepted", HUMAN)])
         with self.assertRaises(HumanTurnRefusedError) as caught:
             human_turn_lookup.verified_human_turn(SESSION_ID, ASKED_AT)

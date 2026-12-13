@@ -337,10 +337,13 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         state = os.path.join(root, "state.json")
         run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "exit 3")
         f1 = os.path.join(root, "f1.json")
-        write_findings(f1, [
-            {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"},
-            {"file": "app.py", "line": 1, "severity": "fix", "title": "No types", "detail": "?"},
-        ])
+        write_findings(
+            f1,
+            [
+                {"file": "app.py", "line": 2, "severity": "fix", "title": "Wrong op", "detail": "+"},
+                {"file": "app.py", "line": 1, "severity": "fix", "title": "No types", "detail": "?"},
+            ],
+        )
         _, rec, _ = run_core("record", "--state", state, "--in", f1)
         ids = {item["title"]: item["id"] for item in rec["next"]["fixes"]}
         skips = os.path.join(root, "skipped.json")
@@ -557,8 +560,13 @@ class ReviewCoreFailureClassesTest(unittest.TestCase):
         state = os.path.join(root, "state.json")
         run_core("start", "--repo", repo, "--base", "HEAD", "--state", state, "--check", "true")
         fpath = os.path.join(root, "f.json")
-        finding = {"file": "app.py", "line": 7, "severity": "fix", "title": "[smell] transaction.atomic() is redundant",
-                   "detail": "It wraps a single INSERT."}
+        finding = {
+            "file": "app.py",
+            "line": 7,
+            "severity": "fix",
+            "title": "[smell] transaction.atomic() is redundant",
+            "detail": "It wraps a single INSERT.",
+        }
         write_findings(fpath, [finding])
         run_core("record", "--state", state, "--in", fpath)
 

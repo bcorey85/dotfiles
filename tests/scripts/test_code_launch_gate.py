@@ -1,6 +1,7 @@
 """code_launch_gate.py, the PreToolUse hook on Skill that denies a second `code` launch on a plan a fork runs.
 
 Set CODE_LAUNCH_GATE_SCRIPT to run against another copy. The hook runs by subprocess on the captured event."""
+
 import copy
 import datetime
 import json
@@ -13,8 +14,7 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("CODE_LAUNCH_GATE_SCRIPT")
-                      or toolkit_paths.GATES_DIR / "code_launch_gate.py")
+SCRIPT = pathlib.Path(os.environ.get("CODE_LAUNCH_GATE_SCRIPT") or toolkit_paths.GATES_DIR / "code_launch_gate.py")
 EVENT = json.loads((pathlib.Path(__file__).parent / "fixtures" / "hook_event_skill_code_launch.json").read_text())
 SESSION_ID = "6184322c-7ca4-4ae5-bc36-c26524def76e"
 FORK_ID = "a61e2c667f222252d"
@@ -29,8 +29,12 @@ def stamp(seconds_ago):
 
 def launch_record(call_id, args, cwd, skill="code"):
     block = {"type": "tool_use", "id": call_id, "name": "Skill", "input": {"skill": skill, "args": args}}
-    return {"type": "assistant", "cwd": cwd, "timestamp": stamp(3000),
-            "message": {"role": "assistant", "content": [block]}}
+    return {
+        "type": "assistant",
+        "cwd": cwd,
+        "timestamp": stamp(3000),
+        "message": {"role": "assistant", "content": [block]},
+    }
 
 
 def result_record(call_id, agent_id, background=True):
@@ -38,20 +42,30 @@ def result_record(call_id, agent_id, background=True):
     outcome = {"status": "forked", "agentId": agent_id}
     if background:
         outcome["background"] = True
-    return {"type": "user", "timestamp": stamp(3000), "toolUseResult": outcome,
-            "message": {"role": "user", "content": [block]}}
+    return {
+        "type": "user",
+        "timestamp": stamp(3000),
+        "toolUseResult": outcome,
+        "message": {"role": "user", "content": [block]},
+    }
 
 
 def fork_tool_use(seconds_ago=60):
     block = {"type": "tool_use", "id": "w1", "name": "Bash", "input": {}}
-    return {"type": "assistant", "timestamp": stamp(seconds_ago),
-            "message": {"role": "assistant", "content": [block], "stop_reason": "tool_use"}}
+    return {
+        "type": "assistant",
+        "timestamp": stamp(seconds_ago),
+        "message": {"role": "assistant", "content": [block], "stop_reason": "tool_use"},
+    }
 
 
 def fork_end_turn():
     block = {"type": "text", "text": "done"}
-    return {"type": "assistant", "timestamp": stamp(30),
-            "message": {"role": "assistant", "content": [block], "stop_reason": "end_turn"}}
+    return {
+        "type": "assistant",
+        "timestamp": stamp(30),
+        "message": {"role": "assistant", "content": [block], "stop_reason": "end_turn"},
+    }
 
 
 class CodeLaunchGateTest(unittest.TestCase):
@@ -128,13 +142,16 @@ class CodeLaunchGateTest(unittest.TestCase):
             with self.subTest(label):
                 reason = self.assert_denies(self.run_hook(args), FORK_ID, str(self.plan), "SendMessage", "TaskStop")
                 if label == "fresh":
-                    self.assertEqual(reason, TAG + f"code-fork {FORK_ID} from this session still runs on "
-                                     f"{self.plan}. Send it the ruling or feedback with SendMessage to that agent "
-                                     "id; do not start a second run. To replace it, SendMessage it `stop` and wait "
-                                     "for its stop, run python3 ~/.claude/scripts/code/fork_children.py "
-                                     "<its id> (it names live agents and stops its /code review loop), TaskStop "
-                                     "each agent it names (for a dispatch with no agent id yet, rerun it once it "
-                                     "names one), then TaskStop the code-fork, then start the run.")
+                    self.assertEqual(
+                        reason,
+                        TAG + f"code-fork {FORK_ID} from this session still runs on "
+                        f"{self.plan}. Send it the ruling or feedback with SendMessage to that agent "
+                        "id; do not start a second run. To replace it, SendMessage it `stop` and wait "
+                        "for its stop, run python3 ~/.claude/scripts/code/fork_children.py "
+                        "<its id> (it names live agents and stops its /code review loop), TaskStop "
+                        "each agent it names (for a dispatch with no agent id yet, rerun it once it "
+                        "names one), then TaskStop the code-fork, then start the run.",
+                    )
 
     def test_a_relative_second_launch_is_read_from_the_events_cwd(self):
         relative = os.path.relpath(self.plan, self.root)
@@ -147,13 +164,20 @@ class CodeLaunchGateTest(unittest.TestCase):
         self.assert_denies(finished, FORK_ID)
 
     def test_a_fork_the_namespaced_skill_started_is_found(self):
-        self.write_main([launch_record("c1", self.plan_text, "/repo", skill="claude:code"),
-                         result_record("c1", FORK_ID)])
+        self.write_main(
+            [launch_record("c1", self.plan_text, "/repo", skill="claude:code"), result_record("c1", FORK_ID)]
+        )
         self.assert_denies(self.run_hook(), FORK_ID)
 
     def test_only_the_running_fork_is_named_after_a_relaunch(self):
-        self.write_main([launch_record("c1", self.plan_text, "/repo"), result_record("c1", FORK_ID),
-                         launch_record("c2", self.plan_text, "/repo"), result_record("c2", SECOND_FORK_ID)])
+        self.write_main(
+            [
+                launch_record("c1", self.plan_text, "/repo"),
+                result_record("c1", FORK_ID),
+                launch_record("c2", self.plan_text, "/repo"),
+                result_record("c2", SECOND_FORK_ID),
+            ]
+        )
         self.write_fork(FORK_ID, [fork_tool_use(), fork_end_turn()])
         self.write_fork(SECOND_FORK_ID, [fork_tool_use()])
         reason = self.assert_denies(self.run_hook(), SECOND_FORK_ID)
@@ -169,8 +193,13 @@ class CodeLaunchGateTest(unittest.TestCase):
         self.assert_denies(self.run_hook(), FORK_ID)
 
     def test_a_finished_fork_that_sendmessage_resumed_is_denied(self):
-        woken = {"type": "user", "isMeta": True, "origin": {"kind": "coordinator"}, "timestamp": stamp(40),
-                 "message": {"role": "user", "content": [{"type": "text", "text": "go on"}]}}
+        woken = {
+            "type": "user",
+            "isMeta": True,
+            "origin": {"kind": "coordinator"},
+            "timestamp": stamp(40),
+            "message": {"role": "user", "content": [{"type": "text", "text": "go on"}]},
+        }
         self.write_fork(FORK_ID, [fork_end_turn(), woken, fork_tool_use(20)])
         notice_text = f"<task-notification><task-id>{FORK_ID}</task-id><status>completed</status></task-notification>"
         notice = {"type": "user", "timestamp": stamp(50), "message": {"role": "user", "content": notice_text}}
@@ -190,8 +219,14 @@ class CodeLaunchGateTest(unittest.TestCase):
                 self.assertNotIn(str(link), reason)
 
     def test_two_running_forks_of_the_plan_are_both_named(self):
-        self.write_main([launch_record("c1", self.plan_text, "/repo"), result_record("c1", FORK_ID),
-                         launch_record("c2", self.plan_text, "/repo"), result_record("c2", SECOND_FORK_ID)])
+        self.write_main(
+            [
+                launch_record("c1", self.plan_text, "/repo"),
+                result_record("c1", FORK_ID),
+                launch_record("c2", self.plan_text, "/repo"),
+                result_record("c2", SECOND_FORK_ID),
+            ]
+        )
         self.write_fork(SECOND_FORK_ID, [fork_tool_use()])
         reason = self.assert_denies(self.run_hook(), f"{FORK_ID}, {SECOND_FORK_ID}")
         self.assertNotIn(f"fork_children.py {FORK_ID}", reason)
@@ -238,8 +273,21 @@ class CodeLaunchGateTest(unittest.TestCase):
         main = self.root / "main"
         linked = self.root / "linked"
         subprocess.run(["git", "init", "-q", str(main)], check=True)
-        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit",
-                        "-qm", "base", "--allow-empty"], cwd=main, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-qm",
+                "base",
+                "--allow-empty",
+            ],
+            cwd=main,
+            check=True,
+        )
         subprocess.run(["git", "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True)
         git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"], cwd=linked, text=True)
         plan = pathlib.Path(git_dir.strip()) / "claude-plans" / "spec.md"
@@ -273,10 +321,12 @@ class CodeLaunchGateTest(unittest.TestCase):
 
     def test_cheap_checks_run_before_the_transcript_is_read(self):
         self.transcript.unlink()
-        cases = (("another skill", {"tool_input": {"skill": "review", "args": str(self.plan)}}),
-                 ("another tool", {"tool_name": "Bash"}),
-                 ("a subagent call", {"agent_id": "abc"}),
-                 ("no plan path", {"tool_input": {"skill": "code", "args": "resume go on"}}))
+        cases = (
+            ("another skill", {"tool_input": {"skill": "review", "args": str(self.plan)}}),
+            ("another tool", {"tool_name": "Bash"}),
+            ("a subagent call", {"agent_id": "abc"}),
+            ("no plan path", {"tool_input": {"skill": "code", "args": "resume go on"}}),
+        )
         for label, changes in cases:
             with self.subTest(label):
                 self.assert_passes(self.run_hook(**changes))
@@ -288,8 +338,7 @@ class CodeLaunchGateTest(unittest.TestCase):
         self.assert_passes(self.run_hook())
 
     def test_a_foreground_code_run_is_no_match(self):
-        self.write_main([launch_record("c1", self.plan_text, "/repo"),
-                         result_record("c1", FORK_ID, background=False)])
+        self.write_main([launch_record("c1", self.plan_text, "/repo"), result_record("c1", FORK_ID, background=False)])
         self.assert_passes(self.run_hook())
 
     def test_a_session_with_no_readable_start_passes(self):

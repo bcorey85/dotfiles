@@ -1,4 +1,5 @@
 """Coder gate command scope, package folders and Bash refusals."""
+
 import json
 import os
 import pathlib
@@ -140,8 +141,7 @@ class CommandCheckScopeTests(unittest.TestCase):
         for path_words in ("spec integration", "spec"):
             scanned.clear()
             scan = check_scope.CheckScan()
-            with mock.patch.object(check_scope, "scan_words",
-                                   side_effect=lambda command, *_: scanned.append(command)):
+            with mock.patch.object(check_scope, "scan_words", side_effect=lambda command, *_: scanned.append(command)):
                 check_scope.scan_command(f"pnpm -C pkg exec pytest {path_words}", str(self.project), scan)
                 check_scope.scan_command(f"cd pkg && pnpm exec pytest {path_words}", str(self.project), scan)
 
@@ -149,8 +149,11 @@ class CommandCheckScopeTests(unittest.TestCase):
             self.assertEqual(changed_directory.words, flagged.words, path_words)
             self.assertEqual(pathlib.Path(changed_directory.cwd), pathlib.Path(flagged.cwd), path_words)
             self.assertEqual({"spec", "integration"}, check_scope.test_root_directories(flagged.cwd), path_words)
-            self.assertEqual(check_scope.direct_check_scope(changed_directory.words, changed_directory.cwd),
-                             check_scope.direct_check_scope(flagged.words, flagged.cwd), path_words)
+            self.assertEqual(
+                check_scope.direct_check_scope(changed_directory.words, changed_directory.cwd),
+                check_scope.direct_check_scope(flagged.words, flagged.cwd),
+                path_words,
+            )
 
     def test_a_tests_folder_beside_the_testpaths_is_not_a_test_root(self):
         (self.project / "tests").mkdir()
@@ -171,8 +174,11 @@ class CommandCheckScopeTests(unittest.TestCase):
         (self.project / "pkg_a/tests").mkdir(parents=True)
         (self.project / "pkg_b/tests").mkdir(parents=True)
         configs = {
-            "tests/*": {"pytest tests/unit tests/slow": "whole", "pytest tests/unit": "targeted",
-                        "pytest tests": "targeted"},
+            "tests/*": {
+                "pytest tests/unit tests/slow": "whole",
+                "pytest tests/unit": "targeted",
+                "pytest tests": "targeted",
+            },
             "pkg_*/tests": {"pytest pkg_a/tests pkg_b/tests": "whole", "pytest pkg_a/tests": "targeted"},
         }
         for testpaths, cases in configs.items():
@@ -264,45 +270,124 @@ class CommandCheckScopeTests(unittest.TestCase):
 
     def test_a_runner_read_by_its_flags_is_targeted_on_a_name_or_selector_and_none_without(self):
         targeted = (
-            "cargo test empty_input", "cargo test tests/foo.rs", "cargo test -p core", "cargo test --package=core",
-            "cargo test --test integration", "cargo test --test=integration", "cargo test --bench=parse",
-            "cargo test --lib", "cargo test --doc", "cargo test --bins", "cargo nextest run parser",
-            "cargo nextest run -E 'test(parser)'", "cargo nextest run -E='test(parser)'",
-            "go test -run TestX ./...", "go test -run=TestX ./...", "go test ./pkg/...", "go test .",
-            "rspec spec", "rspec -e login", "bundle exec rspec spec/models/user_spec.rb", "mypy src", "pyright src",
-            "phpunit tests", "phpunit --filter testLogin", "phpunit --filter=testLogin", "bats -p test/login.bats",
-            "docker compose exec web cargo test tests/x.rs", "mypy -p app", "go test -fuzz=FuzzParse",
-            "mypy --module=app", "rspec --pattern=spec/models", "rspec --only-failures", "bats --filter=login",
-            "cargo nextest run --skip=slow", "cargo nextest run --run-ignored only",
-            "cargo nextest run --run-ignored=ignored-only", "cargo nextest run --partition hash:1/2",
-            "cargo nextest run --partition=count:1/3", "cargo test -- --ignored", "npx rspec spec", "npx mypy src",
-            "bunx mypy src", "phpunit --group=slow", "phpunit --testsuite=unit", "dotnet test --filter=Login",
-            "bats --filter-tags=smoke", "rspec --tag=slow", "rspec --example=login", "go test -skip=TestX ./...",
-            "mypy --package=app", "cargo nextest run --filterset='test(x)'", "cargo test --tests",
-            "rspec --next-failure", "cargo test --bin=app", "cargo test --example=demo", "cargo test --examples",
-            "cargo test --benches", "cargo nextest run --filter-expr=x", "tsc src/a.ts", "npx tsc src/a.ts",
+            "cargo test empty_input",
+            "cargo test tests/foo.rs",
+            "cargo test -p core",
+            "cargo test --package=core",
+            "cargo test --test integration",
+            "cargo test --test=integration",
+            "cargo test --bench=parse",
+            "cargo test --lib",
+            "cargo test --doc",
+            "cargo test --bins",
+            "cargo nextest run parser",
+            "cargo nextest run -E 'test(parser)'",
+            "cargo nextest run -E='test(parser)'",
+            "go test -run TestX ./...",
+            "go test -run=TestX ./...",
+            "go test ./pkg/...",
+            "go test .",
+            "rspec spec",
+            "rspec -e login",
+            "bundle exec rspec spec/models/user_spec.rb",
+            "mypy src",
+            "pyright src",
+            "phpunit tests",
+            "phpunit --filter testLogin",
+            "phpunit --filter=testLogin",
+            "bats -p test/login.bats",
+            "docker compose exec web cargo test tests/x.rs",
+            "mypy -p app",
+            "go test -fuzz=FuzzParse",
+            "mypy --module=app",
+            "rspec --pattern=spec/models",
+            "rspec --only-failures",
+            "bats --filter=login",
+            "cargo nextest run --skip=slow",
+            "cargo nextest run --run-ignored only",
+            "cargo nextest run --run-ignored=ignored-only",
+            "cargo nextest run --partition hash:1/2",
+            "cargo nextest run --partition=count:1/3",
+            "cargo test -- --ignored",
+            "npx rspec spec",
+            "npx mypy src",
+            "bunx mypy src",
+            "phpunit --group=slow",
+            "phpunit --testsuite=unit",
+            "dotnet test --filter=Login",
+            "bats --filter-tags=smoke",
+            "rspec --tag=slow",
+            "rspec --example=login",
+            "go test -skip=TestX ./...",
+            "mypy --package=app",
+            "cargo nextest run --filterset='test(x)'",
+            "cargo test --tests",
+            "rspec --next-failure",
+            "cargo test --bin=app",
+            "cargo test --example=demo",
+            "cargo test --examples",
+            "cargo test --benches",
+            "cargo nextest run --filter-expr=x",
+            "tsc src/a.ts",
+            "npx tsc src/a.ts",
         )
         whole_runs_read_none = (
-            "mypy .", "pyright .", "rspec .", "phpunit .", "bats .", "dotnet test .",
-            "cargo test", "cargo nextest run", "cargo +nightly test", "cargo test --manifest-path=/r/a/Cargo.toml",
-            "cargo test --target-dir target/x", "cargo test --color always", "cargo clippy --workspace -- -D warnings",
-            "go test ./...", "go vet -p 4 ./...",
-            "go test -coverprofile cover/c.out ./...", "go build -o bin/app ./...", "go test -mod vendor ./...",
-            "tsc -p packages/web/tsconfig.json", "npx tsc --project packages/web/tsconfig.json",
-            "tsc -t es2020 --noEmit", "dotnet test --project src/App", "dotnet test --logger trx", "bats -p",
-            "rspec --format documentation", "bundle exec rspec --format progress",
-            "phpunit --configuration phpunit.xml", "mypy --python-version 3.11", "pyright --pythonversion 3.11",
-            "go test -coverpkg ./pkg/... ./...", "go test -bench . ./...", "go test -benchtime 2s -trace t.out ./...",
-            "go test -fuzztime 10s ./...", "phpunit -d memory_limit=1G",
+            "mypy .",
+            "pyright .",
+            "rspec .",
+            "phpunit .",
+            "bats .",
+            "dotnet test .",
+            "cargo test",
+            "cargo nextest run",
+            "cargo +nightly test",
+            "cargo test --manifest-path=/r/a/Cargo.toml",
+            "cargo test --target-dir target/x",
+            "cargo test --color always",
+            "cargo clippy --workspace -- -D warnings",
+            "go test ./...",
+            "go vet -p 4 ./...",
+            "go test -coverprofile cover/c.out ./...",
+            "go build -o bin/app ./...",
+            "go test -mod vendor ./...",
+            "tsc -p packages/web/tsconfig.json",
+            "npx tsc --project packages/web/tsconfig.json",
+            "tsc -t es2020 --noEmit",
+            "dotnet test --project src/App",
+            "dotnet test --logger trx",
+            "bats -p",
+            "rspec --format documentation",
+            "bundle exec rspec --format progress",
+            "phpunit --configuration phpunit.xml",
+            "mypy --python-version 3.11",
+            "pyright --pythonversion 3.11",
+            "go test -coverpkg ./pkg/... ./...",
+            "go test -bench . ./...",
+            "go test -benchtime 2s -trace t.out ./...",
+            "go test -fuzztime 10s ./...",
+            "phpunit -d memory_limit=1G",
             "cargo nextest run --retries 2",
-            "phpunit --coverage-clover coverage.xml", "rspec --out results.txt .", "go test -buildmode pie ./...",
-            "cargo test --workspace -- --format terse", "cargo test -- --logfile out.txt", "bats -j 4 .",
-            "pyright --level error .", "dotnet test --collect \"Code Coverage\"",
-            "cargo nextest run --run-ignored all", "cargo nextest run --run-ignored=default",
-            "cargo nextest run -P ci", "phpunit --cache-directory .cache", "phpunit --processes 4",
-            "phpunit --log-tap out.tap", "rspec --failure-exit-code 2", "rspec --deprecation-out log.txt",
-            "rspec -O .rspec-ci", "dotnet test --results-directory out", "dotnet test -e CI=1",
-            "dotnet test --blame-hang-timeout 5m", "mypy --always-true DEBUG .",
+            "phpunit --coverage-clover coverage.xml",
+            "rspec --out results.txt .",
+            "go test -buildmode pie ./...",
+            "cargo test --workspace -- --format terse",
+            "cargo test -- --logfile out.txt",
+            "bats -j 4 .",
+            "pyright --level error .",
+            'dotnet test --collect "Code Coverage"',
+            "cargo nextest run --run-ignored all",
+            "cargo nextest run --run-ignored=default",
+            "cargo nextest run -P ci",
+            "phpunit --cache-directory .cache",
+            "phpunit --processes 4",
+            "phpunit --log-tap out.tap",
+            "rspec --failure-exit-code 2",
+            "rspec --deprecation-out log.txt",
+            "rspec -O .rspec-ci",
+            "dotnet test --results-directory out",
+            "dotnet test -e CI=1",
+            "dotnet test --blame-hang-timeout 5m",
+            "mypy --always-true DEBUG .",
         )
 
         for command in targeted:
@@ -316,18 +401,33 @@ class CommandCheckScopeTests(unittest.TestCase):
 
     def test_a_run_that_excludes_part_of_the_suite_is_targeted(self):
         excluding_runs = (
-            "cargo clippy --workspace --exclude foo -- -D warnings", "cargo test --workspace --exclude=foo",
-            "cargo nextest run --workspace --exclude foo", "mypy --exclude tests .", "mypy --exclude=tests .",
-            "rspec --exclude-pattern spec/slow/**", "rspec --exclude-pattern=spec/slow/**",
-            "phpunit --exclude-group slow", "phpunit --exclude-group=slow", "phpunit --exclude-filter=testSlow",
-            "phpunit --exclude-testsuite unit", "phpunit --exclude-testsuite=unit", "bats --negative-filter=slow .",
-            "python manage.py test --exclude-tag slow", "python manage.py test --exclude-tag=slow",
-            "pytest --ignore=tests/slow", "pytest --ignore-glob=tests/slow*", "pytest --deselect=tests/test_a.py::t",
-            "npx vitest run --exclude=src/slow", "npx jest --testPathIgnorePatterns=slow",
-            "npm test -- --testPathIgnorePatterns=slow", "npm test -- --exclude-tag=slow",
-            "yarn test --exclude-tag=slow", "npx eslint --ignore-pattern=src/gen .",
+            "cargo clippy --workspace --exclude foo -- -D warnings",
+            "cargo test --workspace --exclude=foo",
+            "cargo nextest run --workspace --exclude foo",
+            "mypy --exclude tests .",
+            "mypy --exclude=tests .",
+            "rspec --exclude-pattern spec/slow/**",
+            "rspec --exclude-pattern=spec/slow/**",
+            "phpunit --exclude-group slow",
+            "phpunit --exclude-group=slow",
+            "phpunit --exclude-filter=testSlow",
+            "phpunit --exclude-testsuite unit",
+            "phpunit --exclude-testsuite=unit",
+            "bats --negative-filter=slow .",
+            "python manage.py test --exclude-tag slow",
+            "python manage.py test --exclude-tag=slow",
+            "pytest --ignore=tests/slow",
+            "pytest --ignore-glob=tests/slow*",
+            "pytest --deselect=tests/test_a.py::t",
+            "npx vitest run --exclude=src/slow",
+            "npx jest --testPathIgnorePatterns=slow",
+            "npm test -- --testPathIgnorePatterns=slow",
+            "npm test -- --exclude-tag=slow",
+            "yarn test --exclude-tag=slow",
+            "npx eslint --ignore-pattern=src/gen .",
             "npx eslint --ignore-path=.eslintignore .",
-            "ruff check --exclude=src/gen", "ruff check --extend-exclude=src/gen",
+            "ruff check --exclude=src/gen",
+            "ruff check --extend-exclude=src/gen",
         )
 
         for command in excluding_runs:
@@ -336,8 +436,11 @@ class CommandCheckScopeTests(unittest.TestCase):
 
     def test_a_run_with_a_flag_that_leaves_nothing_out_is_whole(self):
         whole_runs = (
-            "pytest --import-mode=importlib", "npx vitest run --reporter=verbose", "npx eslint --max-warnings=0 .",
-            "ruff check --output-format=github", "python manage.py test --settings=x",
+            "pytest --import-mode=importlib",
+            "npx vitest run --reporter=verbose",
+            "npx eslint --max-warnings=0 .",
+            "ruff check --output-format=github",
+            "python manage.py test --settings=x",
             "ruff check --ignore=E501 .",
         )
 
@@ -348,61 +451,126 @@ class CommandCheckScopeTests(unittest.TestCase):
     def test_make_scope_is_read_from_the_makefile(self):
         eight_deep = "".join(f"t{number}: t{number + 1}\n" for number in range(8)) + "t8:\n\tpytest\n"
         cases = [
-            ("a runner wrapper is read through",
-             {"Makefile": "test:\n\tpytest\n"}, [("poetry run make test", "whole")]),
-            ("a recipe that runs the whole suite is whole",
-             {"Makefile": "test:\n\tpytest\n"}, [("make test", "whole")]),
-            ("a recipe that names a test file is targeted",
-             {"Makefile": "test:\n\tpytest tests/test_x.py\n"}, [("make test", "targeted")]),
-            ("no target runs the first goal",
-             {"Makefile": ".PHONY: test lint\nlint:\n\truff check src\ntest:\n\tpytest\n"}, [("make", "targeted")]),
-            ("no target honors the default goal variable",
-             {"Makefile": ".DEFAULT_GOAL := test\nlint:\n\truff check src\ntest:\n\tpytest\n"}, [("make", "whole")]),
-            ("prerequisites are followed",
-             {"Makefile": "check: lint test\nlint:\n\truff check src\ntest:\n\t@pytest\n"}, [("make check", "whole")]),
-            ("make recursion in a recipe is followed",
-             {"Makefile": "all:\n\t$(MAKE) test\ntest:\n\t-pytest\n"}, [("make all", "whole")]),
+            (
+                "a runner wrapper is read through",
+                {"Makefile": "test:\n\tpytest\n"},
+                [("poetry run make test", "whole")],
+            ),
+            (
+                "a recipe that runs the whole suite is whole",
+                {"Makefile": "test:\n\tpytest\n"},
+                [("make test", "whole")],
+            ),
+            (
+                "a recipe that names a test file is targeted",
+                {"Makefile": "test:\n\tpytest tests/test_x.py\n"},
+                [("make test", "targeted")],
+            ),
+            (
+                "no target runs the first goal",
+                {"Makefile": ".PHONY: test lint\nlint:\n\truff check src\ntest:\n\tpytest\n"},
+                [("make", "targeted")],
+            ),
+            (
+                "no target honors the default goal variable",
+                {"Makefile": ".DEFAULT_GOAL := test\nlint:\n\truff check src\ntest:\n\tpytest\n"},
+                [("make", "whole")],
+            ),
+            (
+                "prerequisites are followed",
+                {"Makefile": "check: lint test\nlint:\n\truff check src\ntest:\n\t@pytest\n"},
+                [("make check", "whole")],
+            ),
+            (
+                "make recursion in a recipe is followed",
+                {"Makefile": "all:\n\t$(MAKE) test\ntest:\n\t-pytest\n"},
+                [("make all", "whole")],
+            ),
             ("prerequisites that form a cycle end", {"Makefile": "a: b\nb: a\n"}, [("make a", "none")]),
             ("recursion deeper than the cap is unresolved", {"Makefile": eight_deep}, [("make t0", "unresolved")]),
-            ("the directory option picks the makefile",
-             {"sub/Makefile": "test:\n\tpytest\n", "Makefile": "test:\n\tpytest tests/a.py\n"},
-             [("make -C sub test", "whole"), ("make --directory=sub test", "whole"), ("cd sub && make test", "whole"),
-              ("make test", "targeted")]),
-            ("the file option picks the makefile",
-             {"ci.mk": "test:\n\tpytest\n", "Makefile": "test:\n\tpytest tests/a.py\n"},
-             [("make -f ci.mk test", "whole"), ("make --file=ci.mk test", "whole"), ("make -fci.mk test", "whole")]),
-            ("variables in a recipe are expanded",
-             {"Makefile": "RUNNER = pytest\nARGS ?=\nBRACED := ${RUNNER}\ntest:\n\t$(RUNNER) $(ARGS)\n"
-                          "other:\n\t${BRACED} tests/a.py\n"},
-             [("make test", "whole"), ("make other", "targeted")]),
-            ("a recipe continued over lines is joined",
-             {"Makefile": "test:\n\tpytest \\\n\t  tests/test_x.py\n"}, [("make test", "targeted")]),
-            ("a variable argument is let through",
-             {"Makefile": "test:\n\tpytest $(FILE)\n"}, [("make test FILE=tests/test_x.py", "unresolved")]),
-            ("a variable assignment before make is let through",
-             {"Makefile": "test:\n\tpytest $(TESTS)\n"}, [("TESTS=tests/a.py make test", "unresolved")]),
-            ("order-only prerequisites are followed",
-             {"Makefile": "check: lint | test\nlint:\n\truff check tests/a.py\ntest:\n\tpytest\n"},
-             [("make check", "whole")]),
-            ("order-only prerequisites alone are followed",
-             {"Makefile": "check: | test\ntest:\n\tpytest\n"}, [("make check", "whole")]),
-            ("recipe lines inside a define block belong to no rule",
-             {"Makefile": "test:\n\tpytest tests/a.py\ndefine HELP\n\tpytest\nendef\n"}, [("make test", "targeted")]),
-            ("a target whose chain ran past the depth cap is read again by a shorter path",
-             {"Makefile": "check: p test\np: q\nq: test\ntest: u\nu: v\nv:\n\tpytest\n"}, [("make check", "whole")]),
-            ("recursion into another directory reads that directory's makefile",
-             {"Makefile": "test:\n\tpytest tests/a.py\nall:\n\t$(MAKE) -C sub test\n",
-              "sub/Makefile": "test:\n\tpytest\n"}, [("make all", "whole")]),
-            ("recursion inside another directory reads that directory's makefile",
-             {"Makefile": "test:\n\tpytest tests/a.py\n",
-              "sub/Makefile": "all:\n\t$(MAKE) test\ntest:\n\tpytest\n"}, [("make -C sub all", "whole")]),
+            (
+                "the directory option picks the makefile",
+                {"sub/Makefile": "test:\n\tpytest\n", "Makefile": "test:\n\tpytest tests/a.py\n"},
+                [
+                    ("make -C sub test", "whole"),
+                    ("make --directory=sub test", "whole"),
+                    ("cd sub && make test", "whole"),
+                    ("make test", "targeted"),
+                ],
+            ),
+            (
+                "the file option picks the makefile",
+                {"ci.mk": "test:\n\tpytest\n", "Makefile": "test:\n\tpytest tests/a.py\n"},
+                [("make -f ci.mk test", "whole"), ("make --file=ci.mk test", "whole"), ("make -fci.mk test", "whole")],
+            ),
+            (
+                "variables in a recipe are expanded",
+                {
+                    "Makefile": "RUNNER = pytest\nARGS ?=\nBRACED := ${RUNNER}\ntest:\n\t$(RUNNER) $(ARGS)\n"
+                    "other:\n\t${BRACED} tests/a.py\n"
+                },
+                [("make test", "whole"), ("make other", "targeted")],
+            ),
+            (
+                "a recipe continued over lines is joined",
+                {"Makefile": "test:\n\tpytest \\\n\t  tests/test_x.py\n"},
+                [("make test", "targeted")],
+            ),
+            (
+                "a variable argument is let through",
+                {"Makefile": "test:\n\tpytest $(FILE)\n"},
+                [("make test FILE=tests/test_x.py", "unresolved")],
+            ),
+            (
+                "a variable assignment before make is let through",
+                {"Makefile": "test:\n\tpytest $(TESTS)\n"},
+                [("TESTS=tests/a.py make test", "unresolved")],
+            ),
+            (
+                "order-only prerequisites are followed",
+                {"Makefile": "check: lint | test\nlint:\n\truff check tests/a.py\ntest:\n\tpytest\n"},
+                [("make check", "whole")],
+            ),
+            (
+                "order-only prerequisites alone are followed",
+                {"Makefile": "check: | test\ntest:\n\tpytest\n"},
+                [("make check", "whole")],
+            ),
+            (
+                "recipe lines inside a define block belong to no rule",
+                {"Makefile": "test:\n\tpytest tests/a.py\ndefine HELP\n\tpytest\nendef\n"},
+                [("make test", "targeted")],
+            ),
+            (
+                "a target whose chain ran past the depth cap is read again by a shorter path",
+                {"Makefile": "check: p test\np: q\nq: test\ntest: u\nu: v\nv:\n\tpytest\n"},
+                [("make check", "whole")],
+            ),
+            (
+                "recursion into another directory reads that directory's makefile",
+                {
+                    "Makefile": "test:\n\tpytest tests/a.py\nall:\n\t$(MAKE) -C sub test\n",
+                    "sub/Makefile": "test:\n\tpytest\n",
+                },
+                [("make all", "whole")],
+            ),
+            (
+                "recursion inside another directory reads that directory's makefile",
+                {"Makefile": "test:\n\tpytest tests/a.py\n", "sub/Makefile": "all:\n\t$(MAKE) test\ntest:\n\tpytest\n"},
+                [("make -C sub all", "whole")],
+            ),
             ("no makefile is let through", {}, [("make test", "unresolved")]),
-            ("no such target is let through", {"Makefile": "lint:\n\truff check src\n"},
-             [("make test", "unresolved")]),
-            ("a whole recipe command beats an unresolved one",
-             {"Makefile": "test:\n\tpytest\n"}, [("make missing test", "whole")]),
-            ("a recipe that runs through docker is judged by the command inside",
-             {"Makefile": "test:\n\t@docker compose run --rm app npm test\n"}, [("make test", "whole")]),
+            ("no such target is let through", {"Makefile": "lint:\n\truff check src\n"}, [("make test", "unresolved")]),
+            (
+                "a whole recipe command beats an unresolved one",
+                {"Makefile": "test:\n\tpytest\n"},
+                [("make missing test", "whole")],
+            ),
+            (
+                "a recipe that runs through docker is judged by the command inside",
+                {"Makefile": "test:\n\t@docker compose run --rm app npm test\n"},
+                [("make test", "whole")],
+            ),
         ]
         for label, makefiles, commands in cases:
             with self.subTest(label):
@@ -446,8 +614,20 @@ class CommandCheckScopeTests(unittest.TestCase):
 
     def test_make_that_runs_no_recipe_is_none(self):
         self.write_makefile("test:\n\tpytest\n")
-        options = ("-n", "--dry-run", "--just-print", "--recon", "-q", "--question", "--help", "-h", "-t", "--touch",
-                   "-nk", "-sn")
+        options = (
+            "-n",
+            "--dry-run",
+            "--just-print",
+            "--recon",
+            "-q",
+            "--question",
+            "--help",
+            "-h",
+            "-t",
+            "--touch",
+            "-nk",
+            "-sn",
+        )
         for option in options:
             with self.subTest(option=option):
                 self.assertEqual("none", self.scope(f"make {option} test"))
@@ -510,8 +690,13 @@ class CommandCheckScopeTests(unittest.TestCase):
         environment = {**os.environ, "CLAUDE_TOOLKIT_TELEMETRY": "0"}
         event = {"agent_type": "coder", "cwd": str(self.project), "tool_input": {"command": "make test"}}
 
-        done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
-                              env=environment, capture_output=True, text=True)
+        done = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"],
+            input=json.dumps(event),
+            env=environment,
+            capture_output=True,
+            text=True,
+        )
 
         decision = json.loads(done.stdout)["hookSpecificOutput"]
         self.assertEqual("deny", decision["permissionDecision"])
@@ -524,8 +709,13 @@ class CommandCheckScopeTests(unittest.TestCase):
         environment = {**os.environ, "CLAUDE_TOOLKIT_TELEMETRY": "0"}
         event = {"agent_type": "coder", "cwd": str(self.project), "tool_input": {"command": "make test"}}
 
-        done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
-                              env=environment, capture_output=True, text=True)
+        done = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"],
+            input=json.dumps(event),
+            env=environment,
+            capture_output=True,
+            text=True,
+        )
 
         self.assertEqual("", done.stdout)
         self.assertEqual(0, done.returncode)
@@ -534,11 +724,21 @@ class CommandCheckScopeTests(unittest.TestCase):
     def test_a_code_fork_cannot_write_a_repo_file_through_bash(self):
         subprocess.run(["git", "init", "-q", str(self.project)], check=True)
         environment = {**os.environ, "CLAUDE_TOOLKIT_TELEMETRY": "0"}
-        event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "agent_type": "code-fork",
-                 "cwd": str(self.project), "tool_input": {"command": "printf 'app = 1\\n' > src/app.py"}}
+        event = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "agent_type": "code-fork",
+            "cwd": str(self.project),
+            "tool_input": {"command": "printf 'app = 1\\n' > src/app.py"},
+        }
 
-        done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
-                              env=environment, capture_output=True, text=True)
+        done = subprocess.run(
+            [sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"],
+            input=json.dumps(event),
+            env=environment,
+            capture_output=True,
+            text=True,
+        )
 
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual("deny", json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"])
@@ -559,24 +759,33 @@ class CommandCheckScopeTests(unittest.TestCase):
             "mv -vt src /tmp/x.py": "src/x.py",
             "cp -tsrc /tmp/x.py": "src/x.py",
             "cp --target=src /tmp/x.py": "src/x.py",
-            "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/app.py')\np.write_text('x')\nEOF":
-                "src/app.py",
+            "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('src/app.py')\np.write_text('x')\nEOF": "src/app.py",
             "python3 -c \"from pathlib import Path; Path('src/app.py').open('w')\"": "src/app.py",
             "f=src/app.py && sed -i 's/a/b/' \"$f\"": "src/app.py",
-            "python3 - <<'EOF'\ndef sub(p, a, b):\n    open(p, 'w').write(a + b)\nsub('src/app.py', 'a', 'b')\nEOF":
-                "src/app.py",
+            "python3 - <<'EOF'\ndef sub(p, a, b):\n    open(p, 'w').write(a + b)\nsub('src/app.py', 'a', 'b')\nEOF": "src/app.py",
         }
-        reads = ["S=/tmp/scratch; for n in 1 2; do cp $S/base.db $S/run$n.db; done", "sed -n 1p src/app.py",
-                 "cp src/app.py /tmp/app.py.bak", "git mv src/app.py src/main.py", "python3 -m pytest src/app.py",
-                 "npx prettier --write src/app.py", "python3 -c \"print(open('src/app.py', 'r').read())\"",
-                 "sed -i '' 's/a/b/' /tmp/app.py",
-                 "python3 -c \"p = 'src/app.py'\nfor p in ['/tmp/q']: open(p, 'w')\""]
+        reads = [
+            "S=/tmp/scratch; for n in 1 2; do cp $S/base.db $S/run$n.db; done",
+            "sed -n 1p src/app.py",
+            "cp src/app.py /tmp/app.py.bak",
+            "git mv src/app.py src/main.py",
+            "python3 -m pytest src/app.py",
+            "npx prettier --write src/app.py",
+            "python3 -c \"print(open('src/app.py', 'r').read())\"",
+            "sed -i '' 's/a/b/' /tmp/app.py",
+            "python3 -c \"p = 'src/app.py'\nfor p in ['/tmp/q']: open(p, 'w')\"",
+        ]
         for command, written_path in [*writes.items(), *((command, None) for command in reads)]:
             outcomes = {}
             for agent_type in ("coder", None):
                 event = {"agent_type": agent_type, "cwd": str(self.project), "tool_input": {"command": command}}
-                done = subprocess.run([sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"], input=json.dumps(event),
-                                      env=environment, capture_output=True, text=True)
+                done = subprocess.run(
+                    [sys.executable, "-B", str(GATE_SCRIPT), "bash-hook"],
+                    input=json.dumps(event),
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                )
                 outcomes[agent_type] = done.stdout
 
             with self.subTest(command=command):
@@ -684,8 +893,10 @@ class PackageFolderFlagTests(unittest.TestCase):
         ]
         for flagged, plain in pairs:
             with self.subTest(flagged=flagged):
-                self.assertEqual(check_scope.command_check_scope(plain, str(self.repo)),
-                                 check_scope.command_check_scope(flagged, str(self.repo)))
+                self.assertEqual(
+                    check_scope.command_check_scope(plain, str(self.repo)),
+                    check_scope.command_check_scope(flagged, str(self.repo)),
+                )
                 self.assertNotEqual("none", check_scope.command_check_scope(flagged, str(self.repo)))
         for command in ("npm --prefix pkg run typecheck", "pnpm -C pkg run typecheck", "yarn --cwd pkg run typecheck"):
             with self.subTest(command=command):
@@ -693,17 +904,25 @@ class PackageFolderFlagTests(unittest.TestCase):
 
     def test_a_binary_run_with_a_folder_flag_scores_as_the_bare_binary(self):
         plain = "npx tsc --noEmit"
-        flagged_commands = ("npm --prefix pkg exec -- tsc --noEmit", "pnpm -C pkg exec tsc --noEmit",
-                            "yarn --cwd pkg run tsc --noEmit")
+        flagged_commands = (
+            "npm --prefix pkg exec -- tsc --noEmit",
+            "pnpm -C pkg exec tsc --noEmit",
+            "yarn --cwd pkg run tsc --noEmit",
+        )
         for flagged in flagged_commands:
             with self.subTest(flagged=flagged):
-                self.assertEqual(check_scope.command_check_scope(plain, str(self.repo)),
-                                 check_scope.command_check_scope(flagged, str(self.repo)))
+                self.assertEqual(
+                    check_scope.command_check_scope(plain, str(self.repo)),
+                    check_scope.command_check_scope(flagged, str(self.repo)),
+                )
                 self.assertTrue(check_scope.is_check(flagged))
 
     def test_a_folder_flag_command_with_a_targeted_test_file_is_no_whole_check(self):
-        commands = ("pnpm -C pkg exec vitest run src/a.test.ts", "npm --prefix pkg exec -- vitest run src/a.test.ts",
-                    "yarn --cwd pkg run vitest run src/a.test.ts")
+        commands = (
+            "pnpm -C pkg exec vitest run src/a.test.ts",
+            "npm --prefix pkg exec -- vitest run src/a.test.ts",
+            "yarn --cwd pkg run vitest run src/a.test.ts",
+        )
         for command in commands:
             with self.subTest(command=command):
                 self.assertFalse(check_scope.runs_whole_check(command, str(self.repo)))

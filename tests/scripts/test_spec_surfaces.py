@@ -73,8 +73,9 @@ SPEC = """
 
 
 def run(verb, task_dir, *flags):
-    return subprocess.run([sys.executable, str(SCRIPT), verb, str(task_dir), *flags], capture_output=True, text=True,
-                          check=False)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), verb, str(task_dir), *flags], capture_output=True, text=True, check=False
+    )
 
 
 class SpecSurfacesTest(unittest.TestCase):

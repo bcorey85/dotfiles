@@ -3,6 +3,7 @@
 A fake HOME holds the lane files; the shell's cwd is a fake worktree. The parent environment's
 CLAUDE_CODE_DISABLE_CRON is stripped so only the sourced file can set it.
 """
+
 import os
 import pathlib
 import subprocess
@@ -16,8 +17,9 @@ import toolkit_paths
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import lane_entries
 
-LANE_ENV = pathlib.Path(os.environ.get("LANE_ENV_ZSH") or
-                        toolkit_paths.REPO_ROOT / "scripts" / ".local" / "lib" / "lane-env.zsh")
+LANE_ENV = pathlib.Path(
+    os.environ.get("LANE_ENV_ZSH") or toolkit_paths.REPO_ROOT / "scripts" / ".local" / "lib" / "lane-env.zsh"
+)
 NAME = "repo-lane"
 
 
@@ -42,8 +44,9 @@ class LaneEnvTest(unittest.TestCase):
             lane_entries.add_entry(NAME, str(worktree), str(self.home), "x", "brief", "orchestrator")
 
     def read_cron(self, herdr_env: str | None = "1", xdg_state=True, cwd=None, pwd=None, state_home=None):
-        env = {k: v for k, v in os.environ.items()
-               if k not in ("CLAUDE_CODE_DISABLE_CRON", "HERDR_ENV", "XDG_STATE_HOME")}
+        env = {
+            k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_DISABLE_CRON", "HERDR_ENV", "XDG_STATE_HOME")
+        }
         env["HOME"] = str(self.home)
         if pwd is not None:
             # subprocess cwd= alone gives zsh the physical path; this keeps $PWD logical through a symlink
@@ -55,8 +58,9 @@ class LaneEnvTest(unittest.TestCase):
         if herdr_env is not None:
             env["HERDR_ENV"] = herdr_env
         script = f"source {LANE_ENV}; print -r -- ${{CLAUDE_CODE_DISABLE_CRON-unset}}"
-        run = subprocess.run(["zsh", "-f", "-c", script], cwd=cwd or self.worktree, env=env,
-                             capture_output=True, text=True, check=True)
+        run = subprocess.run(
+            ["zsh", "-f", "-c", script], cwd=cwd or self.worktree, env=env, capture_output=True, text=True, check=True
+        )
         return run.stdout.strip()
 
     def test_lane_worktree_in_herdr_disables_cron(self):

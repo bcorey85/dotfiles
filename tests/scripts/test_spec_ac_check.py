@@ -75,8 +75,13 @@ class PlanCheckAcTest(unittest.TestCase):
             spec_path = task_path / file_name
             spec_path.write_text(fixture(spec_name))
             (task_path / "acceptance-criteria.md").write_text(fixture("criteria.md"))
-            return subprocess.run([sys.executable, str(PLAN_CHECK), "check", str(spec_path)],
-                                  cwd=task_dir, capture_output=True, text=True, check=False)
+            return subprocess.run(
+                [sys.executable, str(PLAN_CHECK), "check", str(spec_path)],
+                cwd=task_dir,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
 
     def test_mismatched_reference_fails_the_check_and_names_the_line(self):
         done = self.plan_check("spec_mismatch.md")
@@ -107,8 +112,13 @@ class FinalPlanCheckTest(unittest.TestCase):
                 (task_path / "acceptance-criteria.md").write_text(criteria_text)
 
             flags = ["--final"] if final else []
-            return subprocess.run([sys.executable, str(PLAN_CHECK), "check", *flags, str(spec_path)],
-                                  cwd=task_dir, capture_output=True, text=True, check=False)
+            return subprocess.run(
+                [sys.executable, str(PLAN_CHECK), "check", *flags, str(spec_path)],
+                cwd=task_dir,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
 
     def test_final_check_fails_a_spec_whose_criteria_file_is_missing_and_names_the_step(self):
         done = self.final_check(None)
@@ -130,8 +140,13 @@ class FinalPlanCheckTest(unittest.TestCase):
             (pathlib.Path(task_dir) / "CLAUDE.md").write_text(self.CLAUDE_MD_WITH_CHECK)
             spec_path = pathlib.Path(task_dir) / "spec.md"
             spec_path.write_text("# Spec\n\n## Approach\n\nx\n")
-            done = subprocess.run([sys.executable, str(PLAN_CHECK), "check", "--final", str(spec_path)],
-                                  cwd=task_dir, capture_output=True, text=True, check=False)
+            done = subprocess.run(
+                [sys.executable, str(PLAN_CHECK), "check", "--final", str(spec_path)],
+                cwd=task_dir,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
 
     def test_plain_check_does_not_ask_for_the_criteria_file_written_after_the_spec(self):
@@ -139,13 +154,17 @@ class FinalPlanCheckTest(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""))
 
 
-
 class PlanHelpTest(unittest.TestCase):
     def test_a_help_flag_prints_the_usage_and_exits_zero(self):
         for words in (["--help"], ["-h"], ["check", "--help"], ["check", "--final", "--help"]):
             with self.subTest(words=words), tempfile.TemporaryDirectory() as empty_dir:
-                done = subprocess.run([sys.executable, str(PLAN_CHECK), *words], cwd=empty_dir,
-                                      capture_output=True, text=True, check=False)
+                done = subprocess.run(
+                    [sys.executable, str(PLAN_CHECK), *words],
+                    cwd=empty_dir,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
 
                 self.assertEqual(done.returncode, 0, done.stderr)
                 self.assertIn("usage: plan_check.py check", done.stdout)

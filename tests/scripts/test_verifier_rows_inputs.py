@@ -20,6 +20,7 @@ REQUIREMENTS_TICKET = """# LED-9: Thing
 - Criterion gamma
 """
 
+
 class ResolveInputsTest(RowsBase):
     def test_several_task_dirs_ask_which(self):
         self.task_dir("LED-9-one")
@@ -49,8 +50,10 @@ class ResolveInputsTest(RowsBase):
 
         self.assertEqual(found.labels, ["Ticket #1", "Ticket #2", "Ticket #3"])
         self.assertEqual(found.ids, ["AC1", "AC2", "AC3"])
-        self.assertEqual(found.ticket_lines[1], "Ticket #2: Second thing wraps onto a second line nested detail "
-                                                "is not its own criterion")
+        self.assertEqual(
+            found.ticket_lines[1],
+            "Ticket #2: Second thing wraps onto a second line nested detail is not its own criterion",
+        )
         self.assertEqual(found.plan_rel, "docs/plans/LED-9-thing/spec.md")
         self.assertEqual(found.manual_count, 3)
 
@@ -60,8 +63,9 @@ class ResolveInputsTest(RowsBase):
         found = self.inputs()
 
         self.assertEqual(found.labels, ["Ticket #1", "Ticket #2", "Ticket #3", "Comment #1", "Comment #2"])
-        self.assertEqual(found.ticket_lines[3], "Comment #1: Ann — 2026-11-01 Also: the export must keep the "
-                                                "header row.")
+        self.assertEqual(
+            found.ticket_lines[3], "Comment #1: Ann — 2026-11-01 Also: the export must keep the header row."
+        )
 
     def test_a_comment_section_that_says_none_adds_no_label(self):
         for suffix in ("\nComments: none\n", "\n**Comments:** none\n", "\n## Comments\n\nnone\n"):
@@ -170,31 +174,42 @@ class QueueTicketCriteriaTest(RowsBase):
         return self.inputs().ticket_lines
 
     def test_a_bullet_wrapped_over_two_lines_is_one_criterion(self):
-        self.assertEqual(["Ticket #1: First thing wraps here", "Ticket #2: Second"],
-                         self.ticket_lines("- First thing\n  wraps here\n- Second\n"))
+        self.assertEqual(
+            ["Ticket #1: First thing wraps here", "Ticket #2: Second"],
+            self.ticket_lines("- First thing\n  wraps here\n- Second\n"),
+        )
 
     def test_a_nested_bullet_folds_into_its_parent(self):
-        self.assertEqual(["Ticket #1: First thing nested detail", "Ticket #2: Second"],
-                         self.ticket_lines("- First thing\n  - nested detail\n- Second\n"))
+        self.assertEqual(
+            ["Ticket #1: First thing nested detail", "Ticket #2: Second"],
+            self.ticket_lines("- First thing\n  - nested detail\n- Second\n"),
+        )
 
     def test_the_next_heading_ends_the_done_when_section(self):
-        self.assertEqual(["Ticket #1: First thing"],
-                         self.ticket_lines("- First thing\n\n## Notes\n\n- not a criterion\n"))
+        self.assertEqual(
+            ["Ticket #1: First thing"], self.ticket_lines("- First thing\n\n## Notes\n\n- not a criterion\n")
+        )
 
     def test_one_prose_paragraph_is_one_criterion(self):
         self.assertEqual(["Ticket #1: The thing works end to end."], self.ticket_lines("The thing works end to end.\n"))
 
     def test_two_paragraphs_are_two_criteria(self):
-        self.assertEqual(["Ticket #1: First thing wraps.", "Ticket #2: Second thing."],
-                         self.ticket_lines("First thing\nwraps.\n\nSecond thing.\n"))
+        self.assertEqual(
+            ["Ticket #1: First thing wraps.", "Ticket #2: Second thing."],
+            self.ticket_lines("First thing\nwraps.\n\nSecond thing.\n"),
+        )
 
     def test_crlf_line_ends_read_the_same_criteria(self):
-        self.assertEqual(["Ticket #1: First thing wraps.", "Ticket #2: Second thing."],
-                         self.ticket_lines("First thing\nwraps.\n\nSecond thing.\n".replace("\n", "\r\n")))
+        self.assertEqual(
+            ["Ticket #1: First thing wraps.", "Ticket #2: Second thing."],
+            self.ticket_lines("First thing\nwraps.\n\nSecond thing.\n".replace("\n", "\r\n")),
+        )
 
     def test_crlf_line_ends_leave_no_carriage_return_on_bulleted_criteria(self):
-        self.assertEqual(["Ticket #1: First thing", "Ticket #2: Second thing", "Ticket #3: Third thing"],
-                         self.ticket_lines("- First thing\r\n- Second thing\r\n- Third thing\r\n"))
+        self.assertEqual(
+            ["Ticket #1: First thing", "Ticket #2: Second thing", "Ticket #3: Third thing"],
+            self.ticket_lines("- First thing\r\n- Second thing\r\n- Third thing\r\n"),
+        )
 
     def test_an_empty_done_when_does_not_pass_with_zero_criteria(self):
         self.task_dir(ticket="# T\n\n## Done when\n\n", spec=None, criteria=None)
@@ -243,8 +258,9 @@ class QueueTicketCriteriaTest(RowsBase):
                 self.assertEqual(3, len(self.inputs().ticket_lines))
 
     def test_a_paragraph_wrapped_over_three_lines_is_joined_by_one_space_per_line_break(self):
-        self.assertEqual(["Ticket #1: The thing works   end to end."],
-                         self.ticket_lines("The thing\nworks   end\n  to end.\n"))
+        self.assertEqual(
+            ["Ticket #1: The thing works   end to end."], self.ticket_lines("The thing\nworks   end\n  to end.\n")
+        )
 
     def test_prose_after_bullets_stops_naming_the_line(self):
         text = "# T\n\n## Done when\n\n- First thing\n\nA ruling narrowed this.\n"
@@ -297,8 +313,11 @@ class VerifierPromptTest(RowsBase):
         prompt = verifier_rows.verifier_prompt(found, str(self.repo), "abc123", self.base)
 
         self.assertIn(f"diff scope: base {self.base}", prompt)
-        self.assertIn("Ticket #3: Third thing\nComment #1: Ann — 2026-11-01 Also: the export must keep the header "
-                      "row.\nComment #2: Bo — 2026-11-02 Looks good.", prompt)
+        self.assertIn(
+            "Ticket #3: Third thing\nComment #1: Ann — 2026-11-01 Also: the export must keep the header "
+            "row.\nComment #2: Bo — 2026-11-02 Looks good.",
+            prompt,
+        )
         self.assertIn(f"criteria owner: {found.owner['owner']}", prompt)
 
     def test_the_prompt_lists_the_criteria_file_ids_no_ticket_line_names(self):
@@ -322,8 +341,10 @@ class VerifierPromptTest(RowsBase):
         self.assertFalse(leftover.exists())
 
     def test_the_gate_variables_the_plan_commands_start_with_reach_the_prompt(self):
-        spec = SPEC + ("\n## Phase 1: Work\n\n#### Automated Verification:\n\n"
-                       "- [ ] **Test-verified**: passes - `LEDGER_EDIT_WATCH_PY=/x/edit_watch.py cargo test`\n")
+        spec = SPEC + (
+            "\n## Phase 1: Work\n\n#### Automated Verification:\n\n"
+            "- [ ] **Test-verified**: passes - `LEDGER_EDIT_WATCH_PY=/x/edit_watch.py cargo test`\n"
+        )
         self.task_dir(spec=spec)
 
         prompt = verifier_rows.verifier_prompt(self.inputs(), str(self.repo), "abc123", self.base)

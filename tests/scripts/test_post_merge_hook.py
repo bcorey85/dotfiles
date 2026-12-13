@@ -1,4 +1,5 @@
 """The post-merge hook links a script that a merge added, and only in the stowed main checkout."""
+
 import os
 import pathlib
 import shutil
@@ -16,8 +17,9 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "script-tests.yml"
 
 
 def run(args, cwd, env, check=True):
-    return subprocess.run(args, cwd=cwd, env=env, check=check, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return subprocess.run(
+        args, cwd=cwd, env=env, check=check, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    )
 
 
 @unittest.skipUnless(shutil.which("stow"), "stow is not installed")
@@ -30,8 +32,10 @@ class PostMergeHookTest(unittest.TestCase):
         self.env = {
             "HOME": str(self.home),
             "GIT_CONFIG_GLOBAL": "/dev/null",
-            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
-            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.com",
             "PATH": os.environ["PATH"],
         }
         self.repo.mkdir()
@@ -123,7 +127,7 @@ class PostMergeHookTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout)
         lines = result.stdout.splitlines()
         self.assertIn("post-merge: stow -R scripts failed:", lines)
-        stow_text = "\n".join(lines[lines.index("post-merge: stow -R scripts failed:") + 1:])
+        stow_text = "\n".join(lines[lines.index("post-merge: stow -R scripts failed:") + 1 :])
         self.assertIn("two", stow_text)
         self.assertFalse((self.bin_dir / "two").is_symlink())
 

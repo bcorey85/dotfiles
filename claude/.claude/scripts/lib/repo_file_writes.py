@@ -1,5 +1,6 @@
 """The files a Bash command writes inside its git work tree, as `bash_ast_file_writes.ast_file_writes` reads
 them."""
+
 import os
 
 import bash_ast_file_writes
@@ -25,7 +26,7 @@ def _named_path(write):
     raw_target = write.raw_target
     for prefix in _HOME_PREFIXES:
         if raw_target.startswith(prefix):
-            return os.path.realpath(os.path.join(os.path.expanduser("~"), raw_target[len(prefix):]))
+            return os.path.realpath(os.path.join(os.path.expanduser("~"), raw_target[len(prefix) :]))
     if command_words.UNREAD_FOLDER.search(raw_target):
         return None
     if not os.path.isabs(write.target) and UNREAD_DIRECTORY in write.directory:

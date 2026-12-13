@@ -10,6 +10,7 @@ text or an eval runs such a command. Text that watch or parallel joins and hands
 word that only mentions it (an echo or grep argument, a `cat` or `rg` of the file, a heredoc body, a test file named
 after it) runs nothing.
 """
+
 import os
 import re
 import typing
@@ -160,8 +161,11 @@ def gate_steps(command, script_name=GATE_SCRIPT_NAME):
     """The steps of the command that run the script, each with whether it is the command's plain step
     (plain_gate_words)."""
     plain_words = plain_gate_words(command, script_name)
-    return [GateStep(words, words == plain_words) for words in _command_step_words(command)
-            if step_runs_script(words, script_name)]
+    return [
+        GateStep(words, words == plain_words)
+        for words in _command_step_words(command)
+        if step_runs_script(words, script_name)
+    ]
 
 
 def plain_gate_words(command, script_name=GATE_SCRIPT_NAME):

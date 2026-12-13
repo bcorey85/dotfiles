@@ -1,4 +1,5 @@
 """Checks which agent-model guard settings.json registers on PreToolUse(Agent)."""
+
 import json
 import unittest
 
@@ -20,8 +21,11 @@ def agent_pretooluse_commands():
 
 class AgentHookRegistrationTest(unittest.TestCase):
     def test_exactly_one_agent_model_guard_runs_on_agent(self):
-        guard_commands = [command for command in agent_pretooluse_commands()
-                          if "agent-model-guard" in command or "agent_model_guard" in command]
+        guard_commands = [
+            command
+            for command in agent_pretooluse_commands()
+            if "agent-model-guard" in command or "agent_model_guard" in command
+        ]
 
         self.assertEqual(guard_commands, [WORK_GUARD])
 

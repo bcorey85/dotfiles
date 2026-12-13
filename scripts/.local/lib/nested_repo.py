@@ -1,4 +1,5 @@
 """Find a git repository nested inside a folder."""
+
 from __future__ import annotations
 
 import os

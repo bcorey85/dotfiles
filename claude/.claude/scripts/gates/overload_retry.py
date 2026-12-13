@@ -8,6 +8,7 @@ last 8 MB), sidechain records skipped; a call whose tool_result is an error or r
   clears pending.
 - a `finished` /code notice or a typed message clears both. Notices of either kind from an `sdk` entrypoint are
   ignored."""
+
 import json
 import os
 import re
@@ -22,8 +23,11 @@ from code_fork_runs import is_code_skill
 from tool_call_flags import runs_in_background
 
 FAILURE_WORDS = "terminated early due to an API error"
-NOTICE = re.compile(r"\s*<task-notification>\s*<task-id>([^<]+)</task-id>(?:(?!<summary>).)*?"
-                    r"<status>([^<]+)</status>\s*<summary>(.*?)</summary>", re.S)
+NOTICE = re.compile(
+    r"\s*<task-notification>\s*<task-id>([^<]+)</task-id>(?:(?!<summary>).)*?"
+    r"<status>([^<]+)</status>\s*<summary>(.*?)</summary>",
+    re.S,
+)
 CODE_RUN = re.compile(r'Agent "/(?:claude:)?code(?=[\s"])')  # not /code-steps
 ERROR_DETAIL = re.compile(r"\(error type (\w+)(?:, HTTP (\d{3}))?")
 WAIT_TOOLS = ("Monitor", "CronCreate")
@@ -123,8 +127,9 @@ class RetryState:
         if status == "completed" and summary.endswith(" finished"):
             self.pending_ids, self.waited = [], False
             return
-        is_new_failure = (status == "failed" and is_server_failure(summary) and not self.waited
-                          and task_id not in self.pending_ids)
+        is_new_failure = (
+            status == "failed" and is_server_failure(summary) and not self.waited and task_id not in self.pending_ids
+        )
         if is_new_failure:
             self.pending_ids.append(task_id)
 
@@ -153,6 +158,8 @@ def retry_reason(state):
     if not state.pending_ids:
         return None
     ids = ", ".join(state.pending_ids)
-    return (f"/code run {ids} died on an API server error. Before you stop, run this with Bash run_in_background: "
-            f'`sleep {SERVER_ERROR_WAIT_SECONDS}; echo "Send {ids} a message to go on"`\n'
-            f"When it ends, SendMessage {ids}. If that fails too, report it as a blocker.")
+    return (
+        f"/code run {ids} died on an API server error. Before you stop, run this with Bash run_in_background: "
+        f'`sleep {SERVER_ERROR_WAIT_SECONDS}; echo "Send {ids} a message to go on"`\n'
+        f"When it ends, SendMessage {ids}. If that fails too, report it as a blocker."
+    )

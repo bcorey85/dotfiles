@@ -1,4 +1,5 @@
 """The stowed ripgrep config makes a plain rg search hidden folders, and .zshenv hands it to every zsh."""
+
 import os
 import shutil
 import subprocess
@@ -26,8 +27,9 @@ class RipgrepConfigTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k != "RIPGREP_CONFIG_PATH"}
         if env_config:
             env["RIPGREP_CONFIG_PATH"] = str(env_config)
-        done = subprocess.run(["rg", "-l", "zebracrossing", "."], cwd=self.root, env=env,
-                              capture_output=True, text=True)
+        done = subprocess.run(
+            ["rg", "-l", "zebracrossing", "."], cwd=self.root, env=env, capture_output=True, text=True
+        )
         return done.stdout.split()
 
     def test_plain_rg_without_config_skips_hidden_folder(self):
@@ -42,8 +44,9 @@ class RipgrepConfigTest(unittest.TestCase):
         home.mkdir()
         env = {k: v for k, v in os.environ.items() if k != "RIPGREP_CONFIG_PATH"}
         env.update(HOME=str(home), ZDOTDIR=str(toolkit_paths.ZSHENV_DIR))
-        done = subprocess.run(["zsh", "-c", 'print -r -- "$RIPGREP_CONFIG_PATH"'], env=env,
-                              capture_output=True, text=True)
+        done = subprocess.run(
+            ["zsh", "-c", 'print -r -- "$RIPGREP_CONFIG_PATH"'], env=env, capture_output=True, text=True
+        )
         self.assertEqual(done.stdout.strip(), f"{home}/.config/ripgrep/config")
 
 

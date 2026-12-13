@@ -5,6 +5,7 @@ Usage: plan_review_reports.py check <task-dir> <round>
 Round 1 needs nothing. Round N (N >= 2) needs, for each round 1..N-1, at least one non-empty
 `review-round<k>-shard-<x>.md` file. Exit 0 when they are all there; otherwise print the missing round and the expected
 file name and exit 1."""
+
 import pathlib
 import sys
 
@@ -27,8 +28,10 @@ def main(argv):
     task_dir, review_round = argv[2], int(argv[3])
     missing = missing_rounds(task_dir, review_round)
     for prior in missing:
-        print(f"{task_dir}: round {prior} has no report file; expected review-round{prior}-shard-<x>.md. "
-              f"Write each reviewer's hand-back there before round {review_round}.")
+        print(
+            f"{task_dir}: round {prior} has no report file; expected review-round{prior}-shard-<x>.md. "
+            f"Write each reviewer's hand-back there before round {review_round}."
+        )
     return 1 if missing else 0
 
 

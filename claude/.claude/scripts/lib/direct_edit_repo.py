@@ -1,5 +1,6 @@
 """direct_edit_repo.py: whether a repo's CLAUDE.md declares it a "direct-edit repo".
 Owner of that reading. Import it; never read the declaration another way."""
+
 import script_utils
 
 

@@ -2,6 +2,7 @@
 
 It blocks workflow-marker leaks and comment blocks of three or more lines that are not a kept kind.
 """
+
 import importlib.util
 import io
 import json
@@ -65,8 +66,9 @@ class CommentBloatGateTest(unittest.TestCase):
     def run_hook(self, stdin, env=None):
         environment = {"PATH": os.environ["PATH"], "HOME": str(self.home), "TMPDIR": self.tmp.name}
         environment.update(env or {})
-        return subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True,
-                              env=environment)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True, env=environment
+        )
 
     def edit(self, path, new_text, tool="Edit", env=None):
         key = "content" if tool == "Write" else "new_string"
@@ -109,8 +111,9 @@ class CommentBloatGateTest(unittest.TestCase):
     def assert_fails_open(self, finished):
         self.assertEqual(finished.returncode, 0)
         self.assertEqual(finished.stdout, "")
-        self.assertTrue(finished.stderr.startswith("comment-bloat-gate: skipped after JSONDecodeError"),
-                        finished.stderr)
+        self.assertTrue(
+            finished.stderr.startswith("comment-bloat-gate: skipped after JSONDecodeError"), finished.stderr
+        )
 
     def test_invalid_json_and_missing_fields_pass(self):
         self.assert_fails_open(self.run_hook("not json"))
@@ -197,8 +200,12 @@ class CommentBloatGateTest(unittest.TestCase):
             with self.subTest(sample=sample):
                 path = self.source("a.py", "x = 1\n" + sample + "\ny = 2\n")
                 stderr = self.assert_blocked(self.edit(path, sample))
-                self.assertTrue(stderr.startswith(
-                    "comment-bloat-gate: private-workflow marker in an added line (a.py). Zero exceptions"), stderr)
+                self.assertTrue(
+                    stderr.startswith(
+                        "comment-bloat-gate: private-workflow marker in an added line (a.py). Zero exceptions"
+                    ),
+                    stderr,
+                )
                 self.assertIn("  2:" + sample + "  <- marker ", stderr)
 
     def test_the_deny_names_the_bare_marker_text(self):
@@ -253,12 +260,22 @@ class CommentBloatGateTest(unittest.TestCase):
         content = "# phase 2\nx = 1\n# docs/plans/y\n"
         path = self.source("a.py", content)
         stderr = self.assert_blocked(self.edit(path, content, tool="Write"))
-        self.assertTrue(stderr.endswith('  1:# phase 2  <- marker "phase 2"\n'
-                                        '  3:# docs/plans/y  <- marker "docs/plans/"\n'), stderr)
+        self.assertTrue(
+            stderr.endswith('  1:# phase 2  <- marker "phase 2"\n  3:# docs/plans/y  <- marker "docs/plans/"\n'), stderr
+        )
 
     def test_things_that_are_not_markers_pass(self):
-        samples = ["# decode utf-8 phase 2 bytes", "# sha-256 phase 1", "x = f(**AC1_args)", "# ACID rules", "# #AC4",
-                   "# 3D: model", "# quad2 phase", "# pull request notes", "# plan of attack"]
+        samples = [
+            "# decode utf-8 phase 2 bytes",
+            "# sha-256 phase 1",
+            "x = f(**AC1_args)",
+            "# ACID rules",
+            "# #AC4",
+            "# 3D: model",
+            "# quad2 phase",
+            "# pull request notes",
+            "# plan of attack",
+        ]
         for sample in samples:
             with self.subTest(sample=sample):
                 path = self.source("a.py", "x = 1\n" + sample + "\n")
@@ -274,10 +291,12 @@ class CommentBloatGateTest(unittest.TestCase):
 
     def test_a_plan_path_or_provenance_in_a_shipped_string_blocks_but_a_phase_fixture_string_passes(self):
         plan_path = "docs/" + "plans/auth.md"
-        samples = (("a.py", f'raise ValueError("token expired, see {plan_path}")'),
-                   ("a.ts", f'throw new Error("token expired, see {plan_path}");'),
-                   ("a.py", 'log.info("retry ' + 'per the spec")'),
-                   ("a.go", 'return errors.New("written by the ' + 'agent")'))
+        samples = (
+            ("a.py", f'raise ValueError("token expired, see {plan_path}")'),
+            ("a.ts", f'throw new Error("token expired, see {plan_path}");'),
+            ("a.py", 'log.info("retry ' + 'per the spec")'),
+            ("a.go", 'return errors.New("written by the ' + 'agent")'),
+        )
         for name, sample in samples:
             with self.subTest(sample=sample):
                 path = self.source(name, "x = 1\n" + sample + "\n")
@@ -303,13 +322,17 @@ class CommentBloatGateTest(unittest.TestCase):
         self.assert_allowed(self.edit(path, content, tool="Write"))
 
     def test_marker_on_the_opening_line_of_a_multi_line_data_string_passes(self):
-        samples = (("test_plan.py", f'PLAN = """## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n"""\n'),
-                   ("plan.test.ts", f"const plan = `## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n`;\n"),
-                   ("test_plan.py",
-                    f'PLAN = textwrap.dedent(\n    """## {PHASE_WORD} 1: Build\n'
-                    f'    ## {PHASE_WORD} 2: Refactor\n    """)\n'),
-                   ("a.py", f'x = render("{PHASE_WORD} 2 note", """\ndata\n""")\n'),
-                   ("a.ts", f'const x = render("{PHASE_WORD} 2 note", `\ndata\n`);\n'))
+        samples = (
+            ("test_plan.py", f'PLAN = """## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n"""\n'),
+            ("plan.test.ts", f"const plan = `## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n`;\n"),
+            (
+                "test_plan.py",
+                f'PLAN = textwrap.dedent(\n    """## {PHASE_WORD} 1: Build\n'
+                f'    ## {PHASE_WORD} 2: Refactor\n    """)\n',
+            ),
+            ("a.py", f'x = render("{PHASE_WORD} 2 note", """\ndata\n""")\n'),
+            ("a.ts", f'const x = render("{PHASE_WORD} 2 note", `\ndata\n`);\n'),
+        )
         for name, content in samples:
             with self.subTest(name=name):
                 path = self.source(name, content)
@@ -317,24 +340,30 @@ class CommentBloatGateTest(unittest.TestCase):
 
     def test_marker_before_the_opening_quote_of_a_multi_line_data_string_blocks(self):
         ac_word = "A" + "C7"
-        samples = (("a.py", f'x = f({ac_word}, """\ndata\n""")\n'),
-                   ("a.py", f'def f():\n    """{PHASE_WORD} 6 renderer.\n    body\n    """\n'),
-                   ("a.ts", f'it("{PHASE_WORD} 2 leftover", () => run(`\ndata\n`));\n'),
-                   ("a.ts", f'it(`{PHASE_WORD} 2 leftover`, () => run(`\ndata\n`));\n'))
+        samples = (
+            ("a.py", f'x = f({ac_word}, """\ndata\n""")\n'),
+            ("a.py", f'def f():\n    """{PHASE_WORD} 6 renderer.\n    body\n    """\n'),
+            ("a.ts", f'it("{PHASE_WORD} 2 leftover", () => run(`\ndata\n`));\n'),
+            ("a.ts", f"it(`{PHASE_WORD} 2 leftover`, () => run(`\ndata\n`));\n"),
+        )
         for name, content in samples:
             with self.subTest(content=content):
                 path = self.source(name, content)
                 self.assert_blocked(self.edit(path, content, tool="Write"))
 
     def test_plan_fixture_in_a_multi_line_template_literal_passes(self):
-        content = f'const plan = `\n## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n`;\n'
+        content = f"const plan = `\n## {PHASE_WORD} 1: Build\n## {PHASE_WORD} 2: Refactor\n`;\n"
         path = self.source("plan.test.ts", content)
         self.assert_allowed(self.edit(path, content, tool="Write"))
 
     def test_marker_in_a_test_name_blocks(self):
         ac_word = "A" + "C3"
-        samples = (f'it("{ac_word} rejects an empty name", () => {{', f'describe("{PHASE_WORD} 6 render", () => {{',
-                   f'it.each([1, 2])("{ac_word} rejects %s", (n) => {{', f'test.each`a`("{ac_word} x", () => {{')
+        samples = (
+            f'it("{ac_word} rejects an empty name", () => {{',
+            f'describe("{PHASE_WORD} 6 render", () => {{',
+            f'it.each([1, 2])("{ac_word} rejects %s", (n) => {{',
+            f'test.each`a`("{ac_word} x", () => {{',
+        )
         for sample in samples:
             with self.subTest(sample=sample):
                 path = self.source("a.test.ts", "const x = 1;\n" + sample + "\n")
@@ -342,23 +371,26 @@ class CommentBloatGateTest(unittest.TestCase):
 
     def test_marker_in_a_go_run_a_subtest_or_a_param_id_blocks(self):
         ac_word = "A" + "C3"
-        samples = (("a_test.go", f't.Run("{ac_word} rejects an empty name", func(t *testing.T) {{'),
-                   ("test_a.py", f'    with self.subTest("{PHASE_WORD} 6 render"):'),
-                   ("test_a.py", f'    pytest.param(1, id="{ac_word} rejects empty"),'),
-                   ("test_a.py", f'    pytest.mark.parametrize("n", [1, 2], ids=["{ac_word} empty", "b"])'),
-                   ("test_a.py", f'    with self.subTest(msg="{PHASE_WORD} 6 render"):'),
-                   ("a.test.ts",
-                    f'it("renders", () => {{ it("{ac_word} x", () => {{}}); it("{ac_word} y", () => {{}}); }});'))
+        samples = (
+            ("a_test.go", f't.Run("{ac_word} rejects an empty name", func(t *testing.T) {{'),
+            ("test_a.py", f'    with self.subTest("{PHASE_WORD} 6 render"):'),
+            ("test_a.py", f'    pytest.param(1, id="{ac_word} rejects empty"),'),
+            ("test_a.py", f'    pytest.mark.parametrize("n", [1, 2], ids=["{ac_word} empty", "b"])'),
+            ("test_a.py", f'    with self.subTest(msg="{PHASE_WORD} 6 render"):'),
+            ("a.test.ts", f'it("renders", () => {{ it("{ac_word} x", () => {{}}); it("{ac_word} y", () => {{}}); }});'),
+        )
         for name, sample in samples:
             with self.subTest(sample=sample):
                 path = self.source(name, "x = 1\n" + sample + "\n")
                 self.assert_blocked(self.edit(path, sample))
 
     def test_a_marker_in_a_string_that_is_not_a_test_name_passes(self):
-        samples = (("a.ts", f'const ok = pattern.test("{PHASE_WORD} 2");'),
-                   ("a.ts", f'it("renders", () => f("## {PHASE_WORD} 3"));'),
-                   ("a.py", f'half = len(rows) // 2; plan = "## {PHASE_WORD} 1"'),
-                   ("a.ts", f'this.#plan = parse("## {PHASE_WORD} 1")'))
+        samples = (
+            ("a.ts", f'const ok = pattern.test("{PHASE_WORD} 2");'),
+            ("a.ts", f'it("renders", () => f("## {PHASE_WORD} 3"));'),
+            ("a.py", f'half = len(rows) // 2; plan = "## {PHASE_WORD} 1"'),
+            ("a.ts", f'this.#plan = parse("## {PHASE_WORD} 1")'),
+        )
         for name, sample in samples:
             with self.subTest(sample=sample):
                 path = self.source(name, "x = 1\n" + sample + "\n")
@@ -373,8 +405,10 @@ class CommentBloatGateTest(unittest.TestCase):
                     self.assert_blocked(self.edit(path, content, tool="Write"))
 
     def test_formatter_wrapped_plan_fixtures_pass(self):
-        samples = (f'plan = textwrap.dedent(\n    """\n    ## {PHASE_WORD} 1: Build\n    """\n)\n',
-                   f'PLANS = [\n    """\n## {PHASE_WORD} 1\n""",\n]\n')
+        samples = (
+            f'plan = textwrap.dedent(\n    """\n    ## {PHASE_WORD} 1: Build\n    """\n)\n',
+            f'PLANS = [\n    """\n## {PHASE_WORD} 1\n""",\n]\n',
+        )
         for sample in samples:
             with self.subTest(sample=sample):
                 path = self.source("a.py", sample)
@@ -421,9 +455,11 @@ class CommentBloatGateTest(unittest.TestCase):
                 self.assert_blocked(self.edit(path, "# phase 2"))
 
     def test_json_path_values_are_data_not_comments(self):
-        content = ('{\n  "branch": "x",\n  "files": [\n    {\n      "file": '
-                   '"docs/plans/LED-5-yield-view/dotfiles-writer-switch.patch",\n      "path": '
-                   '"docs/plans/LED-5-yield-view/dotfiles-writer-switch.patch"\n    }\n  ]\n}\n')
+        content = (
+            '{\n  "branch": "x",\n  "files": [\n    {\n      "file": '
+            '"docs/plans/LED-5-yield-view/dotfiles-writer-switch.patch",\n      "path": '
+            '"docs/plans/LED-5-yield-view/dotfiles-writer-switch.patch"\n    }\n  ]\n}\n'
+        )
         path = self.source("refactor-flow-6ff1271d5972.json", content)
         self.assert_allowed(self.edit(path, content, tool="Write"))
 
@@ -494,8 +530,10 @@ class CommentBloatGateTest(unittest.TestCase):
 
     def commit_all(self):
         subprocess.run(["git", "-C", self.tmp.name, "add", "-A"], check=True)
-        subprocess.run(["git", "-C", self.tmp.name, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
-                        "-m", "base"], check=True)
+        subprocess.run(
+            ["git", "-C", self.tmp.name, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base"],
+            check=True,
+        )
 
     def test_old_comment_lines_next_to_two_added_lines_do_not_count_toward_the_limit(self):
         path = self.source("a.py", "x = 1\n# a\n# b\n# c\n# d\nprint(x)\n")
@@ -553,9 +591,15 @@ class CommentBloatGateTest(unittest.TestCase):
     def test_lint_and_format_suppressions_pass(self):
         suppressions = {
             "a.ts": [
-                "// eslint-disable-next-line no-console", "// prettier-ignore", "// @ts-ignore",
-                "// @ts-expect-error legacy", "// @ts-nocheck", "//nolint:errcheck",
-                "// biome-ignore lint/style: ok", "// NOLINT(runtime/int)", "/* istanbul ignore next */",
+                "// eslint-disable-next-line no-console",
+                "// prettier-ignore",
+                "// @ts-ignore",
+                "// @ts-expect-error legacy",
+                "// @ts-nocheck",
+                "//nolint:errcheck",
+                "// biome-ignore lint/style: ok",
+                "// NOLINT(runtime/int)",
+                "/* istanbul ignore next */",
                 "// c8 ignore next",
             ],
             "a.py": ["# noqa: E501", "# type: ignore", "# pylint: disable=unused-import", "# fmt: off", "# fmt: on"],
@@ -575,12 +619,15 @@ class CommentBloatGateTest(unittest.TestCase):
     def test_tool_directives_pass(self):
         directives = {
             "a.go": ["//go:generate stringer -type=X", "// +build linux", "//go:build linux"],
-            "a.ts": ["/// <reference types=\"node\" />", "// @ts-check", "/** @type {import('x').Y} */",
-                     "/** @typedef {number} N */"],
+            "a.ts": [
+                '/// <reference types="node" />',
+                "// @ts-check",
+                "/** @type {import('x').Y} */",
+                "/** @typedef {number} N */",
+            ],
             "a.c": ["// clang-format off", "// clang-format on"],
             "a.swift": ["// swiftlint:disable force_cast", "// swiftlint:enable force_cast"],
-            "a.py": ["# mypy: ignore-errors", "# pyright: basic", "# pragma: no cover",
-                     "# -*- coding: utf-8 -*-"],
+            "a.py": ["# mypy: ignore-errors", "# pyright: basic", "# pragma: no cover", "# -*- coding: utf-8 -*-"],
         }
         for name, samples in directives.items():
             for directive in samples:
@@ -670,8 +717,16 @@ class CommentBloatGateTest(unittest.TestCase):
         path = self.source("a.py", "def _a():\n    x = 1\n\n\ndef _b():\n    x = 1\n")
         note = "    # note\n    # note\n    # note\n    # note\n"
         pathlib.Path(path).write_text("def _a():\n" + note + "    x = 1\n\n\ndef _b():\n" + note + "    x = 1\n")
-        payload = {"hook_event_name": "PostToolUse", "tool_name": "Edit", "tool_input": {
-            "file_path": path, "old_string": "    x = 1", "new_string": note + "    x = 1", "replace_all": True}}
+        payload = {
+            "hook_event_name": "PostToolUse",
+            "tool_name": "Edit",
+            "tool_input": {
+                "file_path": path,
+                "old_string": "    x = 1",
+                "new_string": note + "    x = 1",
+                "replace_all": True,
+            },
+        }
         stderr = self.assert_blocked(self.run_hook(json.dumps(payload)))
         self.assertIn("2: # note", stderr)
         self.assertIn("11: # note", stderr)
@@ -685,8 +740,7 @@ class CommentBloatGateTest(unittest.TestCase):
     def test_an_old_comment_with_the_same_text_as_a_new_one_is_not_charged(self):
         state = "    # reset state\n"
         path = self.source("a.py", "def _a():\n" + state + "    x = 1\n\n\ndef _b():\n    y = 2\n")
-        pathlib.Path(path).write_text(
-            "def _a():\n" + state + "    x = 1\n\n\ndef _b():\n" + state * 4 + "    y = 2\n")
+        pathlib.Path(path).write_text("def _a():\n" + state + "    x = 1\n\n\ndef _b():\n" + state * 4 + "    y = 2\n")
         stderr = self.assert_blocked(
             self.edit_replacing(path, "def _b():\n    y = 2", "def _b():\n" + state * 4 + "    y = 2")
         )
@@ -781,7 +835,7 @@ class CommentBloatGateTest(unittest.TestCase):
     def test_members_of_grouped_or_enum_like_public_declarations_keep_their_comments(self):
         samples = {
             "a.go": "package a\n\nconst (\n\t// Max is the limit.\n\tMax = 3\n)\n",
-            "b.go": "package a\n\nvar (\n\t// Name is the name.\n\tName = \"x\"\n)\n",
+            "b.go": 'package a\n\nvar (\n\t// Name is the name.\n\tName = "x"\n)\n',
             "a.ts": "export enum E {\n  // First one.\n  A,\n}\n",
             "b.ts": "export type T = {\n  // Name of it.\n  name: string;\n}\n",
             "c.ts": "export namespace N {\n  // Helper.\n  export const x = 1;\n}\n",
@@ -943,7 +997,7 @@ class CommentBloatGateTest(unittest.TestCase):
             "b.go": "package a\n\n// B is a var.\nvar B = 1\n",
             "c.go": "package a\n\n// C is a const.\nconst C = 1\n",
             "d.go": "package a\n\n// Load reads.\nfunc (r *T) Load() {}\n",
-            "f.java": "// Reads.\n@Named(\"x\")\npublic void load() {}\n",
+            "f.java": '// Reads.\n@Named("x")\npublic void load() {}\n',
             "g.swift": "// Reads.\nopen class A {}\n",
             "h.kt": "// Reads.\nclass A\n",
             "i.php": "<?php\n// Reads.\nabstract class A {}\n",
@@ -1053,16 +1107,17 @@ class CommentBloatGateTest(unittest.TestCase):
 
     def test_an_edit_whose_only_comment_is_in_old_string_runs_no_git_and_stays_silent(self):
         path = self.source("a.py", "x = 1\n# stays\ny = 2\n")
-        finished = self.edit_replacing(path, "x = 1\n# stays", "x = 1\n# stays\ny = 2",
-                                       env={"PATH": self.tmp.name})
+        finished = self.edit_replacing(path, "x = 1\n# stays", "x = 1\n# stays\ny = 2", env={"PATH": self.tmp.name})
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stderr, "")
 
     def test_a_crash_is_reported_on_stderr_with_the_gate_name_and_the_edit_goes_on(self):
         gate = load_gate()
         captured = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
-        with mock.patch.object(gate, "check", side_effect=ValueError("boom")), \
-                mock.patch.object(sys, "stderr", captured):
+        with (
+            mock.patch.object(gate, "check", side_effect=ValueError("boom")),
+            mock.patch.object(sys, "stderr", captured),
+        ):
             code = gate.main()
         captured.flush()
         self.assertEqual(code, 0)

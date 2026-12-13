@@ -1,4 +1,5 @@
 """Checks for lib/process_group.py: a process's command line and a SIGTERM for its group."""
+
 import importlib.util
 import os
 import pathlib
@@ -24,13 +25,15 @@ GROUP_PARENT_CODE = (
     "import subprocess, sys, time\n"
     "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
     "print(child.pid, flush=True)\n"
-    "time.sleep(60)\n")
+    "time.sleep(60)\n"
+)
 
 
 class ProcessGroupTest(unittest.TestCase):
     def sleeper(self):
-        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", MARKER],
-                                   start_new_session=True)
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)", MARKER], start_new_session=True
+        )
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
         return process
@@ -55,8 +58,9 @@ class ProcessGroupTest(unittest.TestCase):
                 self.assertFalse(process_group.pid_is_alive(pid))
 
     def test_wait_until_group_gone_stays_false_while_a_child_outlives_the_leader(self):
-        parent = subprocess.Popen([sys.executable, "-c", GROUP_PARENT_CODE], stdout=subprocess.PIPE, text=True,
-                                  start_new_session=True)
+        parent = subprocess.Popen(
+            [sys.executable, "-c", GROUP_PARENT_CODE], stdout=subprocess.PIPE, text=True, start_new_session=True
+        )
         self.addCleanup(parent.wait)
         self.addCleanup(parent.kill)
         child_pid = int(parent.stdout.readline())
@@ -82,8 +86,9 @@ class ProcessGroupTest(unittest.TestCase):
             self.assertTrue(process_group.pid_is_alive(1))
 
     def test_terminate_group_stops_the_whole_group_once_and_reports_a_gone_process(self):
-        parent = subprocess.Popen([sys.executable, "-c", GROUP_PARENT_CODE], stdout=subprocess.PIPE, text=True,
-                                  start_new_session=True)
+        parent = subprocess.Popen(
+            [sys.executable, "-c", GROUP_PARENT_CODE], stdout=subprocess.PIPE, text=True, start_new_session=True
+        )
         self.addCleanup(parent.wait)
         self.addCleanup(parent.kill)
         child_pid = int(parent.stdout.readline())

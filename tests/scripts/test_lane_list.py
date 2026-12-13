@@ -1,4 +1,5 @@
 """scripts/.local/lib/lane_list.py: the error branches of the lane list reader."""
+
 import pathlib
 import sys
 import tempfile
@@ -60,7 +61,7 @@ class LaneListTest(unittest.TestCase):
             lane_list.read_lane_entries(10)
 
     def test_a_good_answer_returns_the_entries(self):
-        self.use_cli("print('{\"lanes\": [{\"name\": \"a\"}]}')\n")
+        self.use_cli('print(\'{"lanes": [{"name": "a"}]}\')\n')
 
         self.assertEqual(lane_list.read_lane_entries(10), [{"name": "a"}])
 

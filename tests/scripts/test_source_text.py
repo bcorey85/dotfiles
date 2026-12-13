@@ -1,5 +1,6 @@
 """Checks for source_text.py: reading unified diffs and the comment lines of source files as plain text.
 SOURCE_TEXT_MODULE overrides the module path; it defaults to the installed one."""
+
 import importlib.util
 import os
 import pathlib
@@ -89,8 +90,18 @@ class CommentLineNumbersTest(unittest.TestCase):
         self.assertEqual({2, 3, 4, 5, 7}, source_text.comment_line_numbers(lines, "slash"))
 
     def test_hash_triple_counts_hash_lines_and_docstring_lines(self):
-        lines = ['def f():', '    """Summary.', "", "    More.", '    """', "    # note", "    x = 1  # trailing",
-                 '    y = """data', "more data", '"""']
+        lines = [
+            "def f():",
+            '    """Summary.',
+            "",
+            "    More.",
+            '    """',
+            "    # note",
+            "    x = 1  # trailing",
+            '    y = """data',
+            "more data",
+            '"""',
+        ]
 
         self.assertEqual({2, 3, 4, 5, 6, 9, 10}, source_text.comment_line_numbers(lines, "hash_triple"))
 
@@ -151,12 +162,12 @@ class TripleQuoteCloseLineTest(unittest.TestCase):
         self.assertEqual(3, source_text.triple_quote_close_line(['"""Open', "more", 'end"""', "x = 1"], 1))
 
     def test_a_quote_inside_a_literal_or_after_a_hash_does_not_open_a_docstring(self):
-        self.assertEqual(1, source_text.triple_quote_close_line(["\"\"\"a\"\"\" + '\"\"\"'", "x"], 1))
+        self.assertEqual(1, source_text.triple_quote_close_line(['"""a""" + \'"""\'', "x"], 1))
 
 
 class StringDataLineNumbersTest(unittest.TestCase):
     def test_lines_after_an_assigned_triple_quote_are_data_but_a_docstring_is_not(self):
-        lines = ['def f():', '    """Doc.', "    more", '    """', '    y = """', "data", '"""', "z = 1"]
+        lines = ["def f():", '    """Doc.', "    more", '    """', '    y = """', "data", '"""', "z = 1"]
 
         self.assertEqual({6}, source_text.string_data_regions(lines, "hash_triple")[0])
         self.assertEqual({7: ""}, source_text.string_data_regions(lines, "hash_triple")[1])
@@ -178,7 +189,7 @@ class StringDataLineNumbersTest(unittest.TestCase):
                 self.assertEqual({2: "    "}, regions.openings)
 
     def test_a_triple_quote_on_its_own_line_after_a_colon_or_at_module_top_is_a_docstring(self):
-        for lines in (['def f():', '    """', "body", '    """'], ['"""', "body", '"""']):
+        for lines in (["def f():", '    """', "body", '    """'], ['"""', "body", '"""']):
             with self.subTest(lines=lines):
                 self.assertEqual(set(), source_text.string_data_regions(lines, "hash_triple")[0])
 
@@ -227,7 +238,7 @@ class StringDataLineNumbersTest(unittest.TestCase):
         self.assertEqual((set(), {}, {}), source_text.string_data_regions(lines, "slash"))
 
     def test_a_triple_quote_inside_a_single_quoted_literal_does_not_open_a_string(self):
-        lines = ["x = '\"\"\"'", "a", "b"]
+        lines = ['x = \'"""\'', "a", "b"]
 
         self.assertEqual(set(), source_text.string_data_regions(lines, "hash_triple")[0])
 
@@ -239,10 +250,16 @@ class StringDataLineNumbersTest(unittest.TestCase):
 
     def test_an_opening_line_is_listed_with_the_text_before_its_opening_quote(self):
         lines = [
-            'PLAN = """## Phase 1', "more", '"""',
-            "f(\"a\", '''x", "y", "'''",
-            "const t = `a", "`",
-            "f(`a`, `x", "`",
+            'PLAN = """## Phase 1',
+            "more",
+            '"""',
+            "f(\"a\", '''x",
+            "y",
+            "'''",
+            "const t = `a",
+            "`",
+            "f(`a`, `x",
+            "`",
         ]
 
         python_openings = source_text.string_data_regions(lines[:6], "hash_triple").openings
@@ -366,8 +383,14 @@ class NormalizedBlockCommasTest(unittest.TestCase):
         self.assertEqual("(a)=>a", source_text.normalized_block(["(a,)=>a"], has_tuples=False))
 
     def test_only_python_paths_have_tuple_syntax(self):
-        cases = [("py", "a.py", True), ("pyi", "a.pyi", True), ("go", "a.go", False), ("rust", "a.rs", False),
-                 ("ts", "a.ts", False), ("no path", None, False)]
+        cases = [
+            ("py", "a.py", True),
+            ("pyi", "a.pyi", True),
+            ("go", "a.go", False),
+            ("rust", "a.rs", False),
+            ("ts", "a.ts", False),
+            ("no path", None, False),
+        ]
         for message, path, expected in cases:
             with self.subTest(message):
                 self.assertEqual(expected, source_text.has_tuple_syntax(path))

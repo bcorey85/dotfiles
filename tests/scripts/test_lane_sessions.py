@@ -1,4 +1,5 @@
 """Tests for lib/lane_sessions.py: the lane sessions a session started."""
+
 import json
 import os
 import pathlib
@@ -27,8 +28,14 @@ FILLER = {"type": "user", "message": {"role": "user", "content": "x" * 1000}}
 
 
 def call_row(command):
-    return {"type": "assistant", "timestamp": CALL_TIME, "message": {
-        "role": "assistant", "content": [{"type": "tool_use", "name": "Bash", "input": {"command": command}}]}}
+    return {
+        "type": "assistant",
+        "timestamp": CALL_TIME,
+        "message": {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "name": "Bash", "input": {"command": command}}],
+        },
+    }
 
 
 def with_message_id(row, message_id):
@@ -41,8 +48,10 @@ def user_row(branch):
 
 
 def derived_row(parent, via):
-    return {"type": "derived-from", "sessions": [
-        {"id": parent, "type": "claude_code_session", "started": CALL_TIME, "via": via}]}
+    return {
+        "type": "derived-from",
+        "sessions": [{"id": parent, "type": "claude_code_session", "started": CALL_TIME, "via": via}],
+    }
 
 
 def lines(*rows):
@@ -100,7 +109,8 @@ class LaneSessionTests(unittest.TestCase):
 
     def test_entry_started_after_until_is_skipped(self):
         self.entries.return_value = [
-            {"orchestrator": MAIN, "branch": "fix/a", "session_id": LANE, "started_at": "2026-11-29T09:00:00Z"}]
+            {"orchestrator": MAIN, "branch": "fix/a", "session_id": LANE, "started_at": "2026-11-29T09:00:00Z"}
+        ]
         self.put(MAIN, call_row("ls"))
         self.put(LANE, user_row("fix/a"))
         started = transcript_time.epoch_of_timestamp("2026-11-29T09:00:00Z")
@@ -113,7 +123,8 @@ class LaneSessionTests(unittest.TestCase):
         self.entries.return_value = [
             {"orchestrator": MAIN, "branch": "fix/a", "session_id": LANE, "started_at": "2026-11-29T09:00:00Z"},
             {"orchestrator": MAIN, "branch": "fix/c", "started_at": "2026-11-29T09:30:00Z"},
-            {"orchestrator": "other", "branch": "fix/b", "session_id": FORKED}]
+            {"orchestrator": "other", "branch": "fix/b", "session_id": FORKED},
+        ]
         self.put(MAIN, call_row("ls"))
         self.put(LANE, user_row("fix/a"))
         scan = scan_of(MAIN)
@@ -122,7 +133,8 @@ class LaneSessionTests(unittest.TestCase):
 
     def test_entry_whose_session_id_has_no_transcript_is_named(self):
         self.entries.return_value = [
-            {"orchestrator": MAIN, "branch": "fix/a", "session_id": LANE, "started_at": "2026-11-29T09:00:00Z"}]
+            {"orchestrator": MAIN, "branch": "fix/a", "session_id": LANE, "started_at": "2026-11-29T09:00:00Z"}
+        ]
         self.put(MAIN, call_row("ls"))
         scan = scan_of(MAIN)
         self.assertEqual(scan.branches_without_session, ["fix/a"])
@@ -141,8 +153,11 @@ class LaneSessionTests(unittest.TestCase):
         self.put(LANE, user_row("fix/parent"))
         self.put(NESTED, user_row("fix/own"))
         self.put(FORKED, derived_row(MAIN, "fork"), inherited, inherited_dollar, own)
-        self.assertEqual(scan_of(FORKED).sessions, [NESTED],
-                         "the parent's lane is not the fork's, and its `$` call does not stop the fork")
+        self.assertEqual(
+            scan_of(FORKED).sessions,
+            [NESTED],
+            "the parent's lane is not the fork's, and its `$` call does not stop the fork",
+        )
 
     def test_fork_with_only_inherited_calls_has_no_lane(self):
         inherited = with_message_id(call_row("herdr-worktree fix/parent"), "msg_parent")
@@ -158,14 +173,18 @@ class LaneSessionTests(unittest.TestCase):
         self.put(LANE, user_row("fix/parent"))
         self.put(FORKED, user_row("master"), inherited, derived_row(MAIN, "fork"))
         scan = scan_of(FORKED)
-        self.assertEqual((scan.sessions, scan.branches_without_session), ([], []),
-                         "a fork link that follows the inherited rows still marks them as the parent's")
+        self.assertEqual(
+            (scan.sessions, scan.branches_without_session),
+            ([], []),
+            "a fork link that follows the inherited rows still marks them as the parent's",
+        )
 
     def test_fork_link_after_the_first_rows_makes_a_fork_whose_any_row_holds_the_branch(self):
         self.put(MAIN, call_row("herdr-worktree fix/two"))
         self.put(FORKED, user_row("master"), user_row("fix/two"), derived_row(MAIN, "fork"))
-        self.assertEqual(scan_of(MAIN).sessions, [FORKED],
-                         "a fork link that follows the inherited rows is read from the whole file")
+        self.assertEqual(
+            scan_of(MAIN).sessions, [FORKED], "a fork link that follows the inherited rows is read from the whole file"
+        )
 
     def test_a_fork_link_in_a_subprocess_child_does_not_make_it_a_lane(self):
         self.put(MAIN, call_row("herdr-worktree fix/one"))
@@ -210,8 +229,7 @@ class LaneSessionTests(unittest.TestCase):
         self.assertEqual((scan.sessions, scan.branches_without_session), ([LANE], []))
 
     def test_entry_and_call_for_one_branch_give_one_branch_with_the_earliest_start(self):
-        self.entries.return_value = [
-            {"orchestrator": MAIN, "branch": "fix/one", "started_at": "2026-11-29T09:00:00Z"}]
+        self.entries.return_value = [{"orchestrator": MAIN, "branch": "fix/one", "started_at": "2026-11-29T09:00:00Z"}]
         self.put(MAIN, call_row("herdr-worktree fix/one"))
         self.put(LANE, user_row("fix/one"), mtime=CALL_EPOCH - 1800)
         scan = scan_of(MAIN)

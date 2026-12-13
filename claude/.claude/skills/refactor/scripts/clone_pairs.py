@@ -4,6 +4,7 @@ changed.
 Used by refactor_flow.py (audit-prep and branch-prep) and the duplicate-code gate in
 tests/duplicate_code.py. Plain functions; no repo state beyond the paths passed in.
 """
+
 import json
 import os
 import shutil
@@ -28,8 +29,10 @@ REPORT_NAME = "jscpd-report.json"
 PROSE_FORMATS = {"markdown", "text", "txt"}
 HEAD_MODE_NOTE = "clone detection reads the work tree only; skipped with --head"
 NO_DETECTION_NOTE = "no mechanical detection — agent prior-art search only"
-EXPECTED_REPORT_FORM = ("a JSON object whose `duplicates` list holds entries with a `format` string and "
-                        "`firstFile`/`secondFile` objects of `name`, `start` and `end`")
+EXPECTED_REPORT_FORM = (
+    "a JSON object whose `duplicates` list holds entries with a `format` string and "
+    "`firstFile`/`secondFile` objects of `name`, `start` and `end`"
+)
 
 
 class CloneSite(NamedTuple):
@@ -95,9 +98,13 @@ def run_jscpd(target, timeout, min_tokens=AUDIT_MIN_TOKENS, cwd=None):
 
     with tempfile.TemporaryDirectory() as work_dir:
         try:
-            done = subprocess.run([*command, target, "--min-tokens", str(min_tokens), "--reporters", "json",
-                                   "--output", work_dir],
-                                  capture_output=True, text=True, timeout=timeout, cwd=cwd)
+            done = subprocess.run(
+                [*command, target, "--min-tokens", str(min_tokens), "--reporters", "json", "--output", work_dir],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                cwd=cwd,
+            )
         except (subprocess.TimeoutExpired, OSError):
             return [], NO_DETECTION_NOTE
         if done.returncode not in (0, 1):
@@ -111,8 +118,11 @@ def run_jscpd(target, timeout, min_tokens=AUDIT_MIN_TOKENS, cwd=None):
 
 def pairs_on_changed_lines(pairs, changed):
     """The pairs with at least one site on a changed line. A pair whose sites all sit in unchanged lines is old debt."""
-    return [pair for pair in pairs
-            if any(range_touched(changed, site.path, site.first_line, site.last_line) for site in pair.sites)]
+    return [
+        pair
+        for pair in pairs
+        if any(range_touched(changed, site.path, site.first_line, site.last_line) for site in pair.sites)
+    ]
 
 
 def branch_pairs(diff_files, untracked, root, timeout):

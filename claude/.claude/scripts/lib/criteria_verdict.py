@@ -1,5 +1,6 @@
 """The verdict on one Automated Verification item after its command ran: the one rule that /code's verification and the
 plan-criteria dry run both apply, so a plan item reads the same in both. Pure: it runs nothing and writes nothing."""
+
 import re
 from typing import NamedTuple
 
@@ -25,15 +26,21 @@ NO_TEST_MATCHED_FLAG = "matches no test: the run exits 0 but ran no test, so it 
 # says it checks presence (exit 0 passes). Ban wording on the same line wins. A search wrapped in another command,
 # such as `test -n "$(git grep ...)"`, is judged by its own exit code.
 SEARCH_COMMAND = re.compile(r"^(?:rg|grep|egrep|git grep)\s")
-BAN_WORDING = re.compile(r"\bprohibition\b|\bno\s+(?:match(?:es)?|output|hits?)\b|\bprints?\s+nothing\b"
-                         r"|\bexit(?:s|ing)?\s+(?:code\s+)?1\b|\babsent\b|\bmust\s+not\b|\bnone\b|\bnothing\b"
-                         r"|\bgone\b|\bremoved\b|\bzero\b|\bno\s+longer\b",
-                         re.IGNORECASE)
-PRESENCE_WORDING = re.compile(r"\bpresence\b|\bpresent\b|\bexists?\b|\bcontains?\b|\bdefines?\b|\bdefined\b"
-                              r"|\bfinds?\b|\bfound\b|\ba\s+hit\b|\bmatches\b|\bexit(?:s|ing)?\s+(?:code\s+)?0\b",
-                              re.IGNORECASE)
-SEARCH_BAN_NOTE = ("\nan rg, grep or git grep line is a ban unless its text says it checks presence "
-                   "(present, exists, contains, finds, exits 0)\n")
+BAN_WORDING = re.compile(
+    r"\bprohibition\b|\bno\s+(?:match(?:es)?|output|hits?)\b|\bprints?\s+nothing\b"
+    r"|\bexit(?:s|ing)?\s+(?:code\s+)?1\b|\babsent\b|\bmust\s+not\b|\bnone\b|\bnothing\b"
+    r"|\bgone\b|\bremoved\b|\bzero\b|\bno\s+longer\b",
+    re.IGNORECASE,
+)
+PRESENCE_WORDING = re.compile(
+    r"\bpresence\b|\bpresent\b|\bexists?\b|\bcontains?\b|\bdefines?\b|\bdefined\b"
+    r"|\bfinds?\b|\bfound\b|\ba\s+hit\b|\bmatches\b|\bexit(?:s|ing)?\s+(?:code\s+)?0\b",
+    re.IGNORECASE,
+)
+SEARCH_BAN_NOTE = (
+    "\nan rg, grep or git grep line is a ban unless its text says it checks presence "
+    "(present, exists, contains, finds, exits 0)\n"
+)
 # A ban written `! rg ...` is the same ban as `rg ...`: no match holds it.
 # A leading `cd <dir> &&` does not change what the command searches: it stays in the command and is ignored here.
 LEADING_CD = r"(?:cd \S+ && )?"
@@ -53,6 +60,7 @@ class ItemVerdict(NamedTuple):
     holds, anything else fails), output: the command's output with any note on why it failed, hits: the number of
     matches of a search ban (None for any other item), flag: the dry-run flag text for a zero-test match or an ENV
     outcome (else None)."""
+
     outcome: str
     code: int
     output: str
@@ -122,9 +130,11 @@ def item_verdict(command, line, code, output):
     verdict = judge_item(command, line, code, output)
     tool = missing_tool(code, output)
     if tool:
-        return verdict._replace(outcome=ENV_OUTCOME,
-                                flag=f"environment failure: {tool_not_found_text(tool)}; "
-                                     f"fix: install {tool} or add the pyenv shims to PATH")
+        return verdict._replace(
+            outcome=ENV_OUTCOME,
+            flag=f"environment failure: {tool_not_found_text(tool)}; "
+            f"fix: install {tool} or add the pyenv shims to PATH",
+        )
     if code in NOT_RUN_EXIT_CODES:
         return verdict._replace(outcome="BROKEN")
 

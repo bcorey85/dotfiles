@@ -1,4 +1,5 @@
 """tools/lanes.py: the lane file command line, run as a subprocess."""
+
 import contextlib
 import importlib.util
 import io
@@ -23,8 +24,9 @@ class LanesCliTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = pathlib.Path(temp.name).resolve()
         self.lanes_dir = self.root / "state" / "herdr-lanes"
-        self.env = dict(os.environ, XDG_STATE_HOME=str(self.root / "state"),
-                        CLAUDE_CONFIG_DIR=str(self.root / "config"))
+        self.env = dict(
+            os.environ, XDG_STATE_HOME=str(self.root / "state"), CLAUDE_CONFIG_DIR=str(self.root / "config")
+        )
         (self.root / "config" / "sessions").mkdir(parents=True)
 
     def register(self, name, session_id, pid=None):
@@ -40,20 +42,48 @@ class LanesCliTest(unittest.TestCase):
         return json.loads(self.run_lanes("get", lane).stdout)["entry"]
 
     def run_lanes(self, *args, stdin=""):
-        return subprocess.run([sys.executable, str(LANES_SCRIPT), *args], input=stdin, capture_output=True,
-                              text=True, env=self.env, timeout=60)
+        return subprocess.run(
+            [sys.executable, str(LANES_SCRIPT), *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env=self.env,
+            timeout=60,
+        )
 
     def add(self, name, stdin="the brief"):
         worktree = self.root / name
         worktree.mkdir(exist_ok=True)
-        return self.run_lanes("add", "--name", name, "--worktree", str(worktree), "--main-checkout",
-                              str(self.root / "main"), "--branch", f"b-{name}", "--reports-to", "boss", stdin=stdin)
+        return self.run_lanes(
+            "add",
+            "--name",
+            name,
+            "--worktree",
+            str(worktree),
+            "--main-checkout",
+            str(self.root / "main"),
+            "--branch",
+            f"b-{name}",
+            "--reports-to",
+            "boss",
+            stdin=stdin,
+        )
 
     def test_add_without_reports_to_stores_an_empty_string(self):
         worktree = self.root / "solo"
         worktree.mkdir()
-        added = self.run_lanes("add", "--name", "solo", "--worktree", str(worktree), "--main-checkout",
-                               str(self.root / "main"), "--branch", "b-solo", stdin="echo brief\n")
+        added = self.run_lanes(
+            "add",
+            "--name",
+            "solo",
+            "--worktree",
+            str(worktree),
+            "--main-checkout",
+            str(self.root / "main"),
+            "--branch",
+            "b-solo",
+            stdin="echo brief\n",
+        )
         self.assertEqual(0, added.returncode, added.stderr)
         entry = json.loads(added.stdout)
         self.assertEqual("", entry["reports_to"])
@@ -62,15 +92,25 @@ class LanesCliTest(unittest.TestCase):
     def test_add_with_a_base_commit_stores_it_and_a_bad_one_exits_2(self):
         worktree = self.root / "based"
         worktree.mkdir()
-        args = ["add", "--name", "based", "--worktree", str(worktree), "--main-checkout", str(self.root / "main"),
-                "--branch", "b-based"]
+        args = [
+            "add",
+            "--name",
+            "based",
+            "--worktree",
+            str(worktree),
+            "--main-checkout",
+            str(self.root / "main"),
+            "--branch",
+            "b-based",
+        ]
         added = self.run_lanes(*args, "--base-commit", "b" * 40, stdin="brief")
         self.assertEqual(0, added.returncode, added.stderr)
         self.assertEqual("b" * 40, json.loads(added.stdout)["base_commit"])
         listed = json.loads(self.run_lanes("list").stdout)["lanes"]
         self.assertEqual("b" * 40, listed[0]["base_commit"])
-        refused = self.run_lanes(*args[:-2], "--name", "bad", "--branch", "b-bad", "--base-commit", "nope",
-                                 stdin="brief")
+        refused = self.run_lanes(
+            *args[:-2], "--name", "bad", "--branch", "b-bad", "--base-commit", "nope", stdin="brief"
+        )
         self.assertEqual(2, refused.returncode)
         self.assertIn("base_commit", refused.stderr)
 
@@ -88,8 +128,9 @@ class LanesCliTest(unittest.TestCase):
         self.assertEqual(0, self.add("one").returncode)
         result = self.add("one")
         self.assertEqual(1, result.returncode, result.stderr)
-        self.assertIn(f"lanes: lane one already exists with a live worktree ({self.lanes_dir / 'one.json'})",
-                      result.stderr)
+        self.assertIn(
+            f"lanes: lane one already exists with a live worktree ({self.lanes_dir / 'one.json'})", result.stderr
+        )
 
     def test_an_add_that_cannot_write_exits_2_naming_the_lane_file(self):
         (self.root / "state").write_text("a file where the state folder should be")
@@ -219,9 +260,11 @@ class LanesCliTest(unittest.TestCase):
             return real_read(file)
 
         out = io.StringIO()
-        with unittest.mock.patch.dict(os.environ, self.env), \
-                unittest.mock.patch.object(lanes.lane_entries, "read_entry", read_after_removal), \
-                contextlib.redirect_stdout(out):
+        with (
+            unittest.mock.patch.dict(os.environ, self.env),
+            unittest.mock.patch.object(lanes.lane_entries, "read_entry", read_after_removal),
+            contextlib.redirect_stdout(out),
+        ):
             code = lanes.main(["lanes.py", "check"])
         self.assertEqual(0, code)
         self.assertEqual({"checked": 1}, json.loads(out.getvalue()))
@@ -267,9 +310,20 @@ class LanesCliTest(unittest.TestCase):
     def test_add_with_an_orchestrator_stores_it(self):
         worktree = self.root / "owned"
         worktree.mkdir()
-        added = self.run_lanes("add", "--name", "owned", "--worktree", str(worktree), "--main-checkout",
-                               str(self.root / "main"), "--branch", "b-owned", "--orchestrator", "sid-a",
-                               stdin="brief")
+        added = self.run_lanes(
+            "add",
+            "--name",
+            "owned",
+            "--worktree",
+            str(worktree),
+            "--main-checkout",
+            str(self.root / "main"),
+            "--branch",
+            "b-owned",
+            "--orchestrator",
+            "sid-a",
+            stdin="brief",
+        )
         self.assertEqual(0, added.returncode, added.stderr)
         self.assertEqual("sid-a", json.loads(added.stdout)["orchestrator"])
         self.assertEqual("sid-a", self.stored("owned")["orchestrator"])
@@ -280,12 +334,22 @@ class LanesCliTest(unittest.TestCase):
         self.register("beta", "sid-b")
         first = self.reown("one", "alpha")
         self.assertEqual(0, first.returncode, first.stderr)
-        self.assertEqual({"changed": True, "orchestrator": "sid-a", "reports_to": "alpha", "previous": None,
-                          "previous_name": None}, json.loads(first.stdout))
+        self.assertEqual(
+            {"changed": True, "orchestrator": "sid-a", "reports_to": "alpha", "previous": None, "previous_name": None},
+            json.loads(first.stdout),
+        )
         self.register("alpha-renamed", "sid-a")
         second = self.reown("one", "beta")
-        self.assertEqual({"changed": True, "orchestrator": "sid-b", "reports_to": "beta", "previous": "sid-a",
-                          "previous_name": "alpha-renamed"}, json.loads(second.stdout))
+        self.assertEqual(
+            {
+                "changed": True,
+                "orchestrator": "sid-b",
+                "reports_to": "beta",
+                "previous": "sid-a",
+                "previous_name": "alpha-renamed",
+            },
+            json.loads(second.stdout),
+        )
         stored = self.stored("one")
         self.assertEqual(("sid-b", "beta"), (stored["orchestrator"], stored["reports_to"]))
 
@@ -313,8 +377,20 @@ class LanesCliTest(unittest.TestCase):
     def test_set_orchestrator_to_an_unchanged_id_with_empty_reports_to_prints_the_id(self):
         worktree = self.root / "one"
         worktree.mkdir()
-        added = self.run_lanes("add", "--name", "one", "--worktree", str(worktree), "--main-checkout",
-                               str(self.root / "main"), "--branch", "b-one", "--orchestrator", "sid-a", stdin="brief")
+        added = self.run_lanes(
+            "add",
+            "--name",
+            "one",
+            "--worktree",
+            str(worktree),
+            "--main-checkout",
+            str(self.root / "main"),
+            "--branch",
+            "b-one",
+            "--orchestrator",
+            "sid-a",
+            stdin="brief",
+        )
         self.assertEqual(0, added.returncode, added.stderr)
         self.assertEqual("", self.stored("one")["reports_to"])
         self.register("alpha", "sid-a")
@@ -327,8 +403,16 @@ class LanesCliTest(unittest.TestCase):
         self.assertEqual(0, self.reown("one", "alpha").returncode)
         again = self.reown("one", "alpha")
         self.assertEqual(0, again.returncode, again.stderr)
-        self.assertEqual({"changed": False, "orchestrator": "sid-a", "reports_to": "alpha", "previous": "sid-a",
-                          "previous_name": "alpha"}, json.loads(again.stdout))
+        self.assertEqual(
+            {
+                "changed": False,
+                "orchestrator": "sid-a",
+                "reports_to": "alpha",
+                "previous": "sid-a",
+                "previous_name": "alpha",
+            },
+            json.loads(again.stdout),
+        )
 
     def test_set_orchestrator_refusals_leave_the_file_unchanged(self):
         self.add("one")
@@ -347,8 +431,20 @@ class LanesCliTest(unittest.TestCase):
     def test_add_with_an_empty_orchestrator_exits_2_and_stores_no_lane(self):
         worktree = self.root / "empty"
         worktree.mkdir()
-        added = self.run_lanes("add", "--name", "empty", "--worktree", str(worktree), "--main-checkout",
-                               str(self.root / "main"), "--branch", "b-empty", "--orchestrator", "", stdin="brief")
+        added = self.run_lanes(
+            "add",
+            "--name",
+            "empty",
+            "--worktree",
+            str(worktree),
+            "--main-checkout",
+            str(self.root / "main"),
+            "--branch",
+            "b-empty",
+            "--orchestrator",
+            "",
+            stdin="brief",
+        )
         self.assertEqual(2, added.returncode)
         self.assertIn("orchestrator", added.stderr)
         self.assertFalse((self.lanes_dir / "empty.json").exists())

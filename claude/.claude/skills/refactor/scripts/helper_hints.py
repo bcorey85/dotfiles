@@ -179,10 +179,12 @@ def ranked_matches(added, catalog):
                 called for _, called in overlap
             } == {True, False}
             near = (
-                operators and abs(len(new.tokens) - len(other.tokens)) <= shape_clones.MAX_CALCULATION_EDITS
+                operators
+                and abs(len(new.tokens) - len(other.tokens)) <= shape_clones.MAX_CALCULATION_EDITS
                 and shape_clones.calculation_distance(
                     new.tokens, other.tokens, operators, shape_clones.calculation_operators(other.tokens)
-                ) is not None
+                )
+                is not None
             )
             if not same_shape and len(shared) < 3 and not shared_members and not near:
                 continue

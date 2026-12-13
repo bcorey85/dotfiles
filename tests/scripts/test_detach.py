@@ -1,4 +1,5 @@
 """Runs detach down its perl branch, the one macOS takes, by hiding setsid from PATH."""
+
 import os
 import pathlib
 import shutil
@@ -27,8 +28,14 @@ class DetachPerlBranchTest(unittest.TestCase):
         self.report = self.root / "report"
 
     def run_detach(self, *command, new_session):
-        return subprocess.run([str(DETACH), *command], env=self.env, capture_output=True, text=True,
-                              start_new_session=new_session, timeout=CHILD_WAIT_SECONDS)
+        return subprocess.run(
+            [str(DETACH), *command],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            start_new_session=new_session,
+            timeout=CHILD_WAIT_SECONDS,
+        )
 
     def wait_for_report(self):
         deadline = time.monotonic() + CHILD_WAIT_SECONDS

@@ -1,6 +1,7 @@
 """Checks for check_rule_texts_in_tree.py, which compares each live scenario's rule_text with its agent or skill file.
 
 Set CHECK_RULE_TEXTS_SCRIPT to run against another copy of the script."""
+
 import json
 import os
 import pathlib
@@ -11,8 +12,10 @@ import unittest
 
 import toolkit_paths
 
-SCRIPT = pathlib.Path(os.environ.get("CHECK_RULE_TEXTS_SCRIPT")
-                      or toolkit_paths.REPO_ROOT / "tests" / "scripts" / "check_rule_texts_in_tree.py")
+SCRIPT = pathlib.Path(
+    os.environ.get("CHECK_RULE_TEXTS_SCRIPT")
+    or toolkit_paths.REPO_ROOT / "tests" / "scripts" / "check_rule_texts_in_tree.py"
+)
 RULE = "Never guess a path."
 
 
@@ -29,8 +32,9 @@ def run_check(scenarios, root):
     with tempfile.TemporaryDirectory() as scratch:
         scenarios_file = pathlib.Path(scratch) / "scenarios.json"
         scenarios_file.write_text(scenarios if isinstance(scenarios, str) else json.dumps(scenarios))
-        return subprocess.run([sys.executable, str(SCRIPT), str(scenarios_file), str(root)],
-                              capture_output=True, text=True, check=False)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), str(scenarios_file), str(root)], capture_output=True, text=True, check=False
+        )
 
 
 class CheckRuleTextsInTreeTest(unittest.TestCase):
@@ -90,10 +94,16 @@ class CheckRuleTextsInTreeTest(unittest.TestCase):
     def test_a_scenario_with_a_toolkit_root_in_another_repository_is_skipped(self):
         frozen_copy = make_repo(self.scratch / "frozen")
         scenarios = {
-            "A": {"rule_source": "skills/demo/SKILL.md", "rule_text": "Not in the file.",
-                  "toolkit_root": str(frozen_copy)},
-            "B": {"rule_source": "skills/demo/SKILL.md", "rule_text": "Not in the file.",
-                  "toolkit_root": str(self.repo)},
+            "A": {
+                "rule_source": "skills/demo/SKILL.md",
+                "rule_text": "Not in the file.",
+                "toolkit_root": str(frozen_copy),
+            },
+            "B": {
+                "rule_source": "skills/demo/SKILL.md",
+                "rule_text": "Not in the file.",
+                "toolkit_root": str(self.repo),
+            },
         }
 
         run = run_check(scenarios, self.repo)

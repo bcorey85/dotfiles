@@ -20,8 +20,15 @@ import script_utils
 HARNESS_PROTECTED_FILES = {
     "claude": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json"),
     "agy": ("AGENTS.md", "GEMINI.md"),
-    "pi": (*sorted(format_files.PROMPT_MARKDOWN_NAMES), "settings.json", "AGENTS.override.md", "AGENTS.MD",
-           "CLAUDE.MD", ".pi/SYSTEM.md", ".pi/APPEND_SYSTEM.md"),
+    "pi": (
+        *sorted(format_files.PROMPT_MARKDOWN_NAMES),
+        "settings.json",
+        "AGENTS.override.md",
+        "AGENTS.MD",
+        "CLAUDE.MD",
+        ".pi/SYSTEM.md",
+        ".pi/APPEND_SYSTEM.md",
+    ),
 }
 
 HARNESS_REVIEW_FLAGS = {
@@ -112,8 +119,11 @@ def invoke_harness(
         cmd += list(HARNESS_REVIEW_FLAGS.get(harness, ()))
     if skip_permissions:
         cmd += ["--dangerously-skip-permissions"]
-    print(f"review_driver: {harness} call: prompt {len(prompt)} chars, system append {len(system_append)} chars",
-          file=sys.stderr, flush=True)
+    print(
+        f"review_driver: {harness} call: prompt {len(prompt)} chars, system append {len(system_append)} chars",
+        file=sys.stderr,
+        flush=True,
+    )
     harness_env = {**os.environ, "CLAUDE_CODE_ENTRYPOINT": "dotfiles-review"}
     proc = subprocess.run(cmd, cwd=repo, env=harness_env, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:

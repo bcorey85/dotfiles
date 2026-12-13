@@ -12,6 +12,7 @@ state. A
 failed git call in the path list gives a wrong list (changed paths missing, or declared notes paths left in), not a
 raise.
 """
+
 import json
 import pathlib
 import sys
@@ -34,10 +35,12 @@ RESUME_FILE = "resume.json"
 RESUME_KEYS = ("repo", "head", "tree", "at", "denied")
 SHOWN_PATHS = 5
 REVIEW_STATE_FILES = ("review-core-state.json", "review-loop.md")
-DENY_TEXT = ("[fork-write-scope] this /code resume changed source since phase_start.py --resume ({count} path(s): "
-             "{shown}), and no review loop ran on it. Run step 4's review loop (_shared/review-loop.md, "
-             "--base <phase base>, the sha phase_start.py printed) before the stop; write the stop again only "
-             "when the run ends before review.")
+DENY_TEXT = (
+    "[fork-write-scope] this /code resume changed source since phase_start.py --resume ({count} path(s): "
+    "{shown}), and no review loop ran on it. Run step 4's review loop (_shared/review-loop.md, "
+    "--base <phase base>, the sha phase_start.py printed) before the stop; write the stop again only "
+    "when the run ends before review."
+)
 
 
 def write_resume(run_folder, record):
@@ -53,8 +56,7 @@ def record_resume(run_folder, repo):
 
     fingerprint = reviewed_tree.reviewed_fingerprint(repo, base=head)
     if fingerprint is None:
-        raise script_utils.GitCallError(
-            f"resume_review_gate: could not fingerprint the tree of {repo} against {head}")
+        raise script_utils.GitCallError(f"resume_review_gate: could not fingerprint the tree of {repo} against {head}")
 
     top, tree_hash = fingerprint
     write_resume(run_folder, {"repo": top, "head": head, "tree": tree_hash, "at": time.time(), "denied": False})
@@ -121,8 +123,9 @@ def resume_deny_reason(stop_path):
 
     fingerprint = reviewed_tree.reviewed_fingerprint(record["repo"], base=record["head"])
     if fingerprint is None:
-        raise script_utils.GitCallError(f"resume_review_gate: could not fingerprint the tree of {record['repo']} "
-                                        f"against {record['head']}")
+        raise script_utils.GitCallError(
+            f"resume_review_gate: could not fingerprint the tree of {record['repo']} against {record['head']}"
+        )
     if fingerprint[1] == record["tree"]:
         return None
 

@@ -12,6 +12,7 @@ Finding lines compare as written, with no line mapping between the reviewed tree
 `escape` holds file, line and branch. `credit` is the result of the credit lookup. Raises MissReasonError when the
 bucket cannot be decided: a credited run with no diff_base, no credited run, or a git failure.
 """
+
 import pathlib
 import sys
 

@@ -1,5 +1,6 @@
 """Checks for masked_commit_pipelines.py: a git commit that runs only after the success of a pipeline into tail or head,
 with pipefail off. The case table lives here; the gate tests wire the rule once."""
+
 import os
 import shlex
 import sys
@@ -268,9 +269,7 @@ OR_AFTER_PASSED = (
     "a | tail && b || c && <C>",
     "{ a | tail; } || x && <C>",
 )
-SHELL_HEREDOC_BODY_PASSED = (
-    "a | tail && bash <<EOF\ngit commit\nEOF",
-)
+SHELL_HEREDOC_BODY_PASSED = ("a | tail && bash <<EOF\ngit commit\nEOF",)
 NOT_LAST_STAGE_PASSED = (
     "a | tail | grep x && <C>",
     "{ a | tail; } | grep x && <C>",
@@ -320,8 +319,16 @@ class MaskedCommitPipelinesTest(unittest.TestCase):
                 self.assertIs(masked_commit_pipelines.has_masked_commit(command), want)
 
     def test_a_commit_that_hangs_on_a_pipeline_into_tail_or_head_is_refused(self):
-        groups = (PLAIN_REFUSED, GROUPS_REFUSED, COMMIT_SPELLINGS_REFUSED, BODY_REFUSED, COMPOUND_REFUSED,
-                  COMPOUND_REWRITE_REFUSED, OR_BEFORE_REFUSED, NESTED_REFUSED)
+        groups = (
+            PLAIN_REFUSED,
+            GROUPS_REFUSED,
+            COMMIT_SPELLINGS_REFUSED,
+            BODY_REFUSED,
+            COMPOUND_REFUSED,
+            COMPOUND_REWRITE_REFUSED,
+            OR_BEFORE_REFUSED,
+            NESTED_REFUSED,
+        )
         for group in groups:
             self.assert_all(with_commit(group), True)
 

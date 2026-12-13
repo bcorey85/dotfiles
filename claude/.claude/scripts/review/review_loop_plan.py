@@ -1,5 +1,6 @@
 """review_loop_plan.py: the files a scripted review loop reviews, the lines its change adds, the lenses of its
 reviewers, and the reviewer, fixer and ask-ruler prompt text."""
+
 import json
 import pathlib
 from collections import Counter
@@ -19,18 +20,26 @@ import worktree_snapshot
 from coder_report import SKIPPED_MARKER
 
 LENS_SPLIT_MIN_LINES = 10
-LENS_A = ("Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open; "
-          "stale async results arriving late; cache invalidation after writes. Trace each changed handler through "
-          "every state it can be entered from.")
-LENS_B = ("Own inputs and surfaces: edge inputs (empty, zero, huge, malformed, duplicate); layout, CSS and "
-          "accessibility of every changed element; contracts with unchanged code the change reuses or sits next to. "
-          "Read the whole enclosing function and every unchanged helper the change calls.")
-BACKEND_LENS_A = ("Own callers, state and failure paths: state transitions across retries, partial writes, or "
-                  "cancellation; stale async or cached results; error handling and resource cleanup. Trace each "
-                  "changed handler or function through every caller and failure path it can be entered from.")
-BACKEND_LENS_B = ("Own inputs, data and contracts: edge inputs (empty, zero, huge, malformed, duplicate); "
-                  "data-shape, schema and boundary assumptions; contracts with unchanged code the change reuses "
-                  "or sits next to. Read the whole enclosing function and every unchanged helper the change calls.")
+LENS_A = (
+    "Own state and lifecycle: UI state while an action is pending, after close or cancel, and on re-open; "
+    "stale async results arriving late; cache invalidation after writes. Trace each changed handler through "
+    "every state it can be entered from."
+)
+LENS_B = (
+    "Own inputs and surfaces: edge inputs (empty, zero, huge, malformed, duplicate); layout, CSS and "
+    "accessibility of every changed element; contracts with unchanged code the change reuses or sits next to. "
+    "Read the whole enclosing function and every unchanged helper the change calls."
+)
+BACKEND_LENS_A = (
+    "Own callers, state and failure paths: state transitions across retries, partial writes, or "
+    "cancellation; stale async or cached results; error handling and resource cleanup. Trace each "
+    "changed handler or function through every caller and failure path it can be entered from."
+)
+BACKEND_LENS_B = (
+    "Own inputs, data and contracts: edge inputs (empty, zero, huge, malformed, duplicate); "
+    "data-shape, schema and boundary assumptions; contracts with unchanged code the change reuses "
+    "or sits next to. Read the whole enclosing function and every unchanged helper the change calls."
+)
 
 
 def scope(repo):
@@ -188,8 +197,9 @@ def lenses_for_paths(paths):
     else:
         named = ui_paths
     named_list = ", ".join(named)
-    return tuple(f"On {named_list}: {named_lens}\nOn every other file: {other_lens}" for named_lens, other_lens
-                 in pairs)
+    return tuple(
+        f"On {named_list}: {named_lens}\nOn every other file: {other_lens}" for named_lens, other_lens in pairs
+    )
 
 
 FINDING_CHARS = 240
@@ -203,13 +213,13 @@ FIX_DIFF_LINE = (
 FENCE = (
     'Fix only the findings listed below. Do not refactor surrounding code. Do not "improve" things you '
     "notice along the way. Do not rename, restructure, or add abstractions that aren't required by the "
-    'fix itself. A focused 5-line fix is the right output, not a 50-line cleanup PR.\n'
-    '\n'
-    'After fixing each finding, check all callers and consumers of the changed code. If a fix changes a '
-    'method signature, return type, or behavioral contract, update every caller in the same pass. Do not '
-    'leave callers out of sync.\n'
-    '\n'
-    'If a listed finding turns out to be a false positive on inspection, skip it and report why. Do not '
+    "fix itself. A focused 5-line fix is the right output, not a 50-line cleanup PR.\n"
+    "\n"
+    "After fixing each finding, check all callers and consumers of the changed code. If a fix changes a "
+    "method signature, return type, or behavioral contract, update every caller in the same pass. Do not "
+    "leave callers out of sync.\n"
+    "\n"
+    "If a listed finding turns out to be a false positive on inspection, skip it and report why. Do not "
     '"fix" findings that aren\'t actually broken just because the reviewer flagged them.'
 )
 
@@ -497,8 +507,14 @@ def fix_prompt(repo, findings, action, list_dir, agents_dir=None):
     """Live /review's fix coder prompt for the `findings` texts (fence, SKIPPED line, scoped tests, files in scope,
     out-of-scope rule), with the coder role text and the comment rule."""
     plan_lines_text = fix_plan_lines(repo, action.get("plan"), action.get("phase"))
-    brief = coder_prompt(repo, findings, action["files"], pathlib.Path(list_dir), run_notes=action.get("notes") or "",
-                         plan_lines_text=plan_lines_text)
+    brief = coder_prompt(
+        repo,
+        findings,
+        action["files"],
+        pathlib.Path(list_dir),
+        run_notes=action.get("notes") or "",
+        plan_lines_text=plan_lines_text,
+    )
     instructions = strip_output_format(harness_call.role_body(agents_dir, "coder"))
     prefix = f"{instructions}\n\n---\n\n" if instructions else ""
     return f"{prefix}{brief}\n\n{COMMENT_FINDING_RULE}\n"

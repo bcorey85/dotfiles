@@ -1,4 +1,5 @@
 """jsonc_text.py: JSON text that holds comments and trailing commas, as a .oxlintrc.json may."""
+
 import json
 import re
 

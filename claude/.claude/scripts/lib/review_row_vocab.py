@@ -25,8 +25,18 @@ ADVISORY = "advisory"
 VALID_SEVERITIES = (FIX, ASK, ADVISORY)
 
 FINDING_CLASSES = (
-    "bug", "smell", "duplication", "complexity", "plan-drift", "test-gap", "weak-assertion", "security", "perf",
-    "correctness", "docs", "other",
+    "bug",
+    "smell",
+    "duplication",
+    "complexity",
+    "plan-drift",
+    "test-gap",
+    "weak-assertion",
+    "security",
+    "perf",
+    "correctness",
+    "docs",
+    "other",
 )
 
 PACKS_DIR = pathlib.Path(__file__).resolve().parents[2] / "skills" / "_shared" / "severity-packs"
@@ -111,8 +121,10 @@ def graded_fields(idx, raw):
     if raw[LEVEL_KEY] != rule_level:
         raise ValueError(f"findings[{idx}].level must be {rule_level!r} for rule_id {rule_id!r}")
     if raw[CLASS_KEY] in ("test-gap", "weak-assertion") and not (rule_id.startswith("test:") or rule_id == "core:M2"):
-        raise ValueError(f"findings[{idx}]: use the test pack for {raw[CLASS_KEY]} or core:M2 for a mandatory check; "
-                         "classify a live source bug as the bug instead")
+        raise ValueError(
+            f"findings[{idx}]: use the test pack for {raw[CLASS_KEY]} or core:M2 for a mandatory check; "
+            "classify a live source bug as the bug instead"
+        )
     return {key: raw[key] for key in (LEVEL_KEY, RULE_ID_KEY, CLASS_KEY)}
 
 
@@ -125,8 +137,10 @@ def validate_routes(findings):
         severity = finding["severity"]
         is_nit = finding["level"] == NIT
         if severity != ASK and is_nit != (severity == ADVISORY):
-            raise ValueError(f"{finding['reviewer']}: Keep asks as ask; for other findings, "
-                             "use advisory for nits and fix for must-fix or should-fix.")
+            raise ValueError(
+                f"{finding['reviewer']}: Keep asks as ask; for other findings, "
+                "use advisory for nits and fix for must-fix or should-fix."
+            )
         if severity != ADVISORY or not author:
             continue
         nit_counts[author] = nit_counts.get(author, 0) + 1
@@ -137,9 +151,14 @@ def validate_routes(findings):
 def check_labels(words):
     """Check a single dispatch before the live loop merges, filters or reroutes its findings."""
     parser = argparse.ArgumentParser(prog="review_row_vocab.py check-labels")
-    parser.add_argument("--finding", nargs=4, action="append", required=True,
-                        metavar=("SEVERITY", "LEVEL", "RULE_ID", "CLASS"),
-                        help="one per finding; CLASS: " + ", ".join(FINDING_CLASSES))
+    parser.add_argument(
+        "--finding",
+        nargs=4,
+        action="append",
+        required=True,
+        metavar=("SEVERITY", "LEVEL", "RULE_ID", "CLASS"),
+        help="one per finding; CLASS: " + ", ".join(FINDING_CLASSES),
+    )
     args = parser.parse_args(words)
     findings = []
     try:

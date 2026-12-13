@@ -1,4 +1,5 @@
 """agent-cost: PEAK reads subagent transcripts."""
+
 import pathlib
 import shutil
 import subprocess

@@ -2,6 +2,7 @@
 run of backslashes escapes its first bar. Inside a quoted string of a command that names a code runner, every `||`
 before a shell name counts as a pipe. A `|` inside closed quotes counts only when the text holds a shell or code-runner
 word."""
+
 import os
 import re
 import sys
@@ -15,9 +16,7 @@ SHELL_NAME_AFTER_BAR = r"&?\s*((/usr(/local)?/s?bin/)|/s?bin/)?(ba|z|da|k)?sh(?!
 # A `|` followed by a shell name is a pipe unless it is the second bar of `||`. In shell text an odd run of
 # backslashes before a `|` escapes it, so a pipe follows; an even run is escaped backslashes, so the bars after it
 # are a real `||`.
-UNPARSED_PIPE_SHELL = re.compile(
-    rf"(?:(?<!\|)|(?<!\\)(?:\\\\)*\\\|)\|{SHELL_NAME_AFTER_BAR}", re.IGNORECASE
-)
+UNPARSED_PIPE_SHELL = re.compile(rf"(?:(?<!\|)|(?<!\\)(?:\\\\)*\\\|)\|{SHELL_NAME_AFTER_BAR}", re.IGNORECASE)
 # Fail closed: quoted code is read again by the code runner, and a backslash, an expansion, an ANSI-C escape or a
 # nested shell can each turn the first bar of a quoted `||` into an escaped bar and the second into a pipe.
 # A quoted `|| sh` therefore always counts as a pipe into a shell.

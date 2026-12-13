@@ -1,4 +1,5 @@
 """Tests for coder_report.py: reading a coder hand-back report."""
+
 import importlib.util
 import unittest
 
@@ -25,8 +26,7 @@ class OpenQuestionsTest(unittest.TestCase):
 
 
 class ImpactBlockTest(unittest.TestCase):
-    REPORT = ("Done.\nPLAN-IMPACT:\n  assumed: a\n  found: b\n  changes: c\n  acceptance_criteria: none\n"
-              "  cause: plan\n")
+    REPORT = "Done.\nPLAN-IMPACT:\n  assumed: a\n  found: b\n  changes: c\n  acceptance_criteria: none\n  cause: plan\n"
 
     def test_the_header_and_its_indented_lines_make_the_block(self):
         self.assertTrue(coder_report.has_plan_impact_block(self.REPORT))
@@ -43,9 +43,13 @@ class MarkerLinesTest(unittest.TestCase):
     def test_why_lines_group_by_file(self):
         report = "WHY: `a.py` 1-5 — first\nWHY: a.py:7-9 - second\nWHY: b.py 2-3 — third\n"
 
-        self.assertEqual(coder_report.why_by_file(report), {
-            "a.py": [{"lines": "1-5", "note": "first"}, {"lines": "7-9", "note": "second"}],
-            "b.py": [{"lines": "2-3", "note": "third"}]})
+        self.assertEqual(
+            coder_report.why_by_file(report),
+            {
+                "a.py": [{"lines": "1-5", "note": "first"}, {"lines": "7-9", "note": "second"}],
+                "b.py": [{"lines": "2-3", "note": "third"}],
+            },
+        )
 
 
 if __name__ == "__main__":

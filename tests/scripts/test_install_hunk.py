@@ -1,5 +1,6 @@
 """Checks for install/hunk's extension step: hunk loads the repo's extensions through [extensions] paths in
 ~/.config/hunk/config.toml, never through a stowed symlink."""
+
 import os
 import pathlib
 import subprocess
@@ -77,7 +78,7 @@ class InstallHunkExtensionsTest(unittest.TestCase):
 
     def test_stale_checkout_entry_is_replaced(self):
         stale = "/old/place/hunk/.config/hunk/extensions"
-        self.write_config(f'[extensions]\npaths = [\'{OTHER_ENTRY}\', "{stale}"]\n')
+        self.write_config(f"[extensions]\npaths = ['{OTHER_ENTRY}', \"{stale}\"]\n")
 
         self.run_install()
 
@@ -85,7 +86,7 @@ class InstallHunkExtensionsTest(unittest.TestCase):
         self.assertEqual(self.config_text(), expected)
 
     def test_second_run_changes_nothing(self):
-        self.write_config('[a]\nb = 1\n')
+        self.write_config("[a]\nb = 1\n")
         self.run_install()
         first = self.config_text()
 
@@ -97,7 +98,7 @@ class InstallHunkExtensionsTest(unittest.TestCase):
     def test_unsafe_shape_is_left_untouched(self):
         unsafe_shapes = {
             "multi-line paths": f'[extensions]\npaths = [\n  "{OTHER_ENTRY}",\n]\n',
-            "two extensions tables": '[extensions]\na = 1\n\n[extensions]\nb = 2\n',
+            "two extensions tables": "[extensions]\na = 1\n\n[extensions]\nb = 2\n",
             "quoted header": '["extensions"]\na = 1\n',
             "dotted top-level key": 'extensions.paths = ["/x"]\n',
             "duplicate paths keys": '[extensions]\npaths = ["/x"]\npaths = ["/y"]\n',

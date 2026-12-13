@@ -1,4 +1,5 @@
 """Tests for lib/transcript_pages.py: results that only quote the stored mark, and the row kinds left out."""
+
 import sys
 import unittest
 
@@ -52,13 +53,23 @@ class LeftOutKindTests(unittest.TestCase):
             assistant(call),
             result_row("a plain result"),
             user("skill body words", isMeta=True),
-            {"type": "attachment", "timestamp": STAMP, "attachment": {"type": "nested_memory"},
-             "rendered": [{"content": "claude md words"}]},
+            {
+                "type": "attachment",
+                "timestamp": STAMP,
+                "attachment": {"type": "nested_memory"},
+                "rendered": [{"content": "claude md words"}],
+            },
             {"type": "api-request", "timestamp": STAMP, "prompt": "request prompt words " * 5},
         ]
         text = pages.render_transcript(rows_bytes(*rows)).text
-        for expected in ("a plain message", "command: ls", "a plain result", "skill body words", "claude md words",
-                         "request prompt words"):
+        for expected in (
+            "a plain message",
+            "command: ls",
+            "a plain result",
+            "skill body words",
+            "claude md words",
+            "request prompt words",
+        ):
             self.assertIn(expected, text)
 
 

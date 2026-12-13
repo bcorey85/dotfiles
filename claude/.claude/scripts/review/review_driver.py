@@ -14,8 +14,9 @@ import subprocess
 import sys
 import tempfile
 
-sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent / folder)
-                for folder in (".", "../lib", "../code", "../tools")]
+sys.path[:0] = [
+    str(pathlib.Path(__file__).resolve().parent / folder) for folder in (".", "../lib", "../code", "../tools")
+]
 import code_wait
 import coder_report
 import format_files
@@ -39,6 +40,7 @@ from harness_call import invoke_harness
 
 class LaunchError(ValueError):
     """A launch flag (--base, --plan) that cannot be resolved against the repo."""
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "review_core.py")
@@ -110,7 +112,8 @@ def run_fix_step(harness, repo, action, opts, tmpdir, state_path):
     check = action.get("check") or {}
     finding_texts = [review_loop_plan.finding_text(finding) for finding in fixes] or [
         f"The check command fails. Fix the cause. Its whole output, with the failing files, is in "
-        f"{check.get('log')}.\nThe end of its output:\n{check.get('tail')}"]
+        f"{check.get('log')}.\nThe end of its output:\n{check.get('tail')}"
+    ]
     list_dir = os.path.join(tmpdir, f"{action['action']}-round-{action['round']}")
     os.makedirs(list_dir, exist_ok=True)
     try:
@@ -169,9 +172,11 @@ def reviewer_findings(harness, repo, role, action, schema_json, opts):
             return review_core.validate_finding_payload(reply, reviewer=role)
         except ValueError as error:
             if isinstance(reply, dict) and isinstance(reply.get("findings"), list):
-                prompt += (f"\n\nRejected findings: {json.dumps(reply['findings'])}\n"
-                           f"Correct the previous findings response: {error}. "
-                           "Keep valid findings and return the complete findings list.")
+                prompt += (
+                    f"\n\nRejected findings: {json.dumps(reply['findings'])}\n"
+                    f"Correct the previous findings response: {error}. "
+                    "Keep valid findings and return the complete findings list."
+                )
     raise RuntimeError(f"{role} returned two invalid replies; round {action['round']} not recorded")
 
 
@@ -180,8 +185,12 @@ def run_review_step(harness, repo, action, schema_json, opts, tmpdir, state_path
     if harness == "pi":
         patch = pathlib.Path(tmpdir) / f"round-{action['round']}.diff"
         with patch.open("wb") as output:
-            subprocess.run(["git", "diff", "--no-ext-diff", "--no-textconv", action["base_commit"], "--"],
-                           cwd=repo, check=True, stdout=output)
+            subprocess.run(
+                ["git", "diff", "--no-ext-diff", "--no-textconv", action["base_commit"], "--"],
+                cwd=repo,
+                check=True,
+                stdout=output,
+            )
         action = {**action, "tracked_diff": str(patch.resolve())}
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(len(roles), 1)) as pool:
         futures = [pool.submit(reviewer_findings, harness, repo, role, action, schema_json, opts) for role in roles]
@@ -247,17 +256,36 @@ def run_rule_asks_step(harness, repo, action, opts, state_path, user_asks):
         verdict = ruling["ruling"]
         reason = ruling["reason"]
         _, res = run_core(
-            "rule", "--state", state_path, "--id", ask["id"], "--ruling", verdict, "--reason", reason,
-            "--ruled-by", review_core.RULED_BY_SESSION,
+            "rule",
+            "--state",
+            state_path,
+            "--id",
+            ask["id"],
+            "--ruling",
+            verdict,
+            "--reason",
+            reason,
+            "--ruled-by",
+            review_core.RULED_BY_SESSION,
         )
         last_next = res["next"]
     return last_next
 
 
-
 def start_action(
-    harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path=None,
-    lane=None, scope=None,
+    harness,
+    repo,
+    base_ref,
+    state_path,
+    max_rounds,
+    check_cmd,
+    notes,
+    plan,
+    phase,
+    resume,
+    findings_path=None,
+    lane=None,
+    scope=None,
 ):
     """The first action of the run: the saved run's next action on a resume (its lane and scope stay as saved), else
     a new run's (seeded with `findings_path` as round-one findings when given, and writing rows when `lane` and
@@ -310,8 +338,19 @@ def drive_review(
     if resume and notes and os.path.exists(state_path):
         run_core("set-notes", "--state", state_path, "--notes", notes)
     action = start_action(
-        harness, repo, base_ref, state_path, max_rounds, check_cmd, notes, plan, phase, resume, findings_path,
-        lane, scope,
+        harness,
+        repo,
+        base_ref,
+        state_path,
+        max_rounds,
+        check_cmd,
+        notes,
+        plan,
+        phase,
+        resume,
+        findings_path,
+        lane,
+        scope,
     )
     user_asks = set()
 
@@ -452,14 +491,19 @@ def verified_criteria(harness, repo, base, inputs, opts, entry):
         raise verifier_rows.CriteriaError("the review state holds no base commit to verify against")
     choice = verifier_rows.branch_for_rows(repo)
     if choice.problem:
-        print("review_driver: branch unresolved; any criteria rows written will carry failed=[branch]: "
-              f"{choice.problem}", file=sys.stderr)
+        print(
+            f"review_driver: branch unresolved; any criteria rows written will carry failed=[branch]: {choice.problem}",
+            file=sys.stderr,
+        )
     head = script_utils.git_output(repo, "rev-parse", "HEAD") or ""
     prompt = verifier_rows.verifier_prompt(inputs, repo, head, base)
     reply = verifier_harness_reply(harness, repo, prompt, opts)
     record = verifier_rows.record_verdict(repo, choice.name, base, inputs, reply)
-    entry["checklist"] = [] if record.not_applicable else verifier_rows.checklist(
-        inputs, record.rows, verifier_rows.hotspots(repo, base))
+    entry["checklist"] = (
+        []
+        if record.not_applicable
+        else verifier_rows.checklist(inputs, record.rows, verifier_rows.hotspots(repo, base))
+    )
     entry.update(result=record.result, rows=record.rows, gaps=record.gaps, deferred=record.deferred, logged=True)
 
 
@@ -467,8 +511,16 @@ def run_criteria_stage(harness, repo, base, inputs, opts, action):
     """The result's `criteria` entry. The plan-verifier runs only when the loop ended `done` with no blocker (`action`
     is the loop's last action). A failed run sets `error` and prints it to stderr. A failure before the row writes
     start logs nothing; a logger failure during them names the rows not logged."""
-    entry = {"result": None, "rows": [], "gaps": [], "deferred": [], "checklist": [], "logged": False,
-             "skipped": None, "error": None}
+    entry = {
+        "result": None,
+        "rows": [],
+        "gaps": [],
+        "deferred": [],
+        "checklist": [],
+        "logged": False,
+        "skipped": None,
+        "error": None,
+    }
     blocker = action.get("blocker")
     if action["action"] != "done" or blocker:
         entry["skipped"] = f"the loop ended {action['action']}" + (" on a blocker" if blocker else "")
@@ -566,9 +618,11 @@ def parse_args(argv):
     parser.add_argument(
         "--base",
         default=None,
-        help=("default: the newest branch commit whose tree a recorded review credit matches, else the branch's "
-              "merge base with the default branch (the whole branch), else HEAD; uncommitted work is always "
-              "reviewed"),
+        help=(
+            "default: the newest branch commit whose tree a recorded review credit matches, else the branch's "
+            "merge base with the default branch (the whole branch), else HEAD; uncommitted work is always "
+            "reviewed"
+        ),
     )
     parser.add_argument("--state", required=True)
     check_group = parser.add_mutually_exclusive_group()
@@ -578,8 +632,9 @@ def parse_args(argv):
         action="store_true",
         help="run full_check.py (targeted when --scope is set), with this run's base, plan and phase",
     )
-    parser.add_argument("--ci-gate", default=None,
-                        help="with unscoped --full-check: a CI run the user ruled is the test gate")
+    parser.add_argument(
+        "--ci-gate", default=None, help="with unscoped --full-check: a CI run the user ruled is the test gate"
+    )
     notes_group = parser.add_mutually_exclusive_group()
     notes_group.add_argument("--notes", default=None)
     notes_group.add_argument("--notes-file", default=None, help="a file whose text is the caller notes")
@@ -608,8 +663,10 @@ def parse_args(argv):
     parser.add_argument(
         "--resume",
         action="store_true",
-        help=("continue the saved run when it is not done, or when it ended credited on an unmoved tree and no "
-              "--findings is given; any other saved run is replaced by a new run (stderr says so)"),
+        help=(
+            "continue the saved run when it is not done, or when it ended credited on an unmoved tree and no "
+            "--findings is given; any other saved run is replaced by a new run (stderr says so)"
+        ),
     )
     parser.add_argument(
         "--findings",
@@ -646,7 +703,11 @@ def record_phase_result(payload, repo, scope, plan, phase, base, saved):
         return
     if saved.get("phase") == "done" and not saved.get("final_check_due"):
         current = full_check_receipt.phase_review_completed(
-            repo, (pathlib.Path(repo) / plan).resolve(), phase, base, 0,
+            repo,
+            (pathlib.Path(repo) / plan).resolve(),
+            phase,
+            base,
+            0,
         )
         if not current:
             payload["blocker"] = "the previous phase review no longer covers the targeted check; review again"
@@ -686,9 +747,15 @@ def main(argv=None):
     if scope:
         if args.check:
             sys.exit("review_driver: scoped reviews derive their targeted check; omit --check")
-        check_cmd = full_check_command(repo, state_path, saved.get("base_commit", base),
-                                       saved.get("plan", plan), saved.get("phase_name", args.phase), None,
-                                       targeted=True)
+        check_cmd = full_check_command(
+            repo,
+            state_path,
+            saved.get("base_commit", base),
+            saved.get("plan", plan),
+            saved.get("phase_name", args.phase),
+            None,
+            targeted=True,
+        )
     elif args.full_check:
         folded_base = base if args.base else None
         check_cmd = full_check_command(repo, state_path, folded_base, plan, args.phase, args.ci_gate)
@@ -722,13 +789,19 @@ def main(argv=None):
     if criteria is not None and not scope:
         payload["criteria"] = run_criteria_stage(args.harness, repo, reviewed_base, criteria, opts, result)
     review = state_review(state_path)
-    record_phase_result(payload, repo, scope, saved.get("plan", plan), saved.get("phase_name", args.phase),
-                        reviewed_base, saved)
+    record_phase_result(
+        payload, repo, scope, saved.get("plan", plan), saved.get("phase_name", args.phase), reviewed_base, saved
+    )
     if scope:
         payload["credit"] = loop_credit.CLOSE_CHECK_REQUIRED
     else:
         payload["credit"] = record_review_credit(
-            result, repo, reviewed_base, args.harness, criteria is not None, review,
+            result,
+            repo,
+            reviewed_base,
+            args.harness,
+            criteria is not None,
+            review,
         )
     print(json.dumps(payload, indent=2))
     return 0

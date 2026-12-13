@@ -12,6 +12,7 @@ HEAD, or with none there on a commit of the branch that differs from the work tr
 `gh run list`, and returns "" when that run is green. All four are read-only: `gh run view` or `gh run list` calls in
 the repo and git reads, no credential file, no token.
 """
+
 import itertools
 import json
 import os
@@ -182,12 +183,14 @@ def _differs_only_in_notes(repo, sha):
 
 
 def _notes_only_run_reason(repo, workflow, head):
-    """"" when the newest counted `workflow` run on the branch whose commit differs from the work tree only in notes
+    """ "" when the newest counted `workflow` run on the branch whose commit differs from the work tree only in notes
     paths is green, else why not. For a workflow with a push path filter, a push with no matching changes can leave
     HEAD without a run."""
     events = "/".join(github_run.COUNTED_EVENTS)
-    no_run = (f"no {events} {workflow} run on HEAD {head} or on a commit of the branch that differs from the work "
-              "tree only in notes paths")
+    no_run = (
+        f"no {events} {workflow} run on HEAD {head} or on a commit of the branch that differs from the work "
+        "tree only in notes paths"
+    )
     branch = script_utils.current_branch(repo)
     if not branch:
         return no_run
@@ -211,7 +214,7 @@ def _notes_only_run_reason(repo, workflow, head):
 
 
 def head_run_reason(repo, workflow):
-    """"" when the newest push or workflow_dispatch `workflow` run on the commit HEAD names is completed and successful
+    """ "" when the newest push or workflow_dispatch `workflow` run on the commit HEAD names is completed and successful
     and verifies the tree of `repo` now (`run_verdict`), else one line that says why not. When HEAD has no such run,
     the newest one on a commit of the branch that differs from the work tree only in notes paths stands for it. The
     run rule is github_run's: a pull_request run never counts and a newer failed run is not skipped for an older green
@@ -243,13 +246,25 @@ def _github_run_result(run_row, passed):
     status = str(run_row.get("status") or "")
     conclusion = str(run_row.get("conclusion") or "")
     if passed:
-        return {"valid": True, "passed": True, "source": "github", "runId": run_id_str,
-                "status": status, "conclusion": conclusion,
-                "reason": f"GitHub run {run_id_str} passed on {run_sha[:10]}"}
+        return {
+            "valid": True,
+            "passed": True,
+            "source": "github",
+            "runId": run_id_str,
+            "status": status,
+            "conclusion": conclusion,
+            "reason": f"GitHub run {run_id_str} passed on {run_sha[:10]}",
+        }
     state_label = conclusion or status or "unknown"
-    return {"valid": False, "passed": False, "source": "github", "runId": run_id_str,
-            "status": status, "conclusion": conclusion,
-            "reason": f"GitHub run {run_id_str} is {state_label} on {run_sha[:10]}"}
+    return {
+        "valid": False,
+        "passed": False,
+        "source": "github",
+        "runId": run_id_str,
+        "status": status,
+        "conclusion": conclusion,
+        "reason": f"GitHub run {run_id_str} is {state_label} on {run_sha[:10]}",
+    }
 
 
 def _matching_workflow_runs(repo, runs):
@@ -282,8 +297,16 @@ def head_tree_run_state(repo):
         return None
     runs, why = read_gh_json(
         repo,
-        ["run", "list", "--branch", branch, "--limit", str(github_run.RUN_LIMIT), "--json",
-         "databaseId,status,conclusion,headSha,name,workflowName"],
+        [
+            "run",
+            "list",
+            "--branch",
+            branch,
+            "--limit",
+            str(github_run.RUN_LIMIT),
+            "--json",
+            "databaseId,status,conclusion,headSha,name,workflowName",
+        ],
         GH_TIMEOUT_SECONDS,
     )
     if why or not isinstance(runs, list):
@@ -291,20 +314,27 @@ def head_tree_run_state(repo):
     workflows = _matching_workflow_runs(repo, runs)
     if not workflows:
         return None
-    failed = [row for row in workflows
-              if row.get("status") == github_run.COMPLETED and row.get("conclusion") not in ("", github_run.SUCCESS)
-              and row.get("conclusion") not in github_run.NO_VERDICT_CONCLUSIONS]
+    failed = [
+        row
+        for row in workflows
+        if row.get("status") == github_run.COMPLETED
+        and row.get("conclusion") not in ("", github_run.SUCCESS)
+        and row.get("conclusion") not in github_run.NO_VERDICT_CONCLUSIONS
+    ]
     if failed:
         return _github_run_result(failed[0], passed=False)
-    not_passed = [row for row in workflows
-                  if not (row.get("status") == github_run.COMPLETED and row.get("conclusion") == github_run.SUCCESS)]
+    not_passed = [
+        row
+        for row in workflows
+        if not (row.get("status") == github_run.COMPLETED and row.get("conclusion") == github_run.SUCCESS)
+    ]
     if not_passed:
         return _github_run_result(not_passed[0], passed=False)
     return _github_run_result(workflows[0], passed=True)
 
 
 def head_tree_runs_reason(repo):
-    """"" when every workflow with an unskipped GitHub run on a commit that matches the work tree passed, else one line
+    """ "" when every workflow with an unskipped GitHub run on a commit that matches the work tree passed, else one line
     that says why not. Fails closed: no gh, no run or an unreadable list is a reason."""
     state = head_tree_run_state(repo)
     if state is None:

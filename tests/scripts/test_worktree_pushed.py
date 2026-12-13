@@ -1,4 +1,5 @@
 """worktree_pushed against a real bare origin: which commits of a branch tip no head of origin holds."""
+
 import os
 import pathlib
 import shutil
@@ -19,9 +20,12 @@ import worktree_pushed  # noqa: E402
 
 REAL_GIT = shutil.which("git")
 GIT_ENV = {
-    "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
-    "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.invalid",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.invalid",
 }
 
 
@@ -240,8 +244,13 @@ class ParseHeadLineTest(unittest.TestCase):
         self.assertIsNotNone(worktree_pushed.parse_head_line(f"{'b' * 64}\trefs/heads/x"))
 
     def test_malformed_lines_give_none(self):
-        for line in ("", "abc\trefs/heads/x", f"{'g' * 40}\trefs/heads/x", f"{'a' * 40}\trefs/tags/x",
-                     f"{'a' * 40} refs/heads/x"):
+        for line in (
+            "",
+            "abc\trefs/heads/x",
+            f"{'g' * 40}\trefs/heads/x",
+            f"{'a' * 40}\trefs/tags/x",
+            f"{'a' * 40} refs/heads/x",
+        ):
             with self.subTest(line):
                 self.assertIsNone(worktree_pushed.parse_head_line(line))
 

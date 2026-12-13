@@ -1,5 +1,6 @@
 """Tests for tools/hillclimb_reads.py: list, next, show, quote, moments, steering and check, over synthetic
 transcripts."""
+
 import contextlib
 import hashlib
 import importlib.util
@@ -28,8 +29,10 @@ LONG_LINE = "the quick brown fox jumps over the lazy dog, again and again"
 CHANGED_LINE = "a different line of text, long enough to be quoted whole"
 SUB_LINE = "the subagent said this long enough line to quote"
 EARLY = "2026-01-01T09:00:00.000Z"
-PERSISTED = ("<persisted-output>\nOutput too large. Full output saved to: "
-             "/home/u/.claude/projects/-proj/S/tool-results/{name}\n</persisted-output>")
+PERSISTED = (
+    "<persisted-output>\nOutput too large. Full output saved to: "
+    "/home/u/.claude/projects/-proj/S/tool-results/{name}\n</persisted-output>"
+)
 
 
 def load_script_module():
@@ -53,23 +56,39 @@ def user_row(text, stamp="2026-11-29T10:00:00.000Z"):
 
 
 def assistant_row(text, stamp="2026-11-29T10:00:01.000Z"):
-    return {"type": "assistant", "timestamp": stamp,
-            "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+    return {
+        "type": "assistant",
+        "timestamp": stamp,
+        "message": {"role": "assistant", "content": [{"type": "text", "text": text}]},
+    }
 
 
 def result_row(text, stamp="2026-11-29T10:00:02.000Z"):
-    return {"type": "user", "timestamp": stamp, "message": {
-        "role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": text}]}}
+    return {
+        "type": "user",
+        "timestamp": stamp,
+        "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": text}]},
+    }
 
 
 def call_row(command, stamp=EARLY):
-    return {"type": "assistant", "timestamp": stamp, "message": {"role": "assistant", "content": [
-        {"type": "tool_use", "name": "Bash", "input": {"command": command}}]}}
+    return {
+        "type": "assistant",
+        "timestamp": stamp,
+        "message": {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "name": "Bash", "input": {"command": command}}],
+        },
+    }
 
 
 def lane_row(branch):
-    return {"type": "user", "gitBranch": branch, "timestamp": EARLY,
-            "message": {"role": "user", "content": f"lane work on {branch}"}}
+    return {
+        "type": "user",
+        "gitBranch": branch,
+        "timestamp": EARLY,
+        "message": {"role": "user", "content": f"lane work on {branch}"},
+    }
 
 
 def append_row(file, row):
@@ -107,8 +126,15 @@ class HillclimbReadsCase(unittest.TestCase):
         return file
 
     def run_script(self, *args, stdin="", env=None):
-        return subprocess.run([sys.executable, str(SCRIPT), *args], env=env or self.env, input=stdin,
-                              capture_output=True, text=True, timeout=60, start_new_session=True)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            env=env or self.env,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            start_new_session=True,
+        )
 
     def start(self, rows=None, *extra):
         self.write(f"{SESSION}.jsonl", rows or [user_row("hello"), assistant_row(LONG_LINE)])
@@ -162,12 +188,17 @@ class HillclimbReadsCase(unittest.TestCase):
             rf"^\d+\. {SESSION} {SESSION}\.jsonl top-level {first} \.\. {last} 138 chars 1 pages group t1$",
             rf"^\d+\. \S+ agent-a1\.jsonl coder {first} \.\. {last} \d+ chars 1 pages group s1$",
             rf"^\d+\. \S+ agent-a2\.jsonl unknown agent type {first} \.\. {first} \d+ chars 1 pages group s1$",
-            r"^transcripts: 3$", r"^group t1: 1 pages, items 1$", r"^group s1: 2 pages, items 2$",
+            r"^transcripts: 3$",
+            r"^group t1: 1 pages, items 1$",
+            r"^group s1: 2 pages, items 2$",
         ]
         for pattern in expected:
             self.assertRegex(result.stdout, re.compile(pattern, re.MULTILINE))
-        self.assertLess(result.stdout.index("agent-a1.jsonl"), result.stdout.index("agent-a2.jsonl"),
-                        "subagents are listed in path order, not write order")
+        self.assertLess(
+            result.stdout.index("agent-a1.jsonl"),
+            result.stdout.index("agent-a2.jsonl"),
+            "subagents are listed in path order, not write order",
+        )
 
     def test_list_without_session_stops(self):
         result = self.run_script("list")
@@ -184,8 +215,10 @@ class HillclimbReadsCase(unittest.TestCase):
         env = {**self.env, SESSION_ENV: SESSION}
         result = self.run_script("list", env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
-        until_line = (r"^--until \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z "
-                      r"\(the time of the first list; this run never reads its own readers\)$")
+        until_line = (
+            r"^--until \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z "
+            r"\(the time of the first list; this run never reads its own readers\)$"
+        )
         self.assertRegex(result.stdout, re.compile(until_line, re.MULTILINE))
         saved = json.loads((self.run_dir(result.stdout.split()[1]) / "run.json").read_text())
         self.assertTrue(saved["until_recorded"])
@@ -208,8 +241,11 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("bench children not read: 1,", checked.stdout)
 
     def test_list_with_no_id_adds_each_lane_session_and_names_a_lane_with_no_session(self):
-        calls = [call_row("herdr-worktree fix/one --prompt 'go'"), call_row("herdr-worktree fix/two"),
-                 call_row("herdr-worktree fix/gone")]
+        calls = [
+            call_row("herdr-worktree fix/one --prompt 'go'"),
+            call_row("herdr-worktree fix/two"),
+            call_row("herdr-worktree fix/gone"),
+        ]
         self.write(f"{SESSION}.jsonl", [user_row("hello", EARLY), *calls])
         self.write(f"{SESSION}/subagents/agent-a1.jsonl", [user_row("sub")])
         self.write(f"{LANE_ONE}.jsonl", [lane_row("fix/one")])
@@ -236,8 +272,14 @@ class HillclimbReadsCase(unittest.TestCase):
         self.write(f"{LANE_ONE}.jsonl", [lane_row("fix/one")])
         result = self.run_script("list", "--since", "2026-11-29T10:00:00Z", env={**self.env, SESSION_ENV: SESSION})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(result.stdout, re.compile(rf"^note: session {SESSION} has a transcript last written "
-                                                   r"before the window that is not read", re.MULTILINE))
+        self.assertRegex(
+            result.stdout,
+            re.compile(
+                rf"^note: session {SESSION} has a transcript last written "
+                r"before the window that is not read",
+                re.MULTILINE,
+            ),
+        )
 
     def test_since_leaves_rows_out(self):
         rows = [user_row("early", "2026-11-29T09:00:00.000Z"), assistant_row(LONG_LINE, "2026-11-29T11:00:00.000Z")]
@@ -280,10 +322,14 @@ class HillclimbReadsCase(unittest.TestCase):
         for number, letter in enumerate("cba", 1):
             self.write(f"{SESSION}/subagents/agent-{letter}.jsonl", [user_row(letter * 60000, stamp_at(number))])
         result = self.start()[1]
-        expected = [r"^group s1: 4 pages, items 1$", r"^group s2: 4 pages, items 1$", r"^group s3: 4 pages, items 1$",
-                    r"agent-c\.jsonl unknown agent type .* group s1$",
-                    r"agent-b\.jsonl unknown agent type .* group s2$",
-                    r"agent-a\.jsonl unknown agent type .* group s3$"]
+        expected = [
+            r"^group s1: 4 pages, items 1$",
+            r"^group s2: 4 pages, items 1$",
+            r"^group s3: 4 pages, items 1$",
+            r"agent-c\.jsonl unknown agent type .* group s1$",
+            r"agent-b\.jsonl unknown agent type .* group s2$",
+            r"agent-a\.jsonl unknown agent type .* group s3$",
+        ]
         for pattern in expected:
             self.assertRegex(result.stdout, re.compile(pattern, re.MULTILINE))
 
@@ -335,14 +381,14 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(sum(len(line) for line in body_lines), 100000)
 
     def test_four_byte_characters_keep_page_limits(self):
-        run, result = self.start([user_row("hi"), assistant_row("\U0001F600" * 30000)])
+        run, result = self.start([user_row("hi"), assistant_row("\U0001f600" * 30000)])
         pages = self.page_total(result)
         emoji = 0
         for number in range(1, pages + 1):
             shown = self.run_script("show", run, f"{SESSION}.jsonl", str(number)).stdout
             shown_bytes = shown.encode("utf-8")
             self.assertLess(len(shown_bytes), 28500, f"page {number}")
-            emoji += shown.count("\U0001F600")
+            emoji += shown.count("\U0001f600")
         self.assertEqual(emoji, 30000)
 
     def test_next_needs_quote_then_done(self):
@@ -378,8 +424,14 @@ class HillclimbReadsCase(unittest.TestCase):
         run, _ = self.start()
         env = {**self.env, SESSION_ENV: OTHER}
         next_command = f'"{sys.executable}" "{SCRIPT}" next {run} t1'
-        result = subprocess.run(["bash", "-c", f"{next_command}; {next_command}"], env=env, capture_output=True,
-                                text=True, timeout=60, start_new_session=True)
+        result = subprocess.run(
+            ["bash", "-c", f"{next_command}; {next_command}"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            start_new_session=True,
+        )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stdout.count("=== run "), 1)
         self.assertEqual([row["kind"] for row in self.state_rows(run)], ["print"])
@@ -389,8 +441,14 @@ class HillclimbReadsCase(unittest.TestCase):
         env = {**self.env, SESSION_ENV: OTHER}
         next_command = f'"{sys.executable}" "{SCRIPT}" next {run} t1'
         quote_command = f'{next_command} --quote "{LONG_LINE}"'
-        result = subprocess.run(["bash", "-c", f"{next_command}; {quote_command}"], env=env, capture_output=True,
-                                text=True, timeout=60, start_new_session=True)
+        result = subprocess.run(
+            ["bash", "-c", f"{next_command}; {quote_command}"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            start_new_session=True,
+        )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual([row["kind"] for row in self.state_rows(run)], ["print", "quote"])
 
@@ -399,8 +457,12 @@ class HillclimbReadsCase(unittest.TestCase):
         module = load_script_module()
         env = {**self.env, SESSION_ENV: OTHER}
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, env), mock.patch.object(module.page_print, "PRINT_BYTES", 1), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(module.page_print, "PRINT_BYTES", 1),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             code = module.main(["next", run, "t1"])
         self.assertEqual(code, 1, err.getvalue())
         self.assertEqual(out.getvalue(), "")
@@ -431,8 +493,10 @@ class HillclimbReadsCase(unittest.TestCase):
         stale_message = f"page 1 of {SESSION}.jsonl was not printed as it renders now; `show` it first"
         self.assertIn(stale_message, early.stderr)
         self.run_script("show", run, f"{SESSION}.jsonl", "1")
-        cases = {"short": ("short", "the quote is 5 characters; at least 30 are needed"),
-                 "absent": ("q" * 40, "the quote is not an exact substring of the page body")}
+        cases = {
+            "short": ("short", "the quote is 5 characters; at least 30 are needed"),
+            "absent": ("q" * 40, "the quote is not an exact substring of the page body"),
+        }
         for label, (quote, reason) in cases.items():
             with self.subTest(label):
                 refused = self.run_script("quote", run, f"{SESSION}.jsonl", "1", "--quote", quote)
@@ -446,8 +510,11 @@ class HillclimbReadsCase(unittest.TestCase):
         rows = [user_row("hi"), assistant_row(block), assistant_row(block, "2026-11-29T10:00:05.000Z")]
         run, _ = self.start(rows)
         page = self.run_script("show", run, f"{SESSION}.jsonl", "1").stdout
-        pointer = re.search(r"\[repeat: first line: 'repeated block line' · 800 characters · text · "
-                            r"ref ([0-9a-f]{12}) · first printed on page 00001\]", page)
+        pointer = re.search(
+            r"\[repeat: first line: 'repeated block line' · 800 characters · text · "
+            r"ref ([0-9a-f]{12}) · first printed on page 00001\]",
+            page,
+        )
         if pointer is None:
             self.fail(page)
         ref = pointer.group(1)
@@ -485,8 +552,10 @@ class HillclimbReadsCase(unittest.TestCase):
     def test_page_range_and_bad_run_stop(self):
         run, _ = self.start()
         cases = {
-            "page after the last": (("show", run, f"{SESSION}.jsonl", "9"),
-                                    f"{SESSION}.jsonl has 1 pages; there is no page 9"),
+            "page after the last": (
+                ("show", run, f"{SESSION}.jsonl", "9"),
+                f"{SESSION}.jsonl has 1 pages; there is no page 9",
+            ),
             "page zero": (("show", run, f"{SESSION}.jsonl", "0"), f"{SESSION}.jsonl has 1 pages; there is no page 0"),
             "bad run id": (("check", "nothex"), "'nothex' is not a run id (12 hex characters)"),
             "unknown group": (("next", run, "t9"), f"run {run} has no group t9; groups: t1"),
@@ -545,8 +614,9 @@ class HillclimbReadsCase(unittest.TestCase):
         )
         self.write(f"{SESSION}/subagents/agent-new.jsonl", [user_row("late")])
         added = self.run_script("check", run)
-        self.assertIn(f"agent-new.jsonl (unknown agent type): new since the run's list; `list --run {run}` adds it",
-                      added.stdout)
+        self.assertIn(
+            f"agent-new.jsonl (unknown agent type): new since the run's list; `list --run {run}` adds it", added.stdout
+        )
 
     def test_counts_are_equal_before_and_after_list_run_adds_a_reader_after_until(self):
         env = {**self.env, SESSION_ENV: SESSION}
@@ -660,8 +730,9 @@ class HillclimbReadsCase(unittest.TestCase):
 
     def test_show_of_something_that_is_neither_a_transcript_nor_a_ref_stops(self):
         block = "a repeated block line\n" * 30
-        run, _ = self.start([user_row("own text", stamp_at(0)), assistant_row(block, stamp_at(1)),
-                             assistant_row(block, stamp_at(2))])
+        run, _ = self.start(
+            [user_row("own text", stamp_at(0)), assistant_row(block, stamp_at(1)), assistant_row(block, stamp_at(2))]
+        )
         page = self.run_script("show", run, f"{SESSION}.jsonl", "1").stdout
         ref = re.search(r"\[repeat: .* ref ([0-9a-f]{12}) ", page).group(1)
         for target in (ref[:1], ""):
@@ -684,8 +755,10 @@ class HillclimbReadsCase(unittest.TestCase):
         block = "r" * 60000
         rows = [user_row("hi"), assistant_row(block), assistant_row(block, "2026-11-29T10:00:05.000Z")]
         run, listed = self.start(rows)
-        pages = "".join(self.run_script("show", run, f"{SESSION}.jsonl", str(number)).stdout
-                        for number in range(1, self.page_total(listed) + 1))
+        pages = "".join(
+            self.run_script("show", run, f"{SESSION}.jsonl", str(number)).stdout
+            for number in range(1, self.page_total(listed) + 1)
+        )
         pointer = re.search(r"\[repeat: .* ref ([0-9a-f]{12}) ", pages)
         if pointer is None:
             self.fail(pages)
@@ -732,8 +805,10 @@ class HillclimbReadsCase(unittest.TestCase):
         run, listed = self.start(None, "--until", "2026-11-29T10:30:00Z")
         self.read_all_pages(run, "t1", self.page_total(listed))
         name = "late.txt"
-        late_rows = [user_row("late", "2026-11-29T11:00:00.000Z"),
-                     result_row(PERSISTED.format(name=name), "2026-11-29T11:00:01.000Z")]
+        late_rows = [
+            user_row("late", "2026-11-29T11:00:00.000Z"),
+            result_row(PERSISTED.format(name=name), "2026-11-29T11:00:01.000Z"),
+        ]
         self.write(f"{SESSION}/subagents/agent-new.jsonl", late_rows)
         stored = self.project / SESSION / "tool-results" / name
         stored.parent.mkdir(parents=True)
@@ -765,10 +840,13 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("--since", result.stderr)
 
     def test_show_of_a_ref_with_a_superscript_part_is_a_usage_error(self):
-        run, listed = self.start([user_row("hi"), assistant_row("r" * 60000),
-                                  assistant_row("r" * 60000, "2026-11-29T10:00:05.000Z")])
-        pages = "".join(self.run_script("show", run, f"{SESSION}.jsonl", str(number)).stdout
-                        for number in range(1, self.page_total(listed) + 1))
+        run, listed = self.start(
+            [user_row("hi"), assistant_row("r" * 60000), assistant_row("r" * 60000, "2026-11-29T10:00:05.000Z")]
+        )
+        pages = "".join(
+            self.run_script("show", run, f"{SESSION}.jsonl", str(number)).stdout
+            for number in range(1, self.page_total(listed) + 1)
+        )
         ref = re.search(r"\[repeat: .* ref ([0-9a-f]{12}) ", pages).group(1)
         result = self.run_script("show", run, ref, "²")
         self.assertEqual(result.returncode, 2)
@@ -911,11 +989,21 @@ class HillclimbReadsCase(unittest.TestCase):
         module = load_script_module()
         body = "x" * 40
         body_hash = module.read_run_store.text_hash(body)
-        rows = module.read_run_store.index_rows([
-            {"kind": "print", "item": "t1", "page": 1, "hash": body_hash, "print_id": "p1"},
-            {"kind": "print", "item": "t1", "page": 1, "hash": body_hash, "print_id": "p2"},
-            {"kind": "quote", "item": "t1", "page": 1, "page_hash": body_hash, "offset": 0, "length": 40,
-             "hash": body_hash}])
+        rows = module.read_run_store.index_rows(
+            [
+                {"kind": "print", "item": "t1", "page": 1, "hash": body_hash, "print_id": "p1"},
+                {"kind": "print", "item": "t1", "page": 1, "hash": body_hash, "print_id": "p2"},
+                {
+                    "kind": "quote",
+                    "item": "t1",
+                    "page": 1,
+                    "page_hash": body_hash,
+                    "offset": 0,
+                    "length": 40,
+                    "hash": body_hash,
+                },
+            ]
+        )
         verdicts = {"p1": module.reader_compaction.NOT_LOOKED_UP, "p2": module.reader_compaction.HELD}
         verdict = module.counting_verdict(rows, "t1", 1, body, verdicts, frozenset())
         self.assertEqual(verdict, module.reader_compaction.HELD)
@@ -1036,8 +1124,17 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(moments_file.stat().st_mode), 0o600)
 
     def moment_line(self, **changes):
-        moment = {"kind": "repeat", "file": f"{SESSION}.jsonl", "page": 1, "row": 2, "times": "t", "target": "x",
-                  "what": "w", "quote": LONG_LINE, **changes}
+        moment = {
+            "kind": "repeat",
+            "file": f"{SESSION}.jsonl",
+            "page": 1,
+            "row": 2,
+            "times": "t",
+            "target": "x",
+            "what": "w",
+            "quote": LONG_LINE,
+            **changes,
+        }
         return json.dumps(moment) + "\n"
 
     def test_a_run_moment_must_match_a_reader_moment_and_takes_no_page_or_done(self):
@@ -1106,15 +1203,33 @@ class HillclimbReadsCase(unittest.TestCase):
         (home / "proj" / "CLAUDE.md").write_text("line\n" * 160)
         stamp = "2026-11-29T10:00:00.000Z"
         attachments = [
-            {"type": "attachment", "timestamp": stamp, "attachment": {
-                "type": "invoked_skills",
-                "skills": [{"name": "demo", "path": "userSettings:demo",
-                            "content": f"Base directory for this skill: {skill_dir}\nbody"}]}},
-            {"type": "attachment", "timestamp": stamp, "attachment": {
-                "type": "nested_memory", "path": str(home / "dotfiles-x" / "CLAUDE.md")}},
-            {"type": "attachment", "timestamp": stamp, "attachment": {
-                "type": "instructions", "files": [{"path": str(home / "proj" / "CLAUDE.md")},
-                                          {"path": str(agents_dir / "demo.md")}]}},
+            {
+                "type": "attachment",
+                "timestamp": stamp,
+                "attachment": {
+                    "type": "invoked_skills",
+                    "skills": [
+                        {
+                            "name": "demo",
+                            "path": "userSettings:demo",
+                            "content": f"Base directory for this skill: {skill_dir}\nbody",
+                        }
+                    ],
+                },
+            },
+            {
+                "type": "attachment",
+                "timestamp": stamp,
+                "attachment": {"type": "nested_memory", "path": str(home / "dotfiles-x" / "CLAUDE.md")},
+            },
+            {
+                "type": "attachment",
+                "timestamp": stamp,
+                "attachment": {
+                    "type": "instructions",
+                    "files": [{"path": str(home / "proj" / "CLAUDE.md")}, {"path": str(agents_dir / "demo.md")}],
+                },
+            },
         ]
         env = {**self.env, "HOME": str(home)}
         run, _ = self.start([*attachments, user_row(LONG_LINE)])
@@ -1163,8 +1278,11 @@ class HillclimbReadsCase(unittest.TestCase):
         (home / "dotfiles").mkdir(parents=True)
         target = home / "dotfiles" / "CLAUDE.md"
         target.write_text("line\n" * 160)
-        row = {"type": "attachment", "timestamp": "2026-11-29T10:00:00.000Z",
-               "attachment": {"type": "nested_memory", "path": str(target)}}
+        row = {
+            "type": "attachment",
+            "timestamp": "2026-11-29T10:00:00.000Z",
+            "attachment": {"type": "nested_memory", "path": str(target)},
+        }
         env = {**self.env, "HOME": str(home)}
         run, _ = self.start([row, user_row(LONG_LINE)])
         self.run_script("next", run, "t1", env=env)
@@ -1197,8 +1315,14 @@ class HillclimbReadsCase(unittest.TestCase):
 
     def test_closed_stdout_records_no_print(self):
         run, _ = self.start()
-        closed = subprocess.run(f'"{sys.executable}" "{SCRIPT}" next {run} t1 >&-', shell=True, env=self.env,
-                                capture_output=True, text=True, timeout=60)
+        closed = subprocess.run(
+            f'"{sys.executable}" "{SCRIPT}" next {run} t1 >&-',
+            shell=True,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(closed.returncode, 1)
         self.assertIn("stdout could not be written; the print is not recorded", closed.stderr)
         reads = self.run_dir(run) / "reads.jsonl"
@@ -1206,8 +1330,14 @@ class HillclimbReadsCase(unittest.TestCase):
 
     def test_closed_stdout_on_list_says_so_and_saves_the_run(self):
         self.write(f"{SESSION}.jsonl", [user_row("hello")])
-        closed = subprocess.run(f'"{sys.executable}" "{SCRIPT}" list {SESSION} >&-', shell=True, env=self.env,
-                                capture_output=True, text=True, timeout=60)
+        closed = subprocess.run(
+            f'"{sys.executable}" "{SCRIPT}" list {SESSION} >&-',
+            shell=True,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(closed.returncode, 1)
         self.assertIn("stdout could not be written; the list is not shown (the run is saved)", closed.stderr)
         saved = list((self.state / "hillclimb-reads").iterdir())
@@ -1239,9 +1369,14 @@ class HillclimbReadsCase(unittest.TestCase):
         before = self.project_files()
         run, _ = self.start()
         before[str(self.project / f"{SESSION}.jsonl")] = (self.project / f"{SESSION}.jsonl").read_bytes()
-        verbs = [("list", "--run", run), ("next", run, "t1"), ("next", run, "t1", "--quote", LONG_LINE),
-                 ("show", run, f"{SESSION}.jsonl", "1"), ("quote", run, f"{SESSION}.jsonl", "1", "--quote", LONG_LINE),
-                 ("check", run)]
+        verbs = [
+            ("list", "--run", run),
+            ("next", run, "t1"),
+            ("next", run, "t1", "--quote", LONG_LINE),
+            ("show", run, f"{SESSION}.jsonl", "1"),
+            ("quote", run, f"{SESSION}.jsonl", "1", "--quote", LONG_LINE),
+            ("check", run),
+        ]
         for verb in verbs:
             self.run_script(*verb)
             self.assertEqual(self.project_files(), before, f"after {verb[0]}")
@@ -1260,8 +1395,9 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertIn("earlier pages 1-", second.stdout)
 
     def test_next_prints_group_done_only_after_last_page_and_check_flags_unprinted(self):
-        rows = [user_row(f"page-marker-{index}-" + ("y" * 100 + "\n") * 230, stamp=stamp_at(index))
-                for index in range(1, 5)]
+        rows = [
+            user_row(f"page-marker-{index}-" + ("y" * 100 + "\n") * 230, stamp=stamp_at(index)) for index in range(1, 5)
+        ]
         run, listed = self.start(rows)
         total = self.page_total(listed)
         self.assertGreaterEqual(total, 4)
@@ -1314,19 +1450,40 @@ class HillclimbReadsCase(unittest.TestCase):
         main_log.parent.mkdir(parents=True, exist_ok=True)
         reader_log.parent.mkdir(parents=True, exist_ok=True)
 
-        main_log.write_text("\n".join(json.dumps(row) for row in (
-            {"step_index": 0, "type": "USER_INPUT", "created_at": "2026-12-07T01:00:00Z",
-             "content": f"The path to the skill file is:\n{skill_file}\nHere are its contents:\n{LONG_LINE}"},
-            {"step_index": 1, "type": "PLANNER_RESPONSE", "created_at": "2026-12-07T01:01:00Z",
-             "model": "gemini-4-neon", "input_tokens": 10, "cache_read_tokens": 0, "output_tokens": 5,
-             "tool_calls": [
-                 {"name": "read_file", "args": {"Path": json.dumps(str(tao_file))}},
-                 {"name": "read_file", "args": {"Path": json.dumps(str(proposal_file))}},
-                 {"name": "invoke_subagent", "args": {"Role": '"Reader t1"'}},
-             ]},
-            {"step_index": 2, "type": "GENERIC", "created_at": "2026-12-07T01:01:05Z",
-             "content": f'Created the following subagent: {{"conversationId": "{reader_id}"}}'},
-        )) + "\n")
+        main_log.write_text(
+            "\n".join(
+                json.dumps(row)
+                for row in (
+                    {
+                        "step_index": 0,
+                        "type": "USER_INPUT",
+                        "created_at": "2026-12-07T01:00:00Z",
+                        "content": f"The path to the skill file is:\n{skill_file}\nHere are its contents:\n{LONG_LINE}",
+                    },
+                    {
+                        "step_index": 1,
+                        "type": "PLANNER_RESPONSE",
+                        "created_at": "2026-12-07T01:01:00Z",
+                        "model": "gemini-4-neon",
+                        "input_tokens": 10,
+                        "cache_read_tokens": 0,
+                        "output_tokens": 5,
+                        "tool_calls": [
+                            {"name": "read_file", "args": {"Path": json.dumps(str(tao_file))}},
+                            {"name": "read_file", "args": {"Path": json.dumps(str(proposal_file))}},
+                            {"name": "invoke_subagent", "args": {"Role": '"Reader t1"'}},
+                        ],
+                    },
+                    {
+                        "step_index": 2,
+                        "type": "GENERIC",
+                        "created_at": "2026-12-07T01:01:05Z",
+                        "content": f'Created the following subagent: {{"conversationId": "{reader_id}"}}',
+                    },
+                )
+            )
+            + "\n"
+        )
 
         env = {**self.env, "HOME": str(fake_home), "AGY_BRAIN_DIR": str(brain)}
         listed = self.run_script("list", main_id, "--until", "2026-12-07T01:01:30Z", env=env)
@@ -1336,10 +1493,17 @@ class HillclimbReadsCase(unittest.TestCase):
         self.assertEqual(shown.returncode, 0, shown.stderr)
         print_match = re.search(r"print ([0-9a-f]+)", shown.stdout)
         self.assertIsNotNone(print_match, shown.stdout)
-        reader_log.write_text(json.dumps({
-            "step_index": 0, "type": "GENERIC", "created_at": "2026-12-07T01:02:00Z",
-            "content": f"=== page 1 of 1 (print {print_match.group(1)}) ===",
-        }) + "\n")
+        reader_log.write_text(
+            json.dumps(
+                {
+                    "step_index": 0,
+                    "type": "GENERIC",
+                    "created_at": "2026-12-07T01:02:00Z",
+                    "content": f"=== page 1 of 1 (print {print_match.group(1)}) ===",
+                }
+            )
+            + "\n"
+        )
 
         quoted = self.run_script("next", run, "t1", "--quote", LONG_LINE, env=env)
         self.assertEqual(quoted.returncode, 0, quoted.stderr)

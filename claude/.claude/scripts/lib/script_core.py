@@ -176,8 +176,15 @@ def _closes_fence(line, opener):
     return stripped[0] == opener[0] and set(stripped) == {opener[0]} and len(stripped) >= len(opener)
 
 
-JSON_TYPE_NAMES = ((str, "a string"), (bool, "a boolean"), (int, "a number"), (float, "a number"), (list, "a list"),
-                   (dict, "an object"), (type(None), "null"))
+JSON_TYPE_NAMES = (
+    (str, "a string"),
+    (bool, "a boolean"),
+    (int, "a number"),
+    (float, "a number"),
+    (list, "a list"),
+    (dict, "an object"),
+    (type(None), "null"),
+)
 
 
 def json_type_name(value):
@@ -394,9 +401,18 @@ def run_process(command, cwd, stdin=None, timeout=None, env=None, on_start=None)
     second, and return (None, stdout, stderr) with the output captured so far. `on_start`, when
     given, is called with the process pid once it runs, so a caller can track the process group it leads."""
     stdin_pipe = subprocess.PIPE if stdin is not None else None
-    process = subprocess.Popen(command, cwd=cwd, env=env, stdin=stdin_pipe,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                               errors="replace", shell=isinstance(command, str), start_new_session=True)
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        stdin=stdin_pipe,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        shell=isinstance(command, str),
+        start_new_session=True,
+    )
     if on_start:
         on_start(process.pid)
     try:
@@ -427,8 +443,13 @@ def git_output(cwd, *args, timeout=None):
     they are: quoting is off, and bytes that are not UTF-8 decode as os.fsdecode does, so os.fsencode gives them
     back."""
     try:
-        finished = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=cwd, stdin=subprocess.DEVNULL,
-                                  capture_output=True, timeout=timeout)
+        finished = subprocess.run(
+            ["git", "-c", "core.quotepath=false", *args],
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=timeout,
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     if finished.returncode != 0:
@@ -521,8 +542,12 @@ def restore_blob(repo, path, blob):
         return True
     try:
         # --filters applies the smudge and eol conversion of `path`, so a CRLF file comes back CRLF.
-        finished = subprocess.run(["git", "cat-file", "--filters", f"--path={path}", blob], cwd=repo,
-                                  stdin=subprocess.DEVNULL, capture_output=True)
+        finished = subprocess.run(
+            ["git", "cat-file", "--filters", f"--path={path}", blob],
+            cwd=repo,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+        )
     except OSError:
         return False
     if finished.returncode != 0:
@@ -571,8 +596,9 @@ def restore_index_entry(repo, path, entry):
     """Puts the index entry of `path` back to `entry` (an IndexEntry from `index_entry`), or takes the path out of the
     index when `entry` is None. Leaves the work tree alone. Returns True when the index now holds `entry`."""
     if entry is None:
-        return git_output(repo, "--literal-pathspecs", "rm", "--cached", "-q", "--ignore-unmatch", "--",
-                          path) is not None
+        return (
+            git_output(repo, "--literal-pathspecs", "rm", "--cached", "-q", "--ignore-unmatch", "--", path) is not None
+        )
     cache_info = f"{entry.mode},{entry.blob},{path}"
     return git_output(repo, "update-index", "--add", "--cacheinfo", cache_info) is not None
 
@@ -707,18 +733,19 @@ def repo_file_paths(directory):
     return sorted({name for name in listing.split("\0") if name})
 
 
-
-
 def one_line(text, limit=200):
     """The text on one line: runs of whitespace collapse to a space, cut at `limit` characters."""
     return re.sub(r"\s+", " ", str(text)).strip()[:limit]
+
 
 def subagent_transcript_path(session_transcript, agent_id):
     """Where Claude Code keeps the transcript of a subagent of the session: `<session transcript without
     .jsonl>/subagents/agent-<id>.jsonl`."""
     return os.path.join(os.path.splitext(session_transcript)[0], "subagents", subagent_transcript_name(agent_id))
 
+
 TRANSCRIPT_TAIL_BYTES = 65536
+
 
 def transcript_tail_lines(transcript_path, tail_bytes):
     """The lines in the last `tail_bytes` bytes of a transcript. A first line cut by the seek is dropped. Raises
@@ -730,6 +757,7 @@ def transcript_tail_lines(transcript_path, tail_bytes):
     if size > tail_bytes:
         tail_lines = tail_lines[1:]  # the first line is cut
     return tail_lines
+
 
 def last_nonblank_line(lines):
     """The last line with text in it, or "" when there is none."""
@@ -750,6 +778,7 @@ def inside_git_work_tree(path, timeout_seconds=2):
     if answer is None:
         return _has_git_entry_above(folder)
     return answer.strip() == "true"
+
 
 def write_text_atomically(path, content):
     """Write `content` (text, or bytes for a binary-exact write) to `path` so a reader sees the old file or the new
@@ -776,6 +805,7 @@ def write_text_atomically(path, content):
         temp_path.unlink(missing_ok=True)
         raise
 
+
 def subagent_transcript_name(agent_id):
     """The file name Claude Code gives the transcript of the subagent `agent_id`."""
     return f"{SUBAGENT_NAME_PREFIX}{agent_id}.jsonl"
@@ -795,6 +825,7 @@ def nearest_existing_folder(path):
         folder = parent
     return folder
 
+
 def _has_git_entry_above(folder):
     if ".git" in pathlib.PurePath(folder).parts:
         return False
@@ -808,9 +839,13 @@ def _has_git_entry_above(folder):
             return False
         folder = parent
 
+
 SUBAGENT_NAME_PREFIX = "agent-"
 
 
 def _is_bare_repo(folder):
-    return (os.path.isfile(os.path.join(folder, "HEAD")) and os.path.isdir(os.path.join(folder, "objects"))
-            and os.path.isdir(os.path.join(folder, "refs")))
+    return (
+        os.path.isfile(os.path.join(folder, "HEAD"))
+        and os.path.isdir(os.path.join(folder, "objects"))
+        and os.path.isdir(os.path.join(folder, "refs"))
+    )

@@ -8,6 +8,7 @@ Select up to three new change-note stems (visible for seven UTC dates from publi
 Each trial names its last UTC date and the trigger, observing role and positive/negative signals in `observe`.
 The deadline retires the reminder, not the behavior. Only --check reads uncommitted edits.
 """
+
 import argparse
 import datetime
 import os
@@ -109,7 +110,8 @@ def main():
         else:
             benches = (pathlib.Path.home() / "dev/evals").resolve()
             if os.environ.get("AGENT_EVALS_BENCH_RUN") or any(
-                    path.resolve().is_relative_to(benches) for path in (args.repo, pathlib.Path.cwd())):
+                path.resolve().is_relative_to(benches) for path in (args.repo, pathlib.Path.cwd())
+            ):
                 return 0
             version, label = installed()
         lines = brief(version, datetime.datetime.now(UTC).date())

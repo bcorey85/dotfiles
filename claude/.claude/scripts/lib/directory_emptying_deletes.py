@@ -13,6 +13,7 @@ Known limits, with no code for them: a brace target (`rm d2/{a,b}`) is skipped a
 toward emptying; a folder named as a target (`rm d/a d/sub d/b`) counts as an entry removed, though a plain `rm`
 fails on a folder.
 """
+
 import glob
 import os
 import pathlib
@@ -26,8 +27,19 @@ import script_utils
 
 RM_COMMAND = "rm"
 # Build and cache folders: emptying one is routine cleanup, as the recursive-delete gate allows.
-SAFE_FOLDER_NAMES = ("node_modules", "dist", ".cache", "coverage", ".next", ".nuxt", ".turbo", ".pytest_cache",
-                     ".mypy_cache", ".ruff_cache", ".tox")
+SAFE_FOLDER_NAMES = (
+    "node_modules",
+    "dist",
+    ".cache",
+    "coverage",
+    ".next",
+    ".nuxt",
+    ".turbo",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+)
 GLOB_CHARACTERS = re.compile(r"[*?\[]")
 RECURSIVE_LETTERS = re.compile(r"[rR]")
 PLAN_ROOT_PARTS = ("docs", "plans")
@@ -183,6 +195,10 @@ def emptied_directories(command, directory):
     if not bash_ast.read_command(command).readable:
         return bash_ast.UNREADABLE
     parents = {os.path.dirname(path) for path in paths}
-    return sorted(folder for folder in parents
-                  if not is_safe_to_empty(folder) and is_emptied_by(folder, paths)
-                  and not _is_own_untracked_plan_file(folder, paths, directory))
+    return sorted(
+        folder
+        for folder in parents
+        if not is_safe_to_empty(folder)
+        and is_emptied_by(folder, paths)
+        and not _is_own_untracked_plan_file(folder, paths, directory)
+    )

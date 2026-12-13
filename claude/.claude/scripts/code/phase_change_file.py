@@ -7,6 +7,7 @@ unchanged since, is left out of the stream. Exit 1 when the check refuses, with 
 Exit 2 when git fails, the start record does not parse, the check cannot be started or the check crashes.
 
 With --branch BASE, run the merge gate's rule-meter change-note check on the committed branch diff only."""
+
 import argparse
 import pathlib
 import subprocess
@@ -21,8 +22,7 @@ import script_utils
 
 CHECK_RELATIVE_PATH = pathlib.Path(".githooks") / "change-file-check"
 NO_CHECK_LINE = "no change-file check in this repo"
-NEXT_STEP_LINE = ("Dispatch a coder to file the change file with that command, "
-                  "then run phase_change_file.py again.")
+NEXT_STEP_LINE = "Dispatch a coder to file the change file with that command, then run phase_change_file.py again."
 
 
 def unchanged_since_start(repo, start_record):
@@ -45,8 +45,11 @@ def work_tree_changes(repo, start_record=None):
 
     left_out = unchanged_since_start(repo, start_record)
     fields = tracked.split("\0")[:-1] if tracked else []
-    records = [f"{status}\0{changed_path}\0" for status, changed_path in zip(fields[0::2], fields[1::2], strict=True)
-               if changed_path not in left_out]
+    records = [
+        f"{status}\0{changed_path}\0"
+        for status, changed_path in zip(fields[0::2], fields[1::2], strict=True)
+        if changed_path not in left_out
+    ]
     records.extend(f"A\0{untracked_path}\0" for untracked_path in untracked if untracked_path not in left_out)
     return "".join(records)
 

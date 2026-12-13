@@ -1,5 +1,6 @@
 """pyrightconfig.json lists every toolkit script folder as an extraPaths entry, so pyright resolves the scripts'
 bare-name sibling imports, and names no folder that is gone."""
+
 import json
 import os
 import pathlib

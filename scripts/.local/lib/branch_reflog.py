@@ -1,4 +1,5 @@
 """Read a branch's reflog to tell a commit a lane made itself from a fast-forward or a reset."""
+
 from __future__ import annotations
 
 import re

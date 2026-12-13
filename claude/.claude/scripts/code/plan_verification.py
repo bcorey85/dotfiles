@@ -1,6 +1,7 @@
 """plan_verification.py: reads a plan's Automated Verification items and checks that each can run.
 `verification_command` gives the command an item runs; `verification_format_failure` is the write-time message for open
 phases whose items cannot run."""
+
 import pathlib
 import re
 import shutil
@@ -14,19 +15,23 @@ from criteria_verdict import without_leading_cd_and_env, without_negation
 from launched_command import shell_code_argument
 
 # `env` may lead the assignments (`env CI=1 cargo test`) or stand alone (`env cargo test`).
-COMMAND_START = re.compile(r"^(?:env\s+)?(?:" + script_utils.ENV_PREFIX.pattern + r")?"
-                           r"(cd |npm |npx |pnpm |yarn |git |node |python3? |pytest|ruff |bash |curl |make "
-                           r"|cargo |go |deno |bun |uv |poetry |pipenv |pdm |tsc\b|eslint |vitest|jest|mvn |gradle |\./"
-                           r"|dotnet |docker |just |rake |bundle |ruby |php |composer |mix |swift |sbt |bazel |tox\b"
-                           r"|mypy |pyright|sh )")
+COMMAND_START = re.compile(
+    r"^(?:env\s+)?(?:" + script_utils.ENV_PREFIX.pattern + r")?"
+    r"(cd |npm |npx |pnpm |yarn |git |node |python3? |pytest|ruff |bash |curl |make "
+    r"|cargo |go |deno |bun |uv |poetry |pipenv |pdm |tsc\b|eslint |vitest|jest|mvn |gradle |\./"
+    r"|dotnet |docker |just |rake |bundle |ruby |php |composer |mix |swift |sbt |bazel |tox\b"
+    r"|mypy |pyright|sh )"
+)
 # Programs that a prose span can start with but that are never a check: they start a session, never end or wait for
 # input. `tail` is one only when it follows a file (see TAIL_FOLLOWS).
 NOT_A_CHECK_PROGRAMS = ("claude", "yes", "watch", "top", "htop", "less", "more", "vi", "vim", "nano", "sleep")
 TAIL_FOLLOWS = re.compile(r"^(?:-[A-Za-z0-9]*[fF][A-Za-z0-9]*|--follow(?:=\w+)?)$")
 # A shell run on a code string (`sh -c '...'`, `bash -ec '...'`) is not a check command: see hands_a_shell_its_code.
-SHELL_CODE_PROBLEM = ("it hands a shell its code with `-c`, which the plan format forbids (the shell hook also blocks "
-                      "it when run by hand); write the command plainly, or put the pipeline in an executable repo "
-                      "script and run `path/to/script args`")
+SHELL_CODE_PROBLEM = (
+    "it hands a shell its code with `-c`, which the plan format forbids (the shell hook also blocks "
+    "it when run by hand); write the command plainly, or put the pipeline in an executable repo "
+    "script and run `path/to/script args`"
+)
 VERIFICATION_ITEM_SHAPE = (
     "Each Automated Verification item is one line in one of three shapes. (1) One backticked command that starts with "
     "a program on PATH (with at least one argument) or an executable file in the repo, for example the line "
@@ -35,7 +40,8 @@ VERIFICATION_ITEM_SHAPE = (
     "or plan path. Never wrap a command in `sh -c` or `bash -c`. (2) N/A, for example '- [ ] N/A - docs only'. "
     "(3) A tag that says CI, a person, or an agent runs it, for example '- [ ] **CI-verified**: the pipeline runs "
     "it', '- [ ] Human-only: look at the page' or '- [ ] **Agent-run**: time the import on the real data'. This "
-    "script never runs the third shape.")
+    "script never runs the third shape."
+)
 
 
 def never_returns(words):
@@ -133,18 +139,21 @@ def verification_item_problem(line, repo_dir):
     for span in spans:
         first_word = script_utils.first_command_word(span) or span
         start_words.append(f"`{first_word}`")
-    return ("no backticked span starts with a program on PATH (with an argument) or an executable file in the repo "
-            f"(it starts with {', '.join(start_words)})")
+    return (
+        "no backticked span starts with a program on PATH (with an argument) or an executable file in the repo "
+        f"(it starts with {', '.join(start_words)})"
+    )
 
 
 def phase_verification_rows(plan_lines, section, closing, plan_name, phase_id):
     # (index, line) of the checkbox items to check in one phase section, indexes relative to the section. A closing
     # phase has no Automated Verification heading, so every checkbox line in it counts.
-    section_lines = plan_lines[section["start"]:section["end"]]
+    section_lines = plan_lines[section["start"] : section["end"]]
     if closing:
         return [(index, line) for index, line in enumerate(section_lines) if plan_format.AUTOMATED_ITEM.match(line)]
-    return plan_format.automated_verification_rows(section_lines, plan_name, section["start"] + 1, strict=True,
-                                                phase=phase_id)
+    return plan_format.automated_verification_rows(
+        section_lines, plan_name, section["start"] + 1, strict=True, phase=phase_id
+    )
 
 
 def _phase_verification_problems(plan_lines, plan_name, repo_dir, entry):
@@ -173,8 +182,9 @@ def _phase_verification_problems(plan_lines, plan_name, repo_dir, entry):
         elif not entry["closing"]:
             problem = verification_item_problem(line, repo_dir)
         if problem:
-            problems.append(f"{plan_name}:{section['start'] + index + 1}: Phase {entry['number']}: "
-                            f"{line.strip()[:100]} - {problem}")
+            problems.append(
+                f"{plan_name}:{section['start'] + index + 1}: Phase {entry['number']}: {line.strip()[:100]} - {problem}"
+            )
     return problems
 
 
@@ -190,6 +200,7 @@ def verification_format_failure(plan_lines, plan_name, repo_dir, entries):
     if not problems:
         return None
 
-    return ("The plan has Automated Verification items that cannot run. Every open phase is checked when the plan "
-            "is written. Fix each line:\n" + "\n".join(problems) + "\n"
-            + VERIFICATION_ITEM_SHAPE)
+    return (
+        "The plan has Automated Verification items that cannot run. Every open phase is checked when the plan "
+        "is written. Fix each line:\n" + "\n".join(problems) + "\n" + VERIFICATION_ITEM_SHAPE
+    )

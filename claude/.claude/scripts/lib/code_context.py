@@ -1,6 +1,7 @@
 """code_context.py: the warning a /code prompt gets when the main session already holds a large context. A /code run
 re-reads the main context on every reply, so a run that starts above the limit reads about twice the cache of one
 that starts small. Not a hook itself: format_changed.py calls it on UserPromptSubmit, so no new process starts."""
+
 import json
 import re
 import sys
@@ -49,8 +50,10 @@ def context_tokens(transcript_path):
     except FileNotFoundError:
         return None  # a new session has no transcript yet
     except OSError as error:
-        print(f"format_changed/code_context: could not read {transcript_path}, {type(error).__name__}: {error}",
-              file=sys.stderr)
+        print(
+            f"format_changed/code_context: could not read {transcript_path}, {type(error).__name__}: {error}",
+            file=sys.stderr,
+        )
         return None
     for line in reversed(tail_lines):
         try:
@@ -74,6 +77,8 @@ def code_start_warning(prompt, transcript_path):
     tokens = context_tokens(transcript_path)
     if tokens is None or tokens <= CONTEXT_LIMIT:
         return None
-    message = (f"Main session context is {tokens // 1000}k tokens as /code starts, over {CONTEXT_LIMIT // 1000}k. "
-               "A run this large reads about twice the cache of a small one. Run /clear, then /code again.")
+    message = (
+        f"Main session context is {tokens // 1000}k tokens as /code starts, over {CONTEXT_LIMIT // 1000}k. "
+        "A run this large reads about twice the cache of a small one. Run /clear, then /code again."
+    )
     return json.dumps({"systemMessage": message}) + "\n"

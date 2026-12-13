@@ -3,6 +3,7 @@ review-findings.jsonl.
 
 run: python3 tests/scripts/test_deferred_findings.py
 """
+
 import json
 import os
 import pathlib
@@ -33,12 +34,34 @@ class DeferredFindingsTest(unittest.TestCase):
 
     def test_prints_deferred_rows_for_current_repo_and_branch(self):
         rows = [
-            {"kind": "finding", "actioned": "deferred", "repo": "demo-repo", "branch": "feat/x",
-             "finding_id": "f1", "gate": "code-reviewer", "class": "bug", "file": "a.py", "line": 10, "desc": "fix me"},
-            {"kind": "finding", "actioned": "fixed", "repo": "demo-repo", "branch": "feat/x",
-             "finding_id": "f2", "gate": "code-reviewer"},
-            {"kind": "finding", "actioned": "deferred", "repo": "demo-repo", "branch": "other",
-             "finding_id": "f3", "gate": "code-reviewer"},
+            {
+                "kind": "finding",
+                "actioned": "deferred",
+                "repo": "demo-repo",
+                "branch": "feat/x",
+                "finding_id": "f1",
+                "gate": "code-reviewer",
+                "class": "bug",
+                "file": "a.py",
+                "line": 10,
+                "desc": "fix me",
+            },
+            {
+                "kind": "finding",
+                "actioned": "fixed",
+                "repo": "demo-repo",
+                "branch": "feat/x",
+                "finding_id": "f2",
+                "gate": "code-reviewer",
+            },
+            {
+                "kind": "finding",
+                "actioned": "deferred",
+                "repo": "demo-repo",
+                "branch": "other",
+                "finding_id": "f3",
+                "gate": "code-reviewer",
+            },
         ]
         self.findings.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
 

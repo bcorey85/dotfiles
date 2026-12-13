@@ -13,8 +13,10 @@ sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import review_credit
 import reviewed_tree
 
-CHECK_SCRIPT = pathlib.Path(os.environ.get("REVIEW_GATE_UNCHANGED_SCRIPT")
-                            or pathlib.Path(__file__).resolve().parents[1] / "review_gate_unchanged.py")
+CHECK_SCRIPT = pathlib.Path(
+    os.environ.get("REVIEW_GATE_UNCHANGED_SCRIPT")
+    or pathlib.Path(__file__).resolve().parents[1] / "review_gate_unchanged.py"
+)
 
 
 class ReviewGateUnchangedTest(unittest.TestCase):
@@ -92,8 +94,13 @@ class ReviewGateUnchangedTest(unittest.TestCase):
         return self.check("compare", self.run_tmp, stdin=snapshot)
 
     def check(self, *arguments, stdin=""):
-        return subprocess.run([sys.executable, "-I", str(CHECK_SCRIPT), *arguments], input=stdin, env=self.env,
-                              text=True, capture_output=True)
+        return subprocess.run(
+            [sys.executable, "-I", str(CHECK_SCRIPT), *arguments],
+            input=stdin,
+            env=self.env,
+            text=True,
+            capture_output=True,
+        )
 
 
 if __name__ == "__main__":

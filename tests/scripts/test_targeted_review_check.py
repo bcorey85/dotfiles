@@ -1,4 +1,5 @@
 """Publication regressions for the changed-path review check."""
+
 import json
 import os
 import pathlib
@@ -32,13 +33,28 @@ class TargetedReviewCheckTest(unittest.TestCase):
         self.log = self.repo / ".git/targeted.log"
 
     def commit(self, *args):
-        subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
-                        *args], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", *args],
+            check=True,
+        )
 
     def targeted(self, *args):
         return subprocess.run(
-            [sys.executable, str(SCRIPT), str(self.repo), "--targeted", "--base", "HEAD^", "--log", str(self.log),
-             *args], capture_output=True, text=True, check=False, timeout=30,
+            [
+                sys.executable,
+                str(SCRIPT),
+                str(self.repo),
+                "--targeted",
+                "--base",
+                "HEAD^",
+                "--log",
+                str(self.log),
+                *args,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
         )
 
     def test_changed_path_run_does_not_record_full_check_receipt(self):

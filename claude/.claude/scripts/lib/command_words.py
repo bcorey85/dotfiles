@@ -2,6 +2,7 @@
 words, pipefail settings, `redirection_writes_file`, shell quoting for output, and what the shell expands in a word
 node (`has_substitution_or_tilde`, `unquoted_expanding_word`, `expand_braces`). Owner of each: import it, never add a
 second copy. Imports the standard library and bash_ast only."""
+
 import itertools
 import os
 import re
@@ -57,12 +58,14 @@ VARIABLE_REFERENCE = re.compile(r"\$(?:\{(?P<braced>\w+)\}|(?P<bare>\w+))")
 def expand_assigned(word, assigned):
     """The word with each `$NAME` or `${NAME}` that `assigned` holds replaced by its value, the values' own references
     expanded once; a reference `assigned` lacks stays as it is."""
+
     def value_of(reference, values):
         name = reference["braced"] or reference["bare"]
         return values.get(name, reference.group(0))
 
-    expanded_values = {name: VARIABLE_REFERENCE.sub(lambda found: value_of(found, assigned), value)
-                       for name, value in assigned.items()}
+    expanded_values = {
+        name: VARIABLE_REFERENCE.sub(lambda found: value_of(found, assigned), value) for name, value in assigned.items()
+    }
     return VARIABLE_REFERENCE.sub(lambda found: value_of(found, expanded_values), word)
 
 
@@ -187,7 +190,7 @@ def flags_before_value(argument, value_letters):
 def options_before_separator(arguments):
     """The arguments up to a bare `--`; what follows is a path, not an option."""
     if "--" in arguments:
-        return arguments[:arguments.index("--")]
+        return arguments[: arguments.index("--")]
     return arguments
 
 
@@ -239,7 +242,7 @@ def without_flag_values(words, value_flags=(), takes_value=None):
 
 def contains_word_run(words, run):
     # True when the words hold the words of run next to each other, in order, anywhere in the list.
-    return any(words[start:start + len(run)] == run for start in range(len(words) - len(run) + 1))
+    return any(words[start : start + len(run)] == run for start in range(len(words) - len(run) + 1))
 
 
 def tee_file_positions(operands):
@@ -400,6 +403,7 @@ def pipefail_setting(words):
 class ScopedStatement(NamedTuple):
     """A statement with the scoped compounds it opens (it is their first statement) and closes (it is their last,
     innermost first)."""
+
     statement: bash_ast.Statement
     entered: list
     left: list
@@ -477,8 +481,8 @@ def _expansion_nodes(node):
 def _character_range(word_node, inner):
     """The character offsets in `word_node.text` that the node `inner` of the same word covers."""
     word_bytes = word_node.text.encode("utf-8")
-    before = word_bytes[:inner.start - word_node.start].decode("utf-8", errors="replace")
-    through = word_bytes[:inner.end - word_node.start].decode("utf-8", errors="replace")
+    before = word_bytes[: inner.start - word_node.start].decode("utf-8", errors="replace")
+    through = word_bytes[: inner.end - word_node.start].decode("utf-8", errors="replace")
     return range(len(before), len(through))
 
 
@@ -534,7 +538,7 @@ def _unquoted_brace_lists(word, quoted):
     # (index of the `{`, index of its closer, the (start, end) of each part) for each `{` outside quotes that does not
     # open a `${`.
     for start, character in enumerate(word):
-        if character != "{" or start in quoted or word[start - 1:start] == "$":
+        if character != "{" or start in quoted or word[start - 1 : start] == "$":
             continue
         close, spans = brace_list_spans(word, start, quoted)
         yield start, close, spans
@@ -593,7 +597,7 @@ def _expand(word, quoted):
 def _expand_alternatives(word, quoted, start, close, spans):
     expanded = []
     for low, high in spans:
-        spliced = word[:start] + word[low:high] + word[close + 1:]
+        spliced = word[:start] + word[low:high] + word[close + 1 :]
         shifted = _positions_after_splice(quoted, (start, close), (low, high))
         expanded += _expand(spliced, shifted)
         if len(expanded) > BRACE_ALTERNATIVE_LIMIT:
@@ -619,4 +623,4 @@ def _positions_after_splice(quoted, list_span, part_span):
 
 def _reject_sequence(word, start, close, spans):
     if _is_sequence(word, close, spans):
-        raise BraceListError(f"{word[start:close + 1]} is a sequence list, which is not expanded")
+        raise BraceListError(f"{word[start : close + 1]} is a sequence list, which is not expanded")

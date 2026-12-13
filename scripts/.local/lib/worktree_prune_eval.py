@@ -396,10 +396,7 @@ def check_merged(repo, world, tree):
     missing_from = not_on_text(repo, tree.branch, linked)
     reason = f"{count} commits not on {missing_from}; a squash or rebase merge looks the same, check by hand"
     if world.lanes.worktrees is None and world.worktrees[1:]:
-        reason += (
-            "; linked worktree branches were not counted: the lane list could not be read: "
-            f"{world.lanes.problem}"
-        )
+        reason += f"; linked worktree branches were not counted: the lane list could not be read: {world.lanes.problem}"
     return Keep(NOT_MERGED, reason)
 
 
@@ -541,9 +538,10 @@ def check_process(repo, world, tree):
     if world.processes is None:
         return Keep(CANNOT_CHECK, "cannot check running processes")
     tree_real = real(tree.path)
-    holders = sorted((proc for proc in world.processes
-                    if inside(proc.cwd, tree_real) and not getattr(proc, "bg_spare", False)),
-                   key=lambda proc: proc.pid)
+    holders = sorted(
+        (proc for proc in world.processes if inside(proc.cwd, tree_real) and not getattr(proc, "bg_spare", False)),
+        key=lambda proc: proc.pid,
+    )
     if holders:
         return Keep(PROCESS, f"process {holders[0].pid} ({holders[0].name}) has its working directory inside")
     return None

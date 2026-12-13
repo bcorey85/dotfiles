@@ -240,10 +240,14 @@ def guard_pass(state, state_path, allowed_files, check_log=None):
     out = {"reverted_outside_scope": [], "put_back_pass": [], "stray_put_back_diff": None, "check": None}
     moved_to = foreign_head(repo, state.get("start_head"))
     if moved_to is not None:
-        return out, HEAD_MOVED, (
-            f"HEAD moved from {state['start_head']} to {moved_to} during the run by a merge, reset or switch, so the "
-            "files that move changed differ from the tree the run started on; the loop put nothing back. Start a new "
-            "review from the new HEAD"
+        return (
+            out,
+            HEAD_MOVED,
+            (
+                f"HEAD moved from {state['start_head']} to {moved_to} during the run by a merge, reset or switch, so the "
+                "files that move changed differ from the tree the run started on; the loop put nothing back. Start a new "
+                "review from the new HEAD"
+            ),
         )
     changed = changed_paths(repo, "--diff-filter=MDT", state["base_commit"])
     strays = sorted(set(changed) - allowed_files)
@@ -261,17 +265,25 @@ def guard_pass(state, state_path, allowed_files, check_log=None):
                 return out, None, None
     out["put_back_pass"], diff_path = put_back_pass(state, state_path, pass_tree)
     if not guards:
-        return out, STRAY_FILES, (
-            f"the fix pass changed existing lines of {', '.join(strays)}, which no accepted finding names and the "
-            f"review scope does not hold, and the check did not pass, or ran no test, with only those files put "
-            f"back; the loop put the work tree back to the last tree a verify accepted, and the undone diff is in "
-            f"{diff_path}"
+        return (
+            out,
+            STRAY_FILES,
+            (
+                f"the fix pass changed existing lines of {', '.join(strays)}, which no accepted finding names and the "
+                f"review scope does not hold, and the check did not pass, or ran no test, with only those files put "
+                f"back; the loop put the work tree back to the last tree a verify accepted, and the undone diff is in "
+                f"{diff_path}"
+            ),
         )
     out["check"] = None
     named = "; ".join(f"{rel_path}: `{line}`" for rel_path, line in guards)
-    return out, GUARD_REMOVED, (
-        f"the fix pass removed a transaction or a lock ({named}). The code it wrapped may need it, and a suite whose "
-        "runner wraps each test in a transaction passes without it. The loop put the work tree back to the last "
-        f"tree a verify accepted, and the undone diff is in {diff_path}. Remove the block only by hand, after a "
-        "test that runs outside the test transaction passes without it"
+    return (
+        out,
+        GUARD_REMOVED,
+        (
+            f"the fix pass removed a transaction or a lock ({named}). The code it wrapped may need it, and a suite whose "
+            "runner wraps each test in a transaction passes without it. The loop put the work tree back to the last "
+            f"tree a verify accepted, and the undone diff is in {diff_path}. Remove the block only by hand, after a "
+            "test that runs outside the test transaction passes without it"
+        ),
     )

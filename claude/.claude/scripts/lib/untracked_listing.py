@@ -1,4 +1,5 @@
 """The untracked files of a work tree, each read as numbered text lines or marked with why it is not text."""
+
 import base64
 import os
 from typing import NamedTuple

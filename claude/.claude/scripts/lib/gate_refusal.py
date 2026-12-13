@@ -3,6 +3,7 @@
 A gate imports this module in place of hook_input, so a Bash call that no gate blocks never loads script_utils.
 hook_input re-exports these names for the callers that already import it.
 """
+
 import json
 import os
 import re
@@ -32,9 +33,17 @@ def decision_line(decision, reason):
     """The one-line PreToolUse permission decision JSON, as `jq -nc` prints it. A block reason opens with its tag."""
     if decision == "deny":
         reason = refusal_reason(reason)
-    encoded = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
-                                                 "permissionDecisionReason": reason}},
-                         ensure_ascii=False, separators=(",", ":"))
+    encoded = json.dumps(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": decision,
+                "permissionDecisionReason": reason,
+            }
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
     return encoded.replace("\x7f", "\\u007f") + "\n"
 
 

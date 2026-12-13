@@ -5,6 +5,7 @@ Claude Code writes an API error as an assistant record with `isApiErrorMessage: 
 `error: rate_limit` with the reset time as epoch seconds in `quotaLimits.resetsAt` (or
 `apiErrorParams.rate_limit_info.resetsAt`). An overload or a lost connection is `error: server_error`. Standard
 library and `transcript_time` only."""
+
 import transcript_time
 
 # Words in an API error record that mean the session lost its login and will not go on until someone logs in.

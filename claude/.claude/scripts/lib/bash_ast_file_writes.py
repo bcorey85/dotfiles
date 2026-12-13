@@ -1,5 +1,6 @@
 """The files a Bash command writes: output redirects, the files a known program writes by its words, and the paths
 an inline Python program opens to write, each with the folder it runs in after scoped `cd` tracking."""
+
 import re
 import typing
 
@@ -21,7 +22,7 @@ def _redirect_write(node, directory):
     destination = next((child for child in node.children if child.field == "destination"), None)
     if destination is None:
         return None
-    prefix = node.text.encode("utf-8")[:destination.start - node.start].decode("utf-8", errors="replace")
+    prefix = node.text.encode("utf-8")[: destination.start - node.start].decode("utf-8", errors="replace")
     operator = prefix.strip().lstrip("0123456789")
     target = unquote_word(destination)
     if not command_words.redirection_writes_file(operator, target):
@@ -39,11 +40,11 @@ def _command_writes(words, raw_words, directory, stdin_text):
     if launched is None:
         return []
     program, operands = launched
-    raw_operands = raw_words[len(words) - len(operands):]
+    raw_operands = raw_words[len(words) - len(operands) :]
     writes = []
     for operand in command_file_writes.operand_writes(program, operands):
         target, raw_target = operands[operand.position], raw_operands[operand.position]
-        target, raw_target = target[operand.prefix_length:], raw_target[operand.prefix_length:]
+        target, raw_target = target[operand.prefix_length :], raw_target[operand.prefix_length :]
         if operand.into_folder and not target.endswith("/"):
             target, raw_target = target + "/", raw_target + "/"
         writes.append(FileWrite(target, raw_target, directory, operand.source_name))

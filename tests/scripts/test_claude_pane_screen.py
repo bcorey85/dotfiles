@@ -1,4 +1,5 @@
 """lib/claude_pane_screen.py: what the visible screen of a Claude pane shows, and the read of it."""
+
 import os
 import pathlib
 import sys

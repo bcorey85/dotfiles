@@ -1,4 +1,5 @@
 """Checks for lib/suites_on_github.py: the user-level setting that moves the full suite to CI."""
+
 import os
 import pathlib
 import sys
@@ -64,10 +65,29 @@ class ReadSettingTest(SettingFileCase):
         self.assertEqual(suites_on_github.read_setting(self.source()), suites_on_github.OFF)
 
     def test_each_bad_shape_gives_off(self):
-        for text in ("", "off\n", "ON\n", "on \n", " on\n", "on\r\n", "on\n\n", "on\nrelease\n\nx\n", "on\nfeat ure\n",
-                     "release\non\n", "on\nrelease/*\n", "on\n#x\n", "on\nrefs/heads/dev\n", "on\norigin/dev\n",
-                     "on\nrelease/\n", "on\nrelease//x\n", "on\na.lock\n", "on\nrelease.lock/x\n", "on\nx.\n",
-                     "on\nHEAD\n", "on\nrelease/.x\n"):
+        for text in (
+            "",
+            "off\n",
+            "ON\n",
+            "on \n",
+            " on\n",
+            "on\r\n",
+            "on\n\n",
+            "on\nrelease\n\nx\n",
+            "on\nfeat ure\n",
+            "release\non\n",
+            "on\nrelease/*\n",
+            "on\n#x\n",
+            "on\nrefs/heads/dev\n",
+            "on\norigin/dev\n",
+            "on\nrelease/\n",
+            "on\nrelease//x\n",
+            "on\na.lock\n",
+            "on\nrelease.lock/x\n",
+            "on\nx.\n",
+            "on\nHEAD\n",
+            "on\nrelease/.x\n",
+        ):
             with self.subTest(text=text):
                 self.plant(text)
 
@@ -210,8 +230,9 @@ class ForcedOffTest(SettingFileCase):
 
 class TestEnvironmentTest(unittest.TestCase):
     def test_the_test_environment_is_forced_off_from_the_one_place_that_names_it(self):
-        self.assertEqual(toolkit_paths.SETTING_OFF_ENV.items() & os.environ.items(),
-                         toolkit_paths.SETTING_OFF_ENV.items())
+        self.assertEqual(
+            toolkit_paths.SETTING_OFF_ENV.items() & os.environ.items(), toolkit_paths.SETTING_OFF_ENV.items()
+        )
 
     def test_the_forced_off_variable_is_the_one_the_owner_reads(self):
         self.assertEqual(toolkit_paths.SETTING_OFF_ENV, {suites_on_github.SUITES_ON_GITHUB_OFF: "1"})
@@ -241,24 +262,53 @@ class MayRunLocallyTest(unittest.TestCase):
                 self.assertFalse(suites_on_github.may_run_locally(command, self.repo), command)
 
     def test_a_test_step_that_names_a_present_test_file_runs(self):
-        self.assert_runs("pytest tests/test_x.py", "pytest -q tests/test_x.py::test_a", "npx vitest run src/a.test.ts",
-                         "pytest tests/test_x.py && ruff check .", "cd pkg && pytest test_p.py")
+        self.assert_runs(
+            "pytest tests/test_x.py",
+            "pytest -q tests/test_x.py::test_a",
+            "npx vitest run src/a.test.ts",
+            "pytest tests/test_x.py && ruff check .",
+            "cd pkg && pytest test_p.py",
+        )
 
     def test_a_capped_single_test_file_runs_and_a_capped_whole_suite_does_not(self):
         cap = memory_cap_scope.CAPPED_PREFIX
         self.assert_runs(f"{cap} pytest tests/test_x.py", f"{cap} python3 tests/parallel_tests.py test_x.py")
-        self.assert_left_out(f"{cap} bash tests/run.sh", f"{cap} python3 tests/parallel_tests.py", f"{cap} pytest",
-                             f"{cap} bash -e tests/run.sh", f"{cap} make suite")
+        self.assert_left_out(
+            f"{cap} bash tests/run.sh",
+            f"{cap} python3 tests/parallel_tests.py",
+            f"{cap} pytest",
+            f"{cap} bash -e tests/run.sh",
+            f"{cap} make suite",
+        )
 
     def test_a_whole_suite_command_is_left_out(self):
-        self.assert_left_out("rspec", "phpunit", "pytest", "npm test", "bash tests/run.sh", "bash -e tests/run.sh",
-                             "make suite", "make test", "sh -c 'pytest -q'", "bats tests", "rspec spec",
-                             "python -m unittest discover -s tests -p 'test_*.py'", "npx jest", "dotnet test")
+        self.assert_left_out(
+            "rspec",
+            "phpunit",
+            "pytest",
+            "npm test",
+            "bash tests/run.sh",
+            "bash -e tests/run.sh",
+            "make suite",
+            "make test",
+            "sh -c 'pytest -q'",
+            "bats tests",
+            "rspec spec",
+            "python -m unittest discover -s tests -p 'test_*.py'",
+            "npx jest",
+            "dotnet test",
+        )
 
     def test_a_redirect_target_that_expands_is_left_out_and_a_plain_one_runs(self):
         run = "python3 tests/parallel_tests.py test_x.py"
-        self.assert_left_out(f"{run} > $S/reads.log", f"{run} > *.log", f"{run} > {{a,b}}.log",
-                             f"{run} 2> ${{S}}/r.log", f'{run} > "$S/x.log"', f"{run} > ~/x.log")
+        self.assert_left_out(
+            f"{run} > $S/reads.log",
+            f"{run} > *.log",
+            f"{run} > {{a,b}}.log",
+            f"{run} 2> ${{S}}/r.log",
+            f'{run} > "$S/x.log"',
+            f"{run} > ~/x.log",
+        )
         self.assert_runs(f"{run} > x.log", f'{run} > "x.log"', f"{run} > '~/x.log'")
 
     def test_a_redirect_after_an_and_list_is_read_like_one_on_a_lone_step(self):
@@ -270,39 +320,83 @@ class MayRunLocallyTest(unittest.TestCase):
         self.assert_left_out('pytest tests/test_x.py "a', "pytest tests/test_x.py f(N)")
 
     def test_a_test_step_with_no_present_test_file_is_left_out(self):
-        self.assert_left_out("pytest tests/test_gone.py", "pytest -k foo", "python3 -m unittest tests.test_x",
-                             "go test ./pkg", "pytest pkg", "cd pkg && pytest tests/test_x.py")
+        self.assert_left_out(
+            "pytest tests/test_gone.py",
+            "pytest -k foo",
+            "python3 -m unittest tests.test_x",
+            "go test ./pkg",
+            "pytest pkg",
+            "cd pkg && pytest tests/test_x.py",
+        )
 
     def test_a_folder_word_beside_the_test_file_is_left_out(self):
-        self.assert_left_out("pytest tests/test_x.py tests", "pytest tests/test_x.py .", "pytest tests/test_x.py pkg/",
-                             "cd tests && pytest test_x.py ..")
+        self.assert_left_out(
+            "pytest tests/test_x.py tests",
+            "pytest tests/test_x.py .",
+            "pytest tests/test_x.py pkg/",
+            "cd tests && pytest test_x.py ..",
+        )
 
     def test_a_flag_that_leaves_files_out_is_left_out(self):
         for flag in ("--ignore", "--deselect", "--exclude", "--ignore-glob", "--testPathIgnorePatterns"):
-            self.assert_left_out(f"pytest {flag} tests/test_x.py", f"pytest {flag}=tests/test_x.py",
-                                 f"pytest {flag}=a tests/test_x.py", f"pytest tests/test_x.py {flag} x",
-                                 f"pytest tests/test_x.py {flag}=x")
+            self.assert_left_out(
+                f"pytest {flag} tests/test_x.py",
+                f"pytest {flag}=tests/test_x.py",
+                f"pytest {flag}=a tests/test_x.py",
+                f"pytest tests/test_x.py {flag} x",
+                f"pytest tests/test_x.py {flag}=x",
+            )
 
     def test_the_repo_runner_runs_only_with_test_file_names(self):
-        self.assert_runs("python3 tests/parallel_tests.py test_x.py",
-                         "python3 tests/parallel_tests.py -v test_x.py test_y.py")
-        self.assert_left_out("python3 tests/parallel_tests.py", "python3 tests/parallel_tests.py -v",
-                             "python3 tests/parallel_tests.py test_x.py scripts", "python3 tests/parallel_tests.py all")
+        self.assert_runs(
+            "python3 tests/parallel_tests.py test_x.py", "python3 tests/parallel_tests.py -v test_x.py test_y.py"
+        )
+        self.assert_left_out(
+            "python3 tests/parallel_tests.py",
+            "python3 tests/parallel_tests.py -v",
+            "python3 tests/parallel_tests.py test_x.py scripts",
+            "python3 tests/parallel_tests.py all",
+        )
 
     def test_each_named_lint_program_runs_bare_or_through_a_launcher(self):
-        for program in ("ruff check", "ruff check .", "eslint .", "mypy src", "pyright", "tsc --noEmit",
-                        "shellcheck a.sh", "cargo clippy", "go vet ./...", "eslint src/*.ts", "ruff check $FILES"):
+        for program in (
+            "ruff check",
+            "ruff check .",
+            "eslint .",
+            "mypy src",
+            "pyright",
+            "tsc --noEmit",
+            "shellcheck a.sh",
+            "cargo clippy",
+            "go vet ./...",
+            "eslint src/*.ts",
+            "ruff check $FILES",
+        ):
             self.assert_runs(program, f"npx {program}", f"pnpm exec {program}")
 
     def test_a_package_manager_or_make_script_is_left_out_lint_and_tests(self):
         for name in ("lint", "typecheck", "type-check", "test", "test -- src/a.test.ts", "test src/a.test.ts"):
-            self.assert_left_out(f"npm run {name}", f"npm {name}", f"pnpm {name}", f"yarn {name}", f"bun {name}",
-                                 f"bun run {name}", f"make {name}")
+            self.assert_left_out(
+                f"npm run {name}",
+                f"npm {name}",
+                f"pnpm {name}",
+                f"yarn {name}",
+                f"bun {name}",
+                f"bun run {name}",
+                f"make {name}",
+            )
 
     def test_a_test_step_with_an_assignment_or_env_is_left_out(self):
         cap = memory_cap_scope.CAPPED_PREFIX
-        for step in ("PYTEST_ADDOPTS=tests pytest", "env PYTEST_ADDOPTS=tests pytest", "time A=tests pytest",
-                     f"A=1 {cap} pytest", f"{cap} env A=1 pytest", f"{cap} -E A=1 pytest", "env pytest"):
+        for step in (
+            "PYTEST_ADDOPTS=tests pytest",
+            "env PYTEST_ADDOPTS=tests pytest",
+            "time A=tests pytest",
+            f"A=1 {cap} pytest",
+            f"{cap} env A=1 pytest",
+            f"{cap} -E A=1 pytest",
+            "env pytest",
+        ):
             self.assert_left_out(f"{step} tests/test_x.py")
         self.assert_left_out("A=1 python3 tests/parallel_tests.py test_x.py")
 
@@ -311,35 +405,71 @@ class MayRunLocallyTest(unittest.TestCase):
             self.assert_runs(f"pytest {flag} tests/test_x.py", f"python3 -m pytest {flag} tests/test_x.py")
         for flag in ("--cov", "--junitxml", "-c", "-p", "--rootdir", "--cov=a", "-n 2", "-k a"):
             self.assert_left_out(f"pytest {flag} tests/test_x.py", f"pytest -q {flag} tests/test_x.py")
-        self.assert_left_out("npx jest --config src/a.test.ts", "npx vitest run --config src/a.test.ts",
-                             "npx mocha --require src/a.test.ts", "python3 tests/parallel_tests.py --jobs test_x.py")
+        self.assert_left_out(
+            "npx jest --config src/a.test.ts",
+            "npx vitest run --config src/a.test.ts",
+            "npx mocha --require src/a.test.ts",
+            "python3 tests/parallel_tests.py --jobs test_x.py",
+        )
 
     def test_a_runner_subcommand_word_counts_as_the_runner(self):
-        self.assert_runs("npx vitest run src/a.test.ts", "pnpm exec vitest src/a.test.ts", "jest src/a.test.ts",
-                         "python3 -m unittest tests/test_x.py", "pytest tests/test_x.py --maxfail 1")
+        self.assert_runs(
+            "npx vitest run src/a.test.ts",
+            "pnpm exec vitest src/a.test.ts",
+            "jest src/a.test.ts",
+            "python3 -m unittest tests/test_x.py",
+            "pytest tests/test_x.py --maxfail 1",
+        )
         self.assert_left_out("npx vitest related src/a.test.ts", "xargs pytest tests/test_x.py")
 
     def test_an_argument_file_word_is_left_out(self):
         self.assert_left_out("pytest tests/test_x.py @args", "pytest @tests/test_x.py")
 
     def test_any_other_command_is_left_out_lint_included(self):
-        self.assert_left_out("make check", "npm run check", "make suite", "npm run build", "cargo build", "ruff format",
-                             "go test", "cargo test", "bash tests/lint.sh x.py", "flake8", "echo hi", "true", "npm")
+        self.assert_left_out(
+            "make check",
+            "npm run check",
+            "make suite",
+            "npm run build",
+            "cargo build",
+            "ruff format",
+            "go test",
+            "cargo test",
+            "bash tests/lint.sh x.py",
+            "flake8",
+            "echo hi",
+            "true",
+            "npm",
+        )
 
     def test_a_step_that_runs_hides_no_step_that_does_not(self):
-        self.assert_left_out("ruff check x.py && rspec", "mypy src && phpunit", "pytest tests/test_x.py && pytest",
-                             "pytest tests/test_x.py && bash tests/run.sh",
-                             "pytest tests/test_x.py && bash -e tests/run.sh", "pytest tests/test_x.py && make suite",
-                             "npx eslint a.ts; bash -e tests/run.sh", "pytest tests/test_x.py | rspec",
-                             "pytest tests/test_x.py; ruff check x.py && rspec", "pytest tests/test_x.py\nrspec",
-                             "(make suite)")
+        self.assert_left_out(
+            "ruff check x.py && rspec",
+            "mypy src && phpunit",
+            "pytest tests/test_x.py && pytest",
+            "pytest tests/test_x.py && bash tests/run.sh",
+            "pytest tests/test_x.py && bash -e tests/run.sh",
+            "pytest tests/test_x.py && make suite",
+            "npx eslint a.ts; bash -e tests/run.sh",
+            "pytest tests/test_x.py | rspec",
+            "pytest tests/test_x.py; ruff check x.py && rspec",
+            "pytest tests/test_x.py\nrspec",
+            "(make suite)",
+        )
 
     def test_a_step_that_cannot_be_split_or_read_is_left_out(self):
-        self.assert_left_out("pytest tests/test_x.py 'open", "ruff check $(pytest)", "ruff check `rspec`",
-                             "pytest tests/test_x.py $ARGS", "pytest tests/test_x.py test*",
-                             "cd $X && pytest tests/test_x.py",
-                             "pytest tests/test_x.py <<E\n$(bash tests/run.sh)\nE",
-                             "pytest tests/test_x.py {tests,pkg}", "cd $(rspec) && ruff check .", "")
+        self.assert_left_out(
+            "pytest tests/test_x.py 'open",
+            "ruff check $(pytest)",
+            "ruff check `rspec`",
+            "pytest tests/test_x.py $ARGS",
+            "pytest tests/test_x.py test*",
+            "cd $X && pytest tests/test_x.py",
+            "pytest tests/test_x.py <<E\n$(bash tests/run.sh)\nE",
+            "pytest tests/test_x.py {tests,pkg}",
+            "cd $(rspec) && ruff check .",
+            "",
+        )
 
 
 class SkipsCheckTest(unittest.TestCase):
@@ -347,8 +477,9 @@ class SkipsCheckTest(unittest.TestCase):
 
     def test_the_setting_off_never_skips(self):
         for in_ci in (False, True):
-            self.assertFalse(suites_on_github.skips_check(suites_on_github.OFF, in_ci, "pytest", ".",
-                                                          workflow_present=True))
+            self.assertFalse(
+                suites_on_github.skips_check(suites_on_github.OFF, in_ci, "pytest", ".", workflow_present=True)
+            )
 
     def test_the_setting_on_skips_any_check_of_a_repo_whose_suite_runs_locally(self):
         for command in ("pytest", "ruff check lib", None):

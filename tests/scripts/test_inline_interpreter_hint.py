@@ -1,5 +1,6 @@
 """Checks for inline_interpreter_hint.py: it denies interpreter code given inline or on stdin, and names the script
 file to write instead."""
+
 import json
 import os
 import subprocess
@@ -47,8 +48,7 @@ DENIED_COMMANDS = {
     "docker_compose_exec_wrapped": "docker compose exec -T web python - <<'EOF'\nprint(1)\nEOF",
     "python_option_with_a_value": "python3 -W ignore - <<'EOF'\nprint(1)\nEOF",
     "python_x_option_with_a_value": "python3 -X utf8 -",
-    "heredoc_piped_and_redirected_with_a_quote_in_the_body":
-        "python3 - <<'EOF' | head -n 20 > /tmp/out\nprint(\"it's\")\nEOF",
+    "heredoc_piped_and_redirected_with_a_quote_in_the_body": "python3 - <<'EOF' | head -n 20 > /tmp/out\nprint(\"it's\")\nEOF",
     "unparsed_escaped_pipe_then_pipe_into_python": "grep 'a\\|b' f | python3",
     "unparsed_quoted_pipe_then_python_dash": "echo '|' ; python3 - <<'EOF'\nprint(1)\nEOF",
     "python_after_a_rg_heredoc_lookalike": "rg -n '<<EOF' .\npython3 -",
@@ -104,7 +104,7 @@ DENIED_COMMANDS = {
 }
 ALLOWED_COMMANDS = {
     "bash_dash_c_running_a_script_with_a_quoted_dash_c_title": "bash -c \"python3 tool.py new 'git -C'\"",
-    "commit_message_naming_python_dash_c": "git commit -m \"Run python3 -c to check\"",
+    "commit_message_naming_python_dash_c": 'git commit -m "Run python3 -c to check"',
     "script_file": "python3 script.py",
     "script_file_with_heredoc_data": "python3 script.py <<'EOF'\nsome data\nEOF",
     "script_file_after_a_pipe": "cat x | python3 script.py",
@@ -140,29 +140,28 @@ ALLOWED_COMMANDS = {
     "unparsed_quoted_semicolon_after_export": "export PYTHONPATH=src; echo ';'",
     "unparsed_node_modules_after_a_pipe": "ls node_modules | grep 'a\\|b'",
     "manage_shell_script_file_read": "python manage.py shell < file",
-    "commit_message_heredoc_with_an_odd_quote":
-        "git commit -m \"$(cat <<'EOF'\nSupports 5\" screens\ngrep x f | python3\nEOF\n)\"",
+    "commit_message_heredoc_with_an_odd_quote": 'git commit -m "$(cat <<\'EOF\'\nSupports 5" screens\ngrep x f | python3\nEOF\n)"',
     "manage_other_command_with_a_heredoc": "python manage.py migrate <<'EOF'\nx\nEOF",
     "nodejs_version_flag_after_a_pipe": "echo | nodejs --version",
-    "script_file_with_a_quoted_title_naming_a_dash_c_flag":
-        "python3 bin/build_changes.py new \"Commit with git -C alone\" --by claude-code/x",
+    "script_file_with_a_quoted_title_naming_a_dash_c_flag": 'python3 bin/build_changes.py new "Commit with git -C alone" --by claude-code/x',
     "script_file_with_a_single_quoted_dash_e_argument": "node build.js 'run with -e set'",
-    "quoted_script_name_with_a_quoted_dash_c_title": "python3 \"tool.py\" new \"git -C\"",
+    "quoted_script_name_with_a_quoted_dash_c_title": 'python3 "tool.py" new "git -C"',
     "sed_single_quoted_line_range_then_script_run": "sed -n '1,5p' f | python3 tool.py new \"git -C\"",
     "sed_single_quoted_dollar_range_then_script_run": "sed -n '1,$p' f | python3 tool.py new \"git -C\"",
-    "uniq_with_an_end_of_options_marker_then_script_run": "uniq -- -x | python3 tool.py new \"git -C\"",
-    "uv_run_python_script_with_a_quoted_dash_c_title": "uv run python3 tool.py new \"git -C\"",
-    "script_with_a_quoted_dash_c_title_piped_to_grep": "python3 tool.py new \"git -C\" | grep x",
-    "script_with_a_quoted_dash_c_title_and_stderr_to_dev_null": "python3 tool.py new \"git -C\" 2>/dev/null",
-    "script_with_a_quoted_dev_null_redirect": "python3 tool.py new \"git -C\" > \"/dev/null\"",
+    "uniq_with_an_end_of_options_marker_then_script_run": 'uniq -- -x | python3 tool.py new "git -C"',
+    "uv_run_python_script_with_a_quoted_dash_c_title": 'uv run python3 tool.py new "git -C"',
+    "script_with_a_quoted_dash_c_title_piped_to_grep": 'python3 tool.py new "git -C" | grep x',
+    "script_with_a_quoted_dash_c_title_and_stderr_to_dev_null": 'python3 tool.py new "git -C" 2>/dev/null',
+    "script_with_a_quoted_dev_null_redirect": 'python3 tool.py new "git -C" > "/dev/null"',
 }
 
 
 class InlineInterpreterHintTest(unittest.TestCase):
     def reason_for(self, command, **tool_input_fields):
         payload = json.dumps({"tool_input": {"command": command, **tool_input_fields}})
-        finished = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True,
-                                  check=True)
+        finished = subprocess.run(
+            [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, check=True
+        )
         if not finished.stdout.strip():
             return ""
         return json.loads(finished.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
@@ -201,11 +200,21 @@ class InlineInterpreterHintTest(unittest.TestCase):
             if make_folder:
                 os.makedirs(scratchpad)
             transcript = f"/home/user/.claude/projects/{slug}/{session}.jsonl"
-            payload = {"tool_input": {"command": "python3 -c 'print(1)'"}, "transcript_path": transcript,
-                       "session_id": session, **payload_fields}
+            payload = {
+                "tool_input": {"command": "python3 -c 'print(1)'"},
+                "transcript_path": transcript,
+                "session_id": session,
+                **payload_fields,
+            }
             env = {**os.environ, "CLAUDE_CODE_TMPDIR": temp}
-            finished = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True,
-                                      text=True, check=True, env=env)
+            finished = subprocess.run(
+                [sys.executable, str(HOOK)],
+                input=json.dumps(payload),
+                capture_output=True,
+                text=True,
+                check=True,
+                env=env,
+            )
             reason = json.loads(finished.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
             return reason, scratchpad
 
@@ -242,8 +251,9 @@ class InlineInterpreterHintTest(unittest.TestCase):
         for command, expected in rewritten_cases.items():
             with self.subTest(command=command):
                 payload = json.dumps({"tool_input": {"command": command, "description": "search"}})
-                finished = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True,
-                                          check=True)
+                finished = subprocess.run(
+                    [sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, check=True
+                )
                 output = json.loads(finished.stdout)["hookSpecificOutput"]
                 self.assertNotIn("permissionDecision", output)
                 self.assertEqual(output["updatedInput"]["command"], expected)

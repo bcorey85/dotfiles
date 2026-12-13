@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """plan_check.py: the write-time check of a plan file.
 
-  plan_check.py check [--final] <plan>   print each way the plan (a plan file, or a plan folder read through its plan
-                                         file) does not hold; exit 1 when any, else 0. --final also fails a spec whose
-                                         criteria file was never written. A folder with no plan file exits 1 naming
-                                         the expected plan-file names. Each new unit's Reuse Map search is rerun
-                                         (lib/reuse_searches.py). In a repo that tracks a glossary, a `spec.md` with no
-                                         `## Domain Language` section fails, and so does a word ruling line (decision
-                                         log or Plan Deviations) that does not parse (lib/domain_language.py).
-  plan_check.py owner <plan>             print who owns the criteria of the ticket beside the plan (a plan file or a
-                                         plan folder) as JSON (owner, ticket, source, rule); with no ticket beside it,
-                                         `plan` when the plan is an existing `plan.md` whose folder holds
-                                         acceptance-criteria.md, else `user` (ticket null); exit 1 with the message when
-                                         the ticket cannot be read, or when a plan folder holds neither a ticket
-                                         nor a plan file (`spec.md`, `plan.md` or one `*-05-plan.md`).
+plan_check.py check [--final] <plan>   print each way the plan (a plan file, or a plan folder read through its plan
+                                       file) does not hold; exit 1 when any, else 0. --final also fails a spec whose
+                                       criteria file was never written. A folder with no plan file exits 1 naming
+                                       the expected plan-file names. Each new unit's Reuse Map search is rerun
+                                       (lib/reuse_searches.py). In a repo that tracks a glossary, a `spec.md` with no
+                                       `## Domain Language` section fails, and so does a word ruling line (decision
+                                       log or Plan Deviations) that does not parse (lib/domain_language.py).
+plan_check.py owner <plan>             print who owns the criteria of the ticket beside the plan (a plan file or a
+                                       plan folder) as JSON (owner, ticket, source, rule); with no ticket beside it,
+                                       `plan` when the plan is an existing `plan.md` whose folder holds
+                                       acceptance-criteria.md, else `user` (ticket null); exit 1 with the message when
+                                       the ticket cannot be read, or when a plan folder holds neither a ticket
+                                       nor a plan file (`spec.md`, `plan.md` or one `*-05-plan.md`).
 """
+
 import json
 import os
 import pathlib
@@ -100,8 +101,16 @@ def check_plan(plan_lines, plan, plan_path, final):
         if not quality_check and not full_check.full_suite_runs_in_ci(repo_dir):
             print(f"{plan_path}: warning: no full check resolves in {repo_dir}. {full_check_base.NO_CHECK_REMEDY}")
         criteria_failure = print_failure(plan_format.missing_criteria_failure(pathlib.Path(plan_path)))
-    return bool(plan["failures"] or manual_failure or verification_failure or red_failure or ac_failures
-                or search_failures or domain_rows or criteria_failure)
+    return bool(
+        plan["failures"]
+        or manual_failure
+        or verification_failure
+        or red_failure
+        or ac_failures
+        or search_failures
+        or domain_rows
+        or criteria_failure
+    )
 
 
 def print_owner(path_args):

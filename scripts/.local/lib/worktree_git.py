@@ -1,4 +1,5 @@
 """Git runner and worktree list shared by herdr-worktree-prune and its worktree_* modules."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -79,8 +80,9 @@ class Tally:
 
 def run(args, cwd=None, timeout=None, env=None):
     try:
-        done = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True,
-                              errors="surrogateescape", timeout=timeout)
+        done = subprocess.run(
+            args, cwd=cwd, env=env, capture_output=True, text=True, errors="surrogateescape", timeout=timeout
+        )
     except (OSError, subprocess.TimeoutExpired) as error:
         return Result(127, "", f"{args[0]}: {error}")
     return Result(done.returncode, done.stdout, done.stderr)
@@ -108,17 +110,17 @@ def inside(child, parent):
 
 def show(path):
     """The path with control characters escaped, so one path stays one line."""
-    return "".join(char if char.isprintable() else char.encode("unicode_escape").decode("ascii")
-                   for char in path)
+    return "".join(char if char.isprintable() else char.encode("unicode_escape").decode("ascii") for char in path)
 
 
 # ---- git worktree list ----
+
 
 def worktree_from_fields(fields):
     first = fields[0]
     if not first.startswith("worktree "):
         raise PruneError(f"git worktree list: expected a `worktree <path>` field, got {first!r}")
-    tree = Worktree(path=first[len("worktree "):])
+    tree = Worktree(path=first[len("worktree ") :])
     for field in fields[1:]:
         apply_worktree_field(tree, field)
     return tree
@@ -129,7 +131,7 @@ def apply_worktree_field(tree, field):
     if key == "HEAD":
         tree.head = value
     elif key == "branch":
-        tree.branch = value[len(HEADS_PREFIX):] if value.startswith(HEADS_PREFIX) else value
+        tree.branch = value[len(HEADS_PREFIX) :] if value.startswith(HEADS_PREFIX) else value
     elif key == "bare":
         tree.bare = True
     elif key == "detached":
@@ -140,8 +142,9 @@ def apply_worktree_field(tree, field):
     elif key == "prunable":
         tree.prunable = True
     else:
-        raise PruneError(f"git worktree list: unknown field {field!r}; expected HEAD, branch, bare, "
-                         "detached, locked or prunable")
+        raise PruneError(
+            f"git worktree list: unknown field {field!r}; expected HEAD, branch, bare, detached, locked or prunable"
+        )
 
 
 def parse_worktrees(listing):
@@ -166,6 +169,7 @@ def list_worktrees(main_dir):
 @dataclasses.dataclass
 class MergeVerdict:
     """`target` names the ref that holds the commit; `error` is a git failure; both None means held by none."""
+
     target: str | None = None
     error: str | None = None
 
@@ -197,8 +201,13 @@ def merged_into(repo, commit, linked=(), own_branch=None):
     if not branch_names:
         return MergeVerdict()
     branch_refs = [f"{HEADS_PREFIX}{name}" for name in branch_names]
-    containing = git(repo.main_path, "for-each-ref", f"--contains={commit}",
-                     "--format=%(refname:strip=2) %(objectname)", *branch_refs)
+    containing = git(
+        repo.main_path,
+        "for-each-ref",
+        f"--contains={commit}",
+        "--format=%(refname:strip=2) %(objectname)",
+        *branch_refs,
+    )
     if containing.returncode != 0:
         return MergeVerdict(error=f"git for-each-ref failed: {containing.stderr.strip()}")
     holders = set()

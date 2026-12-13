@@ -72,9 +72,13 @@ def publish_start(lane, remote, base, branch, issue):
     if lane_git(lane, "rev-list", "--count", "FETCH_HEAD..HEAD").stdout.strip() == "0":
         # GitHub requires a head commit that the base does not already have.
         lane_git(lane, "commit", "--allow-empty", "-m", f"Start {issue}")
-    elif lane_git(lane, "diff", "--quiet", "FETCH_HEAD...HEAD", check=False).returncode:
-        raise LanePRError("open the PR before committing implementation work")
     head = lane_git(lane, "rev-parse", "HEAD").stdout.strip()
+    if lane_git(lane, "diff", "--name-only", f"FETCH_HEAD...{head}").stdout:
+        # A late claim may reuse published work, never publish implementation commits itself.
+        ref = f"refs/heads/{branch}"
+        if lane_git(lane, "ls-remote", "--heads", remote, ref).stdout.strip() != f"{head}\t{ref}":
+            raise LanePRError(f"push {branch} to {remote} at {head} before retrying the claim")
+        return
     github_run.push_lane_branch(lane, remote, branch, head)
 
 

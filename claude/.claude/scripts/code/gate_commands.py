@@ -12,6 +12,7 @@ sys.path[:0] = [str(SCRIPTS_DIR / "lib"), str(SCRIPTS_DIR / "code")]
 import check_scope
 import gate_env
 import memory_cap_scope
+import one_script_change
 import plan_format
 import pytest_config
 import script_utils
@@ -309,20 +310,21 @@ def ruff_check_command(repo_dir, runner):
     return shlex.join([*ruff_runner, "ruff", "check"])
 
 
-def runner_script_commands(repo_dir, python_paths):
-    # A repo with no Python test config but a `tests/<runner script>` that takes test file names from
-    # `tests/scripts/` gets one command naming the changed test files there, or none when no such file changed.
+def runner_script_commands(repo_dir, python_paths, derives_tests):
+    """File-scoped toolkit lint and the named tests for repos with a runner script but no Python test config."""
+    commands = []
+    if one_script_change.is_toolkit_checkout(repo_dir):
+        commands.append(f"bash {one_script_change.LINT_FILE} {{files:.py}}")
     runner = repo_dir / "tests" / check_scope.TEST_RUNNER_SCRIPT
-    if not runner.is_file():
-        return []
+    if not derives_tests or not runner.is_file():
+        return commands
 
     names = [pathlib.PurePosixPath(path).name for path in python_paths
              if pathlib.PurePosixPath(path).parent == pathlib.PurePosixPath("tests/scripts")
              and is_runnable_test_file(path)]
-    if not names:
-        return []
-
-    return [shlex.join(["python3", f"tests/{check_scope.TEST_RUNNER_SCRIPT}", *names])]
+    if names:
+        commands.append(shlex.join(["python3", f"tests/{check_scope.TEST_RUNNER_SCRIPT}", *names]))
+    return commands
 
 
 def python_commands(repo_dir, paths, listed_runner=None, listed_django=None, phase_lists_pytest=False, *,
@@ -339,7 +341,7 @@ def python_commands(repo_dir, paths, listed_runner=None, listed_django=None, pha
         return []
 
     if not (has_config or manage_script):
-        return runner_script_commands(repo_dir, python_paths) if derives_tests else []
+        return runner_script_commands(repo_dir, python_paths, derives_tests)
 
     django_options = None
     if listed_django:

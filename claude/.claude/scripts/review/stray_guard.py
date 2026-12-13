@@ -184,44 +184,32 @@ def put_back_paths(repo, accepted, touched):
             os.remove(abs_path)
 
 
-def put_back_pass(state, state_path, pass_tree=None):
-    """Puts the work tree back to the last tree a verify accepted: every file changed since then, new files removed.
-    Saves the diff it undoes, from the accepted tree to `pass_tree` (default: the work tree now), beside the state.
-    Returns (the paths put back, the diff path)."""
+def put_back_pass(state, state_path, pass_tree):
+    """Save the original pass, then restore even paths the check changed after the stray put-back."""
     repo = state["repo"]
     accepted = state["accepted_tree"]
     now_tree = worktree_snapshot.work_tree_tree(repo)
-    undone_tree = pass_tree or now_tree
-    diff_path = save_tree_diff(state, state_path, accepted, undone_tree, "put-back")
-    undone_paths = changed_paths(repo, accepted, undone_tree)
-    left_paths = changed_paths(repo, accepted, now_tree)
-    touched = sorted(set(undone_paths) | set(left_paths))
+    diff_path = save_tree_diff(state, state_path, accepted, pass_tree, "put-back")
+    touched = changed_paths(repo, accepted, pass_tree)
+    if now_tree != pass_tree:
+        touched = sorted(set(touched).union(changed_paths(repo, accepted, now_tree)))
     put_back_paths(repo, accepted, touched)
     return touched, diff_path
 
 
 def put_back_strays(state, state_path, strays, check_log, pass_tree):
-    """Saves the stray diff as `<state>.round<N>-stray-put-back.diff`, puts back only the stray files and runs the check
-    on the rest. When it passes, and is not a full_check.py run that was skipped, unsatisfied or ran no test step, the
-    rest of the pass is kept. Otherwise, or with no check command (no stray diff then), the whole pass goes back as
-    `put_back_pass` does. Returns (the check result or None, the stray diff path or None, the paths of a whole
-    put-back, the whole put-back's diff path or None)."""
+    """Return the check result and, only if tests passed without the strays, the saved stray diff path."""
+    if not state.get("check_cmd"):
+        return None, None
     repo = state["repo"]
     accepted = state["accepted_tree"]
-    check_result = None
-    stray_diff = None
-    tested = None
-    if state.get("check_cmd"):
-        run_ids = full_check_receipt.check_run_ids(repo)
-        # Saved first: a killed or crashed check must not lose the edits the put-back removes.
-        stray_diff = save_tree_diff(state, state_path, accepted, pass_tree, "stray-put-back", strays)
-        put_back_paths(repo, accepted, strays)
-        check_result = run_check_cmd(repo, state["check_cmd"], state["round"], check_log)
-        tested = full_check_receipt.review_test_evidence(repo, run_ids, state.get("review_scope"))
-    if check_result is not None and check_result["exit_code"] == 0 and tested:
-        return check_result, stray_diff, [], None
-    touched, diff_path = put_back_pass(state, state_path, pass_tree)
-    return check_result, None, touched, diff_path
+    run_ids = full_check_receipt.check_run_ids(repo)
+    # Save first: a killed or crashed check must not lose the edits the put-back removes.
+    stray_diff = save_tree_diff(state, state_path, accepted, pass_tree, "stray-put-back", strays)
+    put_back_paths(repo, accepted, strays)
+    check = run_check_cmd(repo, state["check_cmd"], state["round"], check_log)
+    tested = full_check_receipt.review_test_evidence(repo, run_ids, state.get("review_scope"))
+    return check, stray_diff if check["exit_code"] == 0 and tested else None
 
 
 def foreign_head(repo, start_head):
@@ -262,24 +250,24 @@ def guard_pass(state, state_path, allowed_files, check_log=None):
     out["reverted_outside_scope"] = strays
     pass_tree = worktree_snapshot.work_tree_tree(repo)
     guards = removed_guards(repo, state["accepted_tree"], pass_tree)
-    if strays and not guards:
-        out["check"], out["stray_put_back_diff"], out["put_back_pass"], diff_path = put_back_strays(
-            state, state_path, strays, check_log, pass_tree
-        )
-        if diff_path is not None:
-            return out, STRAY_FILES, (
-                f"the fix pass changed existing lines of {', '.join(strays)}, which no accepted finding names and the "
-                f"review scope does not hold, and the check did not pass, or ran no test, with only those files put "
-                f"back; the loop put the work tree back to the last tree a verify accepted, and the undone diff is in "
-                f"{diff_path}"
-            )
-        # A guard the pass moved into a stray file is gone only once that file is put back.
-        kept_tree = worktree_snapshot.work_tree_tree(repo)
-        guards = removed_guards(repo, state["accepted_tree"], kept_tree)
     if not guards:
-        return out, None, None
-    out["check"] = None
+        if not strays:
+            return out, None, None
+        out["check"], out["stray_put_back_diff"] = put_back_strays(state, state_path, strays, check_log, pass_tree)
+        if out["stray_put_back_diff"] is not None:
+            # A guard moved into a stray file disappears only once that file is put back.
+            guards = removed_guards(repo, state["accepted_tree"], worktree_snapshot.work_tree_tree(repo))
+            if not guards:
+                return out, None, None
     out["put_back_pass"], diff_path = put_back_pass(state, state_path, pass_tree)
+    if not guards:
+        return out, STRAY_FILES, (
+            f"the fix pass changed existing lines of {', '.join(strays)}, which no accepted finding names and the "
+            f"review scope does not hold, and the check did not pass, or ran no test, with only those files put "
+            f"back; the loop put the work tree back to the last tree a verify accepted, and the undone diff is in "
+            f"{diff_path}"
+        )
+    out["check"] = None
     named = "; ".join(f"{rel_path}: `{line}`" for rel_path, line in guards)
     return out, GUARD_REMOVED, (
         f"the fix pass removed a transaction or a lock ({named}). The code it wrapped may need it, and a suite whose "

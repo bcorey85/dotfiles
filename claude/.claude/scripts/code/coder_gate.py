@@ -312,6 +312,11 @@ def joined_commands(coder, outcome):
     return ", ".join(details) or "none"
 
 
+def command_lists_text(coder):
+    # Each outcome's label with the coder's commands of that outcome, in CLEAR_COMMAND_OUTCOMES order.
+    return ", ".join(f"{label}: {joined_commands(coder, outcome)}" for outcome, label in CLEAR_COMMAND_OUTCOMES)
+
+
 def print_gate_summary():
     # Prints each coder's last result and returns True, or prints "none set" and returns False.
     gate_file = gate_path(".")
@@ -321,9 +326,7 @@ def print_gate_summary():
 
     gate = json.loads(gate_file.read_text())
     for coder in gate["coders"].values():
-        command_lists = ", ".join(f"{label}: {joined_commands(coder, outcome)}"
-                                  for outcome, label in CLEAR_COMMAND_OUTCOMES)
-        print(f"coder gate: {coder['result']} after {coder['runs']} run(s), {command_lists}")
+        print(f"coder gate: {coder['result']} after {coder['runs']} run(s), {command_lists_text(coder)}")
     if not gate["coders"]:
         print("coder gate: never ran, no coder handed back through it")
     return True
@@ -333,42 +336,16 @@ def clear_gate():
     if not print_gate_summary():
         return
 
-    gate_file = gate_path(".")
+    delete_gate(gate_path("."))
+
+
+def delete_gate(gate_file):
     gate_file.unlink()
     gate_file.with_suffix(".lock").unlink(missing_ok=True)
     remove_session_pointer(os.environ.get("CLAUDE_CODE_SESSION_ID"), gate_file)
 
 
 FINISH_KEY = "finish"
-
-
-def _finish_under_lock(gate_file, checked_gate):
-    # The report of the run, or None when the gate was cleared or set again during the lock wait.
-    lock_path = gate_file.with_suffix(".lock")
-    with file_lock.hold_exclusive(lock_path, GATE_BUDGET_SECONDS):
-        try:
-            gate = json.loads(gate_file.read_text())
-        except FileNotFoundError:
-            return None
-        if gate["setAt"] != checked_gate["setAt"]:
-            return None
-
-        started = time.time()
-        (failures, skipped, timed_out, not_started), restored = run_commands_restoring(gate, GATE_BUDGET_SECONDS)
-        seconds = round(time.time() - started)
-        sorted_failures = sort_failures(failures, gate["repoRoot"])
-        real_failures, setup_faults, command_errors = sorted_failures
-        earlier = gate.get(FINISH_KEY, {})
-        finish = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
-                  "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
-        if restored:
-            finish["restored"] = restored
-        outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
-        _apply_outcome(finish, outcome)
-        gate[FINISH_KEY] = finish
-        script_utils.write_text_atomically(gate_file, json.dumps(gate, indent=1))
-        counts = GateCounts(len(real_failures), len(timed_out), len(setup_faults), len(not_started))
-        return GateRunReport(gate, finish, seconds, counts, real_failures)
 
 
 def finish_gate():
@@ -388,17 +365,15 @@ def finish_gate():
         clear_gate()
         return
 
-    report = _finish_under_lock(gate_file, checked_gate)
+    report = _run_gate_under_lock(gate_file, checked_gate, agent_id=None)
     if report is None:
         print("coder gate: none set")
         return
 
     finish = report.coder
     log_gate_run(report.gate, finish, report.seconds, report.counts)
-    command_lists = ", ".join(f"{label}: {joined_commands(finish, outcome)}"
-                              for outcome, label in CLEAR_COMMAND_OUTCOMES)
     print(f"coder gate: no coder handed back through the hook; ran the stored commands: {finish['result']} after "
-          f"{finish['runs']} run(s), {command_lists}{restored_note(finish)}")
+          f"{finish['runs']} run(s), {command_lists_text(finish)}{restored_note(finish)}")
     if finish["result"] == "deny":
         print(failure_text(report.failures))
         print("The coder ended without handing back through the gate, and these checks fail. SendMessage this output "
@@ -410,9 +385,7 @@ def finish_gate():
         print(f"coder gate: still failing after {MAX_DENIES} sends to the coder. This is no pass: carry each failing "
               "command above, with its result, as a failing check into the review loop and the phase's stop, until a "
               "later check covers it.")
-    gate_file.unlink()
-    gate_file.with_suffix(".lock").unlink(missing_ok=True)
-    remove_session_pointer(os.environ.get("CLAUDE_CODE_SESSION_ID"), gate_file)
+    delete_gate(gate_file)
 
 
 CommandRun = namedtuple("CommandRun", ["failures", "skipped", "timed_out", "not_started"])
@@ -688,32 +661,29 @@ def _apply_outcome(coder, outcome):
     coder["denies"] += 1
 
 
-def _run_stored_gate(gate, event, hook_started):
-    # Runs the gate's commands for the coder of the event, stores the coder's result in the gate and reports the run.
-    budget_seconds = GATE_BUDGET_SECONDS - (time.monotonic() - hook_started)
+def _run_stored_gate(gate, budget_seconds, earlier):
+    # Runs the gate's commands and reports the run. The run's record carries over only the run and deny counts of
+    # `earlier`; a record stored in an older format loses its old command lists.
     started = time.time()
     (failures, skipped, timed_out, not_started), restored = run_commands_restoring(gate, budget_seconds)
     seconds = round(time.time() - started)
 
     sorted_failures = sort_failures(failures, gate["repoRoot"])
     real_failures, setup_faults, command_errors = sorted_failures
-
-    # Only the run and deny counts carry over; a coder stored in an older format loses its old command lists.
-    agent_id = event.get("agent_id") or "unknown"
-    earlier = gate["coders"].get(agent_id, {})
-    coder = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
-             "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
+    record = {"runs": earlier.get("runs", 0) + 1, "denies": earlier.get("denies", 0), "result": "none",
+              "commands": command_outcomes(sorted_failures, timed_out, skipped, not_started)}
     if restored:
-        coder["restored"] = restored
+        record["restored"] = restored
     outcome = gate_outcome(real_failures, command_errors, setup_faults, timed_out, not_started)
-    _apply_outcome(coder, outcome)
-    gate["coders"][agent_id] = coder
+    _apply_outcome(record, outcome)
     counts = GateCounts(len(real_failures), len(timed_out), len(setup_faults), len(not_started))
-    return GateRunReport(gate, coder, seconds, counts, real_failures)
+    return GateRunReport(gate, record, seconds, counts, real_failures)
 
 
-def _run_gate_under_lock(gate_file, checked_gate, event, hook_started):
-    # The report of the run, or None when the gate was cleared or set again during the lock wait.
+def _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started=None):
+    # The report of the run, or None when the gate was cleared or set again during the lock wait. A coder's run is
+    # stored under its agent id; agent_id None is the `finish` run, stored under FINISH_KEY. A hook run's budget
+    # counts from hook_started, so the lock wait comes off it; a finish run gets the whole budget.
     lock_path = gate_file.with_suffix(".lock")
     with file_lock.hold_exclusive(lock_path, GATE_BUDGET_SECONDS):
 
@@ -726,7 +696,13 @@ def _run_gate_under_lock(gate_file, checked_gate, event, hook_started):
         if gate["setAt"] != checked_gate["setAt"]:
             return None
 
-        report = _run_stored_gate(gate, event, hook_started)
+        budget_seconds = GATE_BUDGET_SECONDS
+        if hook_started is not None:
+            budget_seconds -= time.monotonic() - hook_started
+        records = gate if agent_id is None else gate["coders"]
+        record_key = FINISH_KEY if agent_id is None else agent_id
+        report = _run_stored_gate(gate, budget_seconds, records.get(record_key, {}))
+        records[record_key] = report.coder
         script_utils.write_text_atomically(gate_file, json.dumps(gate, indent=1))
         return report
 
@@ -766,7 +742,8 @@ def run_hook():
     if checked_gate is None:
         return
 
-    report = _run_gate_under_lock(gate_file, checked_gate, event, hook_started)
+    agent_id = event.get("agent_id") or "unknown"
+    report = _run_gate_under_lock(gate_file, checked_gate, agent_id, hook_started)
     if report is None:
         return
 

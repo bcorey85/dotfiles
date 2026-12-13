@@ -3,6 +3,7 @@
 import collections
 import configparser
 import pathlib
+import posixpath
 import re
 import sys
 
@@ -12,6 +13,8 @@ import check_parts
 import full_check_receipt
 import local_check
 import script_utils
+from ansi_text import strip_ansi
+from check_output import FAILING_TEST_LINE
 from toml_file import read_toml
 
 FULL_SUITE_IN_CI = "Full suite: CI"
@@ -33,6 +36,7 @@ UNVERIFIED = "unverified (exit 0, no test result shown)"
 CHECK_ONLY_PASSED = "passed (check only; CI runs the full suite)"
 # Exit 0 whose runner summary still counts failures: a wrapper that swallowed the runner's exit code.
 FAILED_EXIT_ZERO = "failed (exit 0, summary reports failures)"
+CHECK_COMMAND_ERROR_PREFIX = "not run (check-command error: "
 ENVIRONMENT_GAP_PREFIX = "not run (environment gap: "
 NOT_RUN_CI = full_check_receipt.NOT_RUN_CI
 NOT_RUN_TIMEOUT = "not run (timeout)"
@@ -250,3 +254,78 @@ def setup_cfg_names(repo_path):
         for _, extra in parser.items("options.extras_require"):
             requirements += extra.splitlines()
     return {distribution_name(requirement) for requirement in requirements}
+
+
+def is_environment_gap_result(result):
+    return result.startswith(ENVIRONMENT_GAP_PREFIX)
+
+
+def is_setup_fault_result(result):
+    return result.startswith(SETUP_FAULT)
+
+
+def pipfile_names(repo_path):
+    pipfile = read_toml(repo_path / "Pipfile")
+    packages = [*pipfile.get("packages", {}), *pipfile.get("dev-packages", {})]
+    return {normalized_name(package) for package in packages}
+
+
+def declared_distributions(repo):
+    """The normalized distribution names the repo's dependency files declare."""
+    repo_path = pathlib.Path(repo)
+    names = requirements_txt_names(repo_path) | pyproject_names(repo_path)
+    names |= setup_cfg_names(repo_path) | pipfile_names(repo_path)
+    names.discard(None)
+    return names
+
+
+def declared_missing_modules(repo, log_text):
+    """The distinct `No module named 'X'` lines of a log whose X the repo declares as a dependency, in log order."""
+    declared = declared_distributions(repo)
+    lines = []
+    for found in MISSING_MODULE.finditer(log_text):
+        module = found.group(1)
+        top_level = module.split(".")[0]
+        line = f"No module named '{module}'"
+        if normalized_name(top_level) in declared and line not in lines:
+            lines.append(line)
+    return lines
+
+
+def failing_step_lines(log_lines):
+    """The lint errors with their file:line, the failing-test lines (check_output.FAILING_TEST_LINE) and the
+    `FAILED: <steps>` step-summary lines of a failed check's log, in log order."""
+    plain_lines = [strip_ansi(line) for line in log_lines]
+    picked = []
+    for index, line in enumerate(plain_lines):
+        is_lint_error = (
+            LINT_RULE_LINE.match(line)
+            and index + 1 < len(plain_lines)
+            and LINT_LOCATION_LINE.match(plain_lines[index + 1])
+        )
+        if is_lint_error:
+            picked += [line, plain_lines[index + 1]]
+        elif FAILING_TEST_LINE.match(line) or FAILED_STEPS_LINE.match(line):
+            picked.append(line)
+    return picked
+
+
+def existed_at_base(repo, base, path):
+    """True when the base tree holds the path, as a file or a folder, from the repo root or from any folder below it
+    (a CI step can run in a subfolder). A path outside the repo, or a base git cannot read, never existed there."""
+    if posixpath.isabs(path):
+        repo_root = str(pathlib.Path(repo).resolve())
+        if not path.startswith(repo_root + "/"):
+            return False
+        path = path[len(repo_root) + 1 :]
+    wanted = posixpath.normpath(path).strip("/")
+
+    base_listing = script_utils.git_output(repo, "ls-tree", "-r", "--name-only", base)
+    if base_listing is None:
+        return False
+
+    for name in base_listing.splitlines():
+        rooted = "/" + name + "/"
+        if f"/{wanted}/" in rooted:
+            return True
+    return False

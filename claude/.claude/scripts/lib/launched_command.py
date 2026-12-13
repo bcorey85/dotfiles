@@ -24,43 +24,49 @@ Imports the standard library, bash_ast and command_words only; no `shell_*` modu
 import itertools
 import os
 import pathlib
-import posixpath
 import re
 import sys
 from typing import NamedTuple
 
 import bash_ast
 import command_words
-
-EXEC_WORDS = ("-exec", "-execdir")
-ARGUMENT_SOURCE_WORDS = (":::", ":::+", "::::", "::::+")
-SHELL_TEXT_FLOCK_OPTIONS = ("-c", "--command")
-
-
-# docker, podman and docker compose options that take the next word as their value.
-# `--opt=value` is one word, read as a flag.
-DOCKER_VALUE_OPTIONS = command_words.word_set(
-    "-e --env -w --workdir -u --user --entrypoint -v --volume --name -p --publish --network --env-file "
-    "-f --file --project-name --project-directory --profile -l --label --mount --add-host --cap-add --cap-drop "
-    "--hostname --platform --context --volumes-from -m --memory --cpus --gpus --shm-size --ulimit --tmpfs "
-    "--device --restart --pull --security-opt --log-opt --index --ansi --progress --log-driver --cidfile "
-    "--ipc --pid --cgroupns --systemd --stop-signal --detach-keys --net --pod --userns --uts --cgroup-parent "
-    "--dns --dns-search --dns-option --group-add --health-cmd --health-interval --health-retries --health-timeout "
-    "--stop-timeout --ip --ip6 --mac-address --label-file --pids-limit --memory-swap --cpu-shares --cpuset-cpus "
-    "--blkio-weight --runtime --sysctl --storage-opt --volume-driver --domainname --expose --link --network-alias "
-    "--isolation --kernel-memory --oom-score-adj --attach -a -H --host -c --config --log-level --tlscacert "
-    "--tlscert --tlskey --connection --url --identity --root --runroot --storage-driver -h --memory-reservation "
-    "--cpu-period --cpu-quota --cpuset-mems --device-cgroup-rule --device-read-bps --device-write-bps "
-    "--annotation --tz --secret"
+from docker_command import (  # noqa: F401  (re-exported: callers import these from launched_command)
+    COMPOSE_PROGRAMS,
+    CONTAINER_PROGRAMS,
+    DOCKER_VALUE_OPTIONS,
+    ContainerRun,
+    container_run,
+    container_subcommand,
+    docker_command_start,
+    docker_environment_values,
+    docker_forwarded_variables,
+    docker_set_variables,
+    unwrap_docker,
 )
+from launcher_options import (  # noqa: F401  (re-exported: callers import these from launched_command)
+    ARGUMENT_SOURCE_WORDS,
+    EXEC_WORDS,
+    LAUNCHER_OPTIONS,
+    LAUNCHER_PROGRAMS,
+    SHELL_TEXT_FLOCK_OPTIONS,
+    LaunchedCommand,
+    LauncherOptions,
+    LauncherRead,
+    cluster_flags,
+    find_commands,
+    flock_command,
+    launched_command,
+    launched_commands,
+    option_set,
+    option_takes_next_word,
+    read_launcher_options,
+    runs_through_launcher,
+    value_taking_letters,
+    words_before_argument_source,
+)
+
 GROUP_WORDS = {"{", "!", "if", "then", "elif", "else", "while", "until", "do"}
 SHELL_INTERPRETERS = {"sh", "bash", "zsh", "dash", "ksh"}
-# Programs that run the command named after their own words (`find -exec` is read apart: runs_through_launcher).
-LAUNCHER_PROGRAMS = ("xargs", "parallel", "watch", "flock")
-# Container programs: `exec` and `run` run the command named after them inside a container.
-CONTAINER_PROGRAMS = ("docker", "podman")
-# Programs whose `exec` and `run` take a service, container or image (`docker` itself, and the compose launcher).
-COMPOSE_PROGRAMS = ("docker", "docker-compose")
 # Other programs that run their arguments as commands, locally or on another host.
 ARGUMENT_RUNNER_PROGRAMS = ("eval", "su", "script", "ssh")
 # A command text that names one of these as a word may run code the parser does not read: a shell's `-c` text, an
@@ -227,198 +233,6 @@ INTERPRETER_LAUNCHER_SCRIPTS = {"hook-python": "python3"}
 COMMAND_VALUE_FLAGS = ("--test",)
 
 
-class LauncherOptions(NamedTuple):
-    value_options: frozenset
-    attached_value_letters: frozenset
-    takes_leading_word: bool
-    runs_joined_text: bool
-    exec_options: frozenset
-    ends_at_argument_source: bool
-
-
-class LaunchedCommand(NamedTuple):
-    """`words` are the launched words as typed. `text` is what a shell reads, or None when the launcher execs
-    `words`."""
-
-    words: list
-    text: str | None
-
-
-class LauncherRead(NamedTuple):
-    """`start` is the index after the options; `flags` are the options read, each short-cluster flag on its own."""
-
-    start: int
-    flags: frozenset
-
-
-def option_set(text):
-    """The blank-separated options of the text, as a frozenset."""
-    return frozenset(text.split())
-
-
-LAUNCHER_OPTIONS = {
-    "xargs": LauncherOptions(
-        value_options=option_set(
-            "-a -d -E -I -L -n -P -s -J -R -S --arg-file --delimiter --max-args --max-procs "
-            "--max-chars --process-slot-var"
-        ),
-        attached_value_letters=frozenset("eil"),
-        takes_leading_word=False,
-        runs_joined_text=False,
-        exec_options=frozenset(),
-        ends_at_argument_source=False,
-    ),
-    "watch": LauncherOptions(
-        value_options=option_set("-n -q -s --interval --equexit --shotsdir"),
-        attached_value_letters=frozenset("d"),
-        takes_leading_word=False,
-        runs_joined_text=True,
-        exec_options=frozenset(("-x", "--exec")),
-        ends_at_argument_source=False,
-    ),
-    "flock": LauncherOptions(
-        value_options=option_set("-w -E --timeout --wait --conflict-exit-code --start --length"),
-        attached_value_letters=frozenset(),
-        takes_leading_word=True,
-        runs_joined_text=False,
-        exec_options=frozenset(),
-        ends_at_argument_source=False,
-    ),
-    "parallel": LauncherOptions(
-        value_options=option_set(
-            "-j -P -N -n -L -I -a -S -d -C -E -s -U --jobs --max-procs --max-replace-args --max-args --arg-file "
-            "--sshlogin --sshloginfile --delimiter --colsep --max-chars --delay --timeout --joblog --results "
-            "--workdir --wd --tmpdir --load --memfree --retries --halt --tagstring --block --nice --env --header "
-            "--recstart --recend"
-        ),
-        attached_value_letters=frozenset("eil"),
-        takes_leading_word=False,
-        runs_joined_text=True,
-        exec_options=frozenset(("-q", "--quote")),
-        ends_at_argument_source=True,
-    ),
-}
-
-
-def value_taking_letters(value_options, attached_value_letters):
-    """The letters that take a value: the required ones and the attached-only ones."""
-    return command_words.one_letter_options(value_options) | attached_value_letters
-
-
-def option_takes_next_word(word, value_options, attached_value_letters):
-    """True for an exact match in value_options. A short cluster takes the next word only when its first
-    value-taking letter (required or attached-only) is its last letter and is a required one."""
-    if word in value_options:
-        return True
-    required_letters = command_words.one_letter_options(value_options)
-    value_letters = value_taking_letters(value_options, attached_value_letters)
-    if not command_words.value_letter_ends_cluster(word, value_letters):
-        return False
-    return word[-1] in required_letters
-
-
-def cluster_flags(word, value_letters):
-    """The flags of a short cluster before its first value letter, each as `-x`."""
-    letters = command_words.flags_before_value(word, value_letters)
-    return {"-" + letter for letter in letters}
-
-
-def read_launcher_options(words, options):
-    """The options of a launcher call from index 1 to the first plain word or a bare `--`. A launcher with a leading
-    word (flock) reads a bare `-` as that word."""
-    value_letters = value_taking_letters(options.value_options, options.attached_value_letters)
-    flags = set()
-    index = 1
-    while index < len(words) and words[index].startswith("-"):
-        word = words[index]
-        if word == "--":
-            index += 1
-            break
-        if word == "-" and options.takes_leading_word:
-            break
-        if command_words.is_short_cluster(word):
-            flags |= cluster_flags(word, value_letters)
-        else:
-            flags.add(word)
-        takes_next = option_takes_next_word(word, options.value_options, options.attached_value_letters)
-        index += 2 if takes_next else 1
-    start = min(index, len(words))
-    return LauncherRead(start=start, flags=frozenset(flags))
-
-
-def find_commands(program):
-    """One entry per `-exec` or `-execdir`: the words after it, no text."""
-    commands = []
-    for index, word in enumerate(program):
-        if word in EXEC_WORDS:
-            commands.append(LaunchedCommand(program[index + 1 :], None))
-    return commands
-
-
-def words_before_argument_source(words):
-    for index, word in enumerate(words):
-        if word in ARGUMENT_SOURCE_WORDS:
-            return words[:index]
-    return words
-
-
-def flock_command(words, program=None):
-    """flock's lock word is skipped; `-c` or `--command` (before or after the lock word) gives shell text."""
-    if program:
-        for idx, word in enumerate(program[1:], start=1):
-            if word == "--":
-                break
-            if word in SHELL_TEXT_FLOCK_OPTIONS and idx + 1 < len(program):
-                return LaunchedCommand([], program[idx + 1])
-            if word.startswith("--command="):
-                return LaunchedCommand([], word.split("=", 1)[1])
-    rest = words[1:]
-    if rest and rest[0] in SHELL_TEXT_FLOCK_OPTIONS:
-        text = rest[1] if len(rest) > 1 else ""
-        return LaunchedCommand([], text)
-    return LaunchedCommand(rest, None)
-
-
-def runs_through_launcher(words):
-    """True when the command's words start with a LAUNCHER_PROGRAMS program or a `find` with `-exec`/`-execdir`."""
-    if not words:
-        return False
-    program = posixpath.basename(words[0])
-    if program in LAUNCHER_PROGRAMS:
-        return True
-    return program == "find" and any(word in ("-exec", "-execdir") for word in words)
-
-
-def launched_commands(program):
-    """The commands the launcher program runs; empty when the program is no launcher."""
-    if not runs_through_launcher(program):
-        return []
-    name = posixpath.basename(program[0])
-    if name == "find":
-        return find_commands(program)
-    options = LAUNCHER_OPTIONS[name]
-    launcher_read = read_launcher_options(program, options)
-    words = program[launcher_read.start :]
-    if options.takes_leading_word:
-        return [flock_command(words, program)]
-    if options.ends_at_argument_source:
-        words = words_before_argument_source(words)
-    if options.runs_joined_text and not launcher_read.flags & options.exec_options:
-        return [LaunchedCommand(words, " ".join(words))]
-    return [LaunchedCommand(words, None)]
-
-
-def launched_command(launcher_arguments, program_names):
-    """(basename, the words after it) of the first word among a launcher's words whose basename is in
-    `program_names`, or None. The launcher's own flags are not parsed, so `xargs grep tee f` reads as a `tee` of
-    `f` too."""
-    for position, word in enumerate(launcher_arguments):
-        program = os.path.basename(word)
-        if program in program_names:
-            return program, launcher_arguments[position + 1 :]
-    return None
-
-
 def code_letter_position(word, family):
     # The index in word of the code letter of a short-flag cluster of the INTERPRETER_FAMILIES entry `family` (`-c`,
     # `-Bc`), or None. The cluster is read one letter at a time: a value option ends it, because the rest of the word
@@ -460,110 +274,6 @@ def interpreter_family(word):
     for family, rules in INTERPRETER_FAMILIES.items():
         if re.fullmatch(rules["name"], program, re.I):
             return family
-    return None
-
-
-def unwrap_docker(words):
-    """The command that a `docker compose exec|run`, `docker-compose exec|run`, `docker exec|run` or `docker
-    container exec|run` call runs inside its container, as a list of words (empty when it names none). None when the
-    words are not such a call. An option that takes a value is skipped with its value; any other option is a flag."""
-    command_start = docker_command_start(words)
-    if command_start is None:
-        return None
-    return words[command_start:]
-
-
-def docker_command_start(words):
-    # The index in words where the command run inside the container starts, or None when the words are not a docker
-    # exec or run call.
-    if not words:
-        return None
-
-    group_words = ("compose", "container") if words[0] == "docker" else ()
-    found = container_subcommand(words, COMPOSE_PROGRAMS, group_words, ("exec", "run"))
-    if found is None:
-        return None
-    # The word after the options is the service, container or image; the rest is the command.
-    return min(found[1] + 1, len(words))
-
-
-def container_subcommand(words, programs, group_words, verbs):
-    """(verb_index, target_index) of a docker or podman call whose words start at the program: the index of the verb
-    after the global options and an optional group word, and the index of the service, container or image after the
-    verb's own options (len(words) when the call names none). None when the program is not in `programs` or the verb
-    is not in `verbs`."""
-    if not words or words[0] not in programs:
-        return None
-    index = command_words.skip_options(words, 1, DOCKER_VALUE_OPTIONS, clusters_take_values=True)
-    if index < len(words) and words[index] in group_words:
-        index = command_words.skip_options(words, index + 1, DOCKER_VALUE_OPTIONS, clusters_take_values=True)
-    if index >= len(words) or words[index] not in verbs:
-        return None
-    target_index = command_words.skip_options(words, index + 1, DOCKER_VALUE_OPTIONS, clusters_take_values=True)
-    return index, target_index
-
-
-class ContainerRun(NamedTuple):
-    """Where a container run call sits in its words: `run_index` is the index of the `run` word, `image_index` the
-    index of the image word, len(words) when the call names none."""
-
-    run_index: int
-    image_index: int
-
-
-def container_run(words):
-    """Where the `run` word and the image sit in a docker or podman `run` or `container run` call whose words start
-    at the program, as a ContainerRun; image_index is len(words) when the call names no image. None when the words
-    are not such a call."""
-    found = container_subcommand(words, CONTAINER_PROGRAMS, ("container",), ("run",))
-    if found is None:
-        return None
-    return ContainerRun(*found)
-
-
-def docker_forwarded_variables(words):
-    """The names of the host variables that a docker exec or run call passes into the container with `-e NAME`,
-    `--env NAME`, `--env=NAME` or `-eNAME` (an option that sets a value, `-e NAME=value`, forwards none). An empty
-    set when the words are not such a call."""
-    return {value for value in docker_environment_values(words) if "=" not in value}
-
-
-def docker_set_variables(words):
-    """The names of the variables that a docker exec or run call sets inside the container with `-e NAME=value`,
-    `--env NAME=value`, `--env=NAME=value` or `-eNAME=value`. An empty set when the words are not such a call."""
-    return {value.split("=", 1)[0] for value in docker_environment_values(words) if "=" in value}
-
-
-def docker_environment_values(words):
-    # The value of each -e or --env option of a docker exec or run call: `NAME` or `NAME=value`.
-    command_start = docker_command_start(words)
-    if command_start is None:
-        return []
-
-    values = []
-    index = 1
-    while index < command_start:
-        word = words[index]
-        index += 1
-        value = None
-        if word in ("-e", "--env"):
-            value = words[index] if index < command_start else None
-            index += 1
-        else:
-            value = _attached_environment_value(word)
-        if value is None and word in DOCKER_VALUE_OPTIONS:
-            index += 1
-        if value:
-            values.append(value)
-    return values
-
-
-def _attached_environment_value(word):
-    # The value in `--env=NAME` or `-eNAME`, or None when the word is neither.
-    if word.startswith("--env="):
-        return word[len("--env=") :]
-    if word.startswith("-e") and not word.startswith("--"):
-        return word[2:]
     return None
 
 

@@ -307,7 +307,24 @@ def is_linked_git_folder(directory, git_dir=None):
     if finished.returncode != 0 or len(lines) != 2:
         return False
     git_folder, common_folder = (os.path.realpath(os.path.join(directory, line)) for line in lines)
-    return git_folder != common_folder
+    if git_folder == common_folder:
+        return False
+    if os.path.basename(common_folder) != ".git":
+        # In a bare-repo worktree layout every worktree is linked, so treat the default-branch
+        # worktree (main/master) as a main checkout to keep destructive-command protection active.
+        branch_command = ["git", "-C", directory]
+        if git_dir:
+            branch_command.append(f"--git-dir={git_dir}")
+        branch_command += ["symbolic-ref", "--short", "-q", "HEAD"]
+        try:
+            branch_out = subprocess.run(
+                branch_command, capture_output=True, text=True, timeout=REV_PARSE_TIMEOUT_SECONDS
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if branch_out.returncode == 0 and branch_out.stdout.strip() in ("main", "master"):
+            return False
+    return True
 
 
 def is_linked_worktree(call):

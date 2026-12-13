@@ -1,0 +1,157 @@
+#!/bin/bash
+# Clone a repository into the bare-repo worktree layout, or convert an existing
+# clean checkout into it:
+#
+#   <dir>/
+#     .bare/              bare git repository (remote.origin.fetch configured)
+#     .git                pointer file: `gitdir: ./.bare`
+#     <default-branch>/   worktree for the default branch (e.g. main or master)
+#
+# Usage:
+#   git-bare-clone <url> [dir]
+#   git-bare-clone --convert <existing-repo>
+#
+# New worktrees created with `herdr-worktree` inside `<dir>/<default-branch>`
+# (or any worktree under `<dir>`) land at `<dir>/<suffix>` instead of as
+# siblings beside `<dir>`.
+
+set -euo pipefail
+
+fail() {
+    echo "git-bare-clone: $*" >&2
+    exit 1
+}
+
+usage() {
+    cat <<'EOF'
+Usage:
+  git-bare-clone <url> [dir]
+  git-bare-clone --convert <existing-repo>
+EOF
+}
+
+repo_name_from_url() {
+    local url="${1%/}"
+    url="${url%.git}"
+    basename "$url"
+}
+
+configure_bare_origin() {
+    local bare_dir="$1"
+    if git --git-dir="$bare_dir" remote get-url origin >/dev/null 2>&1; then
+        git --git-dir="$bare_dir" config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
+    fi
+}
+
+default_branch_of_bare() {
+    local bare_dir="$1" ref
+    ref=$(git --git-dir="$bare_dir" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) || ref=""
+    if [ -n "$ref" ]; then
+        printf '%s\n' "${ref#origin/}"
+        return 0
+    fi
+    ref=$(git --git-dir="$bare_dir" symbolic-ref --short HEAD 2>/dev/null) || ref=""
+    if [ -n "$ref" ]; then
+        printf '%s\n' "$ref"
+        return 0
+    fi
+    return 1
+}
+
+clone_bare() {
+    local url="$1" target="${2:-}"
+    if [ -z "$target" ]; then
+        target="$(repo_name_from_url "$url")"
+    fi
+    [ -n "$target" ] || fail "could not determine target directory from $url"
+    [ ! -e "$target" ] || fail "$target already exists"
+
+    mkdir -p "$target"
+    if ! git clone --bare "$url" "$target/.bare"; then
+        rm -rf "$target"
+        fail "git clone --bare failed"
+    fi
+    printf 'gitdir: ./.bare\n' > "$target/.git"
+    configure_bare_origin "$target/.bare"
+    git -C "$target" fetch origin >/dev/null 2>&1 || true
+    git -C "$target" remote set-head origin --auto >/dev/null 2>&1 || true
+
+    local branch
+    branch=$(default_branch_of_bare "$target/.bare") || fail "could not determine default branch of $url"
+    if git -C "$target" show-ref --verify --quiet "refs/heads/$branch"; then
+        git -C "$target" worktree add "$target/$branch" "$branch"
+    elif git -C "$target" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+        git -C "$target" worktree add -b "$branch" "$target/$branch" "origin/$branch"
+    else
+        # Empty remote repository: create an orphan worktree for the initial branch.
+        git -C "$target" worktree add --orphan -b "$branch" "$target/$branch"
+    fi
+    if git -C "$target" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+        git -C "$target/$branch" branch --set-upstream-to="origin/$branch" "$branch" >/dev/null 2>&1 || true
+    fi
+    echo "git-bare-clone: created $target/$branch"
+}
+
+convert_repo() {
+    local repo="$1"
+    [ -d "$repo" ] || fail "no directory at $repo"
+    repo=$(cd -P "$repo" && pwd)
+    [ -d "$repo/.git" ] || fail "$repo is not a standard non-bare git checkout"
+
+    local worktree_count
+    worktree_count=$(git -C "$repo" worktree list --porcelain | grep -c '^worktree ')
+    [ "$worktree_count" -eq 1 ] || fail "$repo has linked worktrees; remove them before converting"
+
+    local dirty
+    dirty=$(git -C "$repo" status --porcelain)
+    [ -z "$dirty" ] || fail "$repo has uncommitted or untracked changes; commit or stash them first"
+
+    local branch
+    branch=$(git -C "$repo" symbolic-ref --short -q HEAD) \
+        || fail "$repo is in detached HEAD state; check out a branch before converting"
+
+    local parent staging
+    parent=$(dirname "$repo")
+    staging=$(mktemp -d "$parent/.git-bare-convert.XXXXXX")
+
+    mv "$repo/.git" "$staging/.bare"
+    git --git-dir="$staging/.bare" config core.bare true
+    configure_bare_origin "$staging/.bare"
+    printf 'gitdir: ./.bare\n' > "$staging/.git"
+    git -C "$staging" worktree add "$staging/$branch" "$branch"
+
+    # Preserve gitignored top-level entries (e.g. .env, .python-version, node_modules) by moving
+    # anything remaining in $repo that does not already exist in the fresh worktree.
+    local entry name
+    while IFS= read -r -d '' entry; do
+        name=$(basename "$entry")
+        if [ ! -e "$staging/$branch/$name" ] && [ ! -L "$staging/$branch/$name" ]; then
+            mv "$entry" "$staging/$branch/$name"
+        fi
+    done < <(find "$repo" -mindepth 1 -maxdepth 1 -print0)
+
+    rm -rf "$repo"
+    mv "$staging" "$repo"
+    git -C "$repo" worktree repair "$repo/$branch" >/dev/null 2>&1 || true
+    echo "git-bare-clone: converted $repo -> $repo/$branch"
+}
+
+if [ "$#" -lt 1 ]; then
+    usage >&2
+    exit 2
+fi
+
+case "$1" in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+    --convert)
+        [ "$#" -eq 2 ] || { usage >&2; exit 2; }
+        convert_repo "$2"
+        ;;
+    *)
+        [ "$#" -le 2 ] || { usage >&2; exit 2; }
+        clone_bare "$1" "${2:-}"
+        ;;
+esac

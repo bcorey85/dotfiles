@@ -70,12 +70,8 @@ def _require_phase_run(repo, plan, phase_id):
 
 def _runs_close_branch(plan, phase_id):
     parsed = plan_format.parse_plan_with_closing_phases(plan.read_text().splitlines())
-    phase = next((entry for entry in parsed["entries"] if entry["number"] == phase_id), None)
-    if phase is None:
-        return False
-    section = parsed["sections"].get(phase_id)
-    section_skill = plan_format.closing_skill(section["title"]) if section else None
-    return plan_format.CLOSE_PASS_SKILL in (phase["closing"], section_skill)
+    return any(entry["number"] == phase_id and entry["closing"] == plan_format.CLOSE_PASS_SKILL
+               for entry in parsed["entries"])
 
 
 def _current_credit(repo, base, phase_file):

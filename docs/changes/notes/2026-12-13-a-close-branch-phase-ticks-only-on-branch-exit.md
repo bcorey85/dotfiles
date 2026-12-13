@@ -16,7 +16,7 @@ queue: "582"
 
 ## Change
 
-`plan_edit.py tick` on a phase whose closing skill is /close-branch (Close pass, legacy Recap) accepts only current review credit with review scope branch-exit. The no-change and phase-review-receipt early passes no longer apply to it. The refusal names /close-branch Step 4, the review loop with scope branch-exit. Other phases, legacy Refactor pass, Test audit and Verify pass included, tick as before.
+`plan_edit.py tick` on a phase whose Phase Status title makes it a /close-branch phase (Close pass, legacy Recap) accepts only current review credit with review scope branch-exit. The no-change and phase-review-receipt early passes no longer apply to it. The refusal names /close-branch Step 4, the review loop with scope branch-exit. Other phases, legacy Refactor pass, Test audit and Verify pass included, tick as before.
 
 ## Evidence
 
@@ -24,7 +24,7 @@ In a headless /code bench run (RAWKIT t2, dotfiles 7d4555493), the close pass st
 
 ## Result
 
-The new test refuses tick on phase-scope credit and ticks on branch-exit credit. test_plan_edit, test_code_phase and test_fork_close_pass: 58 tests, 0 failures. The same diff applies cleanly to plan_edit.py at 7d4555493, for Bench #6's replay.
+The new test refuses tick on an unchanged tree and on phase-scope credit, and ticks on branch-exit credit. test_plan_edit, test_code_phase, test_fork_close_pass and test_fork_review_gate: 105 tests, 0 failures. The same diff applies cleanly to plan_edit.py at 7d4555493, for Bench #6's replay.
 
 ## Watch
 

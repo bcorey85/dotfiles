@@ -88,6 +88,9 @@ class PlanEditAndRelayCountsTests(unittest.TestCase):
         plan.write_text(close_plan)
         base = self._start_phase(plan)
         (self.root / ".git/info/exclude").write_text("home/\n")
+        unchanged = self._run(PLAN_EDIT, "tick", str(plan), "1")
+        self.assertEqual(unchanged.returncode, 2)
+        self.assertEqual(plan.read_text(), close_plan)
         (self.root / "app.py").write_text("value = 1\n")
         with mock.patch.dict(os.environ, self.env):
             phase_review = {"scope": "phase", "reviewers": ["test-reviewer"]}

@@ -8,7 +8,7 @@ seq: 59
 origin: "user"
 kind: "user-rule"
 components: ["skill/close-branch"]
-evidence: ["user ruling", "rule meter"]
+evidence: ["user rule"]
 watches: []
 asked: "2026-12-12: after a close-branch bench round, duplicated code found at close is fixed in the same pass, not deferred"
 unmeasured: "The final wording, with the public-contract and design-ask qualifier, has zero counted meter runs. Its repeat run was excluded: the independent scorer check (agent-evals #509) rejects it because it predates an independent scorer handoff, and it is not sealed after the fact. Both smoke arms ran but do not count. Ships as an unmeasured user-rule on the user's ruling (2026-12-13)."

@@ -56,6 +56,8 @@ Revisions to Phase <N>: `/code resume <plan path> <your feedback>`.
 
 Omit each plan-impact and asks list when it is empty.
 
+In the behavior delta, carry through material changes to existing test expectations from the coder's report and the diff. Say what the test used to guarantee, what it guarantees now and which requirement or decision authorized the change. Omit setup-only edits. If authority is unclear, put it under `Asks for you` instead of treating it as settled.
+
 **C — Last phase**: block B's walkthrough and verification lists, with the "Next" block replaced by:
 
 ```

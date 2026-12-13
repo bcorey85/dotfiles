@@ -16,7 +16,7 @@ queue: "445"
 
 ## Change
 
-Pass the idea source to the change builder with --origin. The monthly source-yield report groups the month's changes by this field instead of inferring a source from the evidence.
+`claude/.claude/skills/_shared/lane-brief.md` passes the idea source to the change builder with `--origin`. The monthly source-yield report groups the month's changes by this field instead of inferring a source from the evidence.
 
 ## Evidence
 

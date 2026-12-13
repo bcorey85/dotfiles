@@ -21,7 +21,8 @@ def _redirect_write(node, directory):
     destination = next((child for child in node.children if child.field == "destination"), None)
     if destination is None:
         return None
-    operator = node.text[:destination.start - node.start].strip().lstrip("0123456789")
+    prefix = node.text.encode("utf-8")[:destination.start - node.start].decode("utf-8", errors="replace")
+    operator = prefix.strip().lstrip("0123456789")
     target = unquote_word(destination)
     if not command_words.redirection_writes_file(operator, target):
         return None
@@ -119,6 +120,8 @@ def _with_variables_read(write, values):
     # The write with each `$NAME`/`${NAME}` of its target replaced by the plain text the command set NAME to; the
     # write as it is when any variable in the target has no such value.
     raw_target = write.raw_target
+    if len(raw_target) >= 2 and raw_target[0] == raw_target[-1] == "'":
+        return write
     if len(raw_target) >= 2 and raw_target[0] == raw_target[-1] == '"':
         raw_target = raw_target[1:-1]
     names = [braced or bare for braced, bare in _VARIABLE_WORD.findall(raw_target)]

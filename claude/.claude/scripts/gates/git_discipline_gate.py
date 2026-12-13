@@ -727,6 +727,23 @@ def _node_has_shell_expansion(node):
     return any(_node_has_shell_expansion(child) for child in node.children)
 
 
+def _push_positional_nodes(words, nodes):
+    positionals = []
+    pos = 0
+    while pos < len(words):
+        word = words[pos]
+        if word == "--":
+            positionals.extend(nodes[pos + 1:])
+            break
+        if word in git_destructive_calls.PUSH_VALUE_OPTIONS:
+            pos += 2
+            continue
+        if not word.startswith("-"):
+            positionals.append(nodes[pos])
+        pos += 1
+    return positionals
+
+
 def _raw_push_has_expanding_refspec(command):
     """True when any `git push` step in `command` has a refspec word holding an unquoted shell expansion."""
     parsed = bash_ast.read_command(command)
@@ -743,13 +760,7 @@ def _raw_push_has_expanding_refspec(command):
         _options, index = git_subcommand_options.git_options(peeled)
         if index >= len(peeled) or peeled[index] != "push":
             continue
-        after_words = peeled[index + 1:]
-        after_nodes = peeled_nodes[index + 1:]
-        keep = set(without_flag_values(after_words, value_flags=git_destructive_calls.PUSH_VALUE_OPTIONS))
-        positionals = [
-            node for word, node in zip(after_words, after_nodes, strict=True)
-            if word in keep and not word.startswith("-")
-        ]
+        positionals = _push_positional_nodes(peeled[index + 1:], peeled_nodes[index + 1:])
         if any(_node_has_shell_expansion(node) for node in positionals[1:]):
             return True
     return False

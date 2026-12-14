@@ -106,7 +106,13 @@ fi
 # symlink belongs silently leaves every other package unlinked. Per-package, a
 # conflict costs only that package and gets named at the end.
 for pkg in $PACKAGES; do
-    if stow -R "$pkg" 2>/tmp/stow-$pkg.err; then
+    # scripts shares ~/.local/{bin,lib} with the toolkit scripts package; without --no-folding
+    # a rerun fails on the agent-toolkit fold check.
+    fold_flag=""
+    if [ "$pkg" = "scripts" ]; then
+        fold_flag="--no-folding"
+    fi
+    if stow $fold_flag -R "$pkg" 2>/tmp/stow-$pkg.err; then
         print_success "stowed $pkg"
     else
         FAILED="$FAILED $pkg"

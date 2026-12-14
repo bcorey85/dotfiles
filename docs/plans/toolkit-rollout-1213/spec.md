@@ -648,3 +648,7 @@ Phase 3:
   - Decision: the host loop stows the `scripts` package with `--no-folding` (it shares `~/.local/{bin,lib}` with the
     toolkit `scripts` package). Other host packages keep folding. The migration test does not cover this; the demo's
     second run does.
+- 2026-12-13, Phase 1 follow-up (lane session): `.githooks/post-merge:55` restows the same host `scripts` package with
+  `stow -R -t "$HOME" scripts`, so after a pull that adds a script it fails with the same fold error. It also gets
+  `--no-folding`. Its existing test, `tests/scripts/test_post_merge_hook.py`, runs unchanged. If that test pins the
+  exact stow argv, update the expectation.

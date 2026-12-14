@@ -51,6 +51,7 @@ never moves.
 - Revisit if the repo setting "Allow GitHub Actions to create and approve pull requests" is turned off.
 - Valid while `agent-toolkit` sits inside the host stow dir; that nesting is what makes `--no-folding` necessary.
 - 2026-12-13 note: agent-toolkit tags are now semver `vMAJOR.MINOR.PATCH`, cut on demand, any number a week (user ruling 2026-12-13). `toolkit-pin-bump` picks the newest `vMAJOR.MINOR.PATCH` tag by version order, never picks a pre-release `v*` name or an old `toolkit-YYYY-Www` tag, and closes an open bot PR still pinning a weekly tag as superseded when a bump run opens its own PR or finds it already open.
+- 2026-12-13 note: a GitHub App installation token replaces `GITHUB_TOKEN` for the bot (user ruling 2026-12-13, agent-evals #621); the PAT stays rejected. The `workflow_dispatch` assumption above was false: GitHub evaluates a workflow job's check for a pull request only when a `push`, `pull_request` or `pull_request_target` event started the run, so the dispatched `script-tests` run passed on the PR's exact head and still left the required check expected (dotfiles #144, #145, #147). `GITHUB_TOKEN` pushes start no `push` run. The App's push starts the normal `push` run of `script-tests`, so `toolkit-pin-bump` no longer dispatches one. `toolkit-pin.yml` fails while `TOOLKIT_PIN_APP_ID` or `TOOLKIT_PIN_APP_KEY` is unset, and the "Allow GitHub Actions to create and approve pull requests" setting no longer matters to the bot.
 
 ## Watch out for
 

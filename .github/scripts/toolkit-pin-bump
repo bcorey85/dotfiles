@@ -222,13 +222,6 @@ request_auto_merge() {
     action "auto-merge on" "turn auto-merge on"
 }
 
-dispatch_script_tests() {
-    if [ "$dry_run" != true ]; then
-        gh workflow run script-tests.yml --ref "$branch" > /dev/null
-    fi
-    action "dispatched script-tests" "dispatch script-tests"
-}
-
 branch_head() {
     git ls-remote origin "refs/heads/$branch" | awk '{print $1}'
 }
@@ -236,12 +229,6 @@ branch_head() {
 if [ -n "$open_pr" ]; then
     echo "no change: open PR #$open_pr already pins $tag"
     request_auto_merge "$open_pr"
-    head_sha="$(branch_head)"
-    runs="$(gh run list --workflow script-tests.yml --branch "$branch" --json headSha)"
-    matching_runs="$(printf '%s' "$runs" | jq -r --arg sha "$head_sha" '[.[] | select(.headSha == $sha)] | length')"
-    if [ "$matching_runs" = "0" ]; then
-        dispatch_script_tests
-    fi
     close_superseded "$open_pr"
     exit 0
 fi
@@ -259,7 +246,6 @@ if [ "$dry_run" = true ]; then
     fi
     action "" "open PR for $tag"
     request_auto_merge "$branch"
-    dispatch_script_tests
     close_superseded "new"
     exit 0
 fi
@@ -284,5 +270,4 @@ pr_number="${pr_url##*/}"
 action "opened PR #$pr_number" "open PR for $tag"
 
 request_auto_merge "$branch"
-dispatch_script_tests
 close_superseded "$pr_number"

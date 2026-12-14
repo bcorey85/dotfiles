@@ -15,9 +15,7 @@ on:
         default: false
 
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+  contents: read
 
 concurrency:
   group: toolkit-pin
@@ -27,14 +25,42 @@ jobs:
   bump:
     runs-on: ubuntu-latest
     steps:
+      - name: Fail unless the App secrets are set
+        env:
+          APP_ID: ${{ secrets.TOOLKIT_PIN_APP_ID }}
+          APP_KEY: ${{ secrets.TOOLKIT_PIN_APP_KEY }}
+        run: |
+          missing=()
+          if [ -z "$APP_ID" ]; then
+            missing+=(TOOLKIT_PIN_APP_ID)
+          fi
+          if [ -z "$APP_KEY" ]; then
+            missing+=(TOOLKIT_PIN_APP_KEY)
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::missing repo secret: ${missing[*]}"
+            exit 1
+          fi
+
+      # GITHUB_TOKEN pushes and PRs start no push or pull_request run, so the required script-tests check would never report.
+      - name: Mint the App installation token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.TOOLKIT_PIN_APP_ID }}
+          private-key: ${{ secrets.TOOLKIT_PIN_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           submodules: false
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Move the agent-toolkit pin to the newest tag
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ inputs.tag }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: .github/scripts/toolkit-pin-bump

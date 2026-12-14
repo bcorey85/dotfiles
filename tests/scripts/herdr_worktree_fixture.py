@@ -79,13 +79,14 @@ class HerdrWorktreeFixture(unittest.TestCase):
             f"""printf "%s\\n" "$@" > {self.herdr_args}
 while [ $# -gt 0 ]; do
     case "$1" in
+        --cwd) repo_dir="$2"; shift ;;
         --branch) branch="$2"; shift ;;
         --path) path="$2"; shift ;;
         --base) base="$2"; shift ;;
     esac
     shift
 done
-git -C {self.main_checkout} worktree add -q -b "$branch" "$path" "$base"
+git -C "${{repo_dir:-{self.main_checkout}}}" worktree add -q -b "$branch" "$path" "$base"
 echo '{CREATED_WORKSPACE}'""",
         )
         write_stub(self.bin_dir / "herdr-api", "exit 0")

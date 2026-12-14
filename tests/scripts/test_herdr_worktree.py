@@ -7,12 +7,13 @@ import time
 import unittest
 
 from herdr_worktree_fixture import (
+    IDENTITY,
     PUSH_BRANCH_CLI,
     SHELL_PANE,
     HerdrWorktreeFixture,
     git,
 )
-from stubs import write_stub
+from stubs import add_submodule, write_stub
 
 
 class HerdrWorktreeTest(HerdrWorktreeFixture):
@@ -174,6 +175,21 @@ class HerdrWorktreeTest(HerdrWorktreeFixture):
         herdr_args = self.herdr_args.read_text().splitlines()
         self.assertEqual(herdr_args[herdr_args.index("--path") + 1], str(project / "new-thing"))
         self.assertEqual(herdr_args[herdr_args.index("--label") + 1], "myproj-new-thing")
+
+    def test_a_run_from_a_submodule_checkout_creates_the_worktree_beside_the_superproject(self):
+        def run_git(folder, *args):
+            git(folder, *IDENTITY, *args)
+
+        add_submodule(run_git, self.main_checkout, self.root / "subm-source")
+        submodule_checkout = self.main_checkout / "subm"
+
+        finished = self.run_herdr_worktree(submodule_checkout, "fix/new-thing")
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        herdr_args = self.herdr_args.read_text().splitlines()
+        self.assertEqual(herdr_args[herdr_args.index("--path") + 1], str(self.root / "subm-new-thing"))
+        self.assertEqual(herdr_args[herdr_args.index("--label") + 1], "subm-new-thing")
+        self.assertEqual(herdr_args[herdr_args.index("--cwd") + 1], str(submodule_checkout))
 
     def test_a_run_from_a_worktree_of_a_separate_git_dir_repo_refuses_and_creates_nothing(self):
         separate = self.root / "separate"

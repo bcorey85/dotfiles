@@ -27,7 +27,8 @@
 #                 from the upstream tip; one both behind and ahead is refused,
 #                 with --base <upstream> and --base HEAD as the ways forward.
 #
-# The worktree lands beside the main checkout: <repo>-<TICKET-NUM> for a
+# The worktree lands beside the main checkout (beside the superproject for a
+# submodule): <repo>-<TICKET-NUM> for a
 # TICKET-NUM-desc branch, otherwise <repo>-<desc> (feature/ and fix/ dropped,
 # remaining slashes as dashes). When that folder is taken, as by a second
 # branch for one ticket, it is <repo>-<branch> instead.
@@ -321,6 +322,8 @@ if is_bare_repo_root "$main_checkout"; then
     label="$repo-$(basename "$worktree")"
 else
     worktree_parent=$(dirname "$main_checkout")
+    superproject=$(git -C "$main_checkout" rev-parse --show-superproject-working-tree 2>/dev/null) || superproject=""
+    [ -z "$superproject" ] || worktree_parent=$(dirname "$superproject")
     repo=$(basename "$main_checkout")
     worktree="$worktree_parent/$repo-$suffix"
     [ ! -e "$worktree" ] || worktree="$worktree_parent/$repo-${branch//\//-}"

@@ -1,5 +1,5 @@
 # Sourced by herdr-lane-resume, herdr-worktree and .githooks/post-merge: finds the main checkout of a worktree.
-# Only main_checkout_of calls fail(); its caller defines fail(), which prints its arguments and exits non-zero.
+# Only worktree_repo_root_of calls fail(); its caller defines fail(), which prints its arguments and exits non-zero.
 
 # Print the absolute folder of git's `rev-parse <flag>` answer (for example --git-dir) in folder $1.
 # Resolves the path by hand: --path-format=absolute needs git 2.31.
@@ -28,9 +28,21 @@ is_bare_repo_root() {
     [ "$(git -C "$1" rev-parse --is-bare-repository 2>/dev/null)" = "true" ]
 }
 
-# Print the repository root of worktree $1: either its main non-bare checkout, or its bare
-# repository directory (when the repo uses a bare-repo worktree layout). Still refuses a repo
-# whose first entry is missing or a separate-git-dir non-worktree.
+# A submodule lists its git dir as the first `worktree` entry. Print the work tree that dir's
+# core.worktree names; print entry $1 unchanged when it is not a git dir with core.worktree.
+work_tree_of_entry() {
+    local entry="$1" configured
+    [ -d "$entry" ] || { printf '%s\n' "$entry"; return 0; }
+    configured=$(git --git-dir="$entry" config core.worktree 2>/dev/null) || configured=""
+    if [ -z "$configured" ]; then
+        printf '%s\n' "$entry"
+        return 0
+    fi
+    (cd -P "$entry" && cd -P "$configured" && pwd)
+}
+
+# Print the main checkout (or bare repository directory) of worktree $1.
+# Refuses a missing entry or a separate-git-dir non-worktree.
 worktree_repo_root_of() {
     local wt="$1" listing first_entry next_line
     listing=$(git -C "$wt" worktree list --porcelain) || fail "could not list the worktrees of $wt; nothing changed"
@@ -40,22 +52,11 @@ worktree_repo_root_of() {
         printf '%s\n' "$first_entry"
         return 0
     fi
-    if [ -z "$first_entry" ] || ! is_worktree_top "$first_entry"; then
+    local checkout
+    checkout=$(work_tree_of_entry "$first_entry")
+    if [ -z "$checkout" ] || ! is_worktree_top "$checkout"; then
         fail "the main checkout of $wt is bare, missing or not a work tree; nothing changed"
     fi
-    printf '%s\n' "$first_entry"
+    printf '%s\n' "$checkout"
 }
 
-# Print the main checkout of worktree $1. The first `worktree` entry is the main checkout; a bare
-# repo lists `bare` after it. A repo with a separate git dir or a submodule lists the git dir
-# itself, which has no work tree. Stops when the entry is bare, missing or not a work tree.
-main_checkout_of() {
-    local wt="$1" listing main_checkout next_line
-    listing=$(git -C "$wt" worktree list --porcelain) || fail "could not list the worktrees of $wt; nothing changed"
-    main_checkout=$(sed -n '1s/^worktree //p' <<<"$listing")
-    next_line=$(sed -n 2p <<<"$listing")
-    if [ -z "$main_checkout" ] || [ "$next_line" = "bare" ] || ! is_worktree_top "$main_checkout"; then
-        fail "the main checkout of $wt is bare, missing or not a work tree; nothing changed"
-    fi
-    printf '%s\n' "$main_checkout"
-}

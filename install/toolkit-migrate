@@ -231,7 +231,6 @@ sweep_stale_links() {
 # never machine trust, and only on a home linked to the old Pi package.
 recover_pi_preferences() {
     local name dest source
-    mkdir -p "$HOME/.pi/agent"
     for name in keybindings.json models.json; do
         dest="$HOME/.pi/agent/$name"
         source="pi/.pi/agent/$name"
@@ -240,6 +239,7 @@ recover_pi_preferences() {
         fi
         # Parent of the cutover, not ORIG_HEAD (a second pull can move it).
         if git -C "$DOTFILES_DIR" cat-file -e "551dd35f7^:$source" 2>/dev/null; then
+            mkdir -p "$HOME/.pi/agent"
             (umask 077; set -C; git -C "$DOTFILES_DIR" show "551dd35f7^:$source" > "$dest")
             print_info "Recovered $dest as a machine-local file"
         else

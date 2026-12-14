@@ -1,0 +1,234 @@
+#!/bin/bash
+set -e
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+print_success() { echo -e "${GREEN}✓${NC} $1"; }
+print_error() { echo -e "${RED}✗${NC} $1"; }
+print_info() { echo -e "${YELLOW}→${NC} $1"; }
+
+# Moves the untracked runtime state of the old dotfiles/{claude,gemini,pi} package dirs into
+# agent-toolkit, then removes the home links that still point into those dirs.
+DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
+DOTFILES_PHYS_DIR="$( cd -P "$DOTFILES_DIR" && pwd )"
+TOOLKIT_DIR="$DOTFILES_DIR/agent-toolkit"
+
+KEPT=0
+SKIPPED_PACKAGES=" "
+CANDIDATES=$'\n'
+SEEN_DIRS=$'\n'
+
+if [ ! -e "$TOOLKIT_DIR/.git" ]; then
+    print_info "agent-toolkit is not checked out; nothing to migrate"
+    exit 0
+fi
+
+# A file that is 0 bytes, or 16 bytes or fewer that read `{}` once whitespace is dropped.
+is_trivial_file() {
+    local file="$1" size content
+    size="$(wc -c < "$file" | tr -d ' ')"
+    if [ "$size" -eq 0 ]; then
+        return 0
+    fi
+    if [ "$size" -gt 16 ]; then
+        return 1
+    fi
+    content="$(tr -d ' \t\r\n' < "$file")"
+    [ "$content" = "{}" ]
+}
+
+is_real_dir() {
+    [ -d "$1" ] && [ ! -L "$1" ]
+}
+
+is_real_file() {
+    [ -f "$1" ] && [ ! -L "$1" ]
+}
+
+# Moves or merges one entry; never overwrites, except a trivial target file.
+merge_entry() {
+    local src="$1" dst="$2"
+
+    if [ ! -e "$dst" ] && [ ! -L "$dst" ]; then
+        mkdir -p "$(dirname "$dst")"
+        mv "$src" "$dst"
+        print_info "moved $src -> $dst"
+        return 0
+    fi
+
+    if is_real_dir "$src" && is_real_dir "$dst"; then
+        merge_children "$src" "$dst"
+        return 0
+    fi
+
+    if is_real_file "$src" && is_real_file "$dst" && is_trivial_file "$dst" && ! is_trivial_file "$src"; then
+        mv -f "$src" "$dst"
+        print_info "replaced trivial $dst with $src"
+        return 0
+    fi
+
+    print_info "kept $src: $dst already exists"
+    KEPT=$((KEPT + 1))
+}
+
+merge_children() {
+    local src_dir="$1" dst_dir="$2" entry
+    for entry in "$src_dir"/* "$src_dir"/.[!.]* "$src_dir"/..?*; do
+        if [ ! -e "$entry" ] && [ ! -L "$entry" ]; then
+            continue
+        fi
+        merge_entry "$entry" "$dst_dir/$(basename "$entry")"
+    done
+}
+
+prune_empty_dirs() {
+    find "$1" -depth -type d -empty -exec rmdir {} \;
+}
+
+migrate_state() {
+    local pkg src dst tracked
+    for pkg in claude gemini pi; do
+        src="$DOTFILES_DIR/$pkg"
+        dst="$TOOLKIT_DIR/$pkg"
+
+        if ! is_real_dir "$src"; then
+            continue
+        fi
+
+        tracked="$(git -C "$DOTFILES_DIR" ls-files -- "$pkg")"
+        if [ -n "$tracked" ]; then
+            print_info "$pkg is still tracked by dotfiles (not pulled yet); leaving its state and links alone"
+            SKIPPED_PACKAGES="$SKIPPED_PACKAGES$pkg "
+            continue
+        fi
+
+        find "$src" -type d -name __pycache__ -prune -exec rm -rf {} +
+        prune_empty_dirs "$src"
+        if ! is_real_dir "$src"; then
+            continue
+        fi
+        mkdir -p "$dst"
+        merge_children "$src" "$dst"
+        if is_real_dir "$src"; then
+            prune_empty_dirs "$src"
+        fi
+    done
+}
+
+add_candidate() {
+    local link="$1"
+    case "$CANDIDATES" in
+        *$'\n'"$link"$'\n'*) ;;
+        *) CANDIDATES="$CANDIDATES$link"$'\n' ;;
+    esac
+}
+
+add_direct_entries() {
+    local dir="$1" entry
+    case "$SEEN_DIRS" in
+        *$'\n'"$dir"$'\n'*) return 0 ;;
+    esac
+    SEEN_DIRS="$SEEN_DIRS$dir"$'\n'
+    for entry in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+        if [ -e "$entry" ] || [ -L "$entry" ]; then
+            add_candidate "$entry"
+        fi
+    done
+}
+
+# Walks a toolkit path down from $HOME: the first link is a candidate and ends the walk;
+# each real dir contributes its direct entries.
+collect_candidates_for() {
+    local rel="$1" current="$HOME" part
+    local -a parts
+    IFS=/ read -r -a parts <<< "$rel"
+    for part in "${parts[@]}"; do
+        current="$current/$part"
+        if [ -L "$current" ]; then
+            add_candidate "$current"
+            return 0
+        fi
+        if [ ! -d "$current" ]; then
+            return 0
+        fi
+        add_direct_entries "$current"
+    done
+}
+
+collect_candidates() {
+    local pkg path rel
+    for pkg in claude gemini pi scripts; do
+        case "$SKIPPED_PACKAGES" in
+            *" $pkg "*) continue ;;
+        esac
+        while IFS= read -r path; do
+            rel="${path#"$pkg"/}"
+            collect_candidates_for "$rel"
+        done < <(git -C "$TOOLKIT_DIR" ls-files -- "$pkg")
+    done
+}
+
+# One hop, lexical: a chain through an old link is never followed.
+lexical_target() {
+    local link="$1" raw="$2" absolute part result=""
+    local -a parts
+    case "$raw" in
+        /*) absolute="$raw" ;;
+        *) absolute="$(dirname "$link")/$raw" ;;
+    esac
+    IFS=/ read -r -a parts <<< "$absolute"
+    for part in "${parts[@]}"; do
+        case "$part" in
+            ""|.) ;;
+            ..) result="${result%/*}" ;;
+            *) result="$result/$part" ;;
+        esac
+    done
+    echo "$result"
+}
+
+is_stale_link() {
+    local link="$1" target="$2" base
+    for base in "$DOTFILES_DIR" "$DOTFILES_PHYS_DIR"; do
+        case "$target" in
+            "$base/claude"|"$base/claude/"*|"$base/gemini"|"$base/gemini/"*|"$base/pi"|"$base/pi/"*)
+                return 0
+                ;;
+            "$base/scripts/"*)
+                if [ ! -e "$link" ]; then
+                    return 0
+                fi
+                ;;
+        esac
+    done
+    return 1
+}
+
+sweep_stale_links() {
+    local link raw target
+    while IFS= read -r link; do
+        if [ -z "$link" ] || [ ! -L "$link" ]; then
+            continue
+        fi
+        raw="$(readlink "$link")"
+        target="$(lexical_target "$link" "$raw")"
+        if is_stale_link "$link" "$target"; then
+            rm -f "$link"
+            print_info "removed stale link $link -> $raw"
+        fi
+    done <<< "$CANDIDATES"
+}
+
+migrate_state
+collect_candidates
+sweep_stale_links
+
+if [ "$KEPT" -eq 0 ]; then
+    print_success "agent-toolkit state migrated"
+else
+    print_error "$KEPT kept conflict(s): check the old dotfiles/{claude,gemini,pi} dirs by hand (they can hold credentials)"
+fi

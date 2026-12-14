@@ -69,6 +69,8 @@ Stow recovers missing Pi keybindings and model overrides from the pre-split revi
 
 After that, `./install/update` pulls, checks out the pinned toolkit and reruns `./install/stow`.
 
+To cut an agent-toolkit release and bring it here in one command, run `toolkit-release [--bump patch|minor|major]` from any directory: it runs the toolkit-release workflow, waits for the pin PR to merge, then runs `./install/update`. It is for you to run by hand; never wire it into a hook, skill or agent, since the bash-safety-gate blocks Claude from starting workflow runs.
+
 ## Uninstall
 
 ```bash

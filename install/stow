@@ -112,7 +112,7 @@ for pkg in $PACKAGES; do
     if [ "$pkg" = "scripts" ]; then
         fold_flag="--no-folding"
     fi
-    if stow $fold_flag -R "$pkg" 2>/tmp/stow-$pkg.err; then
+    if stow $fold_flag -t "$HOME" -R "$pkg" 2>/tmp/stow-$pkg.err; then
         print_success "stowed $pkg"
     else
         FAILED="$FAILED $pkg"
@@ -122,19 +122,54 @@ for pkg in $PACKAGES; do
     rm -f /tmp/stow-$pkg.err
 done
 
+# A submodule does not inherit the parent's .gitattributes. Install just the
+# Pi rule locally, without changing any other attributes or the pinned tree.
+configure_pi_filter() (
+    cd "$TOOLKIT_DIR"
+    local attributes rule exclude name
+    attributes=$(git rev-parse --git-path info/attributes)
+    rule='pi/.pi/agent/settings.json filter=pi-settings'
+    git config filter.pi-settings.clean "$(printf '%q' "$DOTFILES_DIR/install/pi-settings-clean")"
+    git config filter.pi-settings.smudge cat
+    git config filter.pi-settings.required true
+    if ! grep -Fqx "$rule" "$attributes" 2>/dev/null; then
+        mkdir -p "$(dirname "$attributes")"
+        printf '\n%s\n' "$rule" >> "$attributes"
+    fi
+    # Some machines have a folded ~/.pi/agent. Its local files must stay out of Git too.
+    exclude=$(git rev-parse --git-path info/exclude)
+    for name in models keybindings trust; do
+        rule="/pi/.pi/agent/$name.json"
+        if ! grep -Fqx "$rule" "$exclude" 2>/dev/null; then
+            printf '\n%s\n' "$rule" >> "$exclude"
+        fi
+    done
+    print_success "agent-toolkit git filter pi-settings set"
+)
+
+# Agy can save an enabled but empty status line before the first stow. Keep
+# the configured command in that case, not over a custom or disabled one.
+fold_agy_settings() {
+    local repo="$TOOLKIT_DIR/gemini/.gemini/antigravity-cli/settings.json"
+    local live="$HOME/.gemini/antigravity-cli/settings.json" status_line merged
+    if [ ! -L "$live" ] && [ -f "$live" ] && jq -e '.statusLine | .enabled == true and .type == "" and .command == ""' "$live" >/dev/null; then
+        status_line=$(jq -ce '.statusLine | select(.command != "" and .command != null)' "$repo") || return 1
+    fi
+    "$TOOLKIT_DIR/scripts/.local/bin/agy-settings-fold" || return 1
+    if [ -n "${status_line:-}" ]; then
+        merged=$(jq --argjson line "$status_line" '.statusLine = $line' "$repo") || return 1
+        printf '%s\n' "$merged" > "$repo"
+    fi
+}
+
 # Stow the agent-toolkit submodule when checked out (optional so unauthenticated
 # clones without --recurse-submodules still stow host packages cleanly).
 TOOLKIT_DIR="$DOTFILES_DIR/agent-toolkit"
 if [ -e "$TOOLKIT_DIR/.git" ]; then
-    # pi writes a per-machine deviceId into its stowed settings.json; .gitattributes
-    # runs this filter so git never stores it.
-    git -C "$TOOLKIT_DIR" config filter.pi-settings.clean "jq 'del(.deviceId)'"
-    git -C "$TOOLKIT_DIR" config filter.pi-settings.smudge cat
-    print_success "agent-toolkit git filter pi-settings set"
+    configure_pi_filter
 
     if "$DOTFILES_DIR/install/toolkit-migrate"; then
-        # agy saves settings.json as a real file over the stow link; fold it back before stowing.
-        "$TOOLKIT_DIR/scripts/.local/bin/agy-settings-fold" || FAILED="$FAILED agy-settings-fold"
+        fold_agy_settings || FAILED="$FAILED agy-settings-fold"
 
         for pkg in claude gemini pi scripts; do
             if stow -d "$TOOLKIT_DIR" -t "$HOME" -R "$pkg" 2>/tmp/stow-toolkit-$pkg.err; then
@@ -154,13 +189,6 @@ else
     print_info "agent-toolkit is not checked out, so the toolkit migration and stow are skipped; run 'git submodule update --init' and re-run install/stow"
 fi
 
-if [ -n "$FAILED" ]; then
-    print_error "Unstowed packages:$FAILED"
-    print_info "Usually a real file where a symlink belongs — move it aside, then re-run."
-    exit 1
-fi
-print_success "Symlinks created"
-
 # The user manager reads tests.slice only after a reload; WSL without systemd has no manager to reload.
 if [ "$IS_MAC" = 0 ] && command -v systemctl &>/dev/null; then
     if systemctl --user daemon-reload 2>/dev/null; then
@@ -168,6 +196,24 @@ if [ "$IS_MAC" = 0 ] && command -v systemctl &>/dev/null; then
     else
         print_info "systemctl --user daemon-reload failed (no systemd user manager); tests.slice loads once a systemd user manager runs"
     fi
+fi
+
+if [ -n "$FAILED" ]; then
+    print_error "Unstowed packages:$FAILED"
+    print_info "Usually a real file where a symlink belongs — move it aside, then re-run."
+    exit 1
+fi
+print_success "Symlinks created"
+
+# Feed the installed hook a simulated call. No git command runs.
+if [ -e "$TOOLKIT_DIR/.git" ]; then
+    probe='{"tool_name":"Bash","tool_input":{"command":"git stash push"}}'
+    if ! decision=$(sh "$HOME/.claude/scripts/tools/hook-python" "$HOME/.claude/scripts/gates/git_discipline_gate.py" <<< "$probe") ||
+        ! jq -e '.hookSpecificOutput | .permissionDecision == "deny" and (.permissionDecisionReason | contains("git stash"))' <<< "${decision:-null}" >/dev/null; then
+        print_error "Git discipline check failed. Run ./install/tree-sitter-bash (Arch: install tree-sitter-bash with pacman), then rerun ./install/stow."
+        exit 1
+    fi
+    print_success "Git discipline gate active"
 fi
 
 # Fail loudly when a script in the scripts package is left unlinked.

@@ -15,7 +15,7 @@ Personal configuration files across WSL, Ubuntu, macOS, and Arch Linux.
 ## Quick Start
 
 ```bash
-git clone git@github.com:bcorey85/dotfiles.git ~/dotfiles
+git clone --recurse-submodules git@github.com:bcorey85/dotfiles.git ~/dotfiles
 cd ~/dotfiles
 ./setup ubuntu  # or: ./setup wsl | ./setup mac | ./setup arch
 ```
@@ -53,17 +53,27 @@ git push
 
 ## Updating on Another Machine
 
+For the first update from before the toolkit split, close the agents and use a normal terminal.
+Check `git status --short` first. If there are local edits, preserve them before pulling; don't reset or clean the checkout.
+
 ```bash
-cd ~/dotfiles
-git pull
-# Changes are immediately available via symlinks
+cd ~/dotfiles && git pull --ff-only && git submodule update --init && ./install/stow
 ```
+
+Look for `Git discipline gate active`. If the Bash grammar is missing, install `tree-sitter-bash` with pacman on Arch.
+On macOS, Ubuntu or WSL, run `./install/tree-sitter-bash` with the Tree-sitter CLI and a C compiler installed.
+Rerun `./install/stow` after fixing dependencies. If migration reports kept conflicts, inspect the named old files locally before restarting agents. They can contain credentials.
+
+Stow recovers missing Pi keybindings and model overrides from the pre-split revision on previously linked homes. It never imports workspace trust. Reconfirm trusted workspaces locally if asked.
+
+After that, plain `git pull` updates the pinned toolkit too. Rerun `./install/stow` for new links.
 
 ## Uninstall
 
 ```bash
 cd ~/dotfiles
-stow -D nvim herdr zsh claude kanata scripts
+stow -d agent-toolkit -t "$HOME" -D claude gemini pi scripts
+stow -D nvim herdr zsh kanata scripts
 ```
 
 ## Troubleshooting

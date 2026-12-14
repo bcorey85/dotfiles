@@ -7,7 +7,8 @@ export LC_ALL=C
 
 trap 'echo "toolkit-pin-bump: failed at line $LINENO" >&2; exit 1' ERR
 
-TAG_REGEX='^toolkit-[0-9]{4}-W[0-9]{2}$'
+TAG_REGEX='^v[0-9]+\.[0-9]+\.[0-9]+$'
+WEEKLY_TAG_REGEX='^toolkit-[0-9]{4}-W[0-9]{2}$'
 BRANCH_PREFIX='bot/toolkit-pin-'
 SUBMODULE='agent-toolkit'
 BOT_NAME='github-actions[bot]'
@@ -83,12 +84,30 @@ action() {
     echo "$1"
 }
 
+# Sorts vMAJOR.MINOR.PATCH names oldest first by version, not by string.
+version_sort() {
+    sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | sed 's/^/v/'
+}
+
 newest_remote_tag() {
     local listing names matching
-    listing="$(git ls-remote --tags --refs "$remote" 'refs/tags/toolkit-*')"
+    listing="$(git ls-remote --tags --refs "$remote" 'refs/tags/v*')"
     names="$(printf '%s\n' "$listing" | awk '{print $2}' | sed 's#^refs/tags/##')"
     matching="$(printf '%s\n' "$names" | { grep -E "$TAG_REGEX" || true; })"
-    printf '%s\n' "$matching" | sort | tail -n 1
+    if [ -z "$matching" ]; then
+        return
+    fi
+    printf '%s\n' "$matching" | version_sort | tail -n 1
+}
+
+# Succeeds when version tag $1 is older than version tag $2.
+version_older() {
+    local older
+    if [ "$1" = "$2" ]; then
+        return 1
+    fi
+    older="$(printf '%s\n%s\n' "$1" "$2" | version_sort | head -n 1)"
+    [ "$older" = "$1" ]
 }
 
 # Prints the commit a tag points at, preferring the peeled line of an annotated tag.
@@ -107,7 +126,7 @@ tag_commit() {
 if [ -z "$tag" ]; then
     tag="$(newest_remote_tag)"
     if [ -z "$tag" ]; then
-        echo "toolkit-pin-bump: no toolkit-YYYY-Www tag on $remote" >&2
+        echo "toolkit-pin-bump: no vMAJOR.MINOR.PATCH tag on $remote" >&2
         exit 1
     fi
 fi
@@ -170,15 +189,22 @@ done <<EOF
 $this_tag_prs
 EOF
 
-# Closes each open bot PR for an older tag than this one; never one for the same or a newer tag.
+# Closes each open bot PR for an older tag than this one, or for a retired weekly tag; never one for the same or a newer tag.
 close_superseded() {
-    local replacement="$1" number state head older_tag
+    local replacement="$1" number state head older_tag superseded
     while read -r number state head; do
         if [ -z "$number" ] || [ "$state" != "OPEN" ]; then
             continue
         fi
         older_tag="${head#"$BRANCH_PREFIX"}"
-        if [ "$older_tag" \< "$tag" ]; then
+        if printf '%s\n' "$older_tag" | grep -Eq "$WEEKLY_TAG_REGEX"; then
+            superseded=true
+        elif printf '%s\n' "$older_tag" | grep -Eq "$TAG_REGEX" && version_older "$older_tag" "$tag"; then
+            superseded=true
+        else
+            superseded=false
+        fi
+        if [ "$superseded" = true ]; then
             if [ "$dry_run" != true ]; then
                 gh pr close "$number" --comment "Superseded by #$replacement" --delete-branch > /dev/null
             fi

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to pin; empty means the newest toolkit-YYYY-Www tag"
+        description: "Tag to pin; empty means the newest v* semver tag (vMAJOR.MINOR.PATCH)"
         type: string
         default: ""
       dry_run:

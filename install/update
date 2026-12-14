@@ -1,0 +1,41 @@
+#!/bin/bash
+set -e
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+print_success() { echo -e "${GREEN}✓${NC} $1"; }
+print_error() { echo -e "${RED}✗${NC} $1"; }
+print_info() { echo -e "${YELLOW}→${NC} $1"; }
+
+# Pulls dotfiles, checks out the pinned agent-toolkit, then relinks everything.
+DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
+
+branch="$(git -C "$DOTFILES_DIR" branch --show-current)"
+if [ "$branch" != "master" ]; then
+    print_error "dotfiles is on '${branch:-a detached HEAD}', not master; nothing was pulled."
+    print_info "Run 'git -C $DOTFILES_DIR switch master', then rerun install/update."
+    exit 1
+fi
+
+print_info "Pulling dotfiles..."
+if ! git -C "$DOTFILES_DIR" pull --ff-only; then
+    ahead="$(git -C "$DOTFILES_DIR" rev-list --count origin/master..master)"
+    if [ "$ahead" -gt 0 ]; then
+        print_error "master has $ahead commit(s) that origin does not, so git pull could not fast-forward."
+        print_info "Replay them on top of origin with 'git -C $DOTFILES_DIR pull --rebase', then rerun install/update."
+    else
+        print_error "git pull failed; see its message above."
+    fi
+    exit 1
+fi
+print_success "dotfiles up to date"
+
+print_info "Checking out the pinned agent-toolkit..."
+git -C "$DOTFILES_DIR" submodule update --init
+print_success "agent-toolkit at $(git -C "$DOTFILES_DIR/agent-toolkit" rev-parse --short HEAD)"
+
+"$DOTFILES_DIR/install/stow"

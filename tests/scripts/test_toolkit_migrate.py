@@ -110,11 +110,14 @@ class ToolkitMigrateTest(unittest.TestCase):
         bin_dir.mkdir(parents=True)
         (bin_dir / "pi").symlink_to(self.home / ".pi" / "agent" / "bin" / "pi")
         (bin_dir / "host-tool").symlink_to("../../dotfiles/scripts/.local/bin/host-tool")
+        dangling_script = bin_dir / "agent-cost"
+        dangling_script.symlink_to("../../dotfiles/scripts/.local/bin/agent-cost")
         self.stale_links = [
             self.home / ".claude",
             self.home / ".pi",
             gemini / "statusline.sh",
             hooks / "claude-security-adapter.py",
+            dangling_script,
         ]
         self.kept_links = {link: os.readlink(link) for link in (bin_dir / "pi", bin_dir / "host-tool")}
 

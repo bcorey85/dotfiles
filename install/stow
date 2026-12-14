@@ -106,7 +106,13 @@ fi
 # symlink belongs silently leaves every other package unlinked. Per-package, a
 # conflict costs only that package and gets named at the end.
 for pkg in $PACKAGES; do
-    if stow -R "$pkg" 2>/tmp/stow-$pkg.err; then
+    # scripts shares ~/.local/{bin,lib} with the toolkit scripts package; without --no-folding
+    # a rerun fails on the agent-toolkit fold check.
+    fold_flag=""
+    if [ "$pkg" = "scripts" ]; then
+        fold_flag="--no-folding"
+    fi
+    if stow $fold_flag -R "$pkg" 2>/tmp/stow-$pkg.err; then
         print_success "stowed $pkg"
     else
         FAILED="$FAILED $pkg"
@@ -126,45 +132,26 @@ if [ -e "$TOOLKIT_DIR/.git" ]; then
     git -C "$TOOLKIT_DIR" config filter.pi-settings.smudge cat
     print_success "agent-toolkit git filter pi-settings set"
 
-    # agy saves settings.json as a real file over the stow link; fold it back before stowing.
-    "$TOOLKIT_DIR/scripts/.local/bin/agy-settings-fold" || FAILED="$FAILED agy-settings-fold"
+    if "$DOTFILES_DIR/install/toolkit-migrate"; then
+        # agy saves settings.json as a real file over the stow link; fold it back before stowing.
+        "$TOOLKIT_DIR/scripts/.local/bin/agy-settings-fold" || FAILED="$FAILED agy-settings-fold"
 
-    # Remove old dotfiles/{claude,gemini,pi,scripts} symlinks before stowing from agent-toolkit.
-    for old_link in \
-        "$HOME/.claude" \
-        "$HOME/.pi" \
-        "$HOME/.local/bin/agent-cost" \
-        "$HOME/.local/bin/agy-settings-fold" \
-        "$HOME/.local/bin/lane-status" \
-        "$HOME/.local/lib/agent-script-cap.zsh" \
-        "$HOME/.gemini/antigravity-cli/settings.json" \
-        "$HOME/.gemini/config"/*; do
-        if [ -L "$old_link" ]; then
-            link_target="$(readlink -f "$old_link" 2>/dev/null || true)"
-            case "$link_target" in
-                "$DOTFILES_DIR"/claude/*|"$DOTFILES_DIR"/gemini/*|"$DOTFILES_DIR"/pi/*|"$DOTFILES_DIR"/scripts/*)
-                    rm -f "$old_link"
-                    ;;
-            esac
-            raw_target="$(readlink "$old_link" 2>/dev/null || true)"
-            case "$raw_target" in
-                *dotfiles/claude/*|*dotfiles/gemini/*|*dotfiles/pi/*|*dotfiles/scripts/*)
-                    rm -f "$old_link"
-                    ;;
-            esac
-        fi
-    done
-
-    for pkg in claude gemini pi scripts; do
-        if stow -d "$TOOLKIT_DIR" -t "$HOME" -R "$pkg" 2>/tmp/stow-toolkit-$pkg.err; then
-            print_success "stowed agent-toolkit/$pkg"
-        else
-            FAILED="$FAILED agent-toolkit/$pkg"
-            print_error "stow agent-toolkit/$pkg failed:"
-            sed 's/^/    /' /tmp/stow-toolkit-$pkg.err
-        fi
-        rm -f /tmp/stow-toolkit-$pkg.err
-    done
+        for pkg in claude gemini pi scripts; do
+            if stow -d "$TOOLKIT_DIR" -t "$HOME" -R "$pkg" 2>/tmp/stow-toolkit-$pkg.err; then
+                print_success "stowed agent-toolkit/$pkg"
+            else
+                FAILED="$FAILED agent-toolkit/$pkg"
+                print_error "stow agent-toolkit/$pkg failed:"
+                sed 's/^/    /' /tmp/stow-toolkit-$pkg.err
+            fi
+            rm -f /tmp/stow-toolkit-$pkg.err
+        done
+    else
+        FAILED="$FAILED toolkit-migrate"
+        print_error "toolkit-migrate failed; agent-toolkit is not stowed, so links keep pointing at state that did not move"
+    fi
+else
+    print_info "agent-toolkit is not checked out, so the toolkit migration and stow are skipped; run 'git submodule update --init' and re-run install/stow"
 fi
 
 if [ -n "$FAILED" ]; then

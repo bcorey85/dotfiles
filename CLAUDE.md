@@ -17,6 +17,7 @@ Individual scripts in `install/` can be run standalone:
 - `install/deps <platform>` - system packages (apt/brew/pacman)
 - `install/fonts <platform>` - FiraCode Nerd Font
 - `install/stow` - create all symlinks
+- `install/toolkit-migrate` - one-time move of untracked Claude, pi and agy runtime files from the old dotfiles/{claude,gemini,pi} folders into agent-toolkit/, and removal of links into them; install/stow runs it before stowing the toolkit
 - `install/wifi-be200` - Intel BE200 Wi-Fi 7 stability fix (writes `/etc/modprobe.d/iwlwifi.conf` to disable 802.11be; auto-skips if no BE200 detected)
 - `install/zsh-plugins` - clone fzf-tab, zsh-autosuggestions, zsh-syntax-highlighting to `~/.zsh/plugins/`
 - `install/mise` - global node LTS via mise (mise itself comes from `install/deps`; replaces `install/nvm` in `./setup` — `.zshrc` falls back to nvm on machines without mise)

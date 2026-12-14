@@ -9,7 +9,7 @@ Personal configuration files across WSL, Ubuntu, macOS, and Arch Linux.
 - **tuios** - terminal window manager, the herdr alternative (`config.d/dotfiles.toml` ports the herdr keys; set `MUX=tuios` in `~/.zshrc.local` to autostart it)
 - **zsh** - zsh configuration (manually cloned plugins, starship prompt)
 - **kanata** - Keyboard remapping
-- **claude** - Claude Code configuration ([ticket lifecycle](claude/.claude/README.md), [why the agents are shaped this way](docs/agent-evals.md), [how the toolkit improves](docs/improvement-loop.md))
+- **claude** - Claude Code configuration ([ticket lifecycle](agent-toolkit/claude/.claude/README.md), [why the agents are shaped this way](agent-toolkit/docs/agent-evals.md), [how the toolkit improves](agent-toolkit/docs/improvement-loop.md))
 - **scripts** - Utility scripts
 
 ## Quick Start

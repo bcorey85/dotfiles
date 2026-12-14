@@ -1,0 +1,40 @@
+name: toolkit-pin
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to pin; empty means the newest toolkit-YYYY-Www tag"
+        type: string
+        default: ""
+      dry_run:
+        description: "Report the plan and change nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: toolkit-pin
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          submodules: false
+
+      - name: Move the agent-toolkit pin to the newest tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: .github/scripts/toolkit-pin-bump

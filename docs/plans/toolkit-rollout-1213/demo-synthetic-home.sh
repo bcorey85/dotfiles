@@ -64,7 +64,8 @@ rm -f "$HOME/.local/bin/pi"
 ln -s "$HOME/.pi/agent/bin/pi" "$HOME/.local/bin/pi"
 
 step "5. check out the new commit"
-git -C "$HOME/dotfiles" checkout -q "$NEW_SHA"
+# The old install/stow set the pi-settings clean filter after checkout, so git sees settings.json as changed.
+git -C "$HOME/dotfiles" checkout -q -f "$NEW_SHA"
 
 step "6. initialise the submodule from this worktree's agent-toolkit"
 git -C "$HOME/dotfiles" config submodule.agent-toolkit.url "$WORKTREE/agent-toolkit"

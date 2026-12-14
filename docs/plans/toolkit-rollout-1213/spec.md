@@ -635,3 +635,16 @@ Phase 3:
 - ./00-ticket.md, ./02-research.md, ./03-decisions.md
 - `install/stow`, `scripts/.local/lib/main-checkout.bash`, `scripts/.local/bin/herdr-worktree`,
   `agent-toolkit/.github/workflows/toolkit-release.yml`
+
+## Plan Deviations
+
+- 2026-12-13, Phase 1 (found by the synthetic-HOME demo; ruled by the lane session as inside AC6):
+  - Assumed: a second `install/stow` run changes nothing once the migration is done.
+  - Found: the second run fails on the host `scripts` package with `stow: ERROR: cannot read directory:
+    dotfiles/agent-toolkit/.local/lib`. The cause is stow's fold check during `-R`. `agent-toolkit` sits inside the
+    host stow dir, so host stow treats `~/.local/lib/agent-script-cap.zsh -> ../../dotfiles/agent-toolkit/scripts/...`
+    as its own package `agent-toolkit` and tries to fold the dir. This is a #139 bug: every rerun of `install/stow`
+    fails on every migrated machine. Reproduced in a scratch dir; `stow --no-folding -R scripts` passes.
+  - Decision: the host loop stows the `scripts` package with `--no-folding` (it shares `~/.local/{bin,lib}` with the
+    toolkit `scripts` package). Other host packages keep folding. The migration test does not cover this; the demo's
+    second run does.

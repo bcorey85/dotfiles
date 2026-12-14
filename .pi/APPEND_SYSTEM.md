@@ -1,1 +1,1 @@
-../pi/.pi/APPEND_SYSTEM.md
+../agent-toolkit/pi/.pi/APPEND_SYSTEM.md

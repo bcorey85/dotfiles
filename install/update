@@ -12,12 +12,42 @@ print_error() { echo -e "${RED}✗${NC} $1"; }
 print_info() { echo -e "${YELLOW}→${NC} $1"; }
 
 # Pulls dotfiles, checks out the pinned agent-toolkit, then relinks everything.
+# Usage: install/update [wsl|ubuntu|mac|arch]
 DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
+
+PLATFORM=""
+case "${1:-}" in
+"") ;;
+wsl | ubuntu | mac | arch) PLATFORM="$1" ;;
+*)
+    print_error "Usage: install/update [wsl|ubuntu|mac|arch]"
+    exit 1
+    ;;
+esac
+
+if [ -z "$PLATFORM" ]; then
+    if [ -e /etc/arch-release ]; then
+        PLATFORM="arch"
+    elif [ "$(uname -s)" = "Darwin" ]; then
+        PLATFORM="mac"
+    fi
+fi
+
+PLATFORM_ARGS=()
+if [ -n "$PLATFORM" ]; then
+    PLATFORM_ARGS=("$PLATFORM")
+fi
 
 branch="$(git -C "$DOTFILES_DIR" branch --show-current)"
 if [ "$branch" != "master" ]; then
     print_error "dotfiles is on '${branch:-a detached HEAD}', not master; nothing was pulled."
     print_info "Run 'git -C $DOTFILES_DIR switch master', then rerun install/update."
+    exit 1
+fi
+
+print_info "Fetching dotfiles..."
+if ! git -C "$DOTFILES_DIR" fetch origin; then
+    print_error "git fetch failed; see its message above."
     exit 1
 fi
 
@@ -38,4 +68,4 @@ print_info "Checking out the pinned agent-toolkit..."
 git -C "$DOTFILES_DIR" submodule update --init
 print_success "agent-toolkit at $(git -C "$DOTFILES_DIR/agent-toolkit" rev-parse --short HEAD)"
 
-"$DOTFILES_DIR/install/stow"
+"$DOTFILES_DIR/install/stow" "${PLATFORM_ARGS[@]}"

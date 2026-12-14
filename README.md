@@ -31,7 +31,7 @@ Each step can also be run independently from the `install/` directory:
 | `./install/deps`           | `wsl\|ubuntu\|mac\|arch` | System dependencies (apt/brew/pacman)         |
 | `./install/fonts`          | `wsl\|ubuntu\|mac\|arch` | Nerd fonts                                    |
 | `./install/stow`           |                          | Symlink configs via stow                      |
-| `./install/update`         |                          | Pull, check out the toolkit pin, then stow    |
+| `./install/update`         | `wsl\|ubuntu\|mac\|arch` | Pull, check out the toolkit pin, then stow    |
 | `./install/zsh-plugins`    |                          | zsh-syntax-highlighting & zsh-autosuggestions |
 | `./install/starship`       |                          | Starship prompt                               |
 | `./install/claude-plugins` |                          | Claude Code plugins                           |

@@ -28,7 +28,7 @@ This plan has four independent slices.
 - [x] Phase 1: Toolkit state migration in install/stow (risk: high)
 - [x] Phase 2: Toolkit pin bump job (risk: high)
 - [x] Phase 3: herdr-worktree from a submodule checkout (risk: low)
-- [ ] Phase 4: Docs moved to agent-toolkit, links repointed (risk: low)
+- [x] Phase 4: Docs moved to agent-toolkit, links repointed (risk: low)
 - [ ] Phase 5: Close pass — /close-branch review, full check and criteria through the review loop, recap (risk: high)
 
 ## Decisions

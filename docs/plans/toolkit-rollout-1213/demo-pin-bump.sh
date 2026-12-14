@@ -20,7 +20,7 @@ run_bump() {
     (
         cd "$T/dot"
         env -u TAG -u DRY_RUN GH_LOG="$T/gh.log" GH_PR_LIST="$T/pr-list.json" PATH="$T/stub:$PATH" \
-            "$SCRIPT" --remote "$T/toolkit.git" "$@"
+            "$SCRIPT" --remote "${BUMP_REMOTE:-$T/toolkit.git}" "$@"
     )
 }
 
@@ -47,7 +47,21 @@ cat > "$T/stub/gh" <<'STUB'
 printf '%s ' "$@" >> "$GH_LOG"
 echo >> "$GH_LOG"
 case "$1 $2" in
-    "pr list") cat "$GH_PR_LIST" ;;
+    "pr list")
+        # Same answers as the server-side queries: --head filters to one branch as "number state",
+        # otherwise the open bot PRs as "number state head".
+        head_filter=""
+        prev=""
+        for arg in "$@"; do
+            if [ "$prev" = "--head" ]; then head_filter="$arg"; fi
+            prev="$arg"
+        done
+        if [ -n "$head_filter" ]; then
+            jq -r --arg head "$head_filter" '.[] | select(.headRefName == $head) | "\(.number) \(.state)"' "$GH_PR_LIST"
+        else
+            jq -r '.[] | select(.state == "OPEN") | "\(.number) \(.state) \(.headRefName)"' "$GH_PR_LIST"
+        fi
+        ;;
     "run list") echo '[]' ;;
     "pr create") echo "https://github.com/x/y/pull/1" ;;
 esac
@@ -105,5 +119,34 @@ cat "$T/out-3"
 head -n 1 "$T/out-3" | grep -q "^no change: open PR #1 already pins $BRANCH_TAG$" || fail "DRY_RUN=false first line is not the already-pins line"
 if head -n 1 "$T/out-3" | grep -q '^would '; then fail "DRY_RUN=false ran as a dry run"; fi
 grep -q '^pr merge ' "$T/gh.log" || fail "DRY_RUN=false made no gh call"
+
+step "10. a PR closed without merging is skipped"
+echo "[{\"number\":1,\"state\":\"CLOSED\",\"headRefName\":\"$BOT_BRANCH\"}]" > "$T/pr-list.json"
+refs_before="$(git -C "$T/dotfiles.git" for-each-ref)"
+: > "$T/gh.log"
+closed_status=0
+run_bump > "$T/out-4" || closed_status=$?
+cat "$T/out-4"
+[ "$closed_status" = 0 ] || fail "closed-PR run exited $closed_status"
+[ "$(head -n 1 "$T/out-4")" = "no change: PR for $BRANCH_TAG was closed without merging; skipping" ] || fail "closed-PR first line is wrong"
+[ "$(git -C "$T/dotfiles.git" for-each-ref)" = "$refs_before" ] || fail "closed-PR run changed origin refs"
+if grep -q '^pr create \|^pr merge ' "$T/gh.log"; then fail "closed-PR run wrote through gh"; fi
+
+step "11. a tag that does not descend from the pin fails"
+git clone -q --bare "$T/toolkit.git" "$T/diverged.git"
+git -C "$T/diverged.git" tag -d "$BRANCH_TAG" > /dev/null
+ORPHAN_TREE="$(git -C "$T/diverged.git" hash-object -t tree -w /dev/null)"
+ORPHAN="$("${GIT_DEMO[@]}" -C "$T/diverged.git" commit-tree "$ORPHAN_TREE" -m "demo: unrelated history")"
+git -C "$T/diverged.git" tag "$BRANCH_TAG" "$ORPHAN"
+echo '[]' > "$T/pr-list.json"
+refs_before="$(git -C "$T/dotfiles.git" for-each-ref)"
+: > "$T/gh.log"
+diverged_status=0
+BUMP_REMOTE="$T/diverged.git" run_bump > "$T/out-5" 2> "$T/err-5" || diverged_status=$?
+cat "$T/err-5"
+[ "$diverged_status" = 1 ] || fail "diverged run exited $diverged_status, expected 1"
+grep -q 'have diverged' "$T/err-5" || fail "diverged run did not say so"
+[ "$(git -C "$T/dotfiles.git" for-each-ref)" = "$refs_before" ] || fail "diverged run changed origin refs"
+if grep -q '^pr ' "$T/gh.log"; then fail "diverged run called gh pr"; fi
 
 echo "PASS"

@@ -74,13 +74,13 @@ if [ -z "$remote" ]; then
     remote="$(git config -f "$repo/.gitmodules" "submodule.$SUBMODULE.url")"
 fi
 
-would=""
-if [ "$dry_run" = true ]; then
-    would="would "
-fi
-
+# action <line for a real run> <line for a dry run, after "would ">
 action() {
-    echo "${would}$*"
+    if [ "$dry_run" = true ]; then
+        echo "would $2"
+        return
+    fi
+    echo "$1"
 }
 
 newest_remote_tag() {
@@ -152,32 +152,22 @@ compare_url="${remote%.git}/compare/$pin12...$new12"
 
 bump_line="bump: $SUBMODULE $pin12 -> $new12 ($tag)"
 
-if [ "$dry_run" = true ]; then
-    echo "$bump_line"
-    action "pushed $branch"
-    action "opened PR for $tag"
-    action "auto-merge on"
-    action "dispatched script-tests"
-    exit 0
-fi
-
-pr_json="$(gh pr list --state all --limit 200 --json number,state,headRefName)"
-bot_prs="$(printf '%s' "$pr_json" | jq -r --arg prefix "$BRANCH_PREFIX" \
-    '.[] | select(.headRefName | startswith($prefix)) | "\(.number) \(.state) \(.headRefName)"')"
+this_tag_prs="$(gh pr list --state all --head "$branch" --json number,state \
+    --jq '.[] | "\(.number) \(.state)"')"
+open_bot_prs="$(gh pr list --state open --search "head:$BRANCH_PREFIX" --limit 200 \
+    --json number,state,headRefName \
+    --jq '.[] | "\(.number) \(.state) \(.headRefName)"')"
 
 open_pr=""
 closed_pr=""
-while read -r number state head; do
-    if [ "$head" != "$branch" ]; then
-        continue
-    fi
+while read -r number state; do
     if [ "$state" = "OPEN" ]; then
         open_pr="$number"
     elif [ "$state" = "CLOSED" ]; then
         closed_pr="$number"
     fi
 done <<EOF
-$bot_prs
+$this_tag_prs
 EOF
 
 # Closes each open bot PR for an older tag than this one; never one for the same or a newer tag.
@@ -189,22 +179,28 @@ close_superseded() {
         fi
         older_tag="${head#"$BRANCH_PREFIX"}"
         if [ "$older_tag" \< "$tag" ]; then
-            gh pr close "$number" --comment "Superseded by #$replacement" --delete-branch > /dev/null
-            action "closed superseded PR #$number"
+            if [ "$dry_run" != true ]; then
+                gh pr close "$number" --comment "Superseded by #$replacement" --delete-branch > /dev/null
+            fi
+            action "closed superseded PR #$number" "close superseded PR #$number"
         fi
     done <<EOF
-$bot_prs
+$open_bot_prs
 EOF
 }
 
 request_auto_merge() {
-    gh pr merge "$1" --auto --merge > /dev/null
-    action "auto-merge on"
+    if [ "$dry_run" != true ]; then
+        gh pr merge "$1" --auto --merge > /dev/null
+    fi
+    action "auto-merge on" "turn auto-merge on"
 }
 
 dispatch_script_tests() {
-    gh workflow run script-tests.yml --ref "$branch" > /dev/null
-    action "dispatched script-tests"
+    if [ "$dry_run" != true ]; then
+        gh workflow run script-tests.yml --ref "$branch" > /dev/null
+    fi
+    action "dispatched script-tests" "dispatch script-tests"
 }
 
 branch_head() {
@@ -231,6 +227,17 @@ fi
 
 echo "$bump_line"
 
+if [ "$dry_run" = true ]; then
+    if [ -z "$(branch_head)" ]; then
+        action "" "push $branch"
+    fi
+    action "" "open PR for $tag"
+    request_auto_merge "$branch"
+    dispatch_script_tests
+    close_superseded "new"
+    exit 0
+fi
+
 if [ -z "$(branch_head)" ]; then
     index_file="$scratch/index"
     GIT_INDEX_FILE="$index_file" git read-tree HEAD
@@ -240,7 +247,7 @@ if [ -z "$(branch_head)" ]; then
         GIT_COMMITTER_NAME="$BOT_NAME" GIT_COMMITTER_EMAIL="$BOT_EMAIL" \
         git commit-tree "$tree" -p HEAD -m "chore: pin $SUBMODULE to $tag")"
     git push -q origin "$commit:refs/heads/$branch"
-    action "pushed $branch"
+    action "pushed $branch" "push $branch"
 fi
 
 body="Moves the $SUBMODULE pin from $pin to $new ($tag).
@@ -248,7 +255,7 @@ body="Moves the $SUBMODULE pin from $pin to $new ($tag).
 Compare: $compare_url"
 pr_url="$(gh pr create --base "$base" --head "$branch" --title "chore: pin $SUBMODULE to $tag" --body "$body")"
 pr_number="${pr_url##*/}"
-action "opened PR #$pr_number"
+action "opened PR #$pr_number" "open PR for $tag"
 
 request_auto_merge "$branch"
 dispatch_script_tests

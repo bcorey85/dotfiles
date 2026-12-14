@@ -73,7 +73,10 @@ if [ -z "$tag" ] || [ "$tag" = "$previous_tag" ]; then
     exit 1
 fi
 print_success "released $tag"
-gh release view "$tag" --repo "$TOOLKIT_REPO" --json body --jq .body
+if ! gh release view "$tag" --repo "$TOOLKIT_REPO" --json body --jq .body; then
+    print_error "$tag is released but its notes could not be read; do not rerun toolkit-release, read them with 'gh release view $tag --repo $TOOLKIT_REPO' and wait for the pin PR."
+    exit 1
+fi
 
 print_info "Starting toolkit-pin for $tag on $DOTFILES_REPO..."
 if ! pin_output="$(gh workflow run toolkit-pin.yml --repo "$DOTFILES_REPO" -f "tag=$tag" 2>&1)"; then
@@ -98,12 +101,12 @@ deadline=$((SECONDS + PIN_TIMEOUT_SECONDS))
 pr_state=""
 pr_url=""
 while [ "$SECONDS" -lt "$deadline" ]; do
-    if ! pr_line="$(gh pr list --repo "$DOTFILES_REPO" --head "$pin_branch" --state all --json state,url --jq '.[0] | "\(.state) \(.url)"')"; then
-        pr_line=""
+    # A failed poll keeps the last state seen; the pin run has already opened the PR if it opens one at all.
+    if pr_line="$(gh pr list --repo "$DOTFILES_REPO" --head "$pin_branch" --state all --json state,url --jq '.[0] | "\(.state) \(.url)"')"; then
+        pr_state="${pr_line%% *}"
+        pr_url="${pr_line#* }"
     fi
-    pr_state="${pr_line%% *}"
-    pr_url="${pr_line#* }"
-    if [ "$pr_state" = "MERGED" ] || [ "$pr_state" = "CLOSED" ]; then
+    if [ "$pr_state" = "MERGED" ] || [ "$pr_state" = "CLOSED" ] || [ "$pr_state" = "null" ]; then
         break
     fi
     sleep "$POLL_SECONDS"
@@ -119,8 +122,12 @@ OPEN)
     print_error "pin PR has not merged in time: $pr_url; check its checks, then run install/update once it merges."
     exit 1
     ;;
-*)
+null)
     print_error "no pin PR exists for $tag; read 'gh run view $pin_run --repo $DOTFILES_REPO --log' for why."
+    exit 1
+    ;;
+*)
+    print_error "could not read the pin PR on $pin_branch; check 'gh auth status', then run install/update once it merges."
     exit 1
     ;;
 esac
@@ -130,4 +137,7 @@ if ! "$DOTFILES_DIR/install/update"; then
     exit 1
 fi
 
-git -C "$DOTFILES_DIR/agent-toolkit" describe --tags
+if ! git -C "$DOTFILES_DIR/agent-toolkit" describe --tags; then
+    print_error "update finished but agent-toolkit has no tag to describe; run 'git -C $DOTFILES_DIR/agent-toolkit fetch --tags', then describe again."
+    exit 1
+fi

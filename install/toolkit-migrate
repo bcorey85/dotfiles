@@ -18,6 +18,7 @@ DOTFILES_PHYS_DIR="$( cd -P "$DOTFILES_DIR" && pwd )"
 TOOLKIT_DIR="$DOTFILES_DIR/agent-toolkit"
 
 KEPT=0
+MIGRATING_PI=0
 SKIPPED_PACKAGES=" "
 CANDIDATES=$'\n'
 SEEN_DIRS=$'\n'
@@ -217,15 +218,42 @@ sweep_stale_links() {
         raw="$(readlink "$link")"
         target="$(lexical_target "$link" "$raw")"
         if is_stale_link "$link" "$target"; then
+            case "$target" in
+                "$DOTFILES_DIR/pi/"*|"$DOTFILES_PHYS_DIR/pi/"*) MIGRATING_PI=1 ;;
+            esac
             rm -f "$link"
             print_info "removed stale link $link -> $raw"
         fi
     done <<< "$CANDIDATES"
 }
 
+# Git removed these tracked files on the first pull. Recover only preferences,
+# never machine trust, and only on a home linked to the old Pi package.
+recover_pi_preferences() {
+    local name dest source
+    for name in keybindings.json models.json; do
+        dest="$HOME/.pi/agent/$name"
+        source="pi/.pi/agent/$name"
+        if [ -e "$dest" ] || [ -L "$dest" ] || [ -e "$TOOLKIT_DIR/$source" ]; then
+            continue
+        fi
+        # Parent of the cutover, not ORIG_HEAD (a second pull can move it).
+        if git -C "$DOTFILES_DIR" cat-file -e "551dd35f7^:$source" 2>/dev/null; then
+            mkdir -p "$HOME/.pi/agent"
+            (umask 077; set -C; git -C "$DOTFILES_DIR" show "551dd35f7^:$source" > "$dest")
+            print_info "Recovered $dest as a machine-local file"
+        else
+            print_info "No pre-cutover history to recover $dest from"
+        fi
+    done
+}
+
 migrate_state
 collect_candidates
 sweep_stale_links
+if [ "$MIGRATING_PI" -eq 1 ]; then
+    recover_pi_preferences
+fi
 
 if [ "$KEPT" -eq 0 ]; then
     print_success "agent-toolkit state migrated"

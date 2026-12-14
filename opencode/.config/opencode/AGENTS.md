@@ -1,1 +1,1 @@
-../../../claude/.claude/CLAUDE.md
+../../../agent-toolkit/claude/.claude/CLAUDE.md

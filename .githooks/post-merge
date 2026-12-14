@@ -52,7 +52,7 @@ restow_scripts() {
         return 0
     fi
 
-    if ! stow_errors="$(cd "$top" && "$STOW" -R -t "$HOME" scripts 2>&1 >/dev/null)"; then
+    if ! stow_errors="$(cd "$top" && "$STOW" --no-folding -R -t "$HOME" scripts 2>&1 >/dev/null)"; then
         echo "post-merge: stow -R scripts failed:"
         echo "$stow_errors"
         return 0

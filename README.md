@@ -31,6 +31,7 @@ Each step can also be run independently from the `install/` directory:
 | `./install/deps`           | `wsl\|ubuntu\|mac\|arch` | System dependencies (apt/brew/pacman)         |
 | `./install/fonts`          | `wsl\|ubuntu\|mac\|arch` | Nerd fonts                                    |
 | `./install/stow`           |                          | Symlink configs via stow                      |
+| `./install/update`         | `wsl\|ubuntu\|mac\|arch` | Pull, check out the toolkit pin, then stow    |
 | `./install/zsh-plugins`    |                          | zsh-syntax-highlighting & zsh-autosuggestions |
 | `./install/starship`       |                          | Starship prompt                               |
 | `./install/claude-plugins` |                          | Claude Code plugins                           |
@@ -66,7 +67,7 @@ Rerun `./install/stow` after fixing dependencies. If migration reports kept conf
 
 Stow recovers missing Pi keybindings and model overrides from the pre-split revision on previously linked homes. It never imports workspace trust. Reconfirm trusted workspaces locally if asked.
 
-After that, plain `git pull` updates the pinned toolkit too. Rerun `./install/stow` for new links.
+After that, `./install/update` pulls, checks out the pinned toolkit and reruns `./install/stow`.
 
 ## Uninstall
 

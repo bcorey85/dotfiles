@@ -12,8 +12,8 @@ print_error() { echo -e "${RED}✗${NC} $1"; }
 print_info() { echo -e "${YELLOW}→${NC} $1"; }
 
 # Cuts an agent-toolkit release, waits for the dotfiles pin PR to merge, then runs install/update.
-# Usage: install/release [--bump patch|minor|major]
-DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
+# Usage: toolkit-release [--bump patch|minor|major]
+DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
 TOOLKIT_REPO="bcorey85/agent-toolkit"
 DOTFILES_REPO="bcorey85/dotfiles"
 PIN_BRANCH_PREFIX="bot/toolkit-pin-"
@@ -21,7 +21,7 @@ PIN_TIMEOUT_SECONDS=2700
 POLL_SECONDS=20
 
 usage() {
-    print_error "Usage: install/release [--bump patch|minor|major]"
+    print_error "Usage: toolkit-release [--bump patch|minor|major]"
     exit 1
 }
 
@@ -52,7 +52,7 @@ previous_tag="$(newest_tag)"
 print_info "Starting toolkit-release on $TOOLKIT_REPO..."
 if ! dispatch_output="$(gh workflow run toolkit-release.yml --repo "$TOOLKIT_REPO" "${BUMP_ARGS[@]}" 2>&1)"; then
     printf '%s\n' "$dispatch_output"
-    print_error "release dispatch failed; check 'gh auth status', then rerun install/release."
+    print_error "release dispatch failed; check 'gh auth status', then rerun toolkit-release."
     exit 1
 fi
 release_run="$(run_id_from "$dispatch_output")"
@@ -63,7 +63,7 @@ if [ -z "$release_run" ]; then
 fi
 
 if ! gh run watch "$release_run" --repo "$TOOLKIT_REPO" --exit-status; then
-    print_error "release run failed; read why with 'gh run view $release_run --repo $TOOLKIT_REPO --log-failed', fix it, then rerun install/release."
+    print_error "release run failed; read why with 'gh run view $release_run --repo $TOOLKIT_REPO --log-failed', fix it, then rerun toolkit-release."
     exit 1
 fi
 

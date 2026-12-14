@@ -50,7 +50,7 @@ never moves.
 - Valid while a `workflow_dispatch` check run satisfies the ruleset's required `script-tests` check.
 - Revisit if the repo setting "Allow GitHub Actions to create and approve pull requests" is turned off.
 - Valid while `agent-toolkit` sits inside the host stow dir; that nesting is what makes `--no-folding` necessary.
-- 2026-12-13 note: agent-toolkit tags are now semver `vMAJOR.MINOR.PATCH`, cut on demand, any number a week (user ruling 2026-12-13). `toolkit-pin-bump` picks the newest `v*` tag by version order never picks an old `toolkit-YYYY-Www` tag, and closes any open bot PR still pinning one as superseded.
+- 2026-12-13 note: agent-toolkit tags are now semver `vMAJOR.MINOR.PATCH`, cut on demand, any number a week (user ruling 2026-12-13). `toolkit-pin-bump` picks the newest `v*` tag by version order, never picks an old `toolkit-YYYY-Www` tag, and closes any open bot PR still pinning one as superseded.
 
 ## Watch out for
 

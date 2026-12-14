@@ -1,0 +1,133 @@
+#!/bin/bash
+set -e
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+print_success() { echo -e "${GREEN}✓${NC} $1"; }
+print_error() { echo -e "${RED}✗${NC} $1"; }
+print_info() { echo -e "${YELLOW}→${NC} $1"; }
+
+# Cuts an agent-toolkit release, waits for the dotfiles pin PR to merge, then runs install/update.
+# Usage: install/release [--bump patch|minor|major]
+DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
+TOOLKIT_REPO="bcorey85/agent-toolkit"
+DOTFILES_REPO="bcorey85/dotfiles"
+PIN_BRANCH_PREFIX="bot/toolkit-pin-"
+PIN_TIMEOUT_SECONDS=2700
+POLL_SECONDS=20
+
+usage() {
+    print_error "Usage: install/release [--bump patch|minor|major]"
+    exit 1
+}
+
+BUMP_ARGS=()
+case "${1:-}" in
+"") ;;
+--bump)
+    case "${2:-}" in
+    patch | minor | major) BUMP_ARGS=(-f "bump=$2") ;;
+    *) usage ;;
+    esac
+    [ $# -eq 2 ] || usage
+    ;;
+*) usage ;;
+esac
+
+# Prints the run id from the run URL that a workflow dispatch prints, or nothing.
+run_id_from() {
+    printf '%s\n' "$1" | sed -nE 's#.*/actions/runs/([0-9]+).*#\1#p' | head -n 1
+}
+
+newest_tag() {
+    gh release view --repo "$TOOLKIT_REPO" --json tagName --jq .tagName 2>/dev/null || true
+}
+
+previous_tag="$(newest_tag)"
+
+print_info "Starting toolkit-release on $TOOLKIT_REPO..."
+if ! dispatch_output="$(gh workflow run toolkit-release.yml --repo "$TOOLKIT_REPO" "${BUMP_ARGS[@]}" 2>&1)"; then
+    printf '%s\n' "$dispatch_output"
+    print_error "release dispatch failed; check 'gh auth status', then rerun install/release."
+    exit 1
+fi
+release_run="$(run_id_from "$dispatch_output")"
+if [ -z "$release_run" ]; then
+    printf '%s\n' "$dispatch_output"
+    print_error "release started but gh printed no run URL; follow it with 'gh run list --repo $TOOLKIT_REPO --workflow toolkit-release.yml'."
+    exit 1
+fi
+
+if ! gh run watch "$release_run" --repo "$TOOLKIT_REPO" --exit-status; then
+    print_error "release run failed; read why with 'gh run view $release_run --repo $TOOLKIT_REPO --log-failed', fix it, then rerun install/release."
+    exit 1
+fi
+
+tag="$(newest_tag)"
+if [ -z "$tag" ] || [ "$tag" = "$previous_tag" ]; then
+    print_error "release run passed but the newest release is still '${previous_tag:-none}'; check 'gh release list --repo $TOOLKIT_REPO'."
+    exit 1
+fi
+print_success "released $tag"
+gh release view "$tag" --repo "$TOOLKIT_REPO" --json body --jq .body
+
+print_info "Starting toolkit-pin for $tag on $DOTFILES_REPO..."
+if ! pin_output="$(gh workflow run toolkit-pin.yml --repo "$DOTFILES_REPO" -f "tag=$tag" 2>&1)"; then
+    printf '%s\n' "$pin_output"
+    print_error "pin dispatch failed; the nightly toolkit-pin run will open the PR, or rerun the dispatch by hand."
+    exit 1
+fi
+pin_run="$(run_id_from "$pin_output")"
+if [ -z "$pin_run" ]; then
+    printf '%s\n' "$pin_output"
+    print_error "pin started but gh printed no run URL; follow it with 'gh run list --repo $DOTFILES_REPO --workflow toolkit-pin.yml'."
+    exit 1
+fi
+if ! gh run watch "$pin_run" --repo "$DOTFILES_REPO" --exit-status; then
+    print_error "pin run failed; read why with 'gh run view $pin_run --repo $DOTFILES_REPO --log-failed'."
+    exit 1
+fi
+
+pin_branch="$PIN_BRANCH_PREFIX$tag"
+print_info "Waiting up to $((PIN_TIMEOUT_SECONDS / 60)) minutes for the pin PR on $pin_branch to merge..."
+deadline=$((SECONDS + PIN_TIMEOUT_SECONDS))
+pr_state=""
+pr_url=""
+while [ "$SECONDS" -lt "$deadline" ]; do
+    if ! pr_line="$(gh pr list --repo "$DOTFILES_REPO" --head "$pin_branch" --state all --json state,url --jq '.[0] | "\(.state) \(.url)"')"; then
+        pr_line=""
+    fi
+    pr_state="${pr_line%% *}"
+    pr_url="${pr_line#* }"
+    if [ "$pr_state" = "MERGED" ] || [ "$pr_state" = "CLOSED" ]; then
+        break
+    fi
+    sleep "$POLL_SECONDS"
+done
+
+case "$pr_state" in
+MERGED) print_success "pin PR merged: $pr_url" ;;
+CLOSED)
+    print_error "pin PR was closed without merging: $pr_url; reopen and merge it, then run install/update."
+    exit 1
+    ;;
+OPEN)
+    print_error "pin PR has not merged in time: $pr_url; check its checks, then run install/update once it merges."
+    exit 1
+    ;;
+*)
+    print_error "no pin PR exists for $tag; read 'gh run view $pin_run --repo $DOTFILES_REPO --log' for why."
+    exit 1
+    ;;
+esac
+
+if ! "$DOTFILES_DIR/install/update"; then
+    print_error "install/update failed after $tag merged; fix what it printed above, then rerun install/update."
+    exit 1
+fi
+
+git -C "$DOTFILES_DIR/agent-toolkit" describe --tags

@@ -50,7 +50,8 @@ HEAVY_FIRST = [
     "test_git_discipline_gate.py",
     "test_gate_commands.py",
     "test_herdr_lane_resume.py",
-    "test_herdr_worktree_prune.py",
+    "test_herdr_worktree_prune_remove.py",
+    "test_herdr_worktree_prune_safety.py",
     "test_quality_check_cap.py",
     "test_refactor_flow.py",
 ]

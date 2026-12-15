@@ -452,21 +452,41 @@ def check_plan_files(repo, world, tree):
     return Keep(DIRTY, f"uncommitted changes: {len(held)} plan files stay: {shown}{more}")
 
 
-def gitlink_paths(tree_path):
+def gitlink_commits(tree_path):
     staged = git(tree_path, "ls-files", "-s", "-z")
     if staged.returncode != 0:
         return [], f"git ls-files failed: {staged.stderr.strip()}"
-    links = [entry.partition("\t")[2] for entry in staged.stdout.split("\0") if entry.startswith(SUBMODULE_MODE + " ")]
+    links = []
+    for entry in staged.stdout.split("\0"):
+        if not entry.startswith(SUBMODULE_MODE + " "):
+            continue
+        meta, _, rel_path = entry.partition("\t")
+        parts = meta.split()
+        sha = parts[1] if len(parts) >= 2 else ""
+        links.append((rel_path, sha))
     return links, None
 
 
-def tree_has_modules_dir(tree_path):
+def gitlink_paths(tree_path):
+    links, error = gitlink_commits(tree_path)
+    return [rel_path for rel_path, _ in links], error
+
+
+def _tree_modules_dir(tree_path):
     git_dir = git(tree_path, "rev-parse", "--git-dir")
     if git_dir.returncode != 0:
-        return True, f"git rev-parse --git-dir failed: {git_dir.stderr.strip()}"
+        return None, f"git rev-parse --git-dir failed: {git_dir.stderr.strip()}"
     raw_dir = git_dir.stdout.strip()
     resolved = pathlib.Path(raw_dir) if os.path.isabs(raw_dir) else pathlib.Path(tree_path) / raw_dir
-    return (resolved / "modules").exists(), None
+    modules = resolved / "modules"
+    return (modules if modules.exists() else None), None
+
+
+def tree_has_modules_dir(tree_path):
+    modules, error = _tree_modules_dir(tree_path)
+    if error is not None:
+        return True, error
+    return modules is not None, None
 
 
 def is_empty_gitlink(tree_path, rel_path, has_modules_dir):
@@ -480,18 +500,76 @@ def is_empty_gitlink(tree_path, rel_path, has_modules_dir):
     return not any(full.iterdir())
 
 
+def _submodule_head_keep(sub_str, rel_path, pinned_sha):
+    top = git(sub_str, "rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        return Keep(CANNOT_CHECK, f"cannot inspect submodule {rel_path}: {top.stderr.strip()}")
+    if real(top.stdout.strip()) != real(sub_str):
+        return Keep(SUBMODULE, f"holds a submodule: {rel_path}")
+    head = git(sub_str, "rev-parse", "--verify", "--quiet", "HEAD")
+    if head.returncode != 0:
+        return Keep(SUBMODULE, f"holds a submodule with unreadable HEAD: {rel_path}")
+    if head.stdout.strip() != pinned_sha:
+        return Keep(SUBMODULE, f"holds a submodule not at pinned commit: {rel_path}")
+    return None
+
+
+def _submodule_work_keep(sub_str, rel_path, pinned_sha):
+    sub_status = git(
+        sub_str,
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=all",
+        "--ignore-submodules=none",
+    )
+    if sub_status.returncode != 0:
+        return Keep(CANNOT_CHECK, f"git status failed in submodule {rel_path}: {sub_status.stderr.strip()}")
+    if sub_status.stdout:
+        return Keep(SUBMODULE, f"holds a dirty submodule: {rel_path}")
+    stashes = git(sub_str, "stash", "list")
+    if stashes.returncode != 0:
+        return Keep(CANNOT_CHECK, f"git stash list failed in submodule {rel_path}: {stashes.stderr.strip()}")
+    if stashes.stdout.strip():
+        return Keep(SUBMODULE, f"holds a submodule with stash entries: {rel_path}")
+    remotes = git(sub_str, "for-each-ref", "--format=%(refname)", "refs/remotes")
+    if remotes.returncode == 0 and remotes.stdout.strip():
+        unpushed = git(sub_str, "rev-list", "--branches", "--not", "--remotes", pinned_sha)
+        if unpushed.returncode != 0:
+            return Keep(CANNOT_CHECK, f"cannot check local commits in submodule {rel_path}: {unpushed.stderr.strip()}")
+        if unpushed.stdout.strip():
+            return Keep(SUBMODULE, f"holds a submodule with unpushed commits: {rel_path}")
+    return None
+
+
+def _submodule_keep(tree_path, rel_path, pinned_sha):
+    sub_path = pathlib.Path(tree_path) / rel_path
+    if not pinned_sha or sub_path.is_symlink() or not sub_path.is_dir() or not (sub_path / ".git").exists():
+        return Keep(SUBMODULE, f"holds a submodule: {rel_path}")
+    sub_str = str(sub_path)
+    return (
+        _submodule_head_keep(sub_str, rel_path, pinned_sha)
+        or _submodule_work_keep(sub_str, rel_path, pinned_sha)
+        or _check_submodules(sub_str)
+    )
+
+
 def _check_submodules(tree_path):
-    links, link_error = gitlink_paths(tree_path)
+    links, link_error = gitlink_commits(tree_path)
     if link_error is not None:
         return Keep(CANNOT_CHECK, link_error)
     if not links:
         return None
-    has_modules, mod_error = tree_has_modules_dir(tree_path)
+    modules_dir, mod_error = _tree_modules_dir(tree_path)
     if mod_error is not None:
         return Keep(CANNOT_CHECK, mod_error)
-    for rel_path in links:
-        if not is_empty_gitlink(tree_path, rel_path, has_modules):
-            return Keep(SUBMODULE, f"holds a submodule: {rel_path}")
+    for rel_path, pinned_sha in links:
+        has_module = modules_dir is not None and (modules_dir / rel_path).exists()
+        if is_empty_gitlink(tree_path, rel_path, has_module):
+            continue
+        keep = _submodule_keep(tree_path, rel_path, pinned_sha)
+        if keep is not None:
+            return keep
     return None
 
 
@@ -518,6 +596,9 @@ def check_tree_state(repo, world, tree):
     )
     if status.returncode != 0:
         return Keep(CANNOT_CHECK, f"git status failed: {status.stderr.strip()}")
+    sub_keep = _check_submodules(tree.path)
+    if sub_keep is not None:
+        return sub_keep
     entries = [entry for entry in status.stdout.split("\0") if entry]
     changes = [entry for entry in entries if not entry.startswith("!! ") and not is_plan_file_entry(entry)]
     if changes:
@@ -525,9 +606,6 @@ def check_tree_state(repo, world, tree):
     plan_keep = check_plan_files(repo, world, tree)
     if plan_keep is not None:
         return plan_keep
-    sub_keep = _check_submodules(tree.path)
-    if sub_keep is not None:
-        return sub_keep
     return _check_nested_repos(tree.path, entries)
 
 

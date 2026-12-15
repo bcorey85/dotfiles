@@ -4,7 +4,8 @@
 #
 # Usage: herdr-worktree [--fork] [--standalone] [--prompt-file <path> | --prompt <text>]
 #                       [--harness claude|agy|pi] [--base <ref>] [branch]
-#   --harness     overrides HERDR_HARNESS; defaults to pi inside Pi, claude elsewhere.
+#   --harness     overrides HERDR_HARNESS. By default use the calling pane's agent
+#                 (claude, agy or pi); without one, use pi inside Pi, else claude.
 #   branch        prompted for when omitted (the prefix+ctrl+w popup).
 #   --prompt-file the file holding the brief. A run with a brief is a lane: an
 #                 agent session in the new workspace (fresh, or
@@ -41,7 +42,7 @@
 # A gitignored .python-version in the main checkout is linked into the new
 # worktree when the worktree has none, so the gates find the pin there.
 #
-# For a lane, the run fails when the new claude pane shows no claude agent
+# For a Claude lane, the run fails when the new pane shows no claude agent
 # within HERDR_WORKTREE_FORK_TIMEOUT seconds (default 30). The error names the
 # pane and the command to run there. Once the lane starts, herdr-worktree-watch
 # checks the workspace HERDR_WORKTREE_WATCH_SECONDS later (default 120). If the
@@ -176,17 +177,14 @@ prompt_file=""
 brief_given=""
 base=""
 branch=""
-harness="${HERDR_HARNESS:-claude}"
-if [ -z "${HERDR_HARNESS:-}" ] && [ "${PI_CODING_AGENT:-}" = true ]; then
-    harness=pi
-fi
+harness="${HERDR_HARNESS:-}"
 while [ $# -gt 0 ]; do
     case "$1" in
         -h|--help) usage; exit 0 ;;
         --fork) fork=1 ;;
         --standalone) standalone=1 ;;
         --harness)
-            [ $# -ge 2 ] || { echo "herdr-worktree: --harness needs claude, agy or pi" >&2; exit 1; }
+            [ -n "${2:-}" ] || { echo "herdr-worktree: --harness needs claude, agy or pi" >&2; exit 1; }
             harness="$2"
             shift
             ;;
@@ -222,6 +220,21 @@ if [ -n "$prompt_file" ]; then
 fi
 [ -z "$brief_given" ] || [ -n "$prompt" ] \
     || { echo "herdr-worktree: the brief is empty${prompt_file:+: $prompt_file}" >&2; exit 1; }
+
+# Read the caller before the new workspace takes focus. A plain shell has no agent.
+if [ -z "$harness" ] || [ -n "$fork" ]; then
+    caller_pane=$(herdr-api pane current 2>/dev/null) || caller_pane=""
+fi
+if [ -z "$harness" ]; then
+    caller_agent=$(jq -r '.result.pane.agent // empty' <<<"$caller_pane" 2>/dev/null) || caller_agent=""
+    case "$caller_agent" in
+        claude|agy|pi) harness="$caller_agent" ;;
+        *)
+            harness=claude
+            if [ "${PI_CODING_AGENT:-}" = true ]; then harness=pi; fi
+            ;;
+    esac
+fi
 
 case "$harness" in
     claude|agy|pi) ;;
@@ -337,8 +350,8 @@ fi
 
 claude_session=""
 if [ -n "$fork" ]; then
-    claude_session=$(herdr-api pane current \
-        | jq -r 'select(.result.pane.agent == "claude") | .result.pane.agent_session.value // empty')
+    claude_session=$(jq -r 'select(.result.pane.agent == "claude") | .result.pane.agent_session.value // empty' \
+        <<<"$caller_pane")
     [ -n "$claude_session" ] || { echo "herdr-worktree: --fork needs a claude pane" >&2; exit 1; }
 fi
 
@@ -471,7 +484,9 @@ fi
 # lane opens with the agent pane alone; a plain worktree keeps hunk.
 dev_flags=()
 [ -z "$lane" ] || dev_flags+=(--headless)
-[ "$harness" = "claude" ] || dev_flags+=(--harness "$harness")
+if [ "$harness" != claude ] || [ -n "${HERDR_HARNESS:-}" ]; then
+    dev_flags+=(--harness "$harness")
+fi
 layout=$("$bin_dir/herdr-dev" ${dev_flags[@]+"${dev_flags[@]}"} "$worktree" "$ws" "$claude_session" "$prompt")
 claude_pane=$(sed -n 1p <<<"$layout")
 claude_cmd=$(sed -n 2p <<<"$layout")

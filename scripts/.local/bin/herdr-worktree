@@ -3,10 +3,11 @@
 # tuios), laid out by herdr-dev.
 #
 # Usage: herdr-worktree [--fork] [--standalone] [--prompt-file <path> | --prompt <text>]
-#                       [--base <ref>] [branch]
+#                       [--harness claude|agy|pi] [--base <ref>] [branch]
+#   --harness     overrides HERDR_HARNESS; defaults to pi inside Pi, claude elsewhere.
 #   branch        prompted for when omitted (the prefix+ctrl+w popup).
-#   --prompt-file the file holding the brief. A run with a brief is a lane: a
-#                 claude session in the new workspace's claude pane (fresh, or
+#   --prompt-file the file holding the brief. A run with a brief is a lane: an
+#                 agent session in the new workspace (fresh, or
 #                 a fork of this conversation with --fork) that starts working
 #                 on the brief at once, opened without the hunk pane
 #                 (herdr-dev --headless).
@@ -176,13 +177,16 @@ brief_given=""
 base=""
 branch=""
 harness="${HERDR_HARNESS:-claude}"
+if [ -z "${HERDR_HARNESS:-}" ] && [ "${PI_CODING_AGENT:-}" = true ]; then
+    harness=pi
+fi
 while [ $# -gt 0 ]; do
     case "$1" in
         -h|--help) usage; exit 0 ;;
         --fork) fork=1 ;;
         --standalone) standalone=1 ;;
         --harness)
-            [ $# -ge 2 ] || { echo "herdr-worktree: --harness needs claude or agy" >&2; exit 1; }
+            [ $# -ge 2 ] || { echo "herdr-worktree: --harness needs claude, agy or pi" >&2; exit 1; }
             harness="$2"
             shift
             ;;
@@ -220,8 +224,8 @@ fi
     || { echo "herdr-worktree: the brief is empty${prompt_file:+: $prompt_file}" >&2; exit 1; }
 
 case "$harness" in
-    claude|agy) ;;
-    *) echo "herdr-worktree: unknown harness: $harness (expected claude or agy)" >&2; exit 1 ;;
+    claude|agy|pi) ;;
+    *) echo "herdr-worktree: unknown harness: $harness (expected claude, agy or pi)" >&2; exit 1 ;;
 esac
 
 [ -z "$fork" ] || [ "$harness" = "claude" ] \
@@ -456,6 +460,10 @@ if [ -n "$lane" ]; then
         lane_file_note=""
         [ -z "$lane_file" ] || lane_file_note="; the lane file is $lane_file"
         echo "herdr-worktree: lane entry not written: $add_error$lane_file_note; herdr-lane-resume will not know this lane" >&2
+    elif [ "$harness" = pi ]; then
+        # Pi accepts a caller-supplied UUID, so no Claude pane watcher is needed.
+        claude_session=$(python3 -m uuid)
+        python3 "$lanes_cli" set-session "$label" "pi:$claude_session" >/dev/null
     fi
 fi
 

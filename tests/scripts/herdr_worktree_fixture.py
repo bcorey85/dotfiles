@@ -102,6 +102,8 @@ echo '{CREATED_WORKSPACE}'""",
             for key, value in os.environ.items()
             if key
             not in (
+                "PI_CODING_AGENT",
+                "HERDR_HARNESS",
                 "TUIOS_SOCKET",
                 "HERDR_WORKTREE_WATCH_SECONDS",
                 "CLAUDE_CODE_SESSION_ID",

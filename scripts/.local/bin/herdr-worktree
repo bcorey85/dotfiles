@@ -11,7 +11,9 @@
 #                 agent session in the new workspace (fresh, or
 #                 a fork of this conversation with --fork) that starts working
 #                 on the brief at once, opened without the hunk pane
-#                 (herdr-dev --headless).
+#                 (herdr-dev --headless). A connected hcom caller gets a reply
+#                 address in the launch prompt, not the saved brief: a later
+#                 resume must not inherit a stale address.
 #   --prompt      the brief as text, in place of --prompt-file.
 #   --fork        also carry the Claude conversation running in this pane into
 #                 the lane's claude pane, as a forked session. Needs a brief.
@@ -484,6 +486,9 @@ fi
 # lane opens with the agent pane alone; a plain worktree keeps hunk.
 dev_flags=()
 [ -z "$lane" ] || dev_flags+=(--headless)
+if [ -n "$lane" ] && [ -z "$standalone" ] && [ -n "${HCOM_PROCESS_ID:-}" ]; then
+    dev_flags+=(--hcom)
+fi
 if [ "$harness" != claude ] || [ -n "${HERDR_HARNESS:-}" ]; then
     dev_flags+=(--harness "$harness")
 fi

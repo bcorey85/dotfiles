@@ -283,6 +283,19 @@ alias ccskip="CLAUDE_SKIP_HOOKS=1 claude"
 alias oc="opencode"
 alias aa="agy"
 
+# Agy's native footer hides "? for shortcuts" while drafting. hcom uses
+# that cue to wake an idle agent without submitting a multiline draft.
+if command -v hcom &>/dev/null; then
+  hcom() {
+    local tool=1
+    [[ $1 == <-> ]] && tool=2
+    if [[ ${argv[tool]} == (agy|antigravity) && ${argv[(I)--settings(|=*)]} == 0 ]]; then
+      argv[tool]=("${argv[tool]}" --settings '{"statusLine":null}')
+    fi
+    command hcom "$@"
+  }
+fi
+
 # hunk persists view toggles back into its own config, so the flags below are
 # forced per run. Review subcommands only — other subcommands reject them.
 hunk() {

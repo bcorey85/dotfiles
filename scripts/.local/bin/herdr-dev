@@ -2,7 +2,8 @@
 # Launch a coding layout for a project in a herdr workspace (a tuios session
 # under tuios).
 #
-# Usage: herdr-dev [--headless] [--resume] [--harness claude|agy|pi] [directory] [workspace_id] [session] [start_prompt]
+# Usage: herdr-dev [--headless] [--resume] [--hcom] [--harness claude|agy|pi] [directory] [workspace_id] [session] [start_prompt]
+#   --hcom          connect a lane to the calling hcom session when available.
 #   --headless      tab 1 holds the agent pane alone: no hunk pane and no
 #                   console tab. Lanes (herdr-worktree with a brief,
 #                   herdr-lane-resume) open this way.
@@ -60,11 +61,13 @@ export PATH="$HOME/.local/bin:$PATH"
 
 resume=""
 headless=""
+use_hcom=""
 harness="${HERDR_HARNESS:-claude}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --resume) resume=1 ;;
         --headless) headless=1 ;;
+        --hcom) use_hcom=1 ;;
         --harness)
             [ $# -ge 2 ] || { echo "herdr-dev: --harness needs claude, agy or pi" >&2; exit 1; }
             harness="$2"
@@ -85,6 +88,35 @@ dir="$(cd "$dir" && pwd)" || { echo "herdr-dev: no such directory: ${1:-.}" >&2;
 ws="${2:-}"
 claude_session="${3:-}"
 start_prompt="${4:-}"
+
+# Match the launching process, not the focused pane or the newest agent in the repo.
+connect_hcom() {
+    local parent name session
+    [ -n "${HCOM_PROCESS_ID:-}" ] && [ -n "${HCOM_DIR:-}" ] || return 1
+    command -v hcom >/dev/null || return 1
+    parent=$(hcom list --json | jq -er --arg id "$HCOM_PROCESS_ID" '
+        [.[] | select(.launch_context.process_id == $id and .hooks_bound and .process_bound
+                      and .status != "inactive" and .session_id and .name)]
+        | select(length == 1) | .[0] | [.name, .session_id] | @tsv') || return 1
+    IFS=$'\t' read -r name session <<<"$parent"
+    [ -n "$name" ] && [ -n "$session" ] || return 1
+    if [ "$harness" = agy ]; then
+        # An unconfigured hcom agy launch would install persistent hooks.
+        HCOM_AUTO_APPROVE=0 hcom status --json | jq -e --arg path "$HOME/.gemini/config/hooks.json" '
+            .tools.antigravity | .hooks and .settings_path == $path' >/dev/null || return 1
+        claude_cmd="HCOM_AUTO_APPROVE=0 hcom agy --settings '{\"statusLine\":null}'${claude_cmd#agy}"
+    else
+        # Keep the Claude cron setting and both harnesses' session arguments.
+        claude_cmd="${claude_cmd/$harness/hcom $harness}"
+    fi
+    # The new pane needs the parent's store, not its process identity.
+    claude_cmd="HCOM_DIR=$(printf '%q' "$HCOM_DIR") $claude_cmd"
+    start_prompt+=$'\n\n'"Report to the orchestrator via hcom instead of SendMessage.
+Before sending, check that hcom list $name session_id still returns $session.
+Send progress, blockers, ruling requests and the final result with hcom send @$name -- 'branch: message'.
+If unavailable or mismatched, use the brief's fallback; never broadcast."
+    printf 'herdr-dev: hcom reports to @%s; verify the lane in hcom list --json\n' "$name" >&2
+}
 
 if [ -z "$ws" ]; then
     ws=$(herdr-api pane current 2>/dev/null | jq -r '.result.pane.workspace_id // empty') || ws=""
@@ -176,6 +208,9 @@ else
     fi
 fi
 if [ -n "$start_prompt" ]; then
+    if [ -n "$use_hcom" ] && ! connect_hcom; then
+        echo "herdr-dev: hcom unavailable; starting normally. Use the brief's reporting fallback." >&2
+    fi
     # Keep shell metacharacters in the brief out of the pane command.
     prompt_file=$(mktemp)
     printf '%s' "$start_prompt" >"$prompt_file"

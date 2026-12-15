@@ -1441,13 +1441,14 @@ class CloseRemovalTest(RealRepoCase):
 
         self.assert_kept(result, "detached HEAD")
 
-    def test_a_lane_with_a_submodule_is_kept_and_nothing_changes(self):
+    def test_a_lane_with_a_dirty_submodule_is_kept_and_nothing_changes(self):
         add_submodule(self.git, self.worktree, self.root / "sub")
         self.push_fork()
+        (self.worktree / "subm" / "dirty.txt").write_text("uncommitted\n")
 
         result = self.run_script("--close", NAME)
 
-        self.assert_kept(result, "holds a submodule")
+        self.assert_kept(result, "dirty submodule")
 
     def test_a_lane_with_an_ignored_nested_repository_is_kept_and_nothing_changes(self):
         (self.worktree / ".gitignore").write_text("vendor/\n")

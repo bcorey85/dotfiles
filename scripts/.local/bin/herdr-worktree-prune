@@ -81,7 +81,9 @@ reason is printed:
     unmerged: check by hand); a tip equal to a checkout or linked worktree
     branch's tip does not count as merged into it;
   - git status is clean (ignored files do not count, except plan files below),
-    no submodule, no nested repository at any depth inside an ignored folder.
+    no dirty, unpinned, or stashed submodule (an initialized clean submodule at
+    its pinned commit, or an empty gitlink, is removable), no nested repository
+    at any depth inside an ignored folder.
     Exception, on a merged branch only: untracked and ignored files under
     docs/plans/<lane>/, where <lane> is the last `/` segment of the branch
     name, do not count; --apply and --remove delete exactly those files, then

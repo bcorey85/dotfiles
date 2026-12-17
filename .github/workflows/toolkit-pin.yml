@@ -3,6 +3,8 @@ name: toolkit-pin
 on:
   schedule:
     - cron: "23 * * * *"
+  repository_dispatch:
+    types: [toolkit-release]
   workflow_dispatch:
     inputs:
       tag:

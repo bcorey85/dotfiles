@@ -80,7 +80,7 @@ fi
 print_info "Starting toolkit-pin for $tag on $DOTFILES_REPO..."
 if ! pin_output="$(gh workflow run toolkit-pin.yml --repo "$DOTFILES_REPO" -f "tag=$tag" 2>&1)"; then
     printf '%s\n' "$pin_output"
-    print_error "pin dispatch failed; the nightly toolkit-pin run will open the PR, or rerun the dispatch by hand."
+    print_error "manual pin dispatch failed; the release notification may already have triggered toolkit-pin. If not, the next hourly check is the fallback."
     exit 1
 fi
 pin_run="$(run_id_from "$pin_output")"

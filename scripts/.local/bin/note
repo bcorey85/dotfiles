@@ -15,9 +15,14 @@ VAULT="${VAULT_DIR:-$HOME/vault}"
 ORG="$VAULT/org"
 FILE="$ORG/journal.org"
 
+usage="usage: note <text>    e.g. note cdc - platform blocked on auth schema"
 if [ $# -eq 0 ]; then
-  echo "usage: note <text>    e.g. note cdc - platform blocked on auth schema" >&2
+  echo "$usage" >&2
   exit 1
+fi
+if [[ $1 == -h || $1 == --help ]]; then
+  echo "$usage"
+  exit 0
 fi
 
 mkdir -p "$ORG"

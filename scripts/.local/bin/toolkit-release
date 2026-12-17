@@ -63,7 +63,7 @@ if [ -z "$release_run" ]; then
 fi
 
 if ! gh run watch "$release_run" --repo "$TOOLKIT_REPO" --exit-status; then
-    print_error "release run failed; read why with 'gh run view $release_run --repo $TOOLKIT_REPO --log-failed', fix it, then rerun toolkit-release."
+    print_error "release run failed; read why with 'gh run view $release_run --repo $TOOLKIT_REPO --log-failed'. If only the pin notification failed, the release already exists: run only 'gh workflow run toolkit-pin.yml --repo $DOTFILES_REPO', not toolkit-release. Otherwise, fix the release failure."
     exit 1
 fi
 

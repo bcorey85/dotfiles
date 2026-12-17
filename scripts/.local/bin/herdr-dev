@@ -216,6 +216,7 @@ if [ -n "$start_prompt" ]; then
     printf '%s' "$start_prompt" >"$prompt_file"
     claude_cmd="$claude_cmd $prompt_flag \"\$(cat '$prompt_file')\" && rm -f '$prompt_file'"
 fi
+[ -z "$headless" ] || claude_cmd="HERDR_HEADLESS=1 $claude_cmd"
 start_in_fresh_pane "$agent" "$claude_cmd"
 
 # Without --headless, the right pane is a live hunk diff. To go back to nvim, swap the

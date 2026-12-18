@@ -133,6 +133,15 @@ esac""",
         self.assertIn("pane send-text p2 hunk-review-pane --branch", calls)
         self.assertIn("pane focus --direction right --pane p1", calls)
 
+    def test_only_headless_launches_mark_the_agent_command(self):
+        for harness in ("claude", "pi", "agy"):
+            for flags in ([], ["--headless"]):
+                with self.subTest(harness=harness, flags=flags):
+                    result = self.run_dev(*flags, "--harness", harness, str(self.worktree), "w1")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    prefix = "HERDR_HEADLESS=1 " if flags else ""
+                    self.assertEqual(self.typed_into_claude_pane()[-1], prefix + harness)
+
     def test_headless_leaves_out_the_hunk_pane(self):
         result = self.run_dev("--headless", str(self.worktree), "w1", "s1")
 

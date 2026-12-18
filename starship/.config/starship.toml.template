@@ -91,6 +91,34 @@ fg = "#514036"
 bg = "#f9f5d7"
 grey = "#928374"
 
+# solarized-osaka dark (craftzdog/solarized-osaka.nvim).
+[palettes.solarized-osaka-dark]
+red = "#db302d"
+orange = "#ca4c16"
+yellow = "#b28500"
+green = "#849900"
+blue = "#268bd3"
+branch = "#6d72c5"
+teal = "#29a298"
+purple = "#d23681"
+fg = "#839395"
+bg = "#001419"
+grey = "#586e74"
+
+# solarized-osaka light, accents a tier darker for the cream ground.
+[palettes.solarized-osaka-light]
+red = "#b7221f"
+orange = "#a23c11"
+yellow = "#8f6b00"
+green = "#6f8000"
+blue = "#1b6498"
+branch = "#494eb6"
+teal = "#238682"
+purple = "#b02769"
+fg = "#576d74"
+bg = "#fdf5e2"
+grey = "#647a82"
+
 # flexoki dark (kepano's 400 accents on black #100f0f).
 [palettes.flexoki-dark]
 red = "#d14d41"

@@ -121,7 +121,7 @@ write_atomic_text() { # <path> <text> — write <text> + newline atomically, pre
   fi
 }
 
-families() { printf '%s\n' edge bamboo gruvbox-material nightfox dredge flexoki token-flint token kanagawa tairiki everforest gruvbox papercolor hybrid vitesse min kanagawa-paper monoglow; }
+families() { printf '%s\n' edge bamboo gruvbox-material nightfox dredge solarized-osaka flexoki token-flint token kanagawa tairiki everforest gruvbox papercolor hybrid vitesse min kanagawa-paper monoglow; }
 
 claude_theme_file() { # <family> <mode> -> the authored Claude Code theme JSON, empty if none
   # A family that ships claude/.claude/themes/<slug>.json gets it copied into
@@ -157,6 +157,10 @@ ghostty_theme() { # <family> <mode> -> ghostty theme name
     nightfox:*)             echo "Nightfox" ;;
     dredge:light)           echo "dredge-light" ;;
     dredge:*)               echo "dredge" ;;
+    # solarized-osaka: custom files in ghostty/themes/, copied from the
+    # plugin's extras/ghostty.
+    solarized-osaka:light)  echo "solarized-osaka-light" ;;
+    solarized-osaka:*)      echo "solarized-osaka-dark" ;;
     # flexoki: ghostty BUILTINS, kepano's sixteen.
     flexoki:light)          echo "Flexoki Light" ;;
     flexoki:*)              echo "Flexoki Dark" ;;
@@ -236,6 +240,11 @@ hunk_theme() { # <family> <mode> -> the hunk theme id, or the `base` a custom bl
     # table; one-light leaks its red variables and blue operators.
     dredge:light) echo "github-light" ;;
     dredge:*)     echo "one-dark-pro" ;;
+    # solarized-osaka: BASE of a full [custom_theme]. hunk's solarized
+    # builtins render code #ffffff / #000000 (their text fails 4.5:1 on hunk's
+    # own panel), so the bases are the nearest greys that pass.
+    solarized-osaka:light)  echo "ayu-light" ;;
+    solarized-osaka:*)      echo "one-dark-pro" ;;
     # flexoki: BASE of a full [custom_theme]. hunk has no flexoki; these have
     # the nearest neutrals (warm grey on near-black, black on white).
     flexoki:light)          echo "light-plus" ;;
@@ -705,6 +714,78 @@ EOF
         ROLES="$role_extra" awk 'BEGIN { n = split(ENVIRON["ROLES"], r, "\n"); for (i = 1; i <= n; i++) { split(r[i], kv, " *= "); skip[kv[1]] = 1 } }
           { split($0, kv, " *= ") } !(kv[1] in skip)')"
       extra="$extra"$'\n'"$role_extra"
+      ;;
+    # solarized-osaka: roles are the resolved fg of nvim's groups under this
+    # config (comments carry theme-sync's contrast floor). Diff washes are the
+    # neogit-dim rows (dark) and DiffAdd/DiffDelete (light).
+    solarized-osaka:*)
+      local sep="#849900" regexp="#2aeddd" heading="#c94c16" null="#c94c16"
+      bg="#001419"; panel="#000c10"; panelAlt="#001e26"; border="#063540"
+      accent="#268bd3"; accentMuted="#063540"; text="#9eabac"; muted="#657b83"
+      addedBg="#142d2e"; removedBg="#2c0e0d"; ctxBg="#001419"
+      addWord="#173f3e"; remWord="#461312"
+      sAdd="#29a298"; sRem="#db302d"; lnFg="#586e74"
+      badgeAdd="#29a298"; badgeRem="#db302d"; badgeNeu="#268bd3"
+      fRename="#268bd3"; fMod="#b28500"; fUntracked="#29a298"; note="#000c10"
+      esc="#a13c10"; cmt="#909fa1"; h1="#db302d"; h2="#b28500"
+      if [ "$2" = light ]; then
+        bg="#fdf5e2"; panel="#f7f1df"; panelAlt="#f1ecdb"; border="#d8d0b6"
+        accent="#1b6498"; accentMuted="#eee8d5"; text="#637981"; muted="#647a82"
+        addedBg="#b7fefa"; removedBg="#ffd2d1"; ctxBg="#fdf5e2"
+        addWord="#6cf8ed"; remWord="#ff9a99"; lnFg="#93a1a1"
+        badgeNeu="#1b6498"; fRename="#1b6498"; fMod="#8f6b00"; note="#f7f1df"
+        esc="#f74f0c"; cmt="#637981"; regexp="#1a6265"
+        h1="#b7221f"; h2="#8f6b00"
+      fi
+      kw="#849900"; str="#29a298"; num="#29a298"; fn="#268bd3"; typ="#b28500"; punct="#c94c16"; op="#849900"
+      konst="#29a298"; mem="#29a298"; param="#c94c16"; attr="#db302d"; tag="#849900"
+      vbi="#c94c16"; imp="#db302d"; pre="#db302d"; prim="#b28500"; ns="#db302d"
+      mac="#db302d"; bfn="#c94c16"; var="$text"; lang="#29a298"; cls="#b28500"
+      use="$text"; call="#268bd3"; key="#268bd3"
+      # Brackets are @punctuation.bracket orange; separators are
+      # @punctuation.delimiter green.
+      extra=$(cat <<EOF
+"punctuation.separator"             = "$sep"
+"punctuation.separator.key-value"   = "$sep"
+"punctuation.separator.dictionary.key-value.json" = "$sep"
+"punctuation.separator.dictionary.pair.json" = "$sep"
+"punctuation.separator.array.json"  = "$sep"
+"punctuation.separator.list.comma"  = "$sep"
+"punctuation.separator.delimiter"   = "$sep"
+"punctuation.terminator"            = "$sep"
+"punctuation.accessor"              = "$sep"
+"constant.language.null"            = "$null"
+"constant.language.null.json"       = "$null"
+"string.regexp"                     = "$regexp"
+"text"                              = "$text"
+"markup.heading"                    = "$h2"
+"entity.name.section"               = "$h2"
+"entity.name.section.markdown"      = "$h2"
+"markup.heading entity.name.section.markdown" = "$h2"
+"markup.heading punctuation.definition.heading.markdown" = "$h2"
+"punctuation.definition.heading.markdown" = "$h2"
+"heading.1.markdown"                = "$h1"
+"heading.1.markdown entity.name.section.markdown" = "$h1"
+"heading.1.markdown punctuation.definition.heading.markdown" = "$h1"
+"markup.list"                       = "$text"
+"markup.list meta.paragraph"        = "$text"
+"markup.list punctuation.definition.list.begin.markdown" = "$cmt"
+"punctuation.definition.list.begin.markdown" = "$cmt"
+"beginning.punctuation.definition.list.markdown" = "$cmt"
+"meta.link"                         = "$text"
+"string.other.link.title.markdown"  = "$text"
+"string.other.link.description.markdown" = "$text"
+"punctuation.definition.link"       = "$text"
+"punctuation.definition.link.title" = "$text"
+"punctuation.definition.metadata.markdown" = "$text"
+"markup.underline.link"             = "$cmt"
+"markup.underline.link.markdown"    = "$cmt"
+"markup.underline.link.image.markdown" = "$cmt"
+"markup.bold"                       = "$text"
+"markup.italic"                     = "$text"
+"markup.quote"                      = "$text"
+EOF
+      )
       ;;
     # flexoki (kepano/flexoki-neovim): roles are the resolved fg of nvim's
     # groups. Rows are the green/red 15% into the ground, words 30%; the
@@ -1786,6 +1867,27 @@ herdr_palette() { # <family> <mode> -> the [theme] + [theme.custom] TOML block
       text="#cecabe" subtext0="#858480"
       green="#4d9375" yellow="#e6cc77" red="#cb7676"
       blue="#6394bf" teal="#5eaab5" peach="#d4976c"
+      ;;
+    solarized-osaka:light)
+      # solarized-osaka light (base3 #fdf6e2 ground, base2 panel). Accents are
+      # the plugin's darker tiers, so sidebar text holds on cream.
+      base_name="one-light"
+      accent="#1b6498" panel_bg="#ede7d3" surface_dim="#e2dac3"
+      surface0="#d8d0b6" surface1="#c9c0a4"
+      overlay0="#647a82" overlay1="#586e74"
+      text="#073541" subtext0="#586e74"
+      green="#6f8000" yellow="#8f6b00" red="#b7221f"
+      blue="#1b6498" teal="#238682" peach="#a23c11"
+      ;;
+    solarized-osaka:*)
+      # solarized-osaka dark (base04 #001419 ground, panel a step darker).
+      base_name="one-dark"
+      accent="#268bd3" panel_bg="#000c10" surface_dim="#002c38"
+      surface0="#063540" surface1="#0d4350"
+      overlay0="#586e74" overlay1="#647a82"
+      text="#9fabad" subtext0="#647a82"
+      green="#849900" yellow="#b28500" red="#db302d"
+      blue="#268bd3" teal="#29a298" peach="#ca4c16"
       ;;
     flexoki:light)
       # flexoki light (paper #fffcf0 ground, bg-2 panel).

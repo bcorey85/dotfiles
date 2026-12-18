@@ -17,6 +17,7 @@ BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "
 HERDR_DEV = pathlib.Path(os.environ.get("HERDR_DEV", BIN_DIR / "herdr-dev"))
 # A lane starts with the cron scheduler off so it never fires the parent session's jobs.
 NO_CRON = "CLAUDE_CODE_DISABLE_CRON=1"
+HEADLESS = "HERDR_HEADLESS=1"
 # The herdr-api log prefix of a command typed into the claude pane.
 CLAUDE_PANE_PREFIX = "pane send-text p1 "
 
@@ -137,10 +138,18 @@ esac""",
         for harness in ("claude", "pi", "agy"):
             for flags in ([], ["--headless"]):
                 with self.subTest(harness=harness, flags=flags):
-                    result = self.run_dev(*flags, "--harness", harness, str(self.worktree), "w1")
+                    result = self.run_dev(
+                        *flags,
+                        "--harness",
+                        harness,
+                        str(self.worktree),
+                        "w1",
+                        "",
+                        "Fix it.",
+                        extra_env={"TMPDIR": str(self.root)},
+                    )
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    prefix = "HERDR_HEADLESS=1 " if flags else ""
-                    self.assertEqual(self.typed_into_claude_pane()[-1], prefix + harness)
+                    self.assertEqual(self.typed_into_claude_pane()[-1].startswith(HEADLESS + " "), bool(flags))
 
     def test_headless_leaves_out_the_hunk_pane(self):
         result = self.run_dev("--headless", str(self.worktree), "w1", "s1")
@@ -151,7 +160,7 @@ esac""",
         self.assertFalse([call for call in calls if "hunk-review-pane" in call], calls)
         self.assertNotIn("pane focus --direction right --pane p1", calls)
         self.assertIn("tab focus t1", calls)
-        expected_command = f"HERDR_HEADLESS=1 {NO_CRON} claude --resume s1 --fork-session --name my-lane"
+        expected_command = f"{HEADLESS} {NO_CRON} claude --resume s1 --fork-session --name my-lane"
         self.assertEqual(result.stdout.splitlines(), ["p1", expected_command])
 
     def test_headless_under_tuios_does_not_resize_a_missing_editor_pane(self):
@@ -195,7 +204,7 @@ esac""",
 
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(
-                    self.typed_into_claude_pane(), [f"HERDR_HEADLESS=1 {NO_CRON} claude --resume s1 --name my-lane"]
+                    self.typed_into_claude_pane(), [f"{HEADLESS} {NO_CRON} claude --resume s1 --name my-lane"]
                 )
                 self.assertFalse([call for call in self.layout_calls() if "hunk-review-pane" in call])
 

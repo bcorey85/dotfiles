@@ -1,4 +1,4 @@
-"""Journal and bookmark capture commands."""
+"""Tests for note, bookmark and research capture commands."""
 
 import os
 import pathlib
@@ -36,8 +36,8 @@ class NoteTest(unittest.TestCase):
                     text=True,
                     timeout=RUN_TIMEOUT_SECONDS,
                 )
-                self.assertIn("note", result.stdout)
-                self.assertFalse((pathlib.Path(vault) / "org/journal.org").exists())
+                self.assertRegex(result.stdout, r"(?i)usage:\s+note\s+\S+")
+                self.assertEqual(os.listdir(vault), [])
 
 
 class CaptureWithoutDetachTest(unittest.TestCase):

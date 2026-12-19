@@ -2,19 +2,29 @@
 """Drop Pi's deviceId and keep the indexed formatting when Pi only rewrote the file."""
 
 import json
+import os
 import subprocess
 import sys
 
-raw = sys.stdin.buffer.read()
-settings = json.loads(raw)
-if not isinstance(settings, dict):
-    sys.exit("Pi settings must be a JSON object")
-if "deviceId" not in settings:
-    sys.stdout.buffer.write(raw)
-else:
+
+def clean_settings(raw):
+    settings = json.loads(raw)
+    if not isinstance(settings, dict):
+        sys.exit("Pi settings must be a JSON object")
+    if "deviceId" not in settings:
+        return raw
+
     del settings["deviceId"]
     indexed = subprocess.run(["git", "show", ":pi/.pi/agent/settings.json"], capture_output=True)
     if indexed.returncode == 0 and json.loads(indexed.stdout) == settings:
-        sys.stdout.buffer.write(indexed.stdout)
-    else:
-        print(json.dumps(settings, ensure_ascii=False, indent=2))
+        return indexed.stdout
+    return (json.dumps(settings, ensure_ascii=False, indent=2) + "\n").encode()
+
+
+cleaned = clean_settings(sys.stdin.buffer.read())
+try:
+    sys.stdout.buffer.write(cleaned)
+    sys.stdout.flush()
+except BrokenPipeError:
+    # Starship's in-process git status stops reading early; that is not an error.
+    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

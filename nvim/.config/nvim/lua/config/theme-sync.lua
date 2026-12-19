@@ -269,6 +269,15 @@ local FAMILIES = {
       light = { heading1 = "#7a5e00", heading = "#4271ae" },
     },
   },
+  ["solarized-osaka"] = {
+    -- craftzdog/solarized-osaka.nvim: both colorschemes set colors_name "solarized-osaka".
+    schemes = { dark = "solarized-osaka", light = "solarized-osaka-light" },
+    colors_name = "solarized-osaka",
+    accents = {
+      dark = { heading1 = "#db302d", heading = "#b28500" },
+      light = { heading1 = "#b7221f", heading = "#8f6b00" },
+    },
+  },
   ["flexoki"] = {
     -- kepano/flexoki-neovim: flexoki-dark / flexoki-light both set colors_name "flexoki".
     schemes = { dark = "flexoki-dark", light = "flexoki-light" },

@@ -1,3 +1,4 @@
+import QtQuick
 import Quickshell
 
 ShellRoot {
@@ -22,4 +23,13 @@ ShellRoot {
     // referenced here or its IpcHandler never registers and `qs ipc call lock`
     // fails until something else happens to touch it.
     readonly property var sessionLock: Lock
+
+    // Quickshell reloads on every file change under this folder, stow and git
+    // pulls included; show its popup only when a reload fails.
+    Connections {
+        target: Quickshell
+        function onReloadCompleted() {
+            Quickshell.inhibitReloadPopup();
+        }
+    }
 }

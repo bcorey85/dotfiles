@@ -38,6 +38,18 @@ Singleton {
             green: "#72761e", red: "#af2528", teal: "#477a5b",
             orange: "#b94c07", yellow: "#b4730e", magenta: "#924f79"
         },
+        "solarized-osaka-dark": {
+            bg: "#001419", panel: "#000c10", border: "#063540",
+            fg: "#839395", muted: "#586e74",
+            green: "#849900", red: "#db302d", teal: "#29a298",
+            orange: "#ca4c16", yellow: "#b28500", magenta: "#d23681"
+        },
+        "solarized-osaka-light": {
+            bg: "#fdf5e2", panel: "#ede7d3", border: "#d8d0b6",
+            fg: "#576d74", muted: "#647a82",
+            green: "#6f8000", red: "#b7221f", teal: "#238682",
+            orange: "#a23c11", yellow: "#8f6b00", magenta: "#b02769"
+        },
         "flexoki-dark": {
             bg: "#100f0f", panel: "#1c1b1a", border: "#343331",
             fg: "#cecdc3", muted: "#878580",

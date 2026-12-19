@@ -102,6 +102,7 @@ echo '{CREATED_WORKSPACE}'""",
             for key, value in os.environ.items()
             if key
             not in (
+                "HCOM_PROCESS_ID",
                 "PI_CODING_AGENT",
                 "HERDR_HARNESS",
                 "TUIOS_SOCKET",

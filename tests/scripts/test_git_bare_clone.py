@@ -44,6 +44,12 @@ class GitBareCloneTest(unittest.TestCase):
         run_git(seed, "commit", "-q", "-m", "initial")
         run_git(seed, "push", "-q", "origin", "main")
 
+    def test_relative_destination_places_the_worktree_directly_under_it(self):
+        subprocess.run([SCRIPT, self.origin, "demo"], cwd=self.root, check=True, capture_output=True)
+        worktrees = run_git(self.root / "demo", "worktree", "list", "--porcelain").stdout.splitlines()
+        self.assertIn(f"worktree {self.root.resolve()}/demo/main", worktrees)
+        self.assertEqual((self.root / "demo/main/README.md").read_text(), "hello\n")
+
     def test_clone_creates_bare_layout_and_protects_default_worktree(self):
         if str(toolkit_paths.LIB_DIR) not in sys.path:
             sys.path.insert(0, str(toolkit_paths.LIB_DIR))

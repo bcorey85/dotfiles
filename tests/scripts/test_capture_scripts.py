@@ -1,4 +1,4 @@
-"""bookmark and research stop with a message that says the capture was kept when detach is not installed."""
+"""Tests for note, bookmark and research capture commands."""
 
 import os
 import pathlib
@@ -22,6 +22,22 @@ CASES = (
         "research: logged to questions.org, no answer stub:",
     ),
 )
+
+
+class NoteTest(unittest.TestCase):
+    def test_help_prints_usage_without_creating_a_journal(self):
+        with tempfile.TemporaryDirectory() as vault:
+            for flag in ("-h", "--help"):
+                result = subprocess.run(
+                    [BIN_DIR / "note", flag],
+                    env=dict(os.environ, VAULT_DIR=vault),
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=RUN_TIMEOUT_SECONDS,
+                )
+                self.assertRegex(result.stdout, r"(?i)usage:\s+note\s+\S+")
+                self.assertEqual(os.listdir(vault), [])
 
 
 class CaptureWithoutDetachTest(unittest.TestCase):

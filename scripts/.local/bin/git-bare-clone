@@ -79,12 +79,12 @@ clone_bare() {
     local branch
     branch=$(default_branch_of_bare "$target/.bare") || fail "could not determine default branch of $url"
     if git -C "$target" show-ref --verify --quiet "refs/heads/$branch"; then
-        git -C "$target" worktree add "$target/$branch" "$branch"
+        git -C "$target" worktree add "./$branch" "$branch"
     elif git -C "$target" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-        git -C "$target" worktree add -b "$branch" "$target/$branch" "origin/$branch"
+        git -C "$target" worktree add -b "$branch" "./$branch" "origin/$branch"
     else
         # Empty remote repository: create an orphan worktree for the initial branch.
-        git -C "$target" worktree add --orphan -b "$branch" "$target/$branch"
+        git -C "$target" worktree add --orphan -b "$branch" "./$branch"
     fi
     if git -C "$target" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
         git -C "$target/$branch" branch --set-upstream-to="origin/$branch" "$branch" >/dev/null 2>&1 || true

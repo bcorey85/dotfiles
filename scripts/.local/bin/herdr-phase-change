@@ -12,8 +12,9 @@
 #              out prefixed with "[from orchestrator pane <sending pane id>] ",
 #              so the receiver can tell the prompt came from another pane, not
 #              from the user.
-#              If the target lane's brief references ~/.claude/skills/_shared/lane-brief.md,
-#              the next prompt keeps that reference before the report-to suffix.
+#              When the target's lane lookup succeeds and its saved brief references
+#              ~/.claude/skills/_shared/lane-brief.md, add a reminder to read it unless
+#              the prompt already references it. A failed lookup adds no reminder.
 #              Every prompt, slash command or not, ends with " [report to session <name>]",
 #              the sending session's ListAgents name (session_pane.py sender), so the
 #              cleared worker knows which session to report to. When that name cannot be
@@ -113,14 +114,20 @@ done
 herdr-api agent wait "$target" --until idle --until "done" --timeout "$((timeout_seconds * 1000))" >/dev/null \
     || { echo "herdr-phase-change: $target did not settle after /clear; sent nothing more. Read the pane before you retry." >&2; exit 1; }
 
+lane_brief='~/.claude/skills/_shared/lane-brief.md'
+references_lane_brief() {
+    # Allow a sentence-ending period, but not another filename such as lane-brief.md.bak.
+    local boundary='[^[:alnum:]_./~-]'
+    [[ $1 =~ (^|$boundary)"$lane_brief"[.]?($|$boundary) ]]
+}
+
 # Look up the settled target once. A missing cwd or failed lookup must not prevent delivery.
 cwd=$(agent_field cwd)
 lane=""
 if [ -n "$cwd" ] && reply=$(python3 "$lanes_cli" get --containing "$cwd"); then
     lane=$(jq -r '.entry.name // empty' <<<"$reply") || lane=""
-    lane_brief='~/.claude/skills/_shared/lane-brief.md'
-    if [[ -n "$lane" && "$prompt" != *"$lane_brief"* ]] &&
-        jq -e --arg path "$lane_brief" '(.entry.brief // "") | contains($path)' <<<"$reply" >/dev/null; then
+    if [ -n "$lane" ] && brief=$(jq -er '.entry.brief' <<<"$reply") &&
+        references_lane_brief "$brief" && ! references_lane_brief "$prompt"; then
         prompt+=" [Read $lane_brief first.]"
     fi
 fi

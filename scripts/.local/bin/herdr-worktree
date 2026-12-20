@@ -44,10 +44,11 @@
 # A gitignored .python-version in the main checkout is linked into the new
 # worktree when the worktree has none, so the gates find the pin there.
 #
-# For an hcom-connected Agy lane, herdr-worktree-watch checks once after
-# HERDR_WORKTREE_WATCH_SECONDS (default 120). A blocked lane gets a log entry
-# in herdr-worktree-watch.log in the worktree's git dir and a notification
-# (log only under tuios). The watcher never answers a prompt.
+# When hcom is requested for an Agy lane, herdr-worktree-watch checks once
+# after HERDR_WORKTREE_WATCH_SECONDS (default 120). Only a single bound Agy
+# instance marked blocked at that worktree and pane gets a log entry in
+# herdr-worktree-watch.log in the worktree's git dir and a notification (log
+# only under tuios). The watcher never answers a prompt.
 #
 # For a Claude lane, the run fails when the new pane shows no claude agent
 # within HERDR_WORKTREE_FORK_TIMEOUT seconds (default 30). The error names the
@@ -77,10 +78,11 @@
 # ${XDG_STATE_HOME:-$HOME/.local/state}/herdr-lanes/<worktree folder name>.json (a
 # relative XDG_STATE_HOME is ignored). Ordinary lanes record the launcher's name
 # and session ID when available. Standalone lanes leave `reports_to` empty and
-# omit `orchestrator`. The watcher fills in the lane's session id, and
-# herdr-phase-change keeps the session id
-# and brief current. A failed write warns and the lane still starts; recovery for that
-# lane is then the steps above. `herdr-lane-resume <name>` reopens a lane from its entry.
+# omit `orchestrator`. For Claude lanes the watcher records the session id
+# when available, and herdr-phase-change keeps the session id and brief current.
+# A failed write warns and the lane still starts. For Claude lanes the watcher
+# then logs the manual steps above if the workspace closes.
+# `herdr-lane-resume <name>` reopens a lane from its entry.
 # A run with no brief writes no entry.
 #
 # Once the arguments, the repo and the base are checked, each run goes on with

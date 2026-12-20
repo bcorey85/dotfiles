@@ -1,6 +1,6 @@
 #!/bin/bash
-# Check that a lane's herdr workspace is still open, and name the recovery
-# steps when it is gone. Started detached by herdr-worktree for a lane.
+# Report a blocked Agy lane or give recovery steps for a closed Claude
+# workspace. Started detached by herdr-worktree for a lane.
 #
 # Usage: herdr-worktree-watch [--agy] <workspace id> <worktree> <main checkout> <pane>
 #                             <parent session>
@@ -68,6 +68,8 @@ if [[ ! "$watch_seconds" =~ ^(0|[1-9][0-9]*)$ ]]; then
 fi
 
 if [ -n "$agy" ]; then
+    # Don't hold the launching worktree open while the detached watcher waits.
+    cd "$main_checkout"
     sleep "$watch_seconds"
     # Only a unique, bound lane can confirm a stall. Its status says nothing about the cause.
     if [ -n "$pane" ] && hcom list --json 2>/dev/null | jq -se --arg pane "$pane" --arg wt "$worktree" '

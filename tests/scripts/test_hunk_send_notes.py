@@ -162,6 +162,24 @@ handlers.get('note_created')({
         self.press_s()
         self.assertIn("agent prompt wA:p2 /cc", self.herdr_calls())
 
+    def test_the_focused_claude_pane_wins_among_several_in_the_repo(self):
+        self.save_note()
+        self.claude_pane("wA:p1", focused=True)
+        self.claude_pane("wA:p2")
+        self.stub_herdr()
+        outcome = self.press_s()
+        self.assertIn("agent prompt wA:p1 /cc", self.herdr_calls())
+        self.assertEqual(outcome["signals"], [{"own": True, "signal": "SIGTERM"}])
+
+    def test_a_claude_pane_outside_the_repo_toasts_and_stays_open(self):
+        self.save_note()
+        self.claude_pane("wA:p1", cwd=str(self.root / "elsewhere"))
+        self.stub_herdr()
+        outcome = self.press_s(HUNK_REVIEW_HANDOFF=str(self.handoff))
+        self.assert_stays_open(outcome, "no Claude pane in this repo")
+        self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
+        self.assertFalse(self.handoff.exists())
+
     def test_two_unfocused_claude_panes_in_the_repo_toast_and_stay_open(self):
         self.save_note()
         self.claude_pane("wA:p1")

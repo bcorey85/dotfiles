@@ -128,8 +128,8 @@ const isUnder = (dir: string | undefined, root: string) =>
   dir !== undefined && (dir === root || dir.startsWith(`${root}/`));
 
 /**
- * The Claude pane of this workspace: the only one, else the only one working in
- * `repoRoot`, else the focused one among those. A string explains a miss.
+ * The Claude pane of this workspace working in `repoRoot`: the only one, else the
+ * focused one among those. A pane id, or `{ error }` explaining a miss.
  */
 function pickClaudePane(
   agents: readonly HerdrAgent[],
@@ -140,8 +140,8 @@ function pickClaudePane(
     (agent) => agent.agent === "claude" && agent.workspace_id === workspaceId && agent.pane_id,
   );
   if (inWorkspace.length === 0) return { error: "no Claude pane in this workspace" };
-  const inRepo = inWorkspace.filter((agent) => isUnder(agent.cwd, repoRoot));
-  const candidates = inRepo.length > 0 ? inRepo : inWorkspace;
+  const candidates = inWorkspace.filter((agent) => isUnder(agent.cwd, repoRoot));
+  if (candidates.length === 0) return { error: "no Claude pane in this repo" };
   if (candidates.length === 1) return candidates[0].pane_id!;
   const focused = candidates.filter((agent) => agent.focused);
   if (focused.length === 1) return focused[0].pane_id!;

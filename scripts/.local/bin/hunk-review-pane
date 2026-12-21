@@ -9,7 +9,7 @@
 # back to hunk. The target `claude` (the extension's `S`, which sent /cc to the Claude pane) restarts hunk.
 # A plain quit of hunk ends the loop; the pane drops back to its shell.
 #
-# Two things hand off: the claude-review extension's `E` and `C` keys (write the
+# Two things hand off: the claude-review extension's `E`, `C` and `S` keys (write the
 # target, quit hunk) and nvim-jump, which has no nvim to jump in. nvim-jump is in
 # another pane, so it finds this one by the pane id: state lives in the directory
 # `hunk-review-pane --state-dir PANE_ID` prints,

@@ -1,5 +1,6 @@
-# Sourced by hunk-review-popup and hunk-review-pane. The one list of handoff targets the
-# claude-review extension can write into $HUNK_REVIEW_HANDOFF.
+# Sourced by hunk-review-popup and hunk-review-pane. The list of handoff targets that run a
+# tool (lazygit, nvim); `claude`, written by the extension's `S`, is checked by
+# is_notes_sent_target below.
 
 is_handoff_target() {
     case "$1" in

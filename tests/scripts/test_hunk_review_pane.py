@@ -3,6 +3,7 @@
 Checks that a pane started by hand names itself `review` so nvim-jump finds it, and that outside herdr nothing renames.
 Also covers the memory cap, the restart after an OOM kill, clearing the pid and handoff files, and `--viewers`.
 Also checks that a feature branch gets the plain worktree diff, never a diff against origin's default branch.
+Also checks that the `claude` handoff target (claude-review's `S`) restarts hunk in the pane and closes the popup.
 """
 
 import json
@@ -20,6 +21,7 @@ from stubs import write_stub
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HUNK_REVIEW_PANE = BIN_DIR / "hunk-review-pane"
+HUNK_REVIEW_POPUP = BIN_DIR / "hunk-review-popup"
 
 
 class HunkReviewPaneRenameTest(unittest.TestCase):
@@ -78,6 +80,17 @@ class HunkReviewPaneRenameTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(hunk_args.read_text().splitlines(), ["diff --watch"])
 
+    def test_the_claude_target_restarts_hunk_and_runs_no_tool(self):
+        hunk_runs = self.root / "hunk-runs"
+        write_stub(
+            self.stub_dir / "hunk",
+            f'echo run >> {hunk_runs}\n[ "$(wc -l < {hunk_runs})" -gt 1 ] || echo claude > "$HUNK_REVIEW_HANDOFF"',
+        )
+        result = self.run_pane(HERDR_PANE_ID="p7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(hunk_runs.read_text().splitlines(), ["run", "run"])
+        self.assertEqual(result.stdout, "")
+
     def test_failed_rename_does_not_stop_the_review(self):
         write_stub(self.stub_dir / "herdr-api", "exit 1")
         result = self.run_pane(HERDR_PANE_ID="p7")
@@ -108,6 +121,27 @@ class HunkReviewPaneRenameTest(unittest.TestCase):
         os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=5)
         self.assertFalse(state_dir.exists())
+
+
+class HunkReviewPopupTest(unittest.TestCase):
+    def test_the_claude_target_closes_the_popup_and_runs_no_tool(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(os.path.realpath(scratch))
+            stub_dir = root / "stubs"
+            stub_dir.mkdir()
+            tool_log = root / "tools"
+            write_stub(stub_dir / "hunk", 'echo claude > "$HUNK_REVIEW_HANDOFF"')
+            write_stub(stub_dir / "hunk-untracked-flag", "exit 0")
+            for tool in ("lazygit", "nvim"):
+                write_stub(stub_dir / tool, f"echo {tool} >> {tool_log}")
+            env = {"PATH": f"{stub_dir}:{os.environ['PATH']}", "HOME": str(root), "XDG_RUNTIME_DIR": str(root)}
+            result = subprocess.run(
+                [str(HUNK_REVIEW_POPUP)], env=env, cwd=root, capture_output=True, text=True, timeout=30
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertFalse(tool_log.exists())
+            self.assertEqual(list(root.glob("hunk-review-handoff.*")), [])
 
 
 POP_LINE = """

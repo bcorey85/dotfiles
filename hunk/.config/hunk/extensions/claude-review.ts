@@ -11,7 +11,8 @@
  * `A` marks and collapses every file behind a confirm,
  * `X` discards the selected file's working-tree changes behind a confirm.
  * `C` quits into lazygit in the same herdr popup or review pane; `E` quits into nvim. Inline review notes (built-in
- * `c`) are mirrored to a JSONL the /cc skill reads and resolves.
+ * `c`) are mirrored to a JSONL the /cc skill reads and resolves; `S` quits and
+ * sends `/cc` to the workspace's Claude pane.
  * Design notes: .claude/rules/hunk.md.
  */
 
@@ -20,8 +21,8 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { groupedOrder } from "./lib/file-groups.ts";
-import { handoff, ownDiffArgs, recordPid, reloadReview } from "./lib/review-host.ts";
-import { mirrorNote, readState, sha, writeState } from "./lib/review-state.ts";
+import { handoff, ownDiffArgs, recordPid, reloadReview, sendNotesToClaude } from "./lib/review-host.ts";
+import { countNotes, mirrorNote, readState, sha, writeState } from "./lib/review-state.ts";
 import type { ReviewNote, State } from "./lib/review-state.ts";
 
 // The extension has no node_modules to resolve `hunkdiff/extension` from.
@@ -676,6 +677,22 @@ export default function claudeReview(hunk: HunkApi): void {
   registerHandoff(
     { id: "handoffToNvim", title: "Quit and open nvim here", key: "E" },
     "nvim",
+  );
+
+  hunk.registerCommand(
+    { id: "sendNotesToClaude", title: "Quit and send the notes to Claude (/cc)", key: "S" },
+    (ctx) => {
+      const root = rememberRepo(ctx);
+      if (!root) {
+        ctx.notify("claude-review: not inside a git repository", "error");
+        return;
+      }
+      if (countNotes(root) === 0) {
+        ctx.notify("claude-review: no notes to send — c adds one", "warning");
+        return;
+      }
+      sendNotesToClaude(root, (message, type) => ctx.notify(message, type));
+    },
   );
 
   recordPid();

@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 interface SessionInfo {
@@ -71,9 +71,9 @@ export function reloadReview(repoRoot: string, onError: (message: string) => voi
   );
 }
 
-/** The wrapper runs the tool written to HUNK_REVIEW_HANDOFF when hunk exits. */
+/** The wrapper runs the tool written to HUNK_REVIEW_HANDOFF when hunk exits; `claude` runs none. */
 export function handoff(
-  target: "lazygit" | "nvim",
+  target: "lazygit" | "nvim" | "claude",
   notify: (message: string, type: "warning" | "error") => void,
 ): void {
   const path = process.env.HUNK_REVIEW_HANDOFF;
@@ -92,6 +92,112 @@ export function handoff(
     return;
   }
   process.kill(process.pid, "SIGTERM");
+}
+
+interface HerdrAgent {
+  agent?: string;
+  pane_id?: string;
+  workspace_id?: string;
+  cwd?: string;
+  focused?: boolean;
+}
+
+const HERDR_TIMEOUT_MS = 5000;
+
+/** Run a herdr CLI command through herdr-api, which also reaches tuios; parsed JSON result. */
+function herdr(args: string[]): unknown {
+  const stdout = execFileSync("herdr-api", args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: HERDR_TIMEOUT_MS,
+  });
+  return JSON.parse(stdout)?.result;
+}
+
+function herdrWorkspaceId(): string | undefined {
+  try {
+    const current = herdr(["pane", "current"]) as { pane?: { workspace_id?: string } };
+    if (current?.pane?.workspace_id) return current.pane.workspace_id;
+  } catch {
+    // A pane moved since start still has its start-time workspace in the env.
+  }
+  return process.env.HERDR_WORKSPACE_ID || undefined;
+}
+
+const isUnder = (dir: string | undefined, root: string) =>
+  dir !== undefined && (dir === root || dir.startsWith(`${root}/`));
+
+/**
+ * The Claude pane of this workspace: the only one, else the only one working in
+ * `repoRoot`, else the focused one among those. A string explains a miss.
+ */
+function pickClaudePane(
+  agents: readonly HerdrAgent[],
+  workspaceId: string,
+  repoRoot: string,
+): string | { error: string } {
+  const inWorkspace = agents.filter(
+    (agent) => agent.agent === "claude" && agent.workspace_id === workspaceId && agent.pane_id,
+  );
+  if (inWorkspace.length === 0) return { error: "no Claude pane in this workspace" };
+  const inRepo = inWorkspace.filter((agent) => isUnder(agent.cwd, repoRoot));
+  const candidates = inRepo.length > 0 ? inRepo : inWorkspace;
+  if (candidates.length === 1) return candidates[0].pane_id!;
+  const focused = candidates.filter((agent) => agent.focused);
+  if (focused.length === 1) return focused[0].pane_id!;
+  return { error: `${candidates.length} Claude panes in this workspace — focus one, or quit and run /cc there` };
+}
+
+/**
+ * Type `/cc` into this workspace's Claude pane, then quit hunk the way a handoff
+ * does. Outside herdr, or with no pane to send to, warn and keep hunk open.
+ */
+export function sendNotesToClaude(
+  repoRoot: string,
+  notify: (message: string, type: "warning" | "error") => void,
+): void {
+  if (!process.env.HERDR_ENV && !process.env.TUIOS_SOCKET) {
+    notify("claude-review: not inside herdr — quit and run /cc in the Claude pane", "warning");
+    return;
+  }
+  const workspaceId = herdrWorkspaceId();
+  if (!workspaceId) {
+    notify("claude-review: could not find this herdr workspace", "warning");
+    return;
+  }
+  let agents: HerdrAgent[] = [];
+  try {
+    const listed = herdr(["agent", "list"]) as { agents?: HerdrAgent[] };
+    agents = listed?.agents ?? [];
+  } catch (error) {
+    notify(`claude-review: herdr agent list failed — ${failure(error)}`, "error");
+    return;
+  }
+  const pane = pickClaudePane(agents, workspaceId, repoRoot);
+  if (typeof pane !== "string") {
+    notify(`claude-review: ${pane.error}`, "warning");
+    return;
+  }
+  try {
+    execFileSync("herdr-api", ["agent", "prompt", pane, "/cc"], {
+      stdio: ["ignore", "ignore", "pipe"],
+      timeout: HERDR_TIMEOUT_MS,
+    });
+  } catch (error) {
+    notify(`claude-review: sending /cc failed — ${failure(error)}`, "error");
+    return;
+  }
+  if (process.env.HUNK_REVIEW_HANDOFF) {
+    handoff("claude", notify);
+    return;
+  }
+  process.kill(process.pid, "SIGTERM");
+}
+
+/** One line for the notice bar: the command's stderr, else the error message. */
+function failure(error: unknown): string {
+  const stderr = String((error as { stderr?: unknown }).stderr ?? "").trim().split("\n")[0];
+  return stderr || (error instanceof Error ? error.message : String(error));
 }
 
 /** The pane needs the real hunk pid, not the launching shim's. */

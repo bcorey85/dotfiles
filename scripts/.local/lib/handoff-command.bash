@@ -8,6 +8,11 @@ is_handoff_target() {
     esac
 }
 
+# `claude`: the extension's `S` already sent /cc to the Claude pane, so no tool runs.
+is_notes_sent_target() {
+    [ "$1" = claude ]
+}
+
 # Replaces the calling shell with the tool for target $1 (callers run it in a subshell when
 # they must survive). Returns 1 with a message, and no exec, for an unknown target.
 exec_handoff_tool() {

@@ -50,10 +50,6 @@ def palettes_dir() -> pathlib.Path:
     return data_dir() / "palettes"
 
 
-def templates_dir() -> pathlib.Path:
-    return data_dir() / "templates"
-
-
 def home_dir() -> pathlib.Path:
     return pathlib.Path(os.environ.get("HOME") or os.path.expanduser("~"))
 
@@ -71,7 +67,7 @@ def load_palette(family: str) -> dict:
 
 
 def render_template(name: str, values: dict[str, str]) -> str:
-    text = (templates_dir() / name).read_text(encoding="utf-8")
+    text = (data_dir() / "templates" / name).read_text(encoding="utf-8")
     return string.Template(text).substitute(values)
 
 

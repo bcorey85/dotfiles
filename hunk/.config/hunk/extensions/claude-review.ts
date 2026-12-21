@@ -12,7 +12,7 @@
  * `X` discards the selected file's working-tree changes behind a confirm.
  * `C` quits into lazygit in the same herdr popup or review pane. Inline review notes (built-in
  * `c`) are mirrored to a JSONL the /cc skill reads and resolves; `S` sends `/cc`
- * to the workspace's Claude pane and quits, `E` sends it and keeps hunk open.
+ * to the workspace's Claude pane and quits (in hunk-review-pane it keeps hunk open).
  * Design notes: .claude/rules/hunk.md.
  */
 
@@ -676,33 +676,26 @@ export default function claudeReview(hunk: HunkApi): void {
     (ctx) => handoff("lazygit", (message, type) => ctx.notify(message, type)),
   );
 
-  /** Send `/cc` to the Claude pane when there are notes; false after a toast saying why not. */
-  function sendNotes(ctx: Ctx): boolean {
-    const root = rememberRepo(ctx);
-    if (!root) {
-      ctx.notify("claude-review: not inside a git repository", "error");
-      return false;
-    }
-    if (countNotes(root) === 0) {
-      ctx.notify("claude-review: no notes to send — c adds one", "warning");
-      return false;
-    }
-    return sendNotesToClaude(root, (message, type) => ctx.notify(message, type));
-  }
-
   hunk.registerCommand(
     { id: "sendNotesToClaude", title: "Quit and send the notes to Claude (/cc)", key: "S" },
     (ctx) => {
-      if (!sendNotes(ctx)) return;
-      quitWithNotesSent((message, type) => ctx.notify(message, type));
-    },
-  );
-
-  hunk.registerCommand(
-    { id: "sendNotesToClaudeStay", title: "Send the notes to Claude (/cc), keep hunk open", key: "E" },
-    (ctx) => {
-      if (!sendNotes(ctx)) return;
-      ctx.notify("sent /cc to Claude");
+      const root = rememberRepo(ctx);
+      if (!root) {
+        ctx.notify("claude-review: not inside a git repository", "error");
+        return;
+      }
+      if (countNotes(root) === 0) {
+        ctx.notify("claude-review: no notes to send — c adds one", "warning");
+        return;
+      }
+      const notify = (message: string, type: NotifyType) => ctx.notify(message, type);
+      if (!sendNotesToClaude(root, notify)) return;
+      // The review pane is a long-lived view beside Claude; the popup is a one-shot.
+      if (process.env.HUNK_REVIEW_PANE) {
+        ctx.notify("sent /cc to Claude");
+        return;
+      }
+      quitWithNotesSent(notify);
     },
   );
 

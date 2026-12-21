@@ -100,7 +100,13 @@ interface HerdrAgent {
   workspace_id?: string;
   cwd?: string;
   focused?: boolean;
+  agent_status?: string;
 }
+
+type ClaudePane = HerdrAgent & { pane_id: string };
+
+/** A prompt typed into a busy pane interrupts its turn; a blocked one rejects it. */
+const BUSY_STATUSES = new Set(["working", "blocked"]);
 
 const HERDR_TIMEOUT_MS = 5000;
 
@@ -129,28 +135,29 @@ const isUnder = (dir: string | undefined, root: string) =>
 
 /**
  * The Claude pane of this workspace working in `repoRoot`: the only one, else the
- * focused one among those. A pane id, or `{ error }` explaining a miss.
+ * focused one among those. The pane, or `{ error }` explaining a miss.
  */
 function pickClaudePane(
   agents: readonly HerdrAgent[],
   workspaceId: string,
   repoRoot: string,
-): string | { error: string } {
+): ClaudePane | { error: string } {
   const inWorkspace = agents.filter(
-    (agent) => agent.agent === "claude" && agent.workspace_id === workspaceId && agent.pane_id,
+    (agent): agent is ClaudePane =>
+      agent.agent === "claude" && agent.workspace_id === workspaceId && Boolean(agent.pane_id),
   );
   if (inWorkspace.length === 0) return { error: "no Claude pane in this workspace" };
   const candidates = inWorkspace.filter((agent) => isUnder(agent.cwd, repoRoot));
   if (candidates.length === 0) return { error: "no Claude pane in this repo" };
-  if (candidates.length === 1) return candidates[0].pane_id!;
+  if (candidates.length === 1) return candidates[0];
   const focused = candidates.filter((agent) => agent.focused);
-  if (focused.length === 1) return focused[0].pane_id!;
-  return { error: `${candidates.length} Claude panes in this workspace — focus one, or quit and run /cc there` };
+  if (focused.length === 1) return focused[0];
+  return { error: `${candidates.length} Claude panes in this repo — focus one, or quit and run /cc there` };
 }
 
 /**
- * Type `/cc` into this workspace's Claude pane. Outside herdr, or with no pane to
- * send to, warn and return false.
+ * Type `/cc` into this workspace's Claude pane. Outside herdr, with no pane to
+ * send to, or with that pane busy, warn and return false.
  */
 export function sendNotesToClaude(
   repoRoot: string,
@@ -174,12 +181,16 @@ export function sendNotesToClaude(
     return false;
   }
   const pane = pickClaudePane(agents, workspaceId, repoRoot);
-  if (typeof pane !== "string") {
+  if ("error" in pane) {
     notify(`claude-review: ${pane.error}`, "warning");
     return false;
   }
+  if (BUSY_STATUSES.has(pane.agent_status ?? "")) {
+    notify("claude-review: Claude is busy — press S again when it is idle", "warning");
+    return false;
+  }
   try {
-    execFileSync("herdr-api", ["agent", "prompt", pane, "/cc"], {
+    execFileSync("herdr-api", ["agent", "prompt", pane.pane_id, "/cc"], {
       stdio: ["ignore", "ignore", "pipe"],
       timeout: HERDR_TIMEOUT_MS,
     });
@@ -190,7 +201,7 @@ export function sendNotesToClaude(
   return true;
 }
 
-/** Quit hunk after the notes went to Claude: a wrapper opens no tool for `claude`. */
+/** Quit hunk after the notes went to Claude: the popup wrapper opens no tool for `claude`. */
 export function quitWithNotesSent(notify: (message: string, type: "warning" | "error") => void): void {
   if (process.env.HUNK_REVIEW_HANDOFF) {
     handoff("claude", notify);

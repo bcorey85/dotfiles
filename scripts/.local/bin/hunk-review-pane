@@ -6,11 +6,11 @@
 # is against the branch's merge base, uncommitted work included, the same diff as the
 # `prefix shift+b` popup; the merge base is computed again on each start of hunk, and the base ref when the branch changes.
 # When hunk quits with the target `nvim` or `lazygit` in $HUNK_REVIEW_HANDOFF, runs that tool in the repo root and, when it exits, goes
-# back to hunk. The target `claude` (the extension's `S`, which sent /cc to the Claude pane) restarts hunk.
+# back to hunk. $HUNK_REVIEW_PANE tells the extension's `S` to send /cc and keep hunk open.
 # A plain quit of hunk ends the loop; the pane drops back to its shell.
 #
-# Two things hand off: the claude-review extension's `C` and `S` keys (write the
-# target, quit hunk) and nvim-jump, which has no nvim to jump in. nvim-jump is in
+# Two things hand off: the claude-review extension's `C` key (writes the
+# target and quits hunk) and nvim-jump, which has no nvim to jump in. nvim-jump is in
 # another pane, so it finds this one by the pane id: state lives in the directory
 # `hunk-review-pane --state-dir PANE_ID` prints,
 #   root      the repo root; nvim-jump hands off only for files under it
@@ -107,6 +107,8 @@ if [ "${1:-}" = "--branch" ]; then
     branch_review=true
     shift
 fi
+
+export HUNK_REVIEW_PANE=1
 
 # Runs hunk under the memory cap, one fresh scope per start, restarting after an OOM kill.
 # Returns hunk's status.
@@ -207,7 +209,6 @@ while true; do
     target=$(head -n 1 "$HUNK_REVIEW_HANDOFF")
     rm -f "$HUNK_REVIEW_HANDOFF"
 
-    is_notes_sent_target "$target" && continue
     # Unknown target: exec_handoff_tool prints the message and returns without exec.
     is_handoff_target "$target" || { exec_handoff_tool "$target"; exit 1; }
     # The subshell keeps this loop alive: exec_handoff_tool replaces the shell it runs in.

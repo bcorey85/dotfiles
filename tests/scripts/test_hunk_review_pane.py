@@ -3,7 +3,8 @@
 Checks that a pane started by hand names itself `review` so nvim-jump finds it, and that outside herdr nothing renames.
 Also covers the memory cap, the restart after an OOM kill, clearing the pid and handoff files, and `--viewers`.
 Also checks that a feature branch gets the plain worktree diff, never a diff against origin's default branch.
-Also checks that the `claude` handoff target (claude-review's `S`) restarts hunk in the pane and closes the popup.
+Also checks that the pane sets HUNK_REVIEW_PANE for hunk, and that the `claude` handoff target (claude-review's `S`)
+closes the popup.
 """
 
 import json
@@ -80,16 +81,13 @@ class HunkReviewPaneRenameTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(hunk_args.read_text().splitlines(), ["diff --watch"])
 
-    def test_the_claude_target_restarts_hunk_and_runs_no_tool(self):
-        hunk_runs = self.root / "hunk-runs"
-        write_stub(
-            self.stub_dir / "hunk",
-            f'echo run >> {hunk_runs}\n[ "$(wc -l < {hunk_runs})" -gt 1 ] || echo claude > "$HUNK_REVIEW_HANDOFF"',
-        )
-        result = self.run_pane(HERDR_PANE_ID="p7")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(hunk_runs.read_text().splitlines(), ["run", "run"])
-        self.assertEqual(result.stdout, "")
+    def test_hunk_is_told_it_runs_in_the_review_pane(self):
+        pane_flag = self.root / "pane-flag"
+        write_stub(self.stub_dir / "hunk", f'echo "${{HUNK_REVIEW_PANE:-}}" >> {pane_flag}')
+        for extra_env in ({"HERDR_PANE_ID": "p7"}, {}):
+            result = self.run_pane(**extra_env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(pane_flag.read_text().splitlines(), ["1", "1"])
 
     def test_failed_rename_does_not_stop_the_review(self):
         write_stub(self.stub_dir / "herdr-api", "exit 1")

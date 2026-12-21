@@ -1,8 +1,8 @@
-"""Runs claude-review's `S` and `E` commands against a stub herdr-api.
+"""Runs claude-review's `S` command against a stub herdr-api.
 
 Checks that `S` sends /cc to the Claude pane of hunk's own herdr workspace and then quits hunk, writing the `claude`
 handoff target when a wrapper set one. Outside herdr, with no saved note, or with no Claude pane to send to, it shows
-a toast and leaves hunk open. `E` sends the same /cc and keeps hunk open.
+a toast and leaves hunk open.
 """
 
 import json
@@ -101,7 +101,7 @@ handlers.get('note_created')({
             "esac",
         )
 
-    def claude_pane(self, pane_id, workspace_id="wA", cwd=None, focused=False):
+    def claude_pane(self, pane_id, workspace_id="wA", cwd=None, focused=False, status="idle"):
         self.agents.append(
             {
                 "agent": "claude",
@@ -109,6 +109,7 @@ handlers.get('note_created')({
                 "workspace_id": workspace_id,
                 "cwd": cwd or str(self.repo),
                 "focused": focused,
+                "agent_status": status,
             }
         )
 
@@ -218,22 +219,29 @@ handlers.get('note_created')({
         self.assert_stays_open(outcome, "no notes to send")
         self.assertEqual(self.herdr_calls(), [])
 
-    def test_e_sends_cc_and_keeps_hunk_open(self):
+    def test_in_the_review_pane_s_sends_cc_and_keeps_hunk_open(self):
         self.save_note()
         self.claude_pane("wA:p2")
         self.stub_herdr()
-        outcome = self.press("E", HUNK_REVIEW_HANDOFF=str(self.handoff))
+        outcome = self.press_s(HUNK_REVIEW_PANE="1", HUNK_REVIEW_HANDOFF=str(self.handoff))
         self.assertIn("agent prompt wA:p2 /cc", self.herdr_calls())
         self.assertEqual(outcome["signals"], [])
         self.assertFalse(self.handoff.exists())
+        self.assertEqual(outcome["notices"], [{"message": "sent /cc to Claude", "type": "info"}])
 
-    def test_e_with_no_claude_pane_toasts_and_sends_nothing(self):
-        self.save_note()
-        self.claude_pane("wB:p1", workspace_id="wB")
-        self.stub_herdr()
-        outcome = self.press("E")
-        self.assert_stays_open(outcome, "no Claude pane")
-        self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
+    def test_a_busy_claude_pane_gets_no_prompt_and_hunk_stays_open(self):
+        for status in ("working", "blocked"):
+            for pane_env in ({}, {"HUNK_REVIEW_PANE": "1"}):
+                with self.subTest(status=status, **pane_env):
+                    self.herdr_log.unlink(missing_ok=True)
+                    self.agents = []
+                    self.save_note()
+                    self.claude_pane("wA:p2", status=status)
+                    self.stub_herdr()
+                    outcome = self.press_s(HUNK_REVIEW_HANDOFF=str(self.handoff), **pane_env)
+                    self.assert_stays_open(outcome, "Claude is busy")
+                    self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
+                    self.assertFalse(self.handoff.exists())
 
     def test_a_refused_prompt_toasts_its_reason_and_stays_open(self):
         self.save_note()

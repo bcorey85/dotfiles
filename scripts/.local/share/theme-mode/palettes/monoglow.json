@@ -1,0 +1,240 @@
+{
+  "dark": {
+    "ghostty": {
+      "theme": "monoglow-void"
+    },
+    "nvim": {
+      "scheme": "monoglow-void",
+      "accents": {
+        "heading1": "#a1a1a1",
+        "heading": "#a1a1a1"
+      }
+    },
+    "starship": {
+      "red": "#ffc0b9",
+      "orange": "#fce094",
+      "yellow": "#fce094",
+      "green": "#b3f6c0",
+      "blue": "#a6dbff",
+      "branch": "#33e6c6",
+      "teal": "#33e6c6",
+      "purple": "#ffcaff",
+      "fg": "#c0c0c0",
+      "bg": "#1c1c1c",
+      "grey": "#a1a1a1"
+    },
+    "quickshell": {
+      "bg": "#1c1c1c",
+      "panel": "#212121",
+      "border": "#404040",
+      "fg": "#c0c0c0",
+      "muted": "#a1a1a1",
+      "green": "#b3f6c0",
+      "red": "#ffc0b9",
+      "teal": "#33e6c6",
+      "orange": "#fce094",
+      "yellow": "#fce094",
+      "magenta": "#ffcaff"
+    },
+    "herdr": {
+      "base_name": "one-dark",
+      "accent": "#33e6c6",
+      "panel_bg": "#212121",
+      "surface_dim": "#292929",
+      "surface0": "#313131",
+      "surface1": "#404040",
+      "overlay0": "#585858",
+      "overlay1": "#a1a1a1",
+      "text": "#c0c0c0",
+      "subtext0": "#a1a1a1",
+      "green": "#b3f6c0",
+      "yellow": "#fce094",
+      "red": "#ffc0b9",
+      "blue": "#a6dbff",
+      "teal": "#33e6c6",
+      "peach": "#fce094"
+    },
+    "hunk": {
+      "base": "dark-plus",
+      "chrome": {
+        "bg": "#1c1c1c",
+        "panel": "#212121",
+        "panelAlt": "#292929",
+        "border": "#404040",
+        "accent": "#33e6c6",
+        "accentMuted": "#404040",
+        "text": "#c0c0c0",
+        "muted": "#a1a1a1",
+        "addedBg": "#343e36",
+        "removedBg": "#3e3334",
+        "ctxBg": "#1c1c1c",
+        "sAdd": "#baffc9",
+        "sRem": "#ffb3ba",
+        "lnFg": "#707070",
+        "badgeAdd": "#baffc9",
+        "badgeRem": "#ffb3ba",
+        "badgeNeu": "#66b2b2",
+        "fRename": "#708090",
+        "fMod": "#ffffba",
+        "fUntracked": "#baffc9",
+        "note": "#292929"
+      },
+      "syntax": {
+        "cmt": "#a5a5a5",
+        "kw": "#a1a1a1",
+        "vbi": "#a1a1a1",
+        "op": "#33e6c6",
+        "imp": "#a1a1a1",
+        "str": "#b1b1b1",
+        "esc": "#879aad",
+        "num": "#b1b1b1",
+        "lang": "#a1a1a1",
+        "konst": "#b1b1b1",
+        "fn": "#d1d1d1",
+        "call": "#a1a1a1",
+        "bfn": "#a1a1a1",
+        "mac": "#a1a1a1",
+        "typ": "#b1b1b1",
+        "cls": "#b1b1b1",
+        "ns": "#a1a1a1",
+        "prim": "#b1b1b1",
+        "use": "#d1d1d1",
+        "mem": "#b1b1b1",
+        "param": "#a1a1a1",
+        "attr": "#a1a1a1",
+        "punct": "#d1d1d1",
+        "pre": "#a1a1a1",
+        "tag": "#b1b1b1",
+        "key": "#a1a1a1",
+        "var": "#d1d1d1"
+      },
+      "has_key_scopes": true,
+      "extra": {
+        "string.regexp": "#879aad",
+        "markup.heading": "#a1a1a1",
+        "entity.name.section": "#a1a1a1",
+        "entity.name.section.markdown": "#a1a1a1",
+        "punctuation.definition.heading.markdown": "#a1a1a1"
+      }
+    }
+  },
+  "light": {
+    "ghostty": {
+      "theme": "monoglow-light"
+    },
+    "nvim": {
+      "scheme": "monoglow-light",
+      "accents": {
+        "heading1": "#707070",
+        "heading": "#707070"
+      }
+    },
+    "starship": {
+      "red": "#c04040",
+      "orange": "#9a7a20",
+      "yellow": "#9a7a20",
+      "green": "#2a7a40",
+      "blue": "#1a6e99",
+      "branch": "#2e8a8a",
+      "teal": "#2e8a8a",
+      "purple": "#8a3a8a",
+      "fg": "#3a3a3a",
+      "bg": "#f0f0f0",
+      "grey": "#707070"
+    },
+    "quickshell": {
+      "bg": "#f0f0f0",
+      "panel": "#ebebeb",
+      "border": "#b0b0b0",
+      "fg": "#3a3a3a",
+      "muted": "#707070",
+      "green": "#2a7a40",
+      "red": "#c04040",
+      "teal": "#2e8a8a",
+      "orange": "#9a7a20",
+      "yellow": "#9a7a20",
+      "magenta": "#8a3a8a"
+    },
+    "herdr": {
+      "base_name": "one-light",
+      "accent": "#2e8a8a",
+      "panel_bg": "#ebebeb",
+      "surface_dim": "#e1e1e1",
+      "surface0": "#d9d9d9",
+      "surface1": "#b0b0b0",
+      "overlay0": "#909090",
+      "overlay1": "#707070",
+      "text": "#3a3a3a",
+      "subtext0": "#707070",
+      "green": "#2a7a40",
+      "yellow": "#9a7a20",
+      "red": "#c04040",
+      "blue": "#1a6e99",
+      "teal": "#2e8a8a",
+      "peach": "#9a7a20"
+    },
+    "hunk": {
+      "base": "one-light",
+      "chrome": {
+        "bg": "#f0f0f0",
+        "panel": "#ebebeb",
+        "panelAlt": "#e1e1e1",
+        "border": "#b0b0b0",
+        "accent": "#2e8a8a",
+        "accentMuted": "#b0b0b0",
+        "text": "#3a3a3a",
+        "muted": "#707070",
+        "addedBg": "#d3ddd5",
+        "removedBg": "#e4d5d5",
+        "ctxBg": "#f0f0f0",
+        "sAdd": "#2d6e3a",
+        "sRem": "#9e3a3a",
+        "lnFg": "#909090",
+        "badgeAdd": "#2d6e3a",
+        "badgeRem": "#9e3a3a",
+        "badgeNeu": "#2e8a8a",
+        "fRename": "#506070",
+        "fMod": "#8a7a2e",
+        "fUntracked": "#2d6e3a",
+        "note": "#e1e1e1"
+      },
+      "syntax": {
+        "cmt": "#5e5e5e",
+        "kw": "#555555",
+        "vbi": "#555555",
+        "op": "#2e8a8a",
+        "imp": "#555555",
+        "str": "#555555",
+        "esc": "#506070",
+        "num": "#555555",
+        "lang": "#555555",
+        "konst": "#555555",
+        "fn": "#3a3a3a",
+        "call": "#555555",
+        "bfn": "#555555",
+        "mac": "#555555",
+        "typ": "#555555",
+        "cls": "#555555",
+        "ns": "#555555",
+        "prim": "#555555",
+        "use": "#3a3a3a",
+        "mem": "#555555",
+        "param": "#555555",
+        "attr": "#555555",
+        "punct": "#3a3a3a",
+        "pre": "#555555",
+        "tag": "#555555",
+        "key": "#555555",
+        "var": "#3a3a3a"
+      },
+      "has_key_scopes": true,
+      "extra": {
+        "string.regexp": "#506070",
+        "markup.heading": "#707070",
+        "entity.name.section": "#707070",
+        "entity.name.section.markdown": "#707070",
+        "punctuation.definition.heading.markdown": "#707070"
+      }
+    }
+  }
+}

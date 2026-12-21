@@ -1,0 +1,134 @@
+[custom_theme]
+base             = "${base}"
+background       = "${bg}"
+panel            = "${panel}"
+panelAlt         = "${panelAlt}"
+border           = "${border}"
+accent           = "${accent}"
+accentMuted      = "${accentMuted}"
+text             = "${text}"
+muted            = "${muted}"
+addedBg          = "${addedBg}"
+removedBg        = "${removedBg}"
+movedAddedBg     = "${addedBg}"
+movedRemovedBg   = "${removedBg}"
+contextBg        = "${ctxBg}"
+addedContentBg   = "${addWord}"
+removedContentBg = "${remWord}"
+contextContentBg = "${ctxBg}"
+addedSignColor   = "${sAdd}"
+removedSignColor = "${sRem}"
+lineNumberBg     = "${ctxBg}"
+lineNumberFg     = "${lnFg}"
+selectedHunk     = "${border}"
+badgeAdded       = "${badgeAdd}"
+badgeRemoved     = "${badgeRem}"
+badgeNeutral     = "${badgeNeu}"
+fileNew          = "${sAdd}"
+fileDeleted      = "${sRem}"
+fileRenamed      = "${fRename}"
+fileModified     = "${fMod}"
+fileUntracked    = "${fUntracked}"
+noteBorder       = "${border}"
+noteBackground   = "${note}"
+noteTitleBackground = "${border}"
+noteTitleText    = "${text}"
+
+# Syntax scopes — the active family's palette, so hunk's code body reads
+# identically to nvim's, not the base builtin above (which it overrides).
+# TextMate selectors (the named-role [custom_theme.syntax] block is deprecated).
+# hunk appends these to the base Shiki theme's own settings, so a listed scope
+# always wins and anything unlisted falls through to the base theme; the list
+# covers every scope family a Shiki grammar emits, not just the seven roles
+# hunk's legacy role->scope table knew about.
+[custom_theme.syntax_scopes]
+"source"                            = "${text}"
+"comment"                           = "${cmt}"
+"punctuation.definition.comment"    = "${cmt}"
+
+# Keywords. Plain `keyword.operator` is arithmetic/assignment punctuation in
+# most grammars (tx in nvim, via @operator), while the WORD operators are
+# @keyword.operator (kw) — hence the three narrower re-overrides.
+"keyword"                           = "${kw}"
+"keyword.control"                   = "${kw}"
+"keyword.other"                     = "${kw}"
+"storage"                           = "${kw}"
+"storage.type"                      = "${kw}"
+"storage.modifier"                  = "${kw}"
+"entity.name.label"                 = "${kw}"
+"variable.language"                 = "${vbi}"
+"keyword.operator"                  = "${op}"
+"keyword.operator.word"             = "${kw}"
+"keyword.operator.new"              = "${kw}"
+"keyword.operator.expression"       = "${kw}"
+"keyword.control.import"            = "${imp}"
+"keyword.control.export"            = "${imp}"
+"keyword.control.from"              = "${imp}"
+
+# Strings and escapes.
+"string"                            = "${str}"
+"punctuation.definition.string"     = "${str}"
+"constant.character.escape"         = "${esc}"
+"string.regexp"                     = "${num}"
+
+# Numbers and constants. Language literals (true/null) are Boolean-orange;
+# named constants are Constant-yellow.
+"constant.numeric"                  = "${num}"
+"constant.character"                = "${num}"
+"constant.language"                 = "${lang}"
+"constant.other"                    = "${konst}"
+"variable.other.constant"           = "${konst}"
+"variable.other.enummember"         = "${konst}"
+
+# Functions. Builtins take the Macro colour.
+"entity.name.function"              = "${fn}"
+"support.function"                  = "${call}"
+"variable.function"                 = "${call}"
+"meta.function-call"                = "${call}"
+"support.function.builtin"          = "${bfn}"
+"support.macro"                     = "${mac}"
+
+# Types.
+"entity.name.type"                  = "${typ}"
+"entity.name.class"                 = "${cls}"
+"entity.name.namespace"             = "${ns}"
+"entity.other.inherited-class"      = "${cls}"
+"support.type"                      = "${typ}"
+"support.class"                     = "${cls}"
+"support.type.primitive"            = "${prim}"
+
+# Identifiers, members, parameters. nvim paints properties and members as plain
+# text; only parameters and attributes drop to the muted tx2.
+"variable"                          = "${use}"
+"variable.other"                    = "${use}"
+"variable.other.property"           = "${mem}"
+"variable.other.member"             = "${mem}"
+"support.variable.property"         = "${mem}"
+"variable.parameter"                = "${param}"
+"entity.other.attribute-name"       = "${attr}"
+"meta.decorator"                    = "${attr}"
+
+# Punctuation and delimiters.
+"punctuation"                       = "${punct}"
+"punctuation.separator"             = "${punct}"
+"punctuation.terminator"            = "${punct}"
+"punctuation.accessor"              = "${punct}"
+"punctuation.section"               = "${punct}"
+"meta.brace"                        = "${punct}"
+
+# Preprocessor / directives (PreProc) and markup tags (@tag = Function blue).
+"meta.preprocessor"                 = "${pre}"
+"keyword.control.directive"         = "${pre}"
+"entity.name.tag"                   = "${tag}"
+"punctuation.definition.tag"        = "${punct}"
+
+# Markdown bodies show up in diffs constantly; keep them on the same palette.
+"markup.heading"                    = "${text}"
+"markup.list"                       = "${punct}"
+"markup.inline.raw"                 = "${str}"
+"markup.fenced_code"                = "${str}"
+"markup.underline.link"             = "${typ}"
+"markup.inserted"                   = "${sAdd}"
+"markup.deleted"                    = "${sRem}"
+"markup.changed"                    = "${konst}"
+"invalid"                           = "${sRem}"

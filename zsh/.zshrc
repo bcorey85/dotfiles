@@ -247,7 +247,8 @@ export PATH="/opt/homebrew/opt/openssl@3/bin:$PATH"
 # from the stowed template, whose committed palette line is already the default.
 if command -v starship &>/dev/null; then
   if [ ! -f "$HOME/.config/starship.toml" ] && [ -f "$HOME/.config/starship.toml.template" ]; then
-    cp "$HOME/.config/starship.toml.template" "$HOME/.config/starship.toml"
+    "$HOME/.local/bin/theme-mode" starship >/dev/null 2>&1 ||
+      cp "$HOME/.config/starship.toml.template" "$HOME/.config/starship.toml"
   fi
   eval "$(starship init zsh)"
 fi

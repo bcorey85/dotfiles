@@ -1,8 +1,8 @@
-"""Runs claude-review's `S` command against a stub herdr-api.
+"""Runs claude-review's `S` and `E` commands against a stub herdr-api.
 
 Checks that `S` sends /cc to the Claude pane of hunk's own herdr workspace and then quits hunk, writing the `claude`
 handoff target when a wrapper set one. Outside herdr, with no saved note, or with no Claude pane to send to, it shows
-a toast and leaves hunk open.
+a toast and leaves hunk open. `E` sends the same /cc and keeps hunk open.
 """
 
 import json
@@ -18,9 +18,9 @@ from stubs import write_stub
 
 EXTENSION = pathlib.Path(__file__).resolve().parents[2] / "hunk/.config/hunk/extensions/claude-review.ts"
 
-# Loads the extension, presses `S` once, and prints what it did as JSON. process.kill is replaced so the
+# Loads the extension, presses the key in argv[2] once, and prints what it did as JSON. process.kill is replaced so the
 # SIGTERM that quits hunk is recorded instead of ending this process.
-PRESS_S = r"""
+PRESS_KEY = r"""
 const { default: activate } = await import(process.argv[1]);
 const commands = new Map();
 activate({
@@ -30,7 +30,7 @@ activate({
 const notices = [];
 const signals = [];
 process.kill = (pid, signal) => { signals.push({ own: pid === process.pid, signal }); return true; };
-await commands.get('S')({
+await commands.get(process.argv[2])({
   cwd: process.cwd(),
   notify: (message, type) => notices.push({ message, type: type ?? 'info' }),
 });
@@ -112,9 +112,9 @@ handlers.get('note_created')({
             }
         )
 
-    def run_node(self, script, **extra_env):
+    def run_node(self, script, *args, **extra_env):
         result = subprocess.run(
-            [self.node, "--experimental-strip-types", "--input-type=module", "-e", script, EXTENSION.as_uri()],
+            [self.node, "--experimental-strip-types", "--input-type=module", "-e", script, EXTENSION.as_uri(), *args],
             cwd=self.repo,
             env={**self.env, **extra_env},
             capture_output=True,
@@ -124,8 +124,11 @@ handlers.get('note_created')({
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def press(self, key, **extra_env):
+        return json.loads(self.run_node(PRESS_KEY, key, **extra_env).splitlines()[-1])
+
     def press_s(self, **extra_env):
-        return json.loads(self.run_node(PRESS_S, **extra_env).splitlines()[-1])
+        return self.press("S", **extra_env)
 
     def herdr_calls(self):
         return self.herdr_log.read_text().splitlines() if self.herdr_log.exists() else []
@@ -214,6 +217,23 @@ handlers.get('note_created')({
         outcome = self.press_s()
         self.assert_stays_open(outcome, "no notes to send")
         self.assertEqual(self.herdr_calls(), [])
+
+    def test_e_sends_cc_and_keeps_hunk_open(self):
+        self.save_note()
+        self.claude_pane("wA:p2")
+        self.stub_herdr()
+        outcome = self.press("E", HUNK_REVIEW_HANDOFF=str(self.handoff))
+        self.assertIn("agent prompt wA:p2 /cc", self.herdr_calls())
+        self.assertEqual(outcome["signals"], [])
+        self.assertFalse(self.handoff.exists())
+
+    def test_e_with_no_claude_pane_toasts_and_sends_nothing(self):
+        self.save_note()
+        self.claude_pane("wB:p1", workspace_id="wB")
+        self.stub_herdr()
+        outcome = self.press("E")
+        self.assert_stays_open(outcome, "no Claude pane")
+        self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
 
     def test_a_refused_prompt_toasts_its_reason_and_stays_open(self):
         self.save_note()

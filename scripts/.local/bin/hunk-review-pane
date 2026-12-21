@@ -2,14 +2,14 @@
 # Loop for the herdr dev layout's `review` pane: hunk, with nvim a handoff away.
 #
 # Runs `hunk diff --watch`: the current branch's uncommitted changes only, the same diff
-# as the `prefix d` popup, on any branch. With --branch (herdr-dev starts it so), the diff
+# as the `prefix d` popup, on any branch (herdr-dev starts it so). With --branch, the diff
 # is against the branch's merge base, uncommitted work included, the same diff as the
 # `prefix shift+b` popup; the merge base is computed again on each start of hunk, and the base ref when the branch changes.
 # When hunk quits with the target `nvim` or `lazygit` in $HUNK_REVIEW_HANDOFF, runs that tool in the repo root and, when it exits, goes
 # back to hunk. The target `claude` (the extension's `S`, which sent /cc to the Claude pane) restarts hunk.
 # A plain quit of hunk ends the loop; the pane drops back to its shell.
 #
-# Two things hand off: the claude-review extension's `E`, `C` and `S` keys (write the
+# Two things hand off: the claude-review extension's `C` and `S` keys (write the
 # target, quit hunk) and nvim-jump, which has no nvim to jump in. nvim-jump is in
 # another pane, so it finds this one by the pane id: state lives in the directory
 # `hunk-review-pane --state-dir PANE_ID` prints,

@@ -73,7 +73,7 @@ export function reloadReview(repoRoot: string, onError: (message: string) => voi
 
 /** The wrapper runs the tool written to HUNK_REVIEW_HANDOFF when hunk exits; `claude` runs none. */
 export function handoff(
-  target: "lazygit" | "nvim" | "claude",
+  target: "lazygit" | "claude",
   notify: (message: string, type: "warning" | "error") => void,
 ): void {
   const path = process.env.HUNK_REVIEW_HANDOFF;
@@ -149,21 +149,21 @@ function pickClaudePane(
 }
 
 /**
- * Type `/cc` into this workspace's Claude pane, then quit hunk the way a handoff
- * does. Outside herdr, or with no pane to send to, warn and keep hunk open.
+ * Type `/cc` into this workspace's Claude pane. Outside herdr, or with no pane to
+ * send to, warn and return false.
  */
 export function sendNotesToClaude(
   repoRoot: string,
   notify: (message: string, type: "warning" | "error") => void,
-): void {
+): boolean {
   if (!process.env.HERDR_ENV && !process.env.TUIOS_SOCKET) {
     notify("claude-review: not inside herdr — quit and run /cc in the Claude pane", "warning");
-    return;
+    return false;
   }
   const workspaceId = herdrWorkspaceId();
   if (!workspaceId) {
     notify("claude-review: could not find this herdr workspace", "warning");
-    return;
+    return false;
   }
   let agents: HerdrAgent[] = [];
   try {
@@ -171,12 +171,12 @@ export function sendNotesToClaude(
     agents = listed?.agents ?? [];
   } catch (error) {
     notify(`claude-review: herdr agent list failed — ${failure(error)}`, "error");
-    return;
+    return false;
   }
   const pane = pickClaudePane(agents, workspaceId, repoRoot);
   if (typeof pane !== "string") {
     notify(`claude-review: ${pane.error}`, "warning");
-    return;
+    return false;
   }
   try {
     execFileSync("herdr-api", ["agent", "prompt", pane, "/cc"], {
@@ -185,8 +185,13 @@ export function sendNotesToClaude(
     });
   } catch (error) {
     notify(`claude-review: sending /cc failed — ${failure(error)}`, "error");
-    return;
+    return false;
   }
+  return true;
+}
+
+/** Quit hunk after the notes went to Claude: a wrapper opens no tool for `claude`. */
+export function quitWithNotesSent(notify: (message: string, type: "warning" | "error") => void): void {
   if (process.env.HUNK_REVIEW_HANDOFF) {
     handoff("claude", notify);
     return;

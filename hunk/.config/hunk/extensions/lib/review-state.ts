@@ -91,9 +91,24 @@ function readComments(path: string): CommentEntry[] {
     .map((line) => JSON.parse(line));
 }
 
+function commentsPath(repoRoot: string): string {
+  return join(STATE_DIR, `${slugFor(repoRoot)}.comments.jsonl`);
+}
+
+/** Saved notes /cc has not resolved yet; a malformed record still counts. */
+export function countNotes(repoRoot: string): number {
+  try {
+    return readFileSync(commentsPath(repoRoot), "utf8")
+      .split("\n")
+      .filter((line) => line.trim().length > 0).length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Mirror a saved hunk note into the JSONL that /cc reads and resolves. */
 export function mirrorNote(repoRoot: string, note: ReviewNote): void {
-  const path = join(STATE_DIR, `${slugFor(repoRoot)}.comments.jsonl`);
+  const path = commentsPath(repoRoot);
   const entries = readComments(path);
   const entry = {
     id: note.id,

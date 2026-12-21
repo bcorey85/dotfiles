@@ -3,6 +3,8 @@
 Checks that a pane started by hand names itself `review` so nvim-jump finds it, and that outside herdr nothing renames.
 Also covers the memory cap, the restart after an OOM kill, clearing the pid and handoff files, and `--viewers`.
 Also checks that a feature branch gets the plain worktree diff, never a diff against origin's default branch.
+Also checks that the pane sets HUNK_REVIEW_PANE for hunk, and that the `claude` handoff target (claude-review's `S`)
+closes the popup.
 """
 
 import json
@@ -20,6 +22,7 @@ from stubs import write_stub
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HUNK_REVIEW_PANE = BIN_DIR / "hunk-review-pane"
+HUNK_REVIEW_POPUP = BIN_DIR / "hunk-review-popup"
 
 
 class HunkReviewPaneRenameTest(unittest.TestCase):
@@ -78,6 +81,14 @@ class HunkReviewPaneRenameTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(hunk_args.read_text().splitlines(), ["diff --watch"])
 
+    def test_hunk_is_told_it_runs_in_the_review_pane(self):
+        pane_flag = self.root / "pane-flag"
+        write_stub(self.stub_dir / "hunk", f'echo "${{HUNK_REVIEW_PANE:-}}" >> {pane_flag}')
+        for extra_env in ({"HERDR_PANE_ID": "p7"}, {}):
+            result = self.run_pane(**extra_env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(pane_flag.read_text().splitlines(), ["1", "1"])
+
     def test_failed_rename_does_not_stop_the_review(self):
         write_stub(self.stub_dir / "herdr-api", "exit 1")
         result = self.run_pane(HERDR_PANE_ID="p7")
@@ -108,6 +119,27 @@ class HunkReviewPaneRenameTest(unittest.TestCase):
         os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=5)
         self.assertFalse(state_dir.exists())
+
+
+class HunkReviewPopupTest(unittest.TestCase):
+    def test_the_claude_target_closes_the_popup_and_runs_no_tool(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(os.path.realpath(scratch))
+            stub_dir = root / "stubs"
+            stub_dir.mkdir()
+            tool_log = root / "tools"
+            write_stub(stub_dir / "hunk", 'echo claude > "$HUNK_REVIEW_HANDOFF"')
+            write_stub(stub_dir / "hunk-untracked-flag", "exit 0")
+            for tool in ("lazygit", "nvim"):
+                write_stub(stub_dir / tool, f"echo {tool} >> {tool_log}")
+            env = {"PATH": f"{stub_dir}:{os.environ['PATH']}", "HOME": str(root), "XDG_RUNTIME_DIR": str(root)}
+            result = subprocess.run(
+                [str(HUNK_REVIEW_POPUP)], env=env, cwd=root, capture_output=True, text=True, timeout=30
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertFalse(tool_log.exists())
+            self.assertEqual(list(root.glob("hunk-review-handoff.*")), [])
 
 
 POP_LINE = """
@@ -222,6 +254,18 @@ class HunkReviewPaneCapTest(StubbedLauncherTest):
         result = self.run_launcher(HERDR_PANE_ID="p7", HUNK_REVIEW_RESTART_WINDOW_SECONDS="0")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(seen.read_text().splitlines(), ["pid=no handoff=no", "pid=no handoff=no"])
+
+    def test_the_handed_off_tool_runs_without_the_review_pane_flag(self):
+        first_done = self.root / "first-done"
+        pane_flag_seen = self.root / "pane-flag-seen"
+        write_stub(
+            self.stub_dir / "hunk",
+            f'[ ! -e {first_done} ] || exit 0\ntouch {first_done}\necho lazygit > "$HUNK_REVIEW_HANDOFF"',
+        )
+        write_stub(self.stub_dir / "lazygit", f'echo "${{HUNK_REVIEW_PANE-unset}}" > {pane_flag_seen}')
+        result = self.run_launcher(HERDR_PANE_ID="p7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(pane_flag_seen.read_text().strip(), "unset")
 
     def test_exit_143_with_a_success_result_does_not_restart(self):
         self.hunk_exits.write_text("143\n")

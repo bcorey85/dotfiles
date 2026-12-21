@@ -10,8 +10,9 @@
  * them like `V`), `U` clears the marks,
  * `A` marks and collapses every file behind a confirm,
  * `X` discards the selected file's working-tree changes behind a confirm.
- * `C` quits into lazygit in the same herdr popup or review pane; `E` quits into nvim. Inline review notes (built-in
- * `c`) are mirrored to a JSONL the /cc skill reads and resolves.
+ * `C` quits into lazygit in the same herdr popup or review pane. Inline review notes (built-in
+ * `c`) are mirrored to a JSONL the /cc skill reads and resolves; `S` sends `/cc`
+ * to the workspace's Claude pane and quits (in hunk-review-pane it keeps hunk open).
  * Design notes: .claude/rules/hunk.md.
  */
 
@@ -20,8 +21,15 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { groupedOrder } from "./lib/file-groups.ts";
-import { handoff, ownDiffArgs, recordPid, reloadReview } from "./lib/review-host.ts";
-import { mirrorNote, readState, sha, writeState } from "./lib/review-state.ts";
+import {
+  handoff,
+  ownDiffArgs,
+  quitWithNotesSent,
+  recordPid,
+  reloadReview,
+  sendNotesToClaude,
+} from "./lib/review-host.ts";
+import { countNotes, mirrorNote, readState, sha, writeState } from "./lib/review-state.ts";
 import type { ReviewNote, State } from "./lib/review-state.ts";
 
 // The extension has no node_modules to resolve `hunkdiff/extension` from.
@@ -663,19 +671,32 @@ export default function claudeReview(hunk: HunkApi): void {
     },
   );
 
-  const registerHandoff = (
-    command: { id: string; title: string; key: string },
-    target: "lazygit" | "nvim",
-  ): void => {
-    hunk.registerCommand(command, (ctx) => handoff(target, (message, type) => ctx.notify(message, type)));
-  };
-  registerHandoff(
+  hunk.registerCommand(
     { id: "handoffToLazygit", title: "Quit and open lazygit here", key: "C" },
-    "lazygit",
+    (ctx) => handoff("lazygit", (message, type) => ctx.notify(message, type)),
   );
-  registerHandoff(
-    { id: "handoffToNvim", title: "Quit and open nvim here", key: "E" },
-    "nvim",
+
+  hunk.registerCommand(
+    { id: "sendNotesToClaude", title: "Send the notes to Claude (/cc); quits hunk in the popup", key: "S" },
+    (ctx) => {
+      const root = rememberRepo(ctx);
+      if (!root) {
+        ctx.notify("claude-review: not inside a git repository", "error");
+        return;
+      }
+      if (countNotes(root) === 0) {
+        ctx.notify("claude-review: no notes to send — c adds one", "warning");
+        return;
+      }
+      const notify = (message: string, type: NotifyType) => ctx.notify(message, type);
+      if (!sendNotesToClaude(root, notify)) return;
+      // The review pane is a long-lived view beside Claude; the popup is a one-shot.
+      if (process.env.HUNK_REVIEW_PANE) {
+        ctx.notify("sent /cc to Claude");
+        return;
+      }
+      quitWithNotesSent(notify);
+    },
   );
 
   recordPid();

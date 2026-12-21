@@ -1,11 +1,12 @@
 #!/bin/bash
-# hunk review with a one-key handoff into lazygit (`C`) or nvim (`E`), for the herdr prefix+d popup.
+# hunk review with a one-key handoff into lazygit (`C`), for the herdr prefix+d popup.
 #
 # herdr popups are session-modal: while one is open no keybinding can open
 # another, so review -> git means quitting hunk and pressing the git key. This
 # wrapper collapses that into a single keypress by keeping the tools inside the
-# one popup: the claude-review extension's `C` or `E` writes the tool it wants into
-# $HUNK_REVIEW_HANDOFF and quits hunk, and we exec that tool over ourselves.
+# one popup: the claude-review extension's `C` writes the tool it wants into
+# $HUNK_REVIEW_HANDOFF and quits hunk, and we exec that tool over ourselves (`S` writes
+# `claude` after sending /cc, and the popup just closes).
 #
 # Env (PATH shims, EDITOR) is the caller's job — see the prefix+d binding.
 #
@@ -51,5 +52,6 @@ hunk diff --sidebar --no-hunk-headers ${untracked_flag[@]+"${untracked_flag[@]}"
 target=$(head -n 1 "$handoff")
 rm -f "$handoff"
 
+if is_notes_sent_target "$target"; then exit 0; fi
 exec_handoff_tool "$target"
 exit 1

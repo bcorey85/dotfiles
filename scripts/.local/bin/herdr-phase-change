@@ -12,6 +12,10 @@
 #              out prefixed with "[from orchestrator pane <sending pane id>] ",
 #              so the receiver can tell the prompt came from another pane, not
 #              from the user.
+#              When the target's lane lookup succeeds and its saved brief references
+#              ~/.claude/skills/_shared/lane-brief.md, add a reminder to read it unless
+#              the prompt already references it. A failed lookup or a lane registered
+#              to a different session adds no reminder and leaves the lane unchanged.
 #              Every prompt, slash command or not, ends with " [report to session <name>]",
 #              the sending session's ListAgents name (session_pane.py sender), so the
 #              cleared worker knows which session to report to. When that name cannot be
@@ -79,7 +83,6 @@ sender=$(jq -r '.name // empty' <<<"$sender_json" 2>/dev/null) || sender=""
 reason=$(jq -r '.reason // empty' <<<"$sender_json" 2>/dev/null) || reason=""
 [ -n "$sender" ] \
     || { echo "herdr-phase-change: cannot name the sending session (${reason:-session_pane.py printed no JSON}), so the report-to line cannot be added; sent nothing" >&2; exit 1; }
-prompt="$prompt [report to session $sender]"
 
 agent_field() {
     herdr-api agent get "$target" | jq -r ".result.agent.$1 // empty" || true
@@ -111,14 +114,31 @@ done
 
 herdr-api agent wait "$target" --until idle --until "done" --timeout "$((timeout_seconds * 1000))" >/dev/null \
     || { echo "herdr-phase-change: $target did not settle after /clear; sent nothing more. Read the pane before you retry." >&2; exit 1; }
+
+lane_brief='~/.claude/skills/_shared/lane-brief.md'
+references_lane_brief() {
+    # Match prose and quoted paths, including a sentence-ending period.
+    local before="[[:space:]('\"\`<:[]"
+    local after="[][:space:])'\"\`>,:;!?]"
+    [[ $1 =~ (^|$before)"$lane_brief"[.]?($|$after) ]]
+}
+
+# Look up the settled target once. A missing cwd or failed lookup must not prevent delivery.
+cwd=$(agent_field cwd)
+lane=""
+if [ -n "$cwd" ] && reply=$(python3 "$lanes_cli" get --containing "$cwd"); then
+    lane=$(jq -r --arg old "$old_session" '
+        .entry | select((.session_id // "") == "" or .session_id == $old) | .name // empty
+    ' <<<"$reply") || lane=""
+    if [ -n "$lane" ] && brief=$(jq -er '.entry.brief' <<<"$reply") &&
+        references_lane_brief "$brief" && ! references_lane_brief "$prompt"; then
+        prompt+=" [Read $lane_brief first.]"
+    fi
+fi
+prompt="$prompt [report to session $sender]"
 herdr-api agent prompt "$target" "$prompt"
 
-# The lane file keeps the latest session id and prompt, so herdr-lane-resume resumes this
-# phase. This step is fail-open: the prompt already went out, so a failure only warns.
-# An empty cwd ends the step: an agent with no cwd is in no lane, and `get --containing ""` is a usage error.
-cwd=$(agent_field cwd)
-[ -n "$cwd" ] || exit 0
-lane=$(python3 "$lanes_cli" get --containing "$cwd" | jq -r '.entry.name // empty') || lane=""
+# Save exactly what was sent for herdr-lane-resume. Failure after delivery only warns.
 [ -n "$lane" ] || exit 0
 printf '%s' "$prompt" | python3 "$lanes_cli" set-session "$lane" "$new_session" --brief-stdin >/dev/null \
     || echo "herdr-phase-change: lane $lane not updated" >&2

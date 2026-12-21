@@ -47,7 +47,8 @@ case "$1 $2" in
         if [ -f "$state/clear-pending" ]; then
             left=$(cat "$state/clear-pending")
             if [ "$left" -le 0 ]; then
-                echo "s2" > "$state/session"
+                session=$(cat "$state/session")
+                echo "s$((${session#s} + 1))" > "$state/session"
                 rm "$state/clear-pending"
             else
                 echo $((left - 1)) > "$state/clear-pending"
@@ -139,7 +140,7 @@ class HerdrPhaseChangeTest(unittest.TestCase):
             return []
         return self.prompts.read_text().splitlines()
 
-    def add_lane(self, name, worktree):
+    def add_lane(self, name, worktree, brief="original brief"):
         env = dict(os.environ, XDG_STATE_HOME=str(self.root / "lane-state"))
         subprocess.run(
             [
@@ -157,7 +158,7 @@ class HerdrPhaseChangeTest(unittest.TestCase):
                 "--reports-to",
                 "boss",
             ],
-            input="original brief",
+            input=brief,
             env=env,
             check=True,
             capture_output=True,
@@ -186,6 +187,24 @@ class HerdrPhaseChangeTest(unittest.TestCase):
         entry = self.lane_entry("lane-a")
         self.assertEqual(entry["session_id"], "s2")
         self.assertEqual(entry["brief"], sent)
+
+    def test_successive_phases_send_and_save_one_reference_to_the_lane_brief(self):
+        reference = "~/.claude/skills/_shared/lane-brief.md"
+        worktree = self.state_dir / "wt"
+        worktree.mkdir()
+        self.add_lane("lane-a", worktree.resolve(), brief=f"Read {reference}.")
+        (self.state_dir / "cwd").write_text(str(worktree))
+        (self.state_dir / "clear-delay").write_text("0\n")
+
+        for prompt, session in (("/code docs/plans/x/plan.md", "s2"), ("/close-branch", "s3")):
+            finished = self.run_phase_change("worker", prompt)
+
+            self.assertEqual(finished.returncode, 0, finished.stderr)
+            sent = self.submitted_prompts()[-1]
+            self.assertTrue(sent.startswith(prompt + " "), sent)
+            self.assertEqual(sent.count(reference), 1)
+            entry = self.lane_entry("lane-a")
+            self.assertEqual((entry["session_id"], entry["brief"]), (session, sent))
 
     def test_an_agent_outside_every_lane_writes_nothing(self):
         worktree = pathlib.Path(os.path.realpath(self.state_dir)) / "wt"

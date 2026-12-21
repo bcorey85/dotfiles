@@ -367,8 +367,9 @@ type = "shell"
 
 # ─── theme (GENERATED — the marker below is replaced, don't hand-edit) ───────
 # theme-mode substitutes the marker line with the [theme] + [theme.custom] block
-# for the active family/mode. The palettes live in herdr_palette() in
-# scripts/.local/bin/theme-mode — edit them THERE, not here.
+# rendered from scripts/.local/share/theme-mode/palettes/<family>.json via
+# scripts/.local/share/theme-mode/templates/herdr.toml.tmpl — edit the palette
+# file, not here.
 #
 # The generated block pins auto_switch = false: it keys off the TERMINAL's
 # reported appearance, not ~/.cache/theme-mode, so it would fight the toggle.

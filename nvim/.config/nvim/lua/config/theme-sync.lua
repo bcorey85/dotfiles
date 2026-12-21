@@ -1,23 +1,30 @@
--- theme-sync — keep nvim in sync with the shared theme state written by the
--- `theme-mode` script (scripts/.local/bin/theme-mode):
---   ~/.cache/theme-mode    "dark" | "light"
---   ~/.cache/theme-family  family name (FAMILIES below)
--- Both files are fs_poll'ed (~1s), so `theme-mode use one` or a prefix T
+-- theme-sync — keep nvim in sync with the rendered active theme written by
+-- `theme-mode` (scripts/.local/bin/theme-mode):
+--   ~/.cache/theme-nvim.json   rendered family+mode config from the active palette file
+--   ~/.cache/theme-mode        "dark" | "light"
+--   ~/.cache/theme-family      family name
+-- Polled (~1s) with libuv fs_poll, so `theme-mode use <family>` or a prefix T
 -- toggle from herdr flips every running instance with no sockets to manage.
--- <leader>ut shells out to the same script, so a toggle from nvim flips herdr
--- and ghostty too — one source of truth, all ways.
---
--- This module also owns every theme-reactive highlight override (markdown
--- headings, gitsigns word-diff), re-applied on ColorScheme,
--- so a family switch always lands with the right set. Plugin specs stay pure
--- plugin declarations. Keep FAMILIES in sync with theme-mode's registry and
--- the ghostty/herdr theme files.
+-- <leader>ut shells out to the same script, so a toggle from nvim flips every
+-- consumer too — one source of truth, all ways.
 
 local M = {}
 
 local MODE_FILE = vim.env.HOME .. "/.cache/theme-mode"
 local FAMILY_FILE = vim.env.HOME .. "/.cache/theme-family"
+local NVIM_FILE = vim.env.HOME .. "/.cache/theme-nvim.json"
 local DEFAULT_FAMILY = "dredge"
+
+-- Fallback used only if ~/.cache/theme-nvim.json does not exist yet on a fresh machine.
+local FALLBACK_CONFIG = {
+  family = DEFAULT_FAMILY,
+  mode = "dark",
+  scheme = "dredge",
+  colors_name = "dredge",
+  own_comment_contrast = true,
+  own_picker_dir_schemes = { "dredge" },
+  accents = { heading1 = "#b4870e", heading = "#b4870e", bullet = "#858990" },
+}
 
 -- alpha-blend two hex colours (a = share of c1).
 local function blend(c1, c2, a)
@@ -29,304 +36,8 @@ local function blend(c1, c2, a)
   return "#" .. table.concat(out)
 end
 
--- Registry shape: the mode axis and the state-file plumbing both key off this table — adding a family is an entry here plus theme-mode's
--- cases and the ghostty/herdr files.
-local FAMILIES = {
-  ["bamboo"] = {
-    -- ribru17/bamboo.nvim: one colorscheme "bamboo" picks its style from
-    -- vim.o.background (light palette #fafae0 / vulgaris #252623) and always
-    -- sets colors_name to "bamboo", so both are pinned here.
-    schemes = { dark = "bamboo", light = "bamboo" },
-    colors_name = "bamboo",
-    -- bamboo paints markdown headings from its own rainbow blends: H1 =
-    -- blend(red, inverse, 0.25), H2 = blend(orange, inverse, 0.25).
-    accents = {
-      dark = { heading1 = "#ed839d", heading = "#ffb38c" },
-      light = { heading1 = "#95202d", heading = "#a7431d" },
-    },
-  },
-  ["gruvbox-material"] = {
-    -- sainnhe/gruvbox-material, HARD background, foreground = "mix" —
-    -- mix accents (red #f2594b, fg #e2cca9) over hard grounds (#1d2021
-    -- dark / #f9f5d7 light) and the plugin's role table (Function green,
-    -- Operator orange, Constant aqua, PreProc purple). One colorscheme follows
-    -- vim.o.background and sets colors_name "gruvbox-material" in both modes.
-    schemes = { dark = "gruvbox-material", light = "gruvbox-material" },
-    colors_name = "gruvbox-material",
-    -- The variant globals are read at :colorscheme time, hence `pre`.
-    pre = function()
-      vim.g.gruvbox_material_background = "hard"
-      vim.g.gruvbox_material_foreground = "mix"
-    end,
-    accents = {
-      dark = { heading1 = "#f2594b", heading = "#e9b143" }, -- red + yellow
-      light = { heading1 = "#af2528", heading = "#b4730e" },
-    },
-  },
-  ["edge"] = {
-    schemes = { dark = "edge", light = "edge" },
-    colors_name = "edge",
-    pre = function()
-      vim.g.edge_style = "aura"
-    end,
-    accents = {
-      dark = { heading1 = "#ec7279", heading = "#deb974" },
-      light = { heading1 = "#c93f3f", heading = "#9a6604" },
-    },
-  },
-  ["nightfox"] = {
-    schemes = { dark = "nightfox", light = "dayfox" },
-    accents = {
-      dark = { heading1 = "#c94f6d", heading = "#dbc074" },
-      light = { heading1 = "#a5222f", heading = "#AC5402" },
-    },
-  },
-  ["dredge"] = {
-    -- bcorey85/dredge.nvim: one colorscheme follows vim.o.background.
-    schemes = { dark = "dredge", light = "dredge" },
-    colors_name = "dredge",
-    -- Comments are tuned in APCA and mirrored in hunk; the WCAG floor would
-    -- split them from docstrings and from hunk.
-    own_comment_contrast = true,
-    -- The theme sets its own grey for picker paths.
-    own_picker_dir = true,
-    accents = {
-      -- Every heading takes the literal mustard.
-      dark = { heading1 = "#b4870e", heading = "#b4870e", bullet = "#858990" },
-      light = { heading1 = "#9d7200", heading = "#9d7200", bullet = "#5b5851" },
-    },
-  },
-  ["kanagawa"] = {
-    -- rebelot/kanagawa.nvim: wave dark / lotus light, both set colors_name "kanagawa".
-    schemes = { dark = "kanagawa-wave", light = "kanagawa-lotus" },
-    colors_name = "kanagawa",
-    accents = {
-      dark = { heading1 = "#e46876", heading = "#7e9cd8" },
-      light = { heading1 = "#c84053", heading = "#4d699b" },
-    },
-  },
-  ["tairiki"] = {
-    -- deparr/tairiki.nvim: dark / light; both set colors_name "tairiki".
-    schemes = { dark = "tairiki-dark", light = "tairiki-light" },
-    colors_name = "tairiki",
-    -- Dark's DiffAdd is a 30% green block; rows take the green/red/grey 15%
-    -- into the ground and words the blue 30%, so syntax stays readable.
-    pre = function(mode)
-      local highlights = nil
-      if mode == "dark" then
-        local bg = "#151515"
-        highlights = function(hl)
-          hl.DiffAdd = { bg = blend("#b5bd68", bg, 0.15) }
-          hl.DiffDelete = { bg = blend("#cc6666", bg, 0.15) }
-          hl.DiffChange = { bg = blend("#696969", bg, 0.12) }
-          hl.DiffText = { bg = blend("#81a2be", bg, 0.30) }
-        end
-      end
-      require("tairiki").setup({ highlights = highlights })
-    end,
-    accents = {
-      dark = { heading1 = "#cc6666", heading = "#81a2be" },
-      light = { heading1 = "#a31515", heading = "#0070c1" },
-    },
-  },
-  ["everforest"] = {
-    -- sainnhe/everforest, hard background: one colorscheme follows vim.o.background.
-    schemes = { dark = "everforest", light = "everforest" },
-    colors_name = "everforest",
-    pre = function()
-      vim.g.everforest_background = "hard"
-    end,
-    accents = {
-      dark = { heading1 = "#e67e80", heading = "#e69875" },
-      light = { heading1 = "#f85552", heading = "#f57d26" },
-    },
-  },
-  ["gruvbox"] = {
-    -- ellisonleao/gruvbox.nvim, medium contrast (the default): one colorscheme
-    -- follows vim.o.background and sets colors_name "gruvbox" in both modes.
-    schemes = { dark = "gruvbox", light = "gruvbox" },
-    colors_name = "gruvbox",
-    accents = {
-      dark = { heading1 = "#b8bb26", heading = "#fabd2f" }, -- green + yellow
-      light = { heading1 = "#79740e", heading = "#b57614" },
-    },
-  },
-  ["papercolor"] = {
-    -- NLKNguyen/papercolor-theme: one colorscheme "PaperColor" follows
-    -- vim.o.background and sets colors_name "PaperColor" in both modes.
-    schemes = { dark = "PaperColor", light = "PaperColor" },
-    colors_name = "PaperColor",
-    -- Dark diff rows are washes of the sign colours: the plugin's saturated
-    -- grounds push the comment floor up to near-text.
-    pre = function()
-      local diff_washes = {
-        diffadd_bg = { "#263218", "22" },
-        diffdelete_bg = { "#361728", "52" },
-        diffchange_bg = { "#183232", "23" },
-        difftext_bg = { "#144848", "30" },
-      }
-      vim.g.PaperColor_Theme_Options = {
-        theme = {
-          ["default"] = { allow_bold = 0 },
-          ["default.dark"] = { override = diff_washes },
-        },
-      }
-    end,
-    -- The plugin predates treesitter and float groups. An empty @variable
-    -- drops nvim's default fg so variables take Normal's. Floats take the
-    -- ground in place of nvim's default near-black. Every other group that
-    -- paints the ground colour as its bg loses it, so it shows no patch on a
-    -- float or on the transparent editor.
-    post = function()
-      local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
-      local keeps_bg = { Normal = true, NormalNC = true }
-      for name, spec in pairs(vim.api.nvim_get_hl(0, {})) do
-        local paints_ground = spec.bg == normal.bg and not spec.reverse
-        if paints_ground and not keeps_bg[name] then
-          spec.bg = nil
-          spec.ctermbg = nil
-          vim.api.nvim_set_hl(0, name, spec)
-        end
-      end
-      vim.api.nvim_set_hl(0, "@variable", {})
-      vim.api.nvim_set_hl(0, "NormalFloat", { fg = normal.fg, bg = normal.bg })
-      local border = vim.api.nvim_get_hl(0, { name = "LineNr", link = false })
-      vim.api.nvim_set_hl(0, "FloatBorder", { fg = border.fg, bg = normal.bg })
-      vim.api.nvim_set_hl(0, "FloatTitle", { fg = normal.fg, bg = normal.bg })
-      vim.api.nvim_set_hl(0, "WinBar", { fg = normal.fg })
-      vim.api.nvim_set_hl(0, "WinBarNC", { fg = border.fg })
-    end,
-    accents = {
-      dark = { heading1 = "#ff5faf", heading = "#5fafd7" },
-      light = { heading1 = "#d70087", heading = "#005faf" },
-    },
-  },
-  ["vitesse"] = {
-    -- bcorey85/vitesse.nvim: one colorscheme "vitesse" follows
-    -- vim.o.background and sets colors_name "vitesse" in both modes.
-    -- Headings are the theme's own: its primary green at every level.
-    schemes = { dark = "vitesse", light = "vitesse" },
-    colors_name = "vitesse",
-    accents = {
-      dark = { heading1 = "#4d9375", heading = "#4d9375" },
-      light = { heading1 = "#1c6b48", heading = "#1c6b48" },
-    },
-  },
-  ["min"] = {
-    -- dybdeskarphet/min.nvim, kanagawa flavor, low contrast. One colorscheme
-    -- "min" takes dark or light from its own `theme` option, not from
-    -- vim.o.background, hence `pre`. Headings are its Title yellow.
-    schemes = { dark = "min", light = "min" },
-    colors_name = "min",
-    pre = function(mode)
-      require("min").setup({ flavor = "kanagawa", contrast = "low", theme = mode })
-    end,
-    accents = {
-      dark = { heading1 = "#e6c384", heading = "#e6c384" },
-      light = { heading1 = "#836f4a", heading = "#836f4a" },
-    },
-  },
-  ["kanagawa-paper"] = {
-    -- thesimonho/kanagawa-paper: ink dark / canvas light. Each sets its own
-    -- colors_name, the scheme's name. Headings are its H1 red and H2 pink.
-    schemes = { dark = "kanagawa-paper-ink", light = "kanagawa-paper-canvas" },
-    accents = {
-      dark = { heading1 = "#c4746e", heading = "#a292a3" },
-      light = { heading1 = "#a36360", heading = "#947992" },
-    },
-  },
-  ["monoglow"] = {
-    -- wnkz/monoglow.nvim: void dark / light. Each sets its own colors_name,
-    -- the scheme's name. Headings are its Title grey.
-    schemes = { dark = "monoglow-void", light = "monoglow-light" },
-    accents = {
-      dark = { heading1 = "#a1a1a1", heading = "#a1a1a1" },
-      light = { heading1 = "#707070", heading = "#707070" },
-    },
-  },
-  ["hybrid"] = {
-    -- HoNamDuong/hybrid.nvim is dark only; light is colors/hybrid-light.lua,
-    -- the plugin's highlight table over a light palette.
-    schemes = { dark = "hybrid", light = "hybrid-light" },
-    -- The plugin draws line numbers in its selection grey, 1.5:1 on the
-    -- ground. They take the comment grey at 70% instead. It also paints floats,
-    -- menus and the tabline a step darker than the ground; they take the ground,
-    -- with a border in the line-number grey.
-    post = function(mode)
-      local line_number = { dark = "#575d64", light = "#b0b1ae" }
-      local ground = { dark = "#1d1f21", light = "#ffffff" }
-      vim.api.nvim_set_hl(0, "LineNr", { fg = line_number[mode] })
-      local on_ground = { "NormalFloat", "FloatTitle", "Pmenu", "PmenuSbar", "TabLine", "TabLineFill" }
-      for _, name in ipairs(on_ground) do
-        local spec = vim.api.nvim_get_hl(0, { name = name, link = false })
-        spec.bg = ground[mode]
-        vim.api.nvim_set_hl(0, name, spec)
-      end
-      vim.api.nvim_set_hl(0, "FloatBorder", { fg = line_number[mode], bg = ground[mode] })
-    end,
-    accents = {
-      dark = { heading1 = "#e7c547", heading = "#81a2be" },
-      light = { heading1 = "#7a5e00", heading = "#4271ae" },
-    },
-  },
-  ["solarized-osaka"] = {
-    -- craftzdog/solarized-osaka.nvim: both colorschemes set colors_name "solarized-osaka".
-    schemes = { dark = "solarized-osaka", light = "solarized-osaka-light" },
-    colors_name = "solarized-osaka",
-    accents = {
-      dark = { heading1 = "#db302d", heading = "#b28500" },
-      light = { heading1 = "#b7221f", heading = "#8f6b00" },
-    },
-  },
-  ["flexoki"] = {
-    -- kepano/flexoki-neovim: flexoki-dark / flexoki-light both set colors_name "flexoki".
-    schemes = { dark = "flexoki-dark", light = "flexoki-light" },
-    colors_name = "flexoki",
-    -- Stock diffs are solid accent blocks; rows take the green/red/purple 15%
-    -- into the ground and words the blue 30%, so syntax stays readable.
-    pre = function(mode)
-      local bg = mode == "light" and "#fffcf0" or "#100f0f"
-      local hues = mode == "light" and { gr = "#66800b", re = "#af3029", pu = "#5e409d", bl = "#205ea6" }
-        or { gr = "#879a39", re = "#d14d41", pu = "#8b7ec8", bl = "#4385be" }
-      require("flexoki").setup({
-        highlight_groups = {
-          DiffAdd = { bg = blend(hues.gr, bg, 0.15) },
-          DiffDelete = { bg = blend(hues.re, bg, 0.15) },
-          DiffChange = { bg = blend(hues.pu, bg, 0.12) },
-          DiffText = { bg = blend(hues.bl, bg, 0.30) },
-        },
-      })
-    end,
-    accents = {
-      dark = { heading1 = "#ce5d97", heading = "#4385be" },
-      light = { heading1 = "#a02f6f", heading = "#205ea6" },
-    },
-  },
-  ["token-flint"] = {
-    -- ThorstenRhau/token: one colorscheme "token-flint" follows vim.o.background
-    -- (cool grey #272c33 dark / #f5f7f8 light).
-    schemes = { dark = "token-flint", light = "token-flint" },
-    colors_name = "token-flint",
-    accents = {
-      dark = { heading1 = "#eb9e83", heading = "#f8d28a" },
-      light = { heading1 = "#902a03", heading = "#6b4600" },
-    },
-  },
-  ["token"] = {
-    -- ThorstenRhau/token, default variant: one colorscheme "token" follows
-    -- vim.o.background (warm graphite #262624 dark / #faf9f5 light).
-    schemes = { dark = "token", light = "token" },
-    colors_name = "token",
-    accents = {
-      dark = { heading1 = "#f4906f", heading = "#f7c699" },
-      light = { heading1 = "#863716", heading = "#6d4717" },
-    },
-  },
-}
-
 local applied ---@type string|nil  last family+mode we set, to skip redundant reloads
 
--- Read a state file's first line, trimmed; nil if missing.
 local function read_state(path)
   local f = io.open(path, "r")
   if not f then
@@ -341,19 +52,99 @@ local function normalize_mode(mode)
   return mode == "light" and "light" or "dark"
 end
 
-local function normalize_family(family)
-  return FAMILIES[family] and family or DEFAULT_FAMILY
+local function read_nvim_config()
+  local f = io.open(NVIM_FILE, "r")
+  if not f then
+    return FALLBACK_CONFIG
+  end
+  local raw = f:read("*a") or ""
+  f:close()
+  local ok, decoded = pcall(vim.json.decode, raw)
+  if ok and type(decoded) == "table" and decoded.scheme then
+    return decoded
+  end
+  return FALLBACK_CONFIG
 end
 
 function M.read_state()
-  return normalize_family(read_state(FAMILY_FILE)), normalize_mode(read_state(MODE_FILE))
+  local cfg = read_nvim_config()
+  local family = read_state(FAMILY_FILE) or cfg.family or DEFAULT_FAMILY
+  local mode = normalize_mode(read_state(MODE_FILE) or cfg.mode)
+  return family, mode
 end
 
--- Markdown heading + bullet colours. We paint @markup.heading.N.markdown
--- directly (most specific, so it wins over the family scheme);
--- render-markdown's RenderMarkdownH1..H6 link to these. H1 gets the accent,
--- H2–H6 the muted heading colour. Heading backgrounds are the heading colour
--- blended faintly into Normal bg instead of render-markdown's Diff* defaults.
+local function apply_pre(cfg)
+  if type(cfg.globals) == "table" then
+    for k, v in pairs(cfg.globals) do
+      vim.g[k] = v
+    end
+  end
+  if type(cfg.setup) == "table" and cfg.setup.module then
+    local setup = cfg.setup
+    local opts = {}
+    if type(setup.opts) == "table" then
+      for k, v in pairs(setup.opts) do
+        opts[k] = v
+      end
+    end
+    if type(setup.diff_blend) == "table" then
+      local db = setup.diff_blend
+      if db.kind == "fn" then
+        opts[db.key] = function(hl)
+          for group, pair in pairs(db.rules) do
+            hl[group] = { bg = blend(pair[1], db.bg, pair[2]) }
+          end
+        end
+      else
+        local groups = {}
+        for group, pair in pairs(db.rules) do
+          groups[group] = { bg = blend(pair[1], db.bg, pair[2]) }
+        end
+        opts[db.key] = groups
+      end
+    end
+    require(setup.module).setup(opts)
+  end
+end
+
+local function apply_post(cfg)
+  if type(cfg.post) ~= "table" then
+    return
+  end
+  if cfg.post.strip_ground_bg then
+    local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+    local keeps_bg = { Normal = true, NormalNC = true }
+    for name, spec in pairs(vim.api.nvim_get_hl(0, {})) do
+      local paints_ground = spec.bg == normal.bg and not spec.reverse
+      if paints_ground and not keeps_bg[name] then
+        spec.bg = nil
+        spec.ctermbg = nil
+        vim.api.nvim_set_hl(0, name, spec)
+      end
+    end
+    vim.api.nvim_set_hl(0, "@variable", {})
+    vim.api.nvim_set_hl(0, "NormalFloat", { fg = normal.fg, bg = normal.bg })
+    local border = vim.api.nvim_get_hl(0, { name = "LineNr", link = false })
+    vim.api.nvim_set_hl(0, "FloatBorder", { fg = border.fg, bg = normal.bg })
+    vim.api.nvim_set_hl(0, "FloatTitle", { fg = normal.fg, bg = normal.bg })
+    vim.api.nvim_set_hl(0, "WinBar", { fg = normal.fg })
+    vim.api.nvim_set_hl(0, "WinBarNC", { fg = border.fg })
+  end
+  if type(cfg.post.on_ground) == "table" then
+    local ln = cfg.post.on_ground.line_number
+    local ground = cfg.post.on_ground.ground
+    vim.api.nvim_set_hl(0, "LineNr", { fg = ln })
+    local on_ground = { "NormalFloat", "FloatTitle", "Pmenu", "PmenuSbar", "TabLine", "TabLineFill" }
+    for _, name in ipairs(on_ground) do
+      local spec = vim.api.nvim_get_hl(0, { name = name, link = false })
+      spec.bg = ground
+      vim.api.nvim_set_hl(0, name, spec)
+    end
+    vim.api.nvim_set_hl(0, "FloatBorder", { fg = ln, bg = ground })
+  end
+end
+
+-- Markdown heading + bullet colours.
 local function set_headings(a)
   local hl = vim.api.nvim_set_hl
   local n = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
@@ -368,21 +159,7 @@ local function set_headings(a)
   hl(0, "RenderMarkdownBullet", { fg = a.bullet or a.heading })
 end
 
--- Prose reading calm. Treesitter's markdown_inline/markdown parsers paint each
--- markup kind its own hue (bold/italic pink, code green, quote pink, links
--- lavender, bullets teal), so a single paragraph turns into five competing
--- colours — the "too busy to read prose" complaint. Strip the COLOUR and keep
--- the SIGNAL: bold stays bold, italic stays slanted, links keep an underline,
--- the raw URL and list markers drop to muted. Scoped to the language-specific
--- groups (.markdown_inline / .markdown) so only markdown is calmed — @markup.*
--- in help/other langs keeps its scheme colours. Theme-agnostic (weight/underline
--- + links to Normal/Comment), so it tracks every family/mode switch.
---
--- Inline code follows github.com: body fg on a faint chip, never a hue. Most
--- schemes paint `code` a syntax colour (and @markup.raw ships italic), which
--- makes a sentence with three backticked paths read as three different kinds of
--- thing. The chip is Normal fg blended 12% into Normal bg, so it lands one step
--- off the canvas in either mode without hardcoding a palette.
+-- Prose reading calm.
 local function set_prose()
   local hl = vim.api.nvim_set_hl
   local n = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
@@ -407,31 +184,19 @@ local function set_prose()
   end
 end
 
--- gitsigns word-diff readability (the `=` whole-file inline overlay, keymaps.lua).
--- gitsigns' inline word-diff groups (GitSigns{Change,Add,Delete}LnInline)
--- default to `reverse = true`, which paints dim token fgs (comments worst)
--- as unreadable blocks. Replace reverse with the theme's own diff
--- backgrounds + a forced bright Normal fg, so the emphasised word reads on
--- ANY underlying token. Reads the resolved palette at ColorScheme time, so
--- it is theme-agnostic and tracks every family/mode switch.
+-- gitsigns word-diff readability.
 local function set_word_diff()
   local hl = vim.api.nvim_set_hl
   local function bg_of(name)
     return vim.api.nvim_get_hl(0, { name = name, link = false }).bg
   end
   local fg = vim.api.nvim_get_hl(0, { name = "Normal", link = false }).fg
-  -- DiffText (word-emphasis) sits a shade lighter than DiffChange (the
-  -- line bg), so the changed word still pops out of its own changed line.
-  -- A theme that paints changed lines with the added wash gets added-word
-  -- treatment for their words too.
   local change_bg = bg_of("GitSignsChangeLn") == bg_of("DiffAdd") and bg_of("DiffAdd") or bg_of("DiffText")
   hl(0, "GitSignsChangeLnInline", { fg = fg, bg = change_bg, bold = true })
   hl(0, "GitSignsAddLnInline", { fg = fg, bg = bg_of("DiffAdd"), bold = true })
   hl(0, "GitSignsDeleteLnInline", { fg = fg, bg = bg_of("DiffDelete"), bold = true })
 end
 
--- A theme that paints diff rows as solid blocks with ground-coloured text
--- hides the row's syntax. Such a row becomes a wash of its own block colour.
 local function set_diff_washes()
   local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
   if not normal.bg then
@@ -502,12 +267,6 @@ local function set_comment_floor()
   end
 end
 
--- nvim-orgmode agenda readability (prefix n a / n t popups). The plugin
--- samples its @org.agenda.* colors from whatever the active theme defines,
--- which under minimal, low-colour families lands scheduled-item text
--- near-invisible. Pin them to semantic groups every family paints; the
--- plugin's own versions are `hi default`, so these explicit links win
--- regardless of load order.
 local function set_org_agenda()
   local links = {
     ["@org.agenda.scheduled"] = "Normal",
@@ -520,9 +279,6 @@ local function set_org_agenda()
   end
 end
 
--- Snacks dashboard shortcuts in the family's purple, their text in plain fg.
--- Path prefixes take the line-number grey (snacks' NonText default vanishes on
--- dark grounds); todo keywords take the warning amber.
 local function set_dashboard()
   local links = {
     Key = "Function",
@@ -537,26 +293,19 @@ local function set_dashboard()
   end
 end
 
--- Snacks picker links a path's directory part, hidden and ignored paths and the
--- match count to NonText, which most themes draw near the ground. They take the
--- comment grey, which set_comment_floor keeps readable. A family whose comments
--- carry a colour sets own_picker_dir: its own SnacksPickerDir stays, and the
--- other three follow it.
--- True when the loaded colorscheme belongs to a family that sets own_picker_dir.
--- Asked of the loaded scheme, not the active family, so an audition gets it too.
-local function scheme_owns_picker_dir()
-  for _, fam in pairs(FAMILIES) do
-    if fam.own_picker_dir and fam.colors_name == vim.g.colors_name then
+local function scheme_owns_picker_dir(cfg)
+  for _, cname in ipairs(cfg.own_picker_dir_schemes or {}) do
+    if cname == vim.g.colors_name then
       return true
     end
   end
   return false
 end
 
-local function set_picker()
+local function set_picker(cfg)
   local target = "Comment"
   local groups = { "Dir", "PathHidden", "PathIgnored", "Totals" }
-  if scheme_owns_picker_dir() then
+  if scheme_owns_picker_dir(cfg) then
     target = "SnacksPickerDir"
     groups = { "PathHidden", "PathIgnored", "Totals" }
   end
@@ -565,9 +314,6 @@ local function set_picker()
   end
 end
 
--- Clear the editor background so the terminal's translucent one shows
--- through. Floats keep theirs to stay readable. Must run last: the passes
--- above read Normal's bg.
 local function set_transparent()
   local groups = { "Normal", "NormalNC", "SignColumn", "LineNr", "FoldColumn", "EndOfBuffer" }
   for _, name in ipairs(groups) do
@@ -578,73 +324,55 @@ local function set_transparent()
   end
 end
 
--- Runs on every ColorScheme. A manual :colorscheme (theme audition) won't
--- match the active family's scheme — skip its accents and apply only
--- the theme-agnostic word-diff glue, so auditions aren't painted over.
 local function apply_overrides()
-  local family, mode = M.read_state()
-  local fam = FAMILIES[family]
-  -- colors_name: guard override for a family whose light/dark variants both
-  -- register ONE shared colors_name (!= schemes[mode]); set fam.colors_name to
-  -- it so this match still fires.
-  local own_scheme = vim.g.colors_name == (fam.colors_name or fam.schemes[mode])
-  if own_scheme then
-    set_headings(fam.accents[mode])
+  local cfg = read_nvim_config()
+  local own_scheme = vim.g.colors_name == (cfg.colors_name or cfg.scheme)
+  if own_scheme and cfg.accents then
+    set_headings(cfg.accents)
   end
-  if own_scheme and fam.post then
-    fam.post(mode) -- groups the theme leaves at nvim's defaults
+  if own_scheme then
+    apply_post(cfg)
   end
   set_diff_washes()
   set_word_diff()
-  if not (own_scheme and fam.own_comment_contrast) then
+  if not (own_scheme and cfg.own_comment_contrast) then
     set_comment_floor()
   end
   set_org_agenda()
   set_dashboard()
-  set_picker()
+  set_picker(cfg)
   set_prose()
-  -- An audition keeps its own ground: the terminal's belongs to the active family.
   if own_scheme then
     set_transparent()
   end
 end
 
--- Apply family+mode by setting background and re-running :colorscheme. Skips
--- the reload if already active (a reload clears user highlights and re-runs
--- the theme build), unless `force` is set (used for the initial apply).
 function M.apply(family, mode, force)
-  family, mode = normalize_family(family), normalize_mode(mode)
-  local key = family .. "/" .. mode
+  local cfg = read_nvim_config()
+  family = family or cfg.family or DEFAULT_FAMILY
+  mode = normalize_mode(mode or cfg.mode)
+  local key = family .. "/" .. mode .. "/" .. (cfg.scheme or "")
   if not force and key == applied then
     return
   end
   applied = key
-  local fam = FAMILIES[family]
-  if fam.pre then
-    fam.pre(mode) -- variant globals the theme reads at :colorscheme time
-  end
+  apply_pre(cfg)
   vim.o.background = mode
-  vim.cmd.colorscheme(fam.schemes[mode])
+  vim.cmd.colorscheme(cfg.scheme)
 end
 
 function M.apply_from_file(force)
-  local family, mode = M.read_state()
-  M.apply(family, mode, force)
+  local cfg = read_nvim_config()
+  M.apply(cfg.family, cfg.mode, force)
 end
 
 local polls = {} -- libuv fs_poll handles, created lazily in start()
 
--- Apply the current state now and start watching both state files.
 function M.start()
-  -- Ensure the state files exist so fs_poll has targets.
-  local defaults = { [MODE_FILE] = "dark", [FAMILY_FILE] = DEFAULT_FAMILY }
-  for path, value in pairs(defaults) do
-    if not vim.uv.fs_stat(path) then
-      local f = io.open(path, "w")
-      if f then
-        f:write(value .. "\n")
-        f:close()
-      end
+  if not vim.uv.fs_stat(NVIM_FILE) then
+    local bin = vim.fn.expand("~/.local/bin/theme-mode")
+    if vim.fn.executable(bin) == 1 then
+      vim.fn.system({ bin, "nvim" })
     end
   end
 
@@ -658,10 +386,9 @@ function M.start()
   if next(polls) then
     return
   end
-  for _, path in ipairs({ MODE_FILE, FAMILY_FILE }) do
+  for _, path in ipairs({ NVIM_FILE, MODE_FILE, FAMILY_FILE }) do
     local poll = vim.uv.new_fs_poll()
     if poll then
-      -- 1s cadence: imperceptible for a manual toggle, negligible overhead.
       poll:start(
         path,
         1000,

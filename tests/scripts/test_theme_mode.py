@@ -3,13 +3,16 @@
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 from stubs import write_stub
 
-BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+BIN_DIR = REPO_ROOT / "scripts" / ".local" / "bin"
+DATA_DIR = REPO_ROOT / "scripts" / ".local" / "share" / "theme-mode"
 THEME_MODE = BIN_DIR / "theme-mode"
 HUNK_NOTES = BIN_DIR / "hunk-notes"
 HUNK_UNTRACKED_FLAG = BIN_DIR / "hunk-untracked-flag"
@@ -103,6 +106,96 @@ class ThemeModeTest(unittest.TestCase):
         hunk_text = (self.home / ".config" / "hunk" / "config.toml").read_text()
         for bad in leaked_env.values():
             self.assertNotIn(bad, hunk_text)
+
+    def test_adding_one_palette_file_drives_all_nine_consumers(self):
+        custom_data = self.root / "data"
+        shutil.copytree(DATA_DIR / "templates", custom_data / "templates")
+        (custom_data / "palettes").mkdir(parents=True)
+        dredge = json.loads((DATA_DIR / "palettes" / "dredge.json").read_text())
+        dredge["dark"]["ghostty"] = {
+            "colors": [
+                "palette = 0=#111111",
+                "palette = 6=#22aaaa",
+                "background = #101010",
+                "foreground = #eeeeee",
+                "cursor-color = #ffffff",
+            ]
+        }
+        dredge["dark"]["quickshell"]["bg"] = "#101010"
+        dredge["dark"]["starship"]["bg"] = "#101010"
+        dredge["dark"]["herdr"]["accent"] = "#22aaaa"
+        dredge["dark"]["hunk"]["chrome"]["bg"] = "#101010"
+        dredge["dark"]["nvim"]["scheme"] = "acme-dark"
+        (custom_data / "palettes" / "acme.json").write_text(json.dumps(dredge))
+
+        write_stub(self.stub_dir / "tuios", "exit 0")
+        (self.home / ".config" / "herdr").mkdir(parents=True)
+        shutil.copy(
+            REPO_ROOT / "herdr" / ".config" / "herdr" / "config.toml.template",
+            self.home / ".config" / "herdr" / "config.toml.template",
+        )
+        shutil.copy(
+            REPO_ROOT / "starship" / ".config" / "starship.toml.template",
+            self.home / ".config" / "starship.toml.template",
+        )
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude" / "settings.json").write_text("{}\n")
+
+        listed = self.run_theme_mode("list", THEME_MODE_DATA_DIR=str(custom_data))
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertEqual(listed.stdout.strip().splitlines(), ["acme"])
+
+        applied = self.run_theme_mode("use", "acme", "dark", THEME_MODE_DATA_DIR=str(custom_data))
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertEqual(applied.stdout.strip(), "acme dark")
+
+        # 1. nvim
+        nvim_data = json.loads((self.home / ".cache" / "theme-nvim.json").read_text())
+        self.assertEqual(nvim_data["scheme"], "acme-dark")
+        # 2. quickshell
+        qs_data = json.loads((self.home / ".cache" / "theme-quickshell.json").read_text())
+        self.assertEqual(qs_data["family"], "acme")
+        self.assertEqual(qs_data["bg"], "#101010")
+        # 3. ghostty
+        ghostty_conf = (self.home / ".config" / "ghostty" / "theme-switch.conf").read_text()
+        self.assertIn("config-file = ", ghostty_conf)
+        # 4. tuios
+        tuios_data = json.loads((self.home / ".config" / "tuios" / "themes" / "theme-mode.json").read_text())
+        self.assertEqual(tuios_data["bg"], "#101010")
+        # 5. claude
+        claude_active = json.loads((self.home / ".claude" / "themes" / "active.json").read_text())
+        self.assertEqual(claude_active["name"], "Active (acme dark)")
+        # 6. herdr
+        herdr_cfg = (self.home / ".config" / "herdr" / "config.toml").read_text()
+        self.assertIn('accent      = "#22aaaa"', herdr_cfg)
+        # 7. starship
+        starship_cfg = (self.home / ".config" / "starship.toml").read_text()
+        self.assertIn('palette = "acme-dark"', starship_cfg)
+        self.assertIn("[palettes.acme-dark]", starship_cfg)
+        self.assertIn('bg = "#101010"', starship_cfg)
+        # 8. hunk
+        hunk_cfg = (self.home / ".config" / "hunk" / "config.toml").read_text()
+        self.assertIn('background       = "#101010"', hunk_cfg)
+        # 9. delta
+        delta_cfg = (self.home / ".config" / "delta" / "theme.gitconfig").read_text()
+        self.assertIn("dark = true", delta_cfg)
+        self.assertIn("plus-style =", delta_cfg)
+
+    def test_single_consumer_subcommands_render_without_switching_state(self):
+        (self.home / ".cache").mkdir()
+        (self.home / ".cache" / "theme-family").write_text("edge\n")
+        (self.home / ".cache" / "theme-mode").write_text("light\n")
+        (self.home / ".config").mkdir()
+        shutil.copy(
+            REPO_ROOT / "starship" / ".config" / "starship.toml.template",
+            self.home / ".config" / "starship.toml.template",
+        )
+        for subcmd in ("starship", "nvim", "quickshell"):
+            res = self.run_theme_mode(subcmd)
+            self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn('palette = "edge-light"', (self.home / ".config" / "starship.toml").read_text())
+        self.assertEqual(json.loads((self.home / ".cache" / "theme-nvim.json").read_text())["family"], "edge")
+        self.assertEqual(json.loads((self.home / ".cache" / "theme-quickshell.json").read_text())["mode"], "light")
 
 
 class HunkHelpersTest(unittest.TestCase):

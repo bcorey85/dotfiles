@@ -100,6 +100,7 @@ interface HerdrAgent {
   workspace_id?: string;
   cwd?: string;
   focused?: boolean;
+  tab_id?: string;
   agent_status?: string;
 }
 
@@ -119,26 +120,35 @@ function herdr(args: string[]): unknown {
   return JSON.parse(stdout)?.result;
 }
 
-function herdrWorkspaceId(): string | undefined {
+interface HunkPlace {
+  workspaceId?: string;
+  tabId?: string;
+}
+
+function herdrPlace(): HunkPlace {
   try {
-    const current = herdr(["pane", "current"]) as { pane?: { workspace_id?: string } };
-    if (current?.pane?.workspace_id) return current.pane.workspace_id;
+    const current = herdr(["pane", "current"]) as { pane?: { workspace_id?: string; tab_id?: string } };
+    if (current?.pane?.workspace_id) {
+      return { workspaceId: current.pane.workspace_id, tabId: current.pane.tab_id };
+    }
   } catch {
-    // A pane moved since start still has its start-time workspace in the env.
+    // If `herdr-api pane current` fails, the start-time workspace in the env is the best guess.
   }
-  return process.env.HERDR_WORKSPACE_ID || undefined;
+  return { workspaceId: process.env.HERDR_WORKSPACE_ID || undefined };
 }
 
 const isUnder = (dir: string | undefined, root: string) =>
   dir !== undefined && (dir === root || dir.startsWith(`${root}/`));
 
 /**
- * The Claude pane of this workspace working in `repoRoot`: the only one, else the
- * focused one among those. The pane, or `{ error }` explaining a miss.
+ * The Claude pane of this workspace working in `repoRoot`: the only one, else the one
+ * in hunk's own tab, else the focused one (herdr's focus is global, so it rarely
+ * names a Claude pane while hunk has it). The pane, or `{ error }` explaining a miss.
  */
 function pickClaudePane(
   agents: readonly HerdrAgent[],
   workspaceId: string,
+  hunkTabId: string | undefined,
   repoRoot: string,
 ): ClaudePane | { error: string } {
   const inWorkspace = agents.filter(
@@ -149,9 +159,11 @@ function pickClaudePane(
   const candidates = inWorkspace.filter((agent) => isUnder(agent.cwd, repoRoot));
   if (candidates.length === 0) return { error: "no Claude pane in this repo" };
   if (candidates.length === 1) return candidates[0];
+  const inHunkTab = candidates.filter((agent) => hunkTabId !== undefined && agent.tab_id === hunkTabId);
+  if (inHunkTab.length === 1) return inHunkTab[0];
   const focused = candidates.filter((agent) => agent.focused);
   if (focused.length === 1) return focused[0];
-  return { error: `${candidates.length} Claude panes in this repo — focus one, or quit and run /cc there` };
+  return { error: `${candidates.length} Claude panes in this repo — quit and run /cc in the one you want` };
 }
 
 /**
@@ -167,7 +179,7 @@ export function sendNotesToClaude(
     notify("claude-review: not inside herdr — quit and run /cc in the Claude pane", "warning");
     return false;
   }
-  const workspaceId = herdrWorkspaceId();
+  const { workspaceId, tabId } = herdrPlace();
   if (!workspaceId) {
     notify("claude-review: could not find this herdr workspace", "warning");
     return false;
@@ -180,7 +192,7 @@ export function sendNotesToClaude(
     notify(`claude-review: herdr agent list failed — ${failure(error)}`, "error");
     return false;
   }
-  const pane = pickClaudePane(agents, workspaceId, repoRoot);
+  const pane = pickClaudePane(agents, workspaceId, tabId, repoRoot);
   if ("error" in pane) {
     notify(`claude-review: ${pane.error}`, "warning");
     return false;

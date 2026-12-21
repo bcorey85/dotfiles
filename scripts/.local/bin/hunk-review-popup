@@ -1,6 +1,5 @@
 #!/bin/bash
 # hunk review with a one-key handoff into lazygit (`C`), for the herdr prefix+d popup.
-# The extension's `S` sends /cc to the Claude pane and writes `claude`: the popup closes.
 #
 # herdr popups are session-modal: while one is open no keybinding can open
 # another, so review -> git means quitting hunk and pressing the git key. This

@@ -90,7 +90,7 @@ handlers.get('note_created')({
 
     def stub_herdr(self, prompt_exit=0):
         agents = json.dumps({"result": {"agents": self.agents}})
-        current = json.dumps({"result": {"pane": {"workspace_id": "wA"}}})
+        current = json.dumps({"result": {"pane": {"workspace_id": "wA", "tab_id": "wA:t1"}}})
         write_stub(
             self.stub_dir / "herdr-api",
             f'printf "%s\\n" "$*" >> {self.herdr_log}\n'
@@ -101,7 +101,7 @@ handlers.get('note_created')({
             "esac",
         )
 
-    def claude_pane(self, pane_id, workspace_id="wA", cwd=None, focused=False, status="idle"):
+    def claude_pane(self, pane_id, workspace_id="wA", cwd=None, focused=False, status="idle", tab_id="wA:t2"):
         self.agents.append(
             {
                 "agent": "claude",
@@ -109,6 +109,7 @@ handlers.get('note_created')({
                 "workspace_id": workspace_id,
                 "cwd": cwd or str(self.repo),
                 "focused": focused,
+                "tab_id": tab_id,
                 "agent_status": status,
             }
         )
@@ -172,6 +173,24 @@ handlers.get('note_created')({
         self.assertIn("agent prompt wA:p1 /cc", self.herdr_calls())
         self.assertEqual(outcome["signals"], [{"own": True, "signal": "SIGTERM"}])
 
+    def test_the_claude_pane_in_hunks_tab_wins_among_several_unfocused(self):
+        self.save_note()
+        self.claude_pane("wA:p1", tab_id="wA:t2")
+        self.claude_pane("wA:p2", tab_id="wA:t1")
+        self.stub_herdr()
+        outcome = self.press_s()
+        self.assertIn("agent prompt wA:p2 /cc", self.herdr_calls())
+        self.assertEqual(outcome["signals"], [{"own": True, "signal": "SIGTERM"}])
+
+    def test_hunks_tab_wins_over_a_focused_claude_pane_in_another_tab(self):
+        self.save_note()
+        self.claude_pane("wA:p1", tab_id="wA:t2", focused=True)
+        self.claude_pane("wA:p2", tab_id="wA:t1")
+        self.stub_herdr()
+        outcome = self.press_s()
+        self.assertIn("agent prompt wA:p2 /cc", self.herdr_calls())
+        self.assertEqual(outcome["signals"], [{"own": True, "signal": "SIGTERM"}])
+
     def test_a_claude_pane_outside_the_repo_toasts_and_stays_open(self):
         self.save_note()
         self.claude_pane("wA:p1", cwd=str(self.root / "elsewhere"))
@@ -181,13 +200,14 @@ handlers.get('note_created')({
         self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
         self.assertFalse(self.handoff.exists())
 
-    def test_two_unfocused_claude_panes_in_the_repo_toast_and_stay_open(self):
+    def test_two_unfocused_claude_panes_outside_hunks_tab_toast_and_stay_open(self):
         self.save_note()
-        self.claude_pane("wA:p1")
-        self.claude_pane("wA:p2")
+        self.claude_pane("wA:p1", tab_id="wA:t2")
+        self.claude_pane("wA:p2", tab_id="wA:t3")
         self.stub_herdr()
         outcome = self.press_s()
         self.assert_stays_open(outcome, "2 Claude panes")
+        self.assertIn("quit and run /cc", outcome["notices"][0]["message"])
         self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
 
     def test_no_claude_pane_in_the_workspace_toasts_and_stays_open(self):

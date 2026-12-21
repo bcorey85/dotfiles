@@ -1,6 +1,5 @@
 # Sourced by hunk-review-popup and hunk-review-pane. The list of handoff targets that run a
-# tool (lazygit, nvim); `claude`, written by the extension's `S` in the popup, is checked by
-# is_notes_sent_target below.
+# tool (lazygit, nvim).
 
 is_handoff_target() {
     case "$1" in

@@ -226,19 +226,26 @@ handlers.get('note_created')({
         self.assertFalse(self.handoff.exists())
         self.assertEqual(outcome["notices"], [{"message": "sent /cc to Claude", "type": "info"}])
 
-    def test_a_busy_claude_pane_gets_no_prompt_and_hunk_stays_open(self):
-        for status in ("working", "blocked"):
-            for pane_env in ({}, {"HUNK_REVIEW_PANE": "1"}):
-                with self.subTest(status=status, **pane_env):
-                    self.herdr_log.unlink(missing_ok=True)
-                    self.agents = []
-                    self.save_note()
-                    self.claude_pane("wA:p2", status=status)
-                    self.stub_herdr()
-                    outcome = self.press_s(HUNK_REVIEW_HANDOFF=str(self.handoff), **pane_env)
-                    self.assert_stays_open(outcome, "Claude is busy")
-                    self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
-                    self.assertFalse(self.handoff.exists())
+    def test_a_blocked_claude_pane_gets_no_prompt_and_hunk_stays_open(self):
+        for pane_env in ({}, {"HUNK_REVIEW_PANE": "1"}):
+            with self.subTest(**pane_env):
+                self.herdr_log.unlink(missing_ok=True)
+                self.agents = []
+                self.save_note()
+                self.claude_pane("wA:p2", status="blocked")
+                self.stub_herdr()
+                outcome = self.press_s(HUNK_REVIEW_HANDOFF=str(self.handoff), **pane_env)
+                self.assert_stays_open(outcome, "waiting on a question")
+                self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
+                self.assertFalse(self.handoff.exists())
+
+    def test_a_working_claude_pane_still_gets_the_prompt(self):
+        self.save_note()
+        self.claude_pane("wA:p2", status="working")
+        self.stub_herdr()
+        outcome = self.press_s(HUNK_REVIEW_HANDOFF=str(self.handoff))
+        self.assertIn("agent prompt wA:p2 /cc", self.herdr_calls())
+        self.assertEqual(outcome["signals"], [{"own": True, "signal": "SIGTERM"}])
 
     def test_a_refused_prompt_toasts_its_reason_and_stays_open(self):
         self.save_note()

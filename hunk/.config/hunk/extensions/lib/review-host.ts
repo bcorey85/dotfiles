@@ -105,8 +105,6 @@ interface HerdrAgent {
 
 type ClaudePane = HerdrAgent & { pane_id: string };
 
-/** A prompt typed into a busy pane interrupts its turn; a blocked one rejects it. */
-const BUSY_STATUSES = new Set(["working", "blocked"]);
 
 const HERDR_TIMEOUT_MS = 5000;
 
@@ -157,7 +155,8 @@ function pickClaudePane(
 
 /**
  * Type `/cc` into this workspace's Claude pane. Outside herdr, with no pane to
- * send to, or with that pane busy, warn and return false.
+ * send to, or with that pane at a question or approval dialog, warn and return false.
+ * A working pane queues the prompt until its turn ends.
  */
 export function sendNotesToClaude(
   repoRoot: string,
@@ -185,8 +184,8 @@ export function sendNotesToClaude(
     notify(`claude-review: ${pane.error}`, "warning");
     return false;
   }
-  if (BUSY_STATUSES.has(pane.agent_status ?? "")) {
-    notify("claude-review: Claude is busy — press S again when it is idle", "warning");
+  if (pane.agent_status === "blocked") {
+    notify("claude-review: Claude is waiting on a question — answer it, then press S again", "warning");
     return false;
   }
   try {

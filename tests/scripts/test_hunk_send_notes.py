@@ -18,9 +18,9 @@ from stubs import write_stub
 
 EXTENSION = pathlib.Path(__file__).resolve().parents[2] / "hunk/.config/hunk/extensions/claude-review.ts"
 
-# Loads the extension, presses the key in argv[2] once, and prints what it did as JSON. process.kill is replaced so the
+# Loads the extension, presses S once, and prints what it did as JSON. process.kill is replaced so the
 # SIGTERM that quits hunk is recorded instead of ending this process.
-PRESS_KEY = r"""
+PRESS_S = r"""
 const { default: activate } = await import(process.argv[1]);
 const commands = new Map();
 activate({
@@ -30,7 +30,7 @@ activate({
 const notices = [];
 const signals = [];
 process.kill = (pid, signal) => { signals.push({ own: pid === process.pid, signal }); return true; };
-await commands.get(process.argv[2])({
+await commands.get('S')({
   cwd: process.cwd(),
   notify: (message, type) => notices.push({ message, type: type ?? 'info' }),
 });
@@ -113,9 +113,9 @@ handlers.get('note_created')({
             }
         )
 
-    def run_node(self, script, *args, **extra_env):
+    def run_node(self, script, **extra_env):
         result = subprocess.run(
-            [self.node, "--experimental-strip-types", "--input-type=module", "-e", script, EXTENSION.as_uri(), *args],
+            [self.node, "--experimental-strip-types", "--input-type=module", "-e", script, EXTENSION.as_uri()],
             cwd=self.repo,
             env={**self.env, **extra_env},
             capture_output=True,
@@ -125,11 +125,8 @@ handlers.get('note_created')({
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def press(self, key, **extra_env):
-        return json.loads(self.run_node(PRESS_KEY, key, **extra_env).splitlines()[-1])
-
     def press_s(self, **extra_env):
-        return self.press("S", **extra_env)
+        return json.loads(self.run_node(PRESS_S, **extra_env).splitlines()[-1])
 
     def herdr_calls(self):
         return self.herdr_log.read_text().splitlines() if self.herdr_log.exists() else []

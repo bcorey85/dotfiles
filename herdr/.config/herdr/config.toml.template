@@ -73,13 +73,13 @@ last_pane        = "ctrl+;"
 swap_pane_left   = "prefix+shift+h"
 swap_pane_right  = "prefix+shift+l"
 
-# Workspaces: indexed switching parked on prefix (alt+1..4 belongs to harpoon).
+# Workspaces: indexed switching on prefix.
 # Tabs already default to prefix+1..9.
 switch_workspace = "prefix+shift+1..9"
 
 # Agent jump, direct-addressed: with
 # agent_panel_sort = "priority" the sidebar is the attention queue, so
-# ctrl+alt+1 = the agent that most needs you. alt+N stays project harpoon.
+# ctrl+alt+1 = the agent that most needs you.
 focus_agent = "ctrl+alt+1..9"
 
 # ─── displaced herdr defaults (parked off your keys) ─────────────────────────
@@ -94,7 +94,7 @@ previous_tab     = "prefix+ctrl+p"      # was prefix+p
 new_worktree     = "prefix+ctrl+g"      # was prefix+shift+g (yours: insitu)
 rename_pane      = "prefix+ctrl+shift+p" # was prefix+shift+p (yours: gh-dash)
 close_workspace  = "prefix+ctrl+d"      # was prefix+shift+d (yours: detach)
-cycle_pane_next  = "prefix+ctrl+tab"    # was prefix+tab (yours: harpoon menu)
+cycle_pane_next  = "prefix+ctrl+tab"    # was prefix+tab
 focus_pane_right = "prefix+ctrl+l"      # was prefix+l  (yours: lazydocker)
 
 # ─── smart splits — C-hjkl nav / M-hjkl resize across herdr<->nvim ───────────
@@ -141,38 +141,56 @@ key = "alt+l"
 type = "plugin_action"
 command = "herdr-splits.resize-right"
 
-# ─── harpoon (scripts/.local/bin/herdr-harpoon) ──────────────────────────────
+# ─── annotate (herdr plugin install plannotator/herdr-annotate) ──────────────
+# README keys, except where yours win: prefix+shift+a (diffask) and prefix+d
+# (hunk review) are taken, so open moved to prefix+alt+o and copy-context is unbound.
 [[keys.command]]
-key = "alt+1"
-command = "~/.local/bin/herdr-harpoon jump 1"
-type = "shell"
+key = "prefix+a"
+type = "plugin_action"
+command = "annotate.capture"
+description = "annotate text"
 
 [[keys.command]]
-key = "alt+2"
-command = "~/.local/bin/herdr-harpoon jump 2"
-type = "shell"
+key = "prefix+ctrl+a"
+type = "plugin_action"
+command = "annotate.copy-archive"
+description = "copy annotations as context and archive them"
 
 [[keys.command]]
-key = "alt+3"
-command = "~/.local/bin/herdr-harpoon jump 3"
-type = "shell"
+key = "prefix+ctrl+v"
+type = "plugin_action"
+command = "annotate.paste-archive"
+description = "paste annotations into the agent's prompt and archive them"
 
 [[keys.command]]
-key = "alt+4"
-command = "~/.local/bin/herdr-harpoon jump 4"
-type = "shell"
+key = "prefix+ctrl+s"
+type = "plugin_action"
+command = "annotate.send-archive"
+description = "send annotations to the agent and archive them"
 
 [[keys.command]]
-key = "prefix+a"                        # pin current project/workspace
-command = "~/.local/bin/herdr-harpoon add"
-type = "shell"
+key = "prefix+m"
+type = "plugin_action"
+command = "annotate.manage"
+description = "manage annotations"
 
 [[keys.command]]
-key = "prefix+tab"                      # edit/reorder slots
-command = "~/.local/bin/herdr-harpoon menu"
-type = "popup"
-width = "100%"
-height = "100%"
+key = "prefix+alt+o"
+type = "plugin_action"
+command = "annotate.open"
+description = "review documents in this folder"
+
+[[keys.command]]
+key = "prefix+shift+o"
+type = "plugin_action"
+command = "annotate.last"
+description = "review the agent's last reply"
+
+[[keys.command]]
+key = "prefix+ctrl+o"
+type = "plugin_action"
+command = "annotate.last-newest"
+description = "review the agent's newest reply"
 
 # ─── popups ──────────────────────────────────────────────────────────────────
 # cwd is inherited from the focused pane automatically.

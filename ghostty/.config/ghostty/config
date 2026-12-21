@@ -52,16 +52,6 @@ keybind = super+k=text:\x1bk
 keybind = super+l=text:\x1bl
 keybind = super+semicolon=text:\x1b;
 keybind = super+o=text:\x1bo
-# Harpoon jumps: send Alt+1..4 as CSI-u (codepoint 49-52 + modifier 3=alt).
-# Mirrors kitty's `map cmd+N send_text \x1b[<cp>;3u`. NOTE: the digit key is
-# named `digit_N`, not
-# `one`/`1` — and Ghostty 1.2.0+ binds cmd+1..9 to goto_tab by default, so this
-# rebind is what reclaims them (a mismatched key name silently loses to that).
-keybind = super+digit_1=csi:49;3u
-keybind = super+digit_2=csi:50;3u
-keybind = super+digit_3=csi:51;3u
-keybind = super+digit_4=csi:52;3u
-
 # Free ctrl+comma for herdr: Ghostty binds it to open_config by default and
 # would swallow the keystroke. Emit CSI-u C-, (codepoint 44 + modifier 5=ctrl)
 # so herdr reads it as C-, (last-done). Config is still reachable via

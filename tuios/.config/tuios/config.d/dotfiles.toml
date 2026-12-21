@@ -55,7 +55,7 @@ last_pane = ["ctrl+;"]
 
 # Window mode defaults on keys the command keys below own.
 [keybindings.workspaces]
-switch_workspace_1 = []                 # alt+1..4 belong to harpoon
+switch_workspace_1 = []
 switch_workspace_2 = []
 switch_workspace_3 = []
 switch_workspace_4 = []
@@ -96,7 +96,7 @@ prefix_rotate_split = []                # was R (yours: resize)
 "open_menu:resize" = ["R"]
 prefix_toggle_sidebar = ["ctrl+b"]      # was b (yours: htop)
 prefix_command_palette = [":"]          # was P (yours: gh-dash)
-prefix_next_window = ["ctrl+tab"]       # was n and tab (yours: notes, harpoon menu)
+prefix_next_window = ["ctrl+tab"]       # was n and tab (yours: notes)
 prefix_prev_window = []                 # was p and shift+tab
 next_workspace = ["ctrl+n"]
 prev_workspace = ["ctrl+p"]
@@ -134,7 +134,6 @@ choose_buffer = []                      # was #
 prev_session = []                       # was (
 
 # defaults on keys the command keys below own
-launcher = []                           # was a (yours: harpoon add)
 toggle_scratch = []                     # was g (yours: lazygit)
 prefix_explore = []                     # was e (yours: fyler)
 prefix_agents_settings = []             # was A (yours: diffask)
@@ -210,41 +209,6 @@ command = "tuios plugins run herdr-splits resize-up"
 key = "alt+l"
 type = "shell"
 command = "tuios plugins run herdr-splits resize-right"
-
-# ─── harpoon (scripts/.local/bin/herdr-harpoon) ──────────────────────────────
-[[keybindings.command]]
-key = "alt+1"
-type = "shell"
-command = "~/.local/bin/herdr-harpoon jump 1"
-
-[[keybindings.command]]
-key = "alt+2"
-type = "shell"
-command = "~/.local/bin/herdr-harpoon jump 2"
-
-[[keybindings.command]]
-key = "alt+3"
-type = "shell"
-command = "~/.local/bin/herdr-harpoon jump 3"
-
-[[keybindings.command]]
-key = "alt+4"
-type = "shell"
-command = "~/.local/bin/herdr-harpoon jump 4"
-
-[[keybindings.command]]
-key = "prefix+a"
-type = "shell"
-command = "~/.local/bin/herdr-harpoon add"
-description = "Harpoon: pin project"
-
-[[keybindings.command]]
-key = "prefix+tab"
-type = "popup"
-command = "~/.local/bin/herdr-harpoon menu"
-description = "Harpoon: edit slots"
-width = "70%"
-height = "60%"
 
 # ─── popups ──────────────────────────────────────────────────────────────────
 # Commands start in the focused pane's folder. The mise shim prepend is for

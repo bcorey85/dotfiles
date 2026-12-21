@@ -1,4 +1,4 @@
-# solarized-osaka dark (craftzdog/solarized-osaka.nvim extras/ghostty), verbatim.
+# solarized-osaka dark (craftzdog/solarized-osaka.nvim extras/ghostty), verbatim except palette 8: base01 #586e74 in place of base02, so text drawn in colour 8 stays readable.
 palette = 0=#001419
 palette = 1=#db302d
 palette = 2=#849900
@@ -7,7 +7,7 @@ palette = 4=#268bd3
 palette = 5=#d23681
 palette = 6=#29a298
 palette = 7=#fdf5e2
-palette = 8=#063540
+palette = 8=#586e74
 palette = 9=#f55350
 palette = 10=#b7f900
 palette = 11=#ffbf00

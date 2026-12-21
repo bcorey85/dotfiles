@@ -1,8 +1,8 @@
 """Runs claude-review's `S` command against a stub herdr-api.
 
-Checks that `S` sends /cc to the Claude pane of hunk's own herdr workspace and then quits hunk, writing the `claude`
-handoff target when a wrapper set one. Outside herdr, with no saved note, or with no Claude pane to send to, it shows
-a toast and leaves hunk open.
+Checks that `S` sends /cc to the Claude pane of hunk's own herdr workspace; in the popup it then quits hunk, writing
+the `claude` handoff target when a wrapper set one; in the review pane (HUNK_REVIEW_PANE set) it keeps hunk open.
+Outside herdr, with no saved note, or with no Claude pane to send to, it shows a toast and leaves hunk open.
 """
 
 import json
@@ -235,7 +235,7 @@ handlers.get('note_created')({
                 self.claude_pane("wA:p2", status="blocked")
                 self.stub_herdr()
                 outcome = self.press_s(HUNK_REVIEW_HANDOFF=str(self.handoff), **pane_env)
-                self.assert_stays_open(outcome, "waiting on a question")
+                self.assert_stays_open(outcome, "waiting on your answer")
                 self.assertFalse(any(call.startswith("agent prompt") for call in self.herdr_calls()))
                 self.assertFalse(self.handoff.exists())
 

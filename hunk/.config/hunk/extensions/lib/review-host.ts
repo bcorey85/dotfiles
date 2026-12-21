@@ -103,7 +103,9 @@ interface HerdrAgent {
   agent_status?: string;
 }
 
-type ClaudePane = HerdrAgent & { pane_id: string };
+interface ClaudePane extends HerdrAgent {
+  pane_id: string;
+}
 
 const HERDR_TIMEOUT_MS = 5000;
 
@@ -154,7 +156,7 @@ function pickClaudePane(
 
 /**
  * Type `/cc` into this workspace's Claude pane. Outside herdr, with no pane to
- * send to, or with that pane at a question or approval dialog, warn and return false.
+ * send to, or with that pane at an input or approval dialog, warn and return false.
  * Only a blocked pane refuses; a working pane gets the prompt.
  */
 export function sendNotesToClaude(
@@ -184,7 +186,7 @@ export function sendNotesToClaude(
     return false;
   }
   if (pane.agent_status === "blocked") {
-    notify("claude-review: Claude is waiting on a question — answer it, then press S again", "warning");
+    notify("claude-review: Claude is waiting on your answer — answer it, then press S again", "warning");
     return false;
   }
   try {

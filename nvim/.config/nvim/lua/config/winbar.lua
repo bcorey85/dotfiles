@@ -101,9 +101,15 @@ local function update()
   vim.wo[win].winbar = eligible(win) and render() or ""
 end
 
--- BufModifiedSet keeps the ● in sync the moment &modified flips; the rest catch
--- a window changing which buffer it holds.
-vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter", "BufEnter", "BufWritePost", "BufModifiedSet", "FileType" }, {
-  group = vim.api.nvim_create_augroup("Winbar", { clear = true }),
+-- OptionSet "modified" (BufModifiedSet before nvim 0.13) keeps the ● in sync;
+-- the rest catch a window changing which buffer it holds.
+local group = vim.api.nvim_create_augroup("Winbar", { clear = true })
+vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter", "BufEnter", "BufWritePost", "FileType" }, {
+  group = group,
+  callback = update,
+})
+vim.api.nvim_create_autocmd("OptionSet", {
+  group = group,
+  pattern = "modified",
   callback = update,
 })

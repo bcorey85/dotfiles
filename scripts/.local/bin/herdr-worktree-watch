@@ -1,9 +1,12 @@
 #!/bin/bash
-# Check that a lane's herdr workspace is still open, and name the recovery
-# steps when it is gone. Started detached by herdr-worktree for a lane.
+# Report a blocked Agy lane or give recovery steps for a closed Claude
+# workspace. Started detached by herdr-worktree for a lane.
 #
-# Usage: herdr-worktree-watch <workspace id> <worktree> <main checkout> <claude pane>
+# Usage: herdr-worktree-watch [--agy] <workspace id> <worktree> <main checkout> <pane>
 #                             <parent session>
+#
+# With --agy, check hcom once after the wait and report a blocked lane.
+# Only Claude lanes use the session and workspace recovery checks below.
 #
 # <parent session> is the session id of the forked conversation; empty for a fresh
 # lane or when unknown. The pane can report it before the lane's own id, so the
@@ -35,11 +38,16 @@ export PATH="$HOME/.local/bin:$PATH"
 # shellcheck source-path=SCRIPTDIR/../lib source=capture-apart.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/capture-apart.bash"
 
-[ $# -eq 5 ] || { echo "usage: herdr-worktree-watch <workspace id> <worktree> <main checkout> <claude pane> <parent session>" >&2; exit 1; }
+agy=""
+if [ "${1:-}" = --agy ]; then
+    agy=1
+    shift
+fi
+[ $# -eq 5 ] || { echo "usage: herdr-worktree-watch [--agy] <workspace id> <worktree> <main checkout> <pane> <parent session>" >&2; exit 1; }
 workspace="$1"
 worktree="$2"
 main_checkout="$3"
-claude_pane="$4"
+pane="$4"
 parent_session="$5"
 
 log=$(git -C "$worktree" rev-parse --path-format=absolute --git-path herdr-worktree-watch.log)
@@ -59,6 +67,25 @@ if [[ ! "$watch_seconds" =~ ^(0|[1-9][0-9]*)$ ]]; then
     exit 1
 fi
 
+if [ -n "$agy" ]; then
+    # Don't hold the launching worktree open while the detached watcher waits.
+    cd "$main_checkout"
+    sleep "$watch_seconds"
+    # Only a unique, bound lane can confirm a stall. Its status says nothing about the cause.
+    if [ -n "$pane" ] && hcom list --json 2>/dev/null | jq -se --arg pane "$pane" --arg wt "$worktree" '
+        select(length == 1) | .[0] | select(type == "array")
+        | map(select(.directory == $wt and .launch_context.pane_id == $pane
+            and (.tool == "antigravity" or .tool == "agy")
+            and .hooks_bound == true and .process_bound == true))
+        | length == 1 and .[0].status == "blocked"' >/dev/null 2>&1; then
+        message="Agy lane $worktree is blocked in pane $pane"
+        echo "$message" >>"$log"
+        [ -z "${TUIOS_SOCKET:-}" ] || exit 0
+        herdr notification show "herdr-worktree: Agy blocked" --body "$message" --sound request >/dev/null
+    fi
+    exit 0
+fi
+
 # The session hook can report the lane's id after the agent shows up, and the
 # pane of a forked lane starts as a fork of the parent conversation, so herdr can report the
 # parent's id first. Poll until the id is non-empty and is not the parent's,
@@ -69,7 +96,7 @@ is_unsettled() {
 }
 
 read_session() {
-    herdr-api pane get "$claude_pane" 2>/dev/null | jq -r '.result.pane.agent_session.value // empty' \
+    herdr-api pane get "$pane" 2>/dev/null | jq -r '.result.pane.agent_session.value // empty' \
         || echo ""
 }
 

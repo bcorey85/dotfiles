@@ -677,7 +677,7 @@ export default function claudeReview(hunk: HunkApi): void {
   );
 
   hunk.registerCommand(
-    { id: "sendNotesToClaude", title: "Quit and send the notes to Claude (/cc)", key: "S" },
+    { id: "sendNotesToClaude", title: "Send the notes to Claude (/cc); quits hunk in the popup", key: "S" },
     (ctx) => {
       const root = rememberRepo(ctx);
       if (!root) {

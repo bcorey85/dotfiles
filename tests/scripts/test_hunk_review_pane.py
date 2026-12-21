@@ -255,6 +255,18 @@ class HunkReviewPaneCapTest(StubbedLauncherTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(seen.read_text().splitlines(), ["pid=no handoff=no", "pid=no handoff=no"])
 
+    def test_the_handed_off_tool_runs_without_the_review_pane_flag(self):
+        first_done = self.root / "first-done"
+        pane_flag_seen = self.root / "pane-flag-seen"
+        write_stub(
+            self.stub_dir / "hunk",
+            f'[ ! -e {first_done} ] || exit 0\ntouch {first_done}\necho lazygit > "$HUNK_REVIEW_HANDOFF"',
+        )
+        write_stub(self.stub_dir / "lazygit", f'echo "${{HUNK_REVIEW_PANE-unset}}" > {pane_flag_seen}')
+        result = self.run_launcher(HERDR_PANE_ID="p7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(pane_flag_seen.read_text().strip(), "unset")
+
     def test_exit_143_with_a_success_result_does_not_restart(self):
         self.hunk_exits.write_text("143\n")
         result = self.run_launcher(HUNK_REVIEW_RESTART_WINDOW_SECONDS="0")

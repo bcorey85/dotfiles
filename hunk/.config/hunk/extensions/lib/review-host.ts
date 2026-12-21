@@ -105,7 +105,6 @@ interface HerdrAgent {
 
 type ClaudePane = HerdrAgent & { pane_id: string };
 
-
 const HERDR_TIMEOUT_MS = 5000;
 
 /** Run a herdr CLI command through herdr-api, which also reaches tuios; parsed JSON result. */
@@ -156,7 +155,7 @@ function pickClaudePane(
 /**
  * Type `/cc` into this workspace's Claude pane. Outside herdr, with no pane to
  * send to, or with that pane at a question or approval dialog, warn and return false.
- * A working pane queues the prompt until its turn ends.
+ * Only a blocked pane refuses; a working pane gets the prompt.
  */
 export function sendNotesToClaude(
   repoRoot: string,

@@ -4,12 +4,12 @@ import json
 import shutil
 import unittest
 
-from herdr_wake_limited_fixture import LOGIN_EXPIRED_TAIL, RESET_PROMPT, HerdrWakeLimitedTestBase
+from herdr_wake_limited_fixture import LOGIN_EXPIRED_TAIL, RESET_PROMPT, HerdrWakeLimitedTestBase, assistant_turn
 
 
 class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
     def test_a_login_expired_tail_notifies_once_and_sends_no_keys(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL, "status": "done"}})
+        self.set_pane(LOGIN_EXPIRED_TAIL, status="done")
 
         finished = self.run_wake()
 
@@ -27,7 +27,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
 
     def test_a_corner_glyph_login_line_notifies_and_names_the_line(self):
         corner_line = "⎿ Not logged in · Please run /login"
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": corner_line, "status": "done"}})
+        self.set_pane(corner_line, status="done")
 
         finished = self.run_wake()
 
@@ -38,7 +38,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertIn(f"stopped on {corner_line}", notices[0])
 
     def test_the_second_run_does_not_notify_again(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
 
         self.run_wake()
         second = self.run_wake()
@@ -48,9 +48,8 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(len(self.notifications()), 1)
 
     def test_an_unwritable_noticed_file_notifies_on_each_run(self):
-        blocker = self.root / "not-a-dir"
-        blocker.write_text("")
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        blocker = self.make_blocker()
+        self.set_pane(LOGIN_EXPIRED_TAIL)
 
         first = self.run_wake(state_home=blocker)
         second = self.run_wake(state_home=blocker)
@@ -60,41 +59,41 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(len(self.notifications()), 2)
 
     def test_a_pane_that_clears_and_expires_again_notifies_again(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
         self.run_wake()
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": "all done"}})
+        self.set_pane("all done")
         self.run_wake()
         self.assertEqual(len(self.notifications()), 1)
         self.assertEqual(json.loads(self.noticed_file.read_text()), [])
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": "Not logged in · Please run /login"}})
+        self.set_pane("Not logged in · Please run /login")
 
         self.run_wake()
 
         self.assertEqual(len(self.notifications()), 2)
 
     def test_a_pane_that_leaves_idle_is_dropped_even_with_the_login_line_on_screen(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
         self.run_wake()
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL, "status": "working"}})
+        self.set_pane(LOGIN_EXPIRED_TAIL, status="working")
 
         self.run_wake()
 
         self.assertEqual(json.loads(self.noticed_file.read_text()), [])
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
         self.run_wake()
         self.assertEqual(len(self.notifications()), 2)
 
     def test_a_pane_that_disappears_is_dropped_from_the_noticed_list(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
         self.run_wake()
-        self.set_panes({"wS:p2": {"cwd": "/work/b", "text": "all done"}})
+        self.set_pane("all done", cwd="/work/b", pane_id="wS:p2")
 
         self.run_wake()
 
         self.assertEqual(json.loads(self.noticed_file.read_text()), [])
 
     def test_a_normal_done_pane_does_not_notify(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": "all done\n>", "status": "done"}})
+        self.set_pane("all done\n>", status="done")
 
         finished = self.run_wake()
 
@@ -102,8 +101,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(self.notifications(), [])
 
     def test_a_quoted_login_phrase_does_not_notify(self):
-        quoted = 'The pane said "Login expired · Please run /login" earlier\n> next'
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": quoted}})
+        self.set_pane('The pane said "Login expired · Please run /login" earlier\n> next')
 
         finished = self.run_wake()
 
@@ -111,7 +109,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(self.notifications(), [])
 
     def test_a_login_expired_pane_under_tuios_is_not_notified(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
 
         finished = self.run_wake(tuios=True)
 
@@ -123,16 +121,16 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(len(self.notifications()), 1)
 
     def test_a_tuios_run_leaves_the_herdr_noticed_list_alone(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
         self.run_wake()
-        self.set_panes({"tuios:1": {"cwd": "/work/t", "text": "all done"}})
+        self.set_pane("all done", cwd="/work/t", pane_id="tuios:1")
 
         self.run_wake(tuios=True)
 
         self.assertEqual(json.loads(self.noticed_file.read_text()), ["wS:p1"])
 
     def test_a_herdr_outage_keeps_the_noticed_list(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
         self.run_wake()
         (self.state_dir / "no-answer").write_text("")
 
@@ -145,18 +143,18 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(len(self.notifications()), 1)
 
     def test_a_failed_read_of_an_announced_pane_does_not_renotify(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
         self.run_wake()
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL, "fail_read": True}})
+        self.set_pane(LOGIN_EXPIRED_TAIL, fail_read=True)
         self.run_wake()
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
 
         self.run_wake()
 
         self.assertEqual(len(self.notifications()), 1)
 
     def test_a_failed_notification_is_named_and_retried_next_run(self):
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
         (self.state_dir / "no-notify").write_text("")
 
         failed = self.run_wake()
@@ -202,7 +200,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
                 shutil.rmtree(self.state_dir)
                 self.state_dir.mkdir()
                 self.noticed_file.unlink(missing_ok=True)
-                self.set_panes({"wS:p1": {"cwd": "/work/a", "text": text}})
+                self.set_pane(text)
 
                 self.run_wake()
 
@@ -211,7 +209,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
     def test_a_corrupt_noticed_file_notifies_once_and_is_rewritten(self):
         self.noticed_file.parent.mkdir(parents=True)
         self.noticed_file.write_text("not json")
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        self.set_pane(LOGIN_EXPIRED_TAIL)
 
         finished = self.run_wake()
 
@@ -220,8 +218,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(json.loads(self.noticed_file.read_text()), ["wS:p1"])
 
     def test_a_pane_with_both_a_login_line_and_the_reset_prompt_gets_no_keys(self):
-        both = RESET_PROMPT + "\nLogin expired · Please run /login"
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": both}})
+        self.set_pane(RESET_PROMPT + "\nLogin expired · Please run /login")
 
         finished = self.run_wake()
 
@@ -230,9 +227,8 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(len(self.notifications()), 1)
 
     def test_an_unwritable_noticed_file_is_named_and_the_pane_is_still_notified(self):
-        blocker = self.root / "not-a-dir"
-        blocker.write_text("")
-        self.set_panes({"wS:p1": {"cwd": "/work/a", "text": LOGIN_EXPIRED_TAIL}})
+        blocker = self.make_blocker()
+        self.set_pane(LOGIN_EXPIRED_TAIL)
 
         finished = self.run_wake(state_home=blocker)
 
@@ -241,8 +237,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertIn(str(blocker / "herdr-wake-limited.noticed"), finished.stderr)
 
     def test_a_login_expired_pane_with_a_server_error_is_noticed_and_not_prompted(self):
-        self.write_transcript("s-1", self.api_error("e-1", "server_error"))
-        self.set_panes(self.stopped_pane(text=LOGIN_EXPIRED_TAIL))
+        self.stage_error(text=LOGIN_EXPIRED_TAIL)
 
         self.run_wake()
 
@@ -261,7 +256,7 @@ class HerdrWakeLimitedLoginTest(HerdrWakeLimitedTestBase):
         self.assertEqual(self.sent_keys(), [])
         self.assertEqual(self.prompts(), [])
 
-        good_turn = {"type": "assistant", "uuid": "ok-1", "message": {"role": "assistant", "content": []}}
+        good_turn = assistant_turn("ok-1", text=None)
         self.write_transcript("s-1", login_error, trailing=(good_turn,))
         self.run_wake()
         self.assertEqual(len(self.notifications()), 1)

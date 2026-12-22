@@ -11,14 +11,18 @@ print_success() { echo -e "${GREEN}✓${NC} $1"; }
 print_error() { echo -e "${RED}✗${NC} $1"; }
 print_info() { echo -e "${YELLOW}→${NC} $1"; }
 
-# Cuts an agent-toolkit release, waits for the dotfiles pin PR to merge, then runs install/update.
+# Checks that the agent-toolkit master tip passed script-tests, cuts a release, waits for the dotfiles pin PR to merge, then runs install/update.
 # Usage: toolkit-release [--bump patch|minor|major]
 DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
 TOOLKIT_REPO="bcorey85/agent-toolkit"
 DOTFILES_REPO="bcorey85/dotfiles"
 PIN_BRANCH_PREFIX="bot/toolkit-pin-"
 PIN_TIMEOUT_SECONDS=2700
+MASTER_TESTS_TIMEOUT_SECONDS=2700
+RUN_READ_TIMEOUT_SECONDS=120
+RUN_WATCH_TIMEOUT_SECONDS=1800
 POLL_SECONDS=20
+RUN_READ_POLL_SECONDS=5
 
 usage() {
     print_error "Usage: toolkit-release [--bump patch|minor|major]"
@@ -47,6 +51,98 @@ newest_tag() {
     gh release view --repo "$TOOLKIT_REPO" --json tagName --jq .tagName 2>/dev/null || true
 }
 
+# Prints "passing", "none", or "<status> <conclusion> <url>" of the script-tests run that decides for the commit: one
+# still going if there is one, else the newest. Fails when gh fails. The passing query is the one toolkit-release.yml uses.
+tests_state_of() {
+    local runs_path="repos/$TOOLKIT_REPO/actions/workflows/script-tests.yml/runs?head_sha=$1"
+    local passing_count
+    passing_count="$(gh api "$runs_path&status=success&per_page=1" --jq .total_count)" || return 1
+    if [ "$passing_count" != "0" ]; then
+        echo "passing"
+        return 0
+    fi
+    gh api "$runs_path" --jq '.workflow_runs
+        | (map(select(.status != "completed"))[0] // .[0])
+        | if . == null then "none" else "\(.status) \(.conclusion) \(.html_url)" end'
+}
+
+# Returns once the master tip has a passing script-tests run; exits when it has none to wait for.
+require_passing_master_tests() {
+    local deadline=$((SECONDS + MASTER_TESTS_TIMEOUT_SECONDS))
+    local announced_url="" tip tests_state tests_url
+    while true; do
+        if ! tip="$(gh api "repos/$TOOLKIT_REPO/git/ref/heads/master" --jq .object.sha)" ||
+            ! tests_state="$(tests_state_of "$tip")"; then
+            print_error "could not read the master tests of $TOOLKIT_REPO, so no release was started; check 'gh auth status' and the network, then rerun toolkit-release."
+            exit 1
+        fi
+        tests_url="${tests_state##* }"
+        case "$tests_state" in
+        passing) return 0 ;;
+        none)
+            print_error "master tip $tip has no script-tests run, so no release was started; run 'gh workflow run script-tests.yml --repo $TOOLKIT_REPO --ref master', then rerun toolkit-release."
+            exit 1
+            ;;
+        # A run that has just passed can take a moment to reach the passing query, so it is waited for below.
+        "completed success "*) ;;
+        "completed "*)
+            print_error "master tip $tip has no passing script-tests run, so no release was started; look at $tests_url."
+            exit 1
+            ;;
+        esac
+        if [ "$SECONDS" -ge "$deadline" ]; then
+            print_error "master tests did not pass within $((MASTER_TESTS_TIMEOUT_SECONDS / 60)) minutes, so no release was started; look at $tests_url, then rerun toolkit-release."
+            exit 1
+        fi
+        if [ "$tests_url" != "$announced_url" ]; then
+            print_info "Master tests are still going; waiting up to $((MASTER_TESTS_TIMEOUT_SECONDS / 60)) minutes for $tests_url..."
+            announced_url="$tests_url"
+        fi
+        sleep "$POLL_SECONDS"
+    done
+}
+
+# Watches a run that was just started to its end. Returns 0 when it passed and 1 when it completed without success.
+# Returns 2, after saying why, when the result is not known: the run may still pass.
+watch_run() {
+    local run_id="$1" repo="$2"
+    local follow_hint="follow it with 'gh run watch $run_id --repo $repo'"
+    local read_deadline=$((SECONDS + RUN_READ_TIMEOUT_SECONDS))
+    # GitHub answers 404 for a new run until it has published it.
+    until gh run view "$run_id" --repo "$repo" --json status >/dev/null 2>&1; do
+        if [ "$SECONDS" -ge "$read_deadline" ]; then
+            print_error "run $run_id was started but cannot be read yet; $follow_hint."
+            return 2
+        fi
+        sleep "$RUN_READ_POLL_SECONDS"
+    done
+
+    local watch_deadline=$((SECONDS + RUN_WATCH_TIMEOUT_SECONDS))
+    local run_state
+    while true; do
+        if gh run watch "$run_id" --repo "$repo" --exit-status; then
+            return 0
+        fi
+        # The watch also stops on a network error, so only the run's own state says that it failed.
+        run_state="$(gh run view "$run_id" --repo "$repo" --json status,conclusion --jq '"\(.status) \(.conclusion)"')" || run_state="unreadable"
+        case "$run_state" in
+        "completed success") return 0 ;;
+        "completed "*) return 1 ;;
+        esac
+        if [ "$SECONDS" -ge "$watch_deadline" ]; then
+            print_error "run $run_id was started but its result is not known yet (last state: $run_state); $follow_hint."
+            return 2
+        fi
+        print_info "The watch of run $run_id stopped before the run ended; watching again..."
+        sleep "$POLL_SECONDS"
+    done
+}
+
+# Without this, a gh that handles Ctrl-C itself would only end one watch, and watch_run would start the next.
+trap 'exit 130' INT
+
+require_passing_master_tests
+
 previous_tag="$(newest_tag)"
 
 print_info "Starting toolkit-release on $TOOLKIT_REPO..."
@@ -62,7 +158,13 @@ if [ -z "$release_run" ]; then
     exit 1
 fi
 
-if ! gh run watch "$release_run" --repo "$TOOLKIT_REPO" --exit-status; then
+release_result=0
+watch_run "$release_run" "$TOOLKIT_REPO" || release_result=$?
+if [ "$release_result" -eq 2 ]; then
+    print_info "Do not rerun toolkit-release: once that run passes it starts the pin itself. Run install/update when the pin PR on $DOTFILES_REPO has merged."
+    exit 1
+fi
+if [ "$release_result" -ne 0 ]; then
     print_error "release run failed; read why with 'gh run view $release_run --repo $TOOLKIT_REPO --log-failed'. If only the pin notification failed, the release already exists: run only 'gh workflow run toolkit-pin.yml --repo $DOTFILES_REPO', not toolkit-release. Otherwise, fix the release failure."
     exit 1
 fi
@@ -89,7 +191,13 @@ if [ -z "$pin_run" ]; then
     print_error "pin started but gh printed no run URL; follow it with 'gh run list --repo $DOTFILES_REPO --workflow toolkit-pin.yml'."
     exit 1
 fi
-if ! gh run watch "$pin_run" --repo "$DOTFILES_REPO" --exit-status; then
+pin_result=0
+watch_run "$pin_run" "$DOTFILES_REPO" || pin_result=$?
+if [ "$pin_result" -eq 2 ]; then
+    print_info "$tag is released. Run install/update when its pin PR on $DOTFILES_REPO has merged."
+    exit 1
+fi
+if [ "$pin_result" -ne 0 ]; then
     print_error "pin run failed; read why with 'gh run view $pin_run --repo $DOTFILES_REPO --log-failed'."
     exit 1
 fi

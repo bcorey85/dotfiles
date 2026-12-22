@@ -18,9 +18,9 @@ Claude cannot do these steps for the user: the bash-safety-gate's `gh_workflow_r
 
 ## Decision
 
-`scripts/.local/bin/toolkit-release` (stowed into `~/.local/bin`) finds dotfiles by resolving its own symlink. It starts `toolkit-release.yml` with an optional `--bump`, watches the run with `gh run watch`, and prints the new tag and notes. Then it starts `toolkit-pin.yml` with `tag=<new tag>`, watches that run, and polls the PR on `bot/toolkit-pin-<tag>` for up to 45 minutes. Once the PR merges it calls `install/update` and prints `git describe --tags` for agent-toolkit.
+`scripts/.local/bin/toolkit-release` (stowed into `~/.local/bin`) finds dotfiles by resolving its own symlink. It first checks that the agent-toolkit master tip has a passing `script-tests.yml` run, waits for one that is still going, and starts nothing without one. It then starts `toolkit-release.yml` with an optional `--bump`, waits until GitHub can read the run, watches it with `gh run watch`, and prints the new tag and notes. Then it starts `toolkit-pin.yml` with `tag=<new tag>`, watches that run, and polls the PR on `bot/toolkit-pin-<tag>` for up to 45 minutes. Once the PR merges it calls `install/update` and prints `git describe --tags` for agent-toolkit.
 
-Every failure prints one line naming the step and the next action. When the pin run passes but no PR exists, the script stops at once instead of polling until the timeout, because the pin run opens the PR inside that run if it opens one at all.
+Every failure names the step and the next action. A watch that stops early is not a failed run: only a run that GitHub reports as completed without success is. When the pin run passes but no PR exists, the script stops at once instead of polling until the timeout, because the pin run opens the PR inside that run if it opens one at all.
 
 ## Alternatives rejected
 

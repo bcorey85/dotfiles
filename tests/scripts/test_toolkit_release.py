@@ -69,7 +69,9 @@ class ToolkitReleaseTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
         self.assertNotIn("run failed", finished.stdout)
         self.assertTrue((self.state / "updated").exists())
-        self.assertIn("run watch 111", (self.state / "calls").read_text())
+        calls = (self.state / "calls").read_text().splitlines()
+        release_watches = [call for call in calls if call.startswith("run watch 111 ")]
+        self.assertEqual(len(release_watches), 1, calls)
 
 
 if __name__ == "__main__":

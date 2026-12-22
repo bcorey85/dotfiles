@@ -1,13 +1,7 @@
 """Runs herdr-wake-limited against a stub herdr-api that plays a few Claude panes.
 
-Checks that only a pane showing both usage-limit-reset phrases gets Enter.
-Also covers login-expired notices and the noticed-state file:
-- one notice per stuck pane, with no keys sent;
-- the noticed-state file: kept on a herdr outage or failed read, a cleared
-  pane notifies again, a corrupt file is rewritten;
-- the login line must be a whole line within the bottom ten lines;
-- tuios panes are not notified;
-- a line led by the corner glyph is matched and named in the notice;
+Checks that only a pane showing both usage-limit-reset phrases gets Enter
+(login-expiry notice tests live in test_herdr_wake_limited_login.py), plus:
 - resume prompts: one per error record to a pane whose transcript ends on a cleared usage-limit or server
   error (records written after the error are skipped), none for a login error or a pane at a screen prompt,
   and the resumed file (last answered uuid and resume count per session) kept, pruned and left alone under

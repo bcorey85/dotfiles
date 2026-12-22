@@ -1046,6 +1046,27 @@ class HerdrWakeLimitedTest(unittest.TestCase):
         self.assertEqual(len(self.notifications()), 1)
         self.assertEqual(self.prompts(), [])
 
+    def test_a_transcript_only_login_error_notifies_once_and_clears_after_a_good_turn(self):
+        login_error = self.api_error("e-1", "authentication_failed")
+        self.write_transcript("s-1", login_error)
+        self.set_panes(self.stopped_pane())
+
+        self.run_wake()
+        self.run_wake()
+
+        self.assertEqual(len(self.notifications()), 1)
+        self.assertEqual(self.sent_keys(), [])
+        self.assertEqual(self.prompts(), [])
+
+        good_turn = {"type": "assistant", "uuid": "ok-1", "message": {"role": "assistant", "content": []}}
+        self.write_transcript("s-1", login_error, trailing=(good_turn,))
+        self.run_wake()
+        self.assertEqual(len(self.notifications()), 1)
+
+        self.write_transcript("s-1", login_error, trailing=(good_turn, self.api_error("e-2", "authentication_failed")))
+        self.run_wake()
+        self.assertEqual(len(self.notifications()), 2)
+
     def test_under_tuios_the_resumed_file_is_neither_read_nor_written(self):
         self.write_transcript("s-1", self.api_error("e-1", "server_error"))
         self.set_panes(self.stopped_pane())

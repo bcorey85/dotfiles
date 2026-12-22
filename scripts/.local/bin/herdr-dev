@@ -91,7 +91,7 @@ start_prompt="${4:-}"
 
 # Match the launching process, not the focused pane or the newest agent in the repo.
 connect_hcom() {
-    local parent name session
+    local parent name session branch
     [ -n "${HCOM_PROCESS_ID:-}" ] && [ -n "${HCOM_DIR:-}" ] || return 1
     command -v hcom >/dev/null || return 1
     parent=$(hcom list --json | jq -er --arg id "$HCOM_PROCESS_ID" '
@@ -111,10 +111,13 @@ connect_hcom() {
     fi
     # The new pane needs the parent's store, not its process identity.
     claude_cmd="HCOM_DIR=$(printf '%q' "$HCOM_DIR") $claude_cmd"
+    branch=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null) || branch="$(basename "$dir")"
     start_prompt+=$'\n\n'"Report to the orchestrator via hcom instead of SendMessage.
 Before sending, check that hcom list $name session_id still returns $session.
 Send progress, blockers, ruling requests and the final result with hcom send @$name -- 'branch: message'.
-If unavailable or mismatched, use the brief's fallback; never broadcast."
+If unavailable or mismatched, write to the brief's fallback file instead, and only then run:
+  herdr notification show \"lane: $branch\" --body \"$branch: report in <fallback file>\" --sound request
+Never broadcast."
     printf 'herdr-dev: hcom reports to @%s; verify the lane in hcom list --json\n' "$name" >&2
 }
 

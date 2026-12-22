@@ -152,6 +152,17 @@ def wake_pane(agent):
     record_action(agent, "woke")
 
 
+def transcript_login_expired(agent):
+    """True when the pane's transcript ends on a login-expired API error."""
+    transcript = herdr_agents.herdr_agent_transcript(agent)
+    if transcript is None:
+        return False
+    record = script_utils.last_api_error(transcript)
+    if record is None:
+        return False
+    return api_error_stop.error_reason(record) == api_error_stop.LOGIN_EXPIRED
+
+
 def handle_pane(agent, noticed, under_tuios, screen_handled):
     """Act on one pane's screen; True when its id stays in the noticed set."""
     pane_id = agent["pane_id"]
@@ -163,6 +174,9 @@ def handle_pane(agent, noticed, under_tuios, screen_handled):
     if login_line:
         screen_handled.add(pane_id)
         return not under_tuios and handle_login_expired(agent, login_line, noticed)
+    if transcript_login_expired(agent):
+        screen_handled.add(pane_id)
+        return not under_tuios and handle_login_expired(agent, "Login expired (transcript)", noticed)
     if holds_limit_reset_prompt(screen):
         screen_handled.add(pane_id)
         wake_pane(agent)

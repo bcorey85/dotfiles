@@ -95,7 +95,7 @@ require_passing_master_tests() {
             exit 1
         fi
         if [ "$tests_url" != "$announced_url" ]; then
-            print_info "Master tests are still going; waiting up to $((MASTER_TESTS_TIMEOUT_SECONDS / 60)) minutes for $tests_url..."
+            print_info "Waiting up to $((MASTER_TESTS_TIMEOUT_SECONDS / 60)) minutes for the master tests to pass: $tests_url..."
             announced_url="$tests_url"
         fi
         sleep "$POLL_SECONDS"

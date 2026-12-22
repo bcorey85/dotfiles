@@ -153,11 +153,13 @@ def wake_pane(agent):
 
 
 def transcript_login_expired(agent):
-    """True when the pane's transcript ends on a login-expired API error."""
+    """True when the pane's transcript ends on a login-expired API error, False otherwise, or TRANSCRIPT_UNREADABLE."""
     transcript = herdr_agents.herdr_agent_transcript(agent)
     if transcript is None:
         return False
-    record = script_utils.last_api_error(transcript)
+    record = script_utils.last_api_error(transcript, report_unreadable=True)
+    if record == script_utils.TRANSCRIPT_UNREADABLE:
+        return script_utils.TRANSCRIPT_UNREADABLE
     if record is None:
         return False
     return api_error_stop.error_reason(record) == api_error_stop.LOGIN_EXPIRED
@@ -174,7 +176,11 @@ def handle_pane(agent, noticed, under_tuios, screen_handled):
     if login_line:
         screen_handled.add(pane_id)
         return not under_tuios and handle_login_expired(agent, login_line, noticed)
-    if transcript_login_expired(agent):
+    transcript_login = transcript_login_expired(agent)
+    if transcript_login == script_utils.TRANSCRIPT_UNREADABLE:
+        screen_handled.add(pane_id)
+        return pane_id in noticed
+    if transcript_login:
         screen_handled.add(pane_id)
         return not under_tuios and handle_login_expired(agent, "Login expired (transcript)", noticed)
     if holds_limit_reset_prompt(screen):

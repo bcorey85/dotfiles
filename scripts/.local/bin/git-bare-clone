@@ -92,6 +92,22 @@ clone_bare() {
     echo "git-bare-clone: created $target/$branch"
 }
 
+# Move everything under $1 into $2, merging folders that exist in both, and
+# delete $1 once it is empty. The old copy of a file wins: a file git hides from
+# `status` (skip-worktree) may differ from the fresh checkout.
+move_into() {
+    local from="$1" to="$2" entry target
+    while IFS= read -r -d '' entry; do
+        target="$to/$(basename "$entry")"
+        if [ -d "$entry" ] && [ ! -L "$entry" ] && [ -d "$target" ] && [ ! -L "$target" ]; then
+            move_into "$entry" "$target"
+        else
+            mv -f "$entry" "$target"
+        fi
+    done < <(find "$from" -mindepth 1 -maxdepth 1 -print0)
+    rmdir "$from"
+}
+
 convert_repo() {
     local repo="$1"
     [ -d "$repo" ] || fail "no directory at $repo"
@@ -113,6 +129,7 @@ convert_repo() {
     local parent staging
     parent=$(dirname "$repo")
     staging=$(mktemp -d "$parent/.git-bare-convert.XXXXXX")
+    chmod 755 "$staging"
 
     mv "$repo/.git" "$staging/.bare"
     git --git-dir="$staging/.bare" config core.bare true
@@ -120,17 +137,7 @@ convert_repo() {
     printf 'gitdir: ./.bare\n' > "$staging/.git"
     git -C "$staging" worktree add "$staging/$branch" "$branch"
 
-    # Preserve gitignored top-level entries (e.g. .env, .python-version, node_modules) by moving
-    # anything remaining in $repo that does not already exist in the fresh worktree.
-    local entry name
-    while IFS= read -r -d '' entry; do
-        name=$(basename "$entry")
-        if [ ! -e "$staging/$branch/$name" ] && [ ! -L "$staging/$branch/$name" ]; then
-            mv "$entry" "$staging/$branch/$name"
-        fi
-    done < <(find "$repo" -mindepth 1 -maxdepth 1 -print0)
-
-    rm -rf "$repo"
+    move_into "$repo" "$staging/$branch"
     mv "$staging" "$repo"
     git -C "$repo" worktree repair "$repo/$branch" >/dev/null 2>&1 || true
     echo "git-bare-clone: converted $repo -> $repo/$branch"

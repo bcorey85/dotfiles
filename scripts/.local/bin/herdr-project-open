@@ -1,14 +1,16 @@
 #!/bin/bash
 # Switch to (or create) the herdr workspace for a project directory. Under
 # tuios a herdr workspace is a tuios session.
-# Workspace label is the project basename.
+# Workspace label is the project folder, or <repo>-<folder> for a worktree of a bare layout.
 
 set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
+# shellcheck source-path=SCRIPTDIR/../lib source=main-checkout.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/main-checkout.bash"
 
 dir="${1:?usage: herdr-project-open <dir>}"
 dir="${dir%/}"
-label="$(basename "$dir")"
+label="$(checkout_label "$dir")"
 
 # Prefer an existing workspace with the project's label; fall back to one
 # whose focused pane already sits in the project dir (covers renamed labels).

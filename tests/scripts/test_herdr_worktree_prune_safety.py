@@ -515,6 +515,17 @@ class HerdrTest(PruneTestCase):
         self.assertIn("carries this folder's name", line_of(listed, tree))
         self.assertTrue(line_of(listed, other).startswith("remove  "))
 
+    def test_a_tree_in_a_bare_layout_also_answers_to_the_label_with_the_repo_name(self):
+        evaluation = load_lib_module("worktree_prune_eval")
+        layout = self.root / "shop"
+        (layout / ".bare").mkdir(parents=True)
+
+        in_layout = evaluation.folder_labels(types.SimpleNamespace(path=str(layout / "main")))
+        beside = evaluation.folder_labels(types.SimpleNamespace(path=str(self.root / "shop-main")))
+
+        self.assertEqual(in_layout, {"main", "shop-main"})
+        self.assertEqual(beside, {"shop-main"})
+
     def test_an_agent_working_inside_the_tree_keeps_it(self):
         tree = self.lab.merged_lane("lane-a")
         self.lab.set_agents([{"cwd": str(tree / "sub")}])

@@ -1,4 +1,4 @@
-# Sourced by herdr-lane-resume, herdr-worktree and .githooks/post-merge: finds the main checkout of a worktree.
+# Sourced by the herdr scripts and .githooks/post-merge: finds the main checkout of a worktree and names a checkout.
 # Only worktree_repo_root_of calls fail(); its caller defines fail(), which prints its arguments and exits non-zero.
 
 # Print the absolute folder of git's `rev-parse <flag>` answer (for example --git-dir) in folder $1.
@@ -26,6 +26,20 @@ is_worktree_top() {
 
 is_bare_repo_root() {
     [ "$(git -C "$1" rev-parse --is-bare-repository 2>/dev/null)" = "true" ]
+}
+
+# Print the workspace and session name of checkout $1: its folder name, or <repo>-<folder> in a
+# bare layout, where folders such as `main` repeat across repos. herdr-worktree labels the same way.
+checkout_label() {
+    local folder common
+    folder=$(basename "$1")
+    common=$(git_folder "$1" --git-common-dir) || common=""
+    if [ -z "$common" ] || ! is_bare_repo_root "$common"; then
+        printf '%s\n' "$folder"
+        return 0
+    fi
+    [ "$(basename "$common")" != ".bare" ] || common=$(dirname "$common")
+    printf '%s-%s\n' "$(basename "$common")" "$folder"
 }
 
 # A submodule lists its git dir as the first `worktree` entry. Print the work tree that dir's

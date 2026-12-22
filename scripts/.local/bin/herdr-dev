@@ -39,11 +39,7 @@
 #                    managed agent, so it gets tab-bar status and
 #                    `herdr agent read/prompt/wait` for free.
 #   Tab 2 "console"  (skipped by --headless) three equal shells for git /
-#                    tests / logs. If the project has an mprocs config, pane 1
-#                    runs the service stack under mprocs instead of a bare
-#                    shell. Config lookup order:
-#                      1. <project>/mprocs.yaml
-#                      2. ~/.config/mprocs/projects/<basename>.yaml
+#                    tests / logs.
 #
 # send-text writes literal text without submitting; send-keys enter is the
 # separate submit. Hence the run() helper. A fresh pane's shell can take bytes
@@ -58,6 +54,8 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 # shellcheck source-path=SCRIPTDIR/../lib source=toolkit-tools.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/toolkit-tools.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=main-checkout.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/main-checkout.bash"
 
 resume=""
 headless=""
@@ -199,7 +197,8 @@ else
     claude_cmd="claude"
     # The claude pane's session takes the worktree's name, so peers can tell it
     # from the session it was forked from (fork mode) or from its sibling lanes.
-    session_name=$(printf '%q' "$(basename "$dir")")
+    session_label=$(checkout_label "$dir")
+    session_name=$(printf '%q' "$session_label")
     if [ -n "$claude_session" ]; then
         fork_flag=" --fork-session"
         if [ -n "$resume" ]; then
@@ -239,7 +238,7 @@ fi
 
 # ── Tab 2 "console": three equal shells (--headless: no console tab) ───────
 build_console_tab() {
-    local console c1 c2 console_tab mprocs_cfg quoted_mprocs_cfg
+    local console c1 c2 console_tab
     console=$(herdr-api tab create --workspace "$ws" --label console --cwd "$dir" --no-focus)
     c1=$(jq -r '.result.root_pane.pane_id' <<<"$console")
 
@@ -251,17 +250,6 @@ build_console_tab() {
         # 1/3 then half of the remaining 2/3 => three equal columns.
         c2=$(split "$c1" 0.3334)
         split "$c2" 0.5 >/dev/null
-    fi
-
-    mprocs_cfg=""
-    if [ -f "$dir/mprocs.yaml" ]; then
-        mprocs_cfg="$dir/mprocs.yaml"
-    elif [ -f "$HOME/.config/mprocs/projects/$(basename "$dir").yaml" ]; then
-        mprocs_cfg="$HOME/.config/mprocs/projects/$(basename "$dir").yaml"
-    fi
-    if [ -n "$mprocs_cfg" ] && command -v mprocs &>/dev/null; then
-        quoted_mprocs_cfg=$(printf '%q' "$mprocs_cfg")
-        run "$c1" "mprocs --config $quoted_mprocs_cfg"
     fi
 }
 

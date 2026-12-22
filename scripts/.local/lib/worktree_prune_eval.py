@@ -633,12 +633,17 @@ def check_process(repo, world, tree):
     return None
 
 
-def folder_name(tree):
-    return os.path.basename(tree.path.rstrip(os.sep))
+def folder_labels(tree):
+    """The workspace labels that name this tree: its folder, and <repo>-<folder> in a bare layout."""
+    parent, folder = os.path.split(tree.path.rstrip(os.sep))
+    labels = {folder}
+    if os.path.isdir(os.path.join(parent, ".bare")):
+        labels.add(f"{os.path.basename(parent)}-{folder}")
+    return labels
 
 
-def carries_folder_name(workspace, folder):
-    return not workspace.checkout_path and workspace.label == folder
+def carries_folder_name(workspace, labels):
+    return not workspace.checkout_path and workspace.label in labels
 
 
 def label_keep(workspace):
@@ -652,20 +657,20 @@ def check_herdr_read(repo, world, tree):
 
 
 def check_herdr_label(repo, world, tree):
-    folder = folder_name(tree)
+    labels = folder_labels(tree)
     for workspace in world.herdr.workspaces or []:
-        if carries_folder_name(workspace, folder):
+        if carries_folder_name(workspace, labels):
             return label_keep(workspace)
     return None
 
 
 def check_herdr(repo, world, tree):
     tree_real = real(tree.path)
-    folder = folder_name(tree)
+    labels = folder_labels(tree)
     for workspace in world.herdr.workspaces or []:
         if workspace.checkout_path and inside(real(workspace.checkout_path), tree_real):
             return Keep(HERDR, f"herdr workspace {workspace.label!r} is on this tree")
-        if carries_folder_name(workspace, folder):
+        if carries_folder_name(workspace, labels):
             return label_keep(workspace)
     for cwd in world.herdr.agent_cwds or []:
         if inside(real(cwd), tree_real):

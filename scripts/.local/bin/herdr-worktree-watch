@@ -35,6 +35,8 @@ export PATH="$HOME/.local/bin:$PATH"
 # $0 is a stow symlink, so the library is found from the script's real path.
 # shellcheck source-path=SCRIPTDIR/../lib source=toolkit-tools.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/toolkit-tools.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=main-checkout.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/main-checkout.bash"
 # shellcheck source-path=SCRIPTDIR/../lib source=capture-apart.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/capture-apart.bash"
 
@@ -51,8 +53,8 @@ pane="$4"
 parent_session="$5"
 
 log=$(git -C "$worktree" rev-parse --path-format=absolute --git-path herdr-worktree-watch.log)
-# The lane entry and the recovery step are named by the worktree folder.
-label=$(basename "$worktree")
+# The lane entry and the recovery step are named by the worktree's label.
+label=$(checkout_label "$worktree")
 
 watch_seconds="${HERDR_WORKTREE_WATCH_SECONDS:-120}"
 # Step 2's herdr-dev call resumes the lane's session, which already holds its brief, so it

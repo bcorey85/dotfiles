@@ -94,6 +94,34 @@ class GitBareCloneTest(unittest.TestCase):
         self.assertEqual((repo / "main" / ".env").read_text(), "SECRET=1\n")
         self.assertEqual((repo / "main" / "README.md").read_text(), "hello\n")
 
+    def test_convert_keeps_ignored_files_inside_tracked_folders(self):
+        repo = self.root / "existing"
+        run_git(self.root, "clone", "-q", str(self.origin), str(repo))
+        (repo / ".gitignore").write_text("local.yaml\ncache/\n")
+        settings = repo / "backend" / "settings"
+        settings.mkdir(parents=True)
+        (settings / "base.py").write_text("base\n")
+        run_git(repo, "add", ".")
+        run_git(repo, "commit", "-q", "-m", "settings")
+        (settings / "local.yaml").write_text("local\n")
+        (settings / "cache").mkdir()
+        (settings / "cache" / "entry").write_text("cached\n")
+        (settings / "link.local.yaml").symlink_to("local.yaml")
+        run_git(repo, "update-index", "--skip-worktree", "README.md")
+        (repo / "README.md").write_text("my hidden edit\n")
+        with (repo / ".git" / "info" / "exclude").open("a") as exclude:
+            exclude.write("link.local.yaml\n")
+
+        converted = subprocess.run([str(SCRIPT), "--convert", str(repo)], capture_output=True, text=True)
+        self.assertEqual(converted.returncode, 0, converted.stderr)
+        self.assertEqual(repo.stat().st_mode & 0o777, 0o755)
+        moved = repo / "main" / "backend" / "settings"
+        self.assertEqual((moved / "base.py").read_text(), "base\n")
+        self.assertEqual((moved / "local.yaml").read_text(), "local\n")
+        self.assertEqual((moved / "cache" / "entry").read_text(), "cached\n")
+        self.assertEqual(os.readlink(moved / "link.local.yaml"), "local.yaml")
+        self.assertEqual((repo / "main" / "README.md").read_text(), "my hidden edit\n")
+
 
 if __name__ == "__main__":
     unittest.main()

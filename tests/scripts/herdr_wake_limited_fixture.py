@@ -1,6 +1,9 @@
 """Shared fixture for tests of scripts/.local/bin/herdr-wake-limited."""
 
+import contextlib
 import datetime
+import importlib.machinery
+import importlib.util
 import json
 import os
 import pathlib
@@ -69,8 +72,24 @@ esac
 RESET_PROMPT = "Your usage limit has reset\nPress enter to continue"
 NORMAL_WAIT = "Usage limit reached · limit resets 3:45pm\nContinuing automatically at 3:45pm · Esc to cancel"
 LOGIN_EXPIRED_TAIL = "● Login expired · Please run /login\n\n✻ Sautéed for 0s\n╭──────────╮\n│ >        │\n╰──────────╯"
+PROMPT_MARKER = "\N{HEAVY RIGHT-POINTING ANGLE QUOTATION MARK ORNAMENT}"
+# A usage-limit reset an hour ago: past its margin, inside the resume age cap.
+RESET_AN_HOUR_AGO = int(datetime.datetime.now(datetime.timezone.utc).timestamp()) - 3600
 
 DEFAULT_STATE_HOME = object()
+
+
+def assistant_turn(uuid="a-1", text="Done."):
+    content = [{"type": "text", "text": text}] if text is not None else []
+    return {"type": "assistant", "uuid": uuid, "message": {"role": "assistant", "content": content}}
+
+
+def load_wake_module(script_path=HERDR_WAKE_LIMITED):
+    loader = importlib.machinery.SourceFileLoader("herdr_wake_limited_under_test", str(script_path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
 
 
 class HerdrWakeLimitedTestBase(unittest.TestCase):
@@ -93,6 +112,14 @@ class HerdrWakeLimitedTestBase(unittest.TestCase):
 
     def set_panes(self, panes):
         (self.state_dir / "panes.json").write_text(json.dumps(panes))
+
+    def set_pane(self, text=RESET_PROMPT, *, cwd="/work/a", pane_id="wS:p1", **extra):
+        self.set_panes({pane_id: {"cwd": cwd, "text": text, **extra}})
+
+    def make_blocker(self):
+        blocker = self.root / "not-a-dir"
+        blocker.write_text("")
+        return blocker
 
     def run_wake(self, *args, state_home=DEFAULT_STATE_HOME, tuios=False, stub_on_path=True):
         env = dict(os.environ)
@@ -153,5 +180,39 @@ class HerdrWakeLimitedTestBase(unittest.TestCase):
             **fields,
         }
 
-    def stopped_pane(self, session="s-1", text="> "):
-        return {"wS:p1": {"cwd": "/work/a", "text": text, "session": session}}
+    def stopped_pane(self, session="s-1", text="> ", **extra):
+        return {"wS:p1": {"cwd": "/work/a", "text": text, "session": session, **extra}}
+
+    def stage_error(self, error="server_error", *, uuid="e-1", session="s-1", text="> ", trailing=(), **fields):
+        self.write_transcript(session, self.api_error(uuid, error, **fields), trailing=trailing)
+        self.set_panes(self.stopped_pane(session=session, text=text))
+
+    def resumed_file(self):
+        return self.root / "xdg-state" / "herdr-wake-limited.resumed"
+
+    def write_resumed(self, text):
+        self.resumed_file().parent.mkdir(parents=True, exist_ok=True)
+        self.resumed_file().write_text(text)
+
+    def resumed_uuids(self):
+        if not self.resumed_file().exists():
+            return []
+        state = json.loads(self.resumed_file().read_text())
+        return [entry["uuid"] for entry in state.values()]
+
+    def resumed_counts(self):
+        state = json.loads(self.resumed_file().read_text())
+        return {session_id: entry["count"] for session_id, entry in state.items()}
+
+    def reset_prompts_and_resumed(self):
+        self.resumed_file().unlink(missing_ok=True)
+        (self.state_dir / "prompts").unlink(missing_ok=True)
+
+    @contextlib.contextmanager
+    def unreadable_transcript(self, session="s-1"):
+        transcript = next((self.root / ".claude" / "projects").rglob(f"{session}.jsonl"))
+        transcript.chmod(0)
+        try:
+            yield transcript
+        finally:
+            transcript.chmod(0o644)

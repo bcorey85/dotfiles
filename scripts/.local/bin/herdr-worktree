@@ -497,6 +497,8 @@ watch_agy=""
 if [ -n "$lane" ] && [ -z "$standalone" ] && [ -n "${HCOM_PROCESS_ID:-}" ]; then
     dev_flags+=(--hcom)
     [ "$harness" != agy ] || watch_agy=1
+elif [ -n "$lane" ] && [ -z "$standalone" ] && command -v hcom >/dev/null; then
+    echo "herdr-worktree: caller is not hcom-launched; hcom drops non-launched sessions after 1 hour idle" >&2
 fi
 if [ "$harness" != claude ] || [ -n "${HERDR_HARNESS:-}" ]; then
     dev_flags+=(--harness "$harness")

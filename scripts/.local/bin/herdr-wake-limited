@@ -27,18 +27,20 @@ import sys
 import time
 
 # The stowed link resolves into the dotfiles checkout, whose agent-toolkit submodule lib reads transcripts.
+_script_lib = pathlib.Path(__file__).resolve().parent.parent / "lib"
 _repo_root = pathlib.Path(__file__).resolve().parents[3]
 _lib_candidates = (
     _repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib",
     _repo_root / "claude" / ".claude" / "scripts" / "lib",
     pathlib.Path.home() / ".claude" / "scripts" / "lib",
 )
-sys.path.insert(0, str(next((p for p in _lib_candidates if p.is_dir()), _lib_candidates[0])))
+sys.path[:0] = [str(_script_lib), str(next((p for p in _lib_candidates if p.is_dir()), _lib_candidates[0]))]
 import api_error_stop
 import file_lock
 import herdr_agents
+import login_expiry_notice
 import script_utils
-from claude_pane_screen import holds_limit_reset_prompt, input_may_hold_text, login_expired_line, read_visible
+from claude_pane_screen import holds_limit_reset_prompt, input_may_hold_text, read_visible
 from herdr_agents import herdr_api
 
 LOCK_TIMEOUT_SECONDS = float(os.environ.get("HERDR_WAKE_LIMITED_LOCK_TIMEOUT", "10"))
@@ -69,17 +71,6 @@ def read_json_state(state_file):
         return json.loads(state_file.read_text())
     except (OSError, ValueError):
         return None
-
-
-def read_id_list(id_file):
-    """Ids kept by an earlier run; missing or corrupt reads as empty so no pane is missed."""
-    loaded = read_json_state(id_file)
-    if loaded is None:
-        return set()
-    try:
-        return set(loaded)
-    except TypeError:
-        return set()
 
 
 def is_resumed_entry(entry):
@@ -127,23 +118,6 @@ def record_action(agent, verb, log_note=""):
     print(f"{verb} {pane_id} {cwd}")
 
 
-def handle_login_expired(agent, login_line, noticed):
-    """Announce a stuck pane once; True when announced (now or earlier), False on notify failure."""
-    pane_id = agent["pane_id"]
-    if pane_id in noticed:
-        return True
-    cwd = agent.get("cwd", "")
-    body = f"{pane_id} in {cwd} stopped on {login_line}; run /login there"
-    shown = herdr_api(
-        "notification", "show", "herdr-wake-limited: login expired", "--body", body, "--sound", "request"
-    )
-    if shown is None:
-        warn(f"could not notify about {pane_id}")
-        return False
-    record_action(agent, "login expired", "login-expired")
-    return True
-
-
 def wake_pane(agent):
     pane_id = agent["pane_id"]
     if herdr_api("agent", "send-keys", pane_id, "enter") is None:
@@ -156,13 +130,12 @@ def handle_pane(agent, noticed, under_tuios, screen_handled):
     """Act on one pane's screen; True when its id stays in the noticed set."""
     pane_id = agent["pane_id"]
     screen = read_visible(pane_id)
-    if screen is None:
+    handled, stays_noticed = login_expiry_notice.check_pane(
+        agent, screen, noticed, under_tuios, record_action, warn
+    )
+    if handled:
         screen_handled.add(pane_id)
-        return pane_id in noticed
-    login_line = login_expired_line(screen)
-    if login_line:
-        screen_handled.add(pane_id)
-        return not under_tuios and handle_login_expired(agent, login_line, noticed)
+        return stays_noticed
     if holds_limit_reset_prompt(screen):
         screen_handled.add(pane_id)
         wake_pane(agent)
@@ -174,13 +147,13 @@ def handle_pane(agent, noticed, under_tuios, screen_handled):
 def handle_screens(waiting_agents, under_tuios):
     """Inspect waiting panes, update `.noticed` outside tuios, and return handled pane ids."""
     noticed_file = script_utils.xdg_state_home() / "herdr-wake-limited.noticed"
-    noticed = set() if under_tuios else read_id_list(noticed_file)
+    noticed = set() if under_tuios else login_expiry_notice.load_noticed(noticed_file)
     screen_handled = set()
     still_stuck = {
         agent["pane_id"] for agent in waiting_agents if handle_pane(agent, noticed, under_tuios, screen_handled)
     }
     if not under_tuios and still_stuck != noticed:
-        write_json_state(noticed_file, sorted(still_stuck))
+        login_expiry_notice.save_noticed(noticed_file, still_stuck, warn)
     return screen_handled
 
 

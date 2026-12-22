@@ -113,6 +113,18 @@ esac""",
         self.assertNotIn("--resume", typed)
         self.assertEqual(prompt_path.read_text(), "Fix it.")
 
+    def test_a_lane_in_a_bare_layout_is_named_for_repo_and_folder(self):
+        layout = self.root / "shop"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(layout / ".bare")], check=True)
+        (layout / ".git").write_text("gitdir: ./.bare\n")
+        worktree = layout / "fix-cart"
+        subprocess.run(["git", "-C", str(layout), "worktree", "add", "-q", "--orphan", "-b", "x", worktree], check=True)
+
+        result = self.run_dev("--resume", str(worktree), "w1", "s1")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.typed_into_claude_pane(), [f"{NO_CRON} claude --resume s1 --name shop-fix-cart"])
+
     def test_the_script_finds_its_library_when_run_through_a_stow_symlink(self):
         finished = run_through_stow_symlink(HERDR_DEV, self.root / "symlink-run", "/nonexistent")
 

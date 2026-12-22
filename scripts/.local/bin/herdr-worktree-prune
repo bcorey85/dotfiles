@@ -204,7 +204,7 @@ from worktree_prune_eval import (
     credited_worktrees,
     describe,
     evaluate,
-    folder_name,
+    folder_labels,
     gitlink_paths,
     has_closing_entry,
     herdr_json,

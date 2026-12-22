@@ -250,7 +250,7 @@ match_workspace_name() {
     while IFS=$'\x1f' read -r workspace_id label checkout linked; do
         [ -n "$checkout" ] || continue
         resolved=$(real_path "$checkout")
-        [ "$(basename "$resolved")" = "$name" ] || continue
+        [ "$(checkout_label "$resolved")" = "$name" ] || continue
         if [ "$linked" = "true" ]; then
             # Two workspaces on one worktree are one match.
             array_has "$resolved" ${linked_matches[@]+"${linked_matches[@]}"} || linked_matches+=("$resolved")
@@ -376,7 +376,7 @@ entryless_close() {
     fi
     main_checkout=$(worktree_repo_root_of "$wt") || exit 1
 
-    name=$(basename "$wt")
+    name=$(checkout_label "$wt")
     workspace_ids=$(workspaces_on "$wt" "$name") || exit 1
     [ -n "$workspace_ids" ] || fail "no herdr workspace is open on $wt; nothing changed; to remove the worktree, run herdr-worktree-prune --remove $wt in $main_checkout"
 

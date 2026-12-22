@@ -1,13 +1,38 @@
 #!/bin/bash
 # Fuzzy-find a project directory and switch to (or create) its herdr workspace.
+# A bare layout (git-bare-clone) has no files at its root, so its worktrees are listed instead.
 
 export PATH="$HOME/.local/bin:$PATH"
 
-selected=$({
-    find "$HOME/dev" -mindepth 1 -maxdepth 1 -type d 2>/dev/null
+# Print the worktrees inside bare layout $1, or $1 itself when it has none.
+bare_layout_worktrees() {
+    local layout="$1" worktree found=""
+    while IFS= read -r worktree; do
+        [[ "$worktree" == "$layout"/* && "$worktree" != "$layout/.bare" && -d "$worktree" ]] || continue
+        printf '%s\n' "$worktree"
+        found=1
+    done < <(git -C "$layout" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+    [ -n "$found" ] || printf '%s\n' "$layout"
+}
+
+list_projects() {
+    local dir dev_root
+    dev_root=$(cd -P "$HOME/dev" 2>/dev/null && pwd) || dev_root="$HOME/dev"
+    while IFS= read -r dir; do
+        if [ -d "$dir/.bare" ]; then
+            # git prints real paths; hand back the $HOME/dev spelling herdr-project-open tests for.
+            bare_layout_worktrees "$dev_root/${dir##*/}" | while IFS= read -r worktree; do
+                printf '%s\n' "$HOME/dev${worktree#"$dev_root"}"
+            done
+        else
+            printf '%s\n' "$dir"
+        fi
+    done < <(find "$HOME/dev" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
     echo "$HOME/vault"
     echo "$HOME/dotfiles"
-} | sort -u | fzf --reverse --prompt="project> ")
+}
+
+selected=$(list_projects | sort -u | fzf --reverse --prompt="project> ")
 
 if [ -z "$selected" ]; then
     exit 0

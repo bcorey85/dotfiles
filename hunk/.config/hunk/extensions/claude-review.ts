@@ -2,11 +2,11 @@
  * claude-review — GitHub-style "viewed" marks for hunk, plus the bridge into the
  * /cc skill.
  *
- * `o` (or `-`) marks the selected file viewed, collapses it in place to a single
- * summary row, and moves to the next unviewed file; `o` again reopens it (hunk owns `v`,
+ * `h` (or `-`) marks the selected file viewed, collapses it in place to a single
+ * summary row, and moves to the next unviewed file; `h` again reopens it (hunk owns `v`,
  * visual selection). `V` also drops
- * viewed files from the review entirely, `O` stages them (in a review that is not
- * the plain working tree, where staging cannot drop a committed file, `O` drops
+ * viewed files from the review entirely, `H` stages them (in a review that is not
+ * the plain working tree, where staging cannot drop a committed file, `H` drops
  * them like `V`), `U` clears the marks,
  * `A` marks and collapses every file behind a confirm,
  * `X` discards the selected file's working-tree changes behind a confirm.
@@ -186,7 +186,7 @@ const isViewed = (state: State, file: DiffFile) =>
   state.viewed[file.path] === patchHash(file);
 
 /**
- * Paths `o` collapsed since the last load. A mark read from disk opens raw, so
+ * Paths `h` collapsed since the last load. A mark read from disk opens raw, so
  * only a mark in this set is one the screen shows.
  */
 const collapsedPaths = new Set<string>();
@@ -208,7 +208,7 @@ function nextUnviewed(state: State, fromPath: string): ReviewFile | null {
   return null;
 }
 
-/** Paths `o` marked in this process, per repo, newest last: what `p` walks back. */
+/** Paths `h` marked in this process, per repo, newest last: what `p` walks back. */
 const markHistory = new Map<string, string[]>();
 
 /**
@@ -305,7 +305,7 @@ export default function claudeReview(hunk: HunkApi): void {
           { text: " ", tone: "muted" as Tone },
           { text: `-${deletions}`, tone: "removed" as Tone },
           {
-            text: `  ${hunks.length} hunk${hunks.length === 1 ? "" : "s"} collapsed · v to reopen`,
+            text: `  ${hunks.length} hunk${hunks.length === 1 ? "" : "s"} collapsed · mark again to reopen`,
             tone: "muted" as Tone,
           },
         ],
@@ -323,7 +323,7 @@ export default function claudeReview(hunk: HunkApi): void {
     {
       id: "toggleViewed",
       title: "Toggle viewed on the selected file",
-      key: ["o", "-"],
+      key: ["h", "-"],
     },
     (ctx) => {
       const file = ctx.selection.file;
@@ -389,7 +389,7 @@ export default function claudeReview(hunk: HunkApi): void {
       delete state.viewed[file.path];
       writeState(state, reviewsWorkingTree);
       // The target is rarely the selected file, which is all `select(null)`
-      // reaches. Jumping through the settle also cancels a jump `o` left pending.
+      // reaches. Jumping through the settle also cancels a jump `h` left pending.
       ctx.fileViews.refresh(VIEW_ID, { fileId: file.id });
       jumpAfterCollapse(ctx, file.id);
       ctx.notify(
@@ -428,7 +428,7 @@ export default function claudeReview(hunk: HunkApi): void {
     {
       id: "stageViewed",
       title: "Stage every viewed file (drop them outside the working tree)",
-      key: "O",
+      key: "H",
     },
     async (ctx) => {
       const state = withState(ctx);
@@ -742,7 +742,7 @@ export default function claudeReview(hunk: HunkApi): void {
 
     if (!state.hideViewed) {
       ctx.notify(
-        `claude-review: ${marked.length} viewed file(s) — select one and press v to reopen`,
+        `claude-review: ${marked.length} viewed file(s) — select one and mark it again to reopen`,
       );
       return show(changeset.files);
     }
@@ -753,7 +753,7 @@ export default function claudeReview(hunk: HunkApi): void {
       // the stream; show the changeset and let the user stage or clear.
       ctx.notify(
         reviewsWorkingTree
-          ? "claude-review: every file is viewed — O to stage, U to clear"
+          ? "claude-review: every file is viewed — stage them, or U to clear"
           : "claude-review: every file is viewed — U to clear",
       );
       return show(changeset.files);

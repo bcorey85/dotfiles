@@ -1,7 +1,7 @@
 /**
  * jump-list — nvim's jump list for hunk.
  *
- * `ctrl+o` goes back to where the review was before the last jump, and `ctrl+i`
+ * `ctrl+b` goes back to where the review was before the last jump, and `ctrl+i`
  * goes forward again. Both keys are bound because a terminal with the kitty
  * keyboard protocol (hunk turns it on) sends `ctrl+i` as its own key, and one
  * without it sends tab. The tab key is free only because the user config unbinds
@@ -102,7 +102,7 @@ export default function jumpList(hunk: HunkApi): void {
     goTo(ctx, target);
   }
 
-  hunk.registerCommand({ id: "back", title: "Jump back", key: "ctrl+o" }, (ctx) => {
+  hunk.registerCommand({ id: "back", title: "Jump back", key: "ctrl+b" }, (ctx) => {
     const atLive = index === entries.length;
     if (!current || nothingBehind(atLive, current)) {
       ctx.notify("jump-list: at the oldest jump", "info");

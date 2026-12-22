@@ -433,7 +433,7 @@ return {
     end, "Frecent files")
 
     -- <leader>pp: switch project (mirrors Doom `SPC p p`). In-editor switcher;
-    -- the OS-level equivalent is herdr-sessionizer (herdr `prefix f`).
+    -- the OS-level equivalent is herdr-sessionizer (herdr `prefix o`).
     pmap("<leader>pp", function()
       Snacks.picker.projects()
     end, "Switch project")

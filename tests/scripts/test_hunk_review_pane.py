@@ -401,7 +401,7 @@ class HunkReviewPaneViewersTest(StubbedLauncherTest):
 CLAUDE_REVIEW = BIN_DIR.parents[2] / "hunk" / ".config" / "hunk" / "extensions" / "claude-review.ts"
 
 # One hunk process: loads the extension, loads a changeset, and either marks its one file
-# viewed with `o` or prints whether the file still shows as viewed.
+# viewed with `h` or prints whether the file still shows as viewed.
 VIEWER_SCRIPT = """
 const [title, patch, action] = process.argv.slice(2);
 const { default: claudeReview } = await import(process.env.CLAUDE_REVIEW_URL);

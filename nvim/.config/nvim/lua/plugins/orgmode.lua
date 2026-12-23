@@ -31,13 +31,11 @@ return {
         -- file there is a lane with its own semantics and must never show up in
         -- the todo view: books.org is a reading queue (its TODO/WAITING entries
         -- are books, not work), bookmarks/questions/notes are capture lanes,
-        -- journal.org is a log, achievements.org is /weekly-recap's authorship
-        -- signal. Capture still writes those by explicit target path below —
+        -- journal.org is a log, achievements.org is a log of the
+        -- user's own work. Capture still writes those by explicit target path below —
         -- being off the agenda list costs them nothing.
         -- Allowlist on purpose, in both directions: a new queue file can't
         -- flood the view, and a new projects/*.org is picked up for free.
-        -- (Same rule as the daily-recap / weekly-recap / vault-review skills —
-        -- change one, change all four.)
         org_agenda_files = require("util.org_agenda").files,
         org_default_notes_file = "~/vault/org/inbox.org",
 
@@ -69,7 +67,6 @@ return {
             description = "Journal",
             -- datetree: entries file under one shared year/month/day tree
             -- instead of each capture stacking its own duplicate date heading.
-            -- /daily-recap reads today's date node for the journal section.
             template = "* %U\n\n%?",
             target = "~/vault/org/journal.org",
             datetree = true,

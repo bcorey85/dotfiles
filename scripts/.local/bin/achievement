@@ -1,23 +1,11 @@
 #!/bin/bash
 # achievement — explicit capture of something *I* did. Appends to
-# ~/vault/org/achievements.org, which /weekly-recap reads verbatim into the
-# week's `## Achievements` section and the yearly ~/vault/achievements/<year>.md.
-#
-# Why this exists as its own lane: nothing in the daily-note pipeline carries an
-# authorship axis. `## My work` implicitly attributes everything in a daily note
-# to me, and the weekly compile used to add agency verbs (Drove / Surfaced /
-# Unblocked) on top of captures that never claimed them — which put two of my
-# teammates' wins in my promo doc for W28. Even `done:` turned out to mean "this
-# task is finished", not "I finished it". So authorship is not inferred anywhere,
-# ever: if it is in this file, I typed it here on purpose. That is the whole
-# signal.
-#
-# Capture it in your own words. The compile does not rephrase — see
-# claude/.claude/skills/weekly-recap.
+# ~/vault/org/achievements.org, in your own words. Nothing else records who did
+# the work, so authorship is never inferred: an entry here was typed on purpose.
 #
 # Usage:
 #   achievement <text>    append one entry, stamped today
-#   achievement           print this week's entries (what the Friday compile will pick up)
+#   achievement           print this week's entries
 #   achievement -i        capture loop for the notes-menu popup (prefix n A): one
 #                         per line, empty line (or Ctrl-C/Ctrl-D) closes
 set -e
@@ -46,8 +34,7 @@ if [ $# -gt 0 ]; then
   exit 0
 fi
 
-# No args: show the current ISO week's entries, so it is obvious what Friday
-# will compile — and obvious when the answer is nothing.
+# No args: show the current ISO week's entries.
 [ -f "$FILE" ] || { echo "no achievements captured yet"; exit 0; }
 
 # ISO week: %u is 1..7 with Monday=1, so back up that many days minus one.

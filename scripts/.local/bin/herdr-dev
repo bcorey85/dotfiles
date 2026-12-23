@@ -15,11 +15,12 @@
 #   workspace_id    defaults to the workspace of the current pane (requires
 #                   running inside herdr or tuios). herdr-project-open passes it
 #                   explicitly so the layout lands in the workspace it just made.
-#   agent_session   a Claude session id; the claude pane opens a fork of that
-#                   conversation (or, with --resume, that conversation itself)
-#                   instead of a fresh one (herdr-worktree --fork). Empty: a
-#                   fresh session, named for the worktree when start_prompt is
-#                   set, plain claude otherwise. Lanes start with the cron
+#   agent_session   a session id of the --harness program. claude opens a fork of
+#                   that conversation (herdr-worktree --fork) or, with --resume,
+#                   that conversation itself; agy resumes it; pi opens a session
+#                   with that id or, with --resume, the saved one. Empty: a
+#                   fresh session, which claude names for the worktree when
+#                   start_prompt is set. Claude lanes start with the cron
 #                   scheduler off, so no inherited job fires and CronCreate is
 #                   unavailable.
 #   start_prompt    free text; the pane's session starts working on it at

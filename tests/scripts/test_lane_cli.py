@@ -61,24 +61,24 @@ class TestLaneCli(unittest.TestCase):
             raise AssertionError(f"lane {' '.join(args)} failed ({res.returncode}): {res.stderr}")
         return res
 
-    def test_start_inspect_refuse_unmerged_then_close_merged(self):
+    def test_create_inspect_refuse_unmerged_then_close_merged(self):
         out = self._run("create", "fix/demo-bug", "--repo", str(self.repo), "--brief", "fix it", "--json").stdout
-        started = json.loads(out)
-        worktree = pathlib.Path(started["worktree"])
+        created = json.loads(out)
+        worktree = pathlib.Path(created["worktree"])
         self.assertTrue(worktree.is_dir())
-        self.assertEqual(started["branch"], "fix/demo-bug")
+        self.assertEqual(created["branch"], "fix/demo-bug")
 
         (worktree / "fix.txt").write_text("fixed\n", encoding="utf-8")
         _git(worktree, "add", "fix.txt")
         _git(worktree, "commit", "-m", "fix bug")
 
-        check_unmerged = json.loads(self._run("close", started["name"], "--check", "--json").stdout)
+        check_unmerged = json.loads(self._run("close", created["name"], "--check", "--json").stdout)
         self.assertEqual(check_unmerged["verdict"], "keep")
 
         _git(self.repo, "merge", "--ff-only", "fix/demo-bug")
         _git(self.repo, "push", "origin", "main")
 
-        closed = json.loads(self._run("close", started["name"], "--json").stdout)
+        closed = json.loads(self._run("close", created["name"], "--json").stdout)
         self.assertTrue(closed["closed"])
         self.assertTrue(closed["worktree_removed"])
         self.assertTrue(closed["branch_deleted"])
@@ -87,7 +87,7 @@ class TestLaneCli(unittest.TestCase):
         listed = json.loads(self._run("list", "--json").stdout)
         self.assertEqual(listed["lanes"], [])
 
-    def test_prune_closes_merged_and_keeps_unmerged(self):
+    def test_sweep_closes_merged_and_keeps_unmerged(self):
         merged_lane = json.loads(self._run("create", "feat/merged-one", "--repo", str(self.repo), "--json").stdout)
         open_lane = json.loads(self._run("create", "feat/open-one", "--repo", str(self.repo), "--json").stdout)
 
@@ -103,18 +103,18 @@ class TestLaneCli(unittest.TestCase):
         _git(open_wt, "add", "wip.txt")
         _git(open_wt, "commit", "-m", "wip")
 
-        pruned = json.loads(self._run("sweep", "--apply", "--json").stdout)
-        outcomes = {row["name"]: row["outcome"] for row in pruned["results"]}
+        swept = json.loads(self._run("sweep", "--apply", "--json").stdout)
+        outcomes = {row["name"]: row["outcome"] for row in swept["results"]}
         self.assertEqual(outcomes[merged_lane["name"]], "closed")
         self.assertEqual(outcomes[open_lane["name"]], "kept")
         self.assertFalse(merged_wt.exists())
         self.assertTrue(open_wt.exists())
 
     def test_close_removes_stale_entry_when_worktree_gone(self):
-        started = json.loads(self._run("create", "feat/stale-entry", "--repo", str(self.repo), "--json").stdout)
-        _git(self.repo, "worktree", "remove", started["worktree"])
+        created = json.loads(self._run("create", "feat/stale-entry", "--repo", str(self.repo), "--json").stdout)
+        _git(self.repo, "worktree", "remove", created["worktree"])
 
-        closed = json.loads(self._run("close", started["name"], "--json").stdout)
+        closed = json.loads(self._run("close", created["name"], "--json").stdout)
         self.assertTrue(closed["closed"])
         self.assertFalse(closed["worktree_removed"])
         self.assertTrue(closed["entry_removed"])

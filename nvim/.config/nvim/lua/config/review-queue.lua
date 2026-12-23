@@ -275,6 +275,11 @@ end
 -- milliseconds on one machine, and the failure mode is one missed finding on a
 -- worklist you re-run, not corruption.
 function M.clear()
+  local repo_root = require("util.git").root()
+  if not repo_root then
+    vim.notify("Not in a git repo; review queue not cleared", vim.log.levels.WARN)
+    return
+  end
   by_path = {}
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(buf) then
@@ -283,7 +288,6 @@ function M.clear()
   end
 
   local lines = read_lines()
-  local repo_root = require("util.git").root()
   local kept, removed = {}, 0
   for _, line in ipairs(lines or {}) do
     local ok, e = pcall(vim.json.decode, line)

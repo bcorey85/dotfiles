@@ -28,7 +28,7 @@ fi
 # Last activity: the herdr API carries no timestamps, so the age comes from the
 # mtime of the agent's own session transcript, found by the session id herdr
 # reports. Claude-specific by nature — any other agent just shows "-".
-session_age() {
+activity_age() {
     local id=$1 f mt d
     [ -z "$id" ] || [ "$id" = "null" ] && { echo "-"; return; }
     for f in "$HOME"/.claude/projects/*/"$id".jsonl; do
@@ -92,7 +92,7 @@ while IFS=$'\x1f' read -r pane num mark status repo cwd session title; do
     fi
     [ -z "$branch" ] && branch="-"
     rows+=("$(printf '%s\t%s %s %-7.7s %-16.16s %-16.16s %4s  %s' \
-        "$pane" "$num" "$mark" "$status" "$repo" "$branch" "$(session_age "$session")" "$title")")
+        "$pane" "$num" "$mark" "$status" "$repo" "$branch" "$(activity_age "$session")" "$title")")
 done <<< "$meta"
 
 if [ ${#rows[@]} -eq 0 ]; then

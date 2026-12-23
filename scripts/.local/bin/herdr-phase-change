@@ -18,7 +18,7 @@
 #              to a different session adds no reminder and leaves the lane unchanged.
 #              Every prompt, slash command or not, ends with " [report to session <name>]",
 #              the sending session's ListAgents name (session_pane.py sender), so the
-#              cleared worker knows which session to report to. When that name cannot be
+#              lane session knows which session to report to. When that name cannot be
 #              found, nothing is sent and the exit code is 1.
 #   --timeout  seconds bounding each of the two waits: for /clear to take effect,
 #              then for the pane to settle. Defaults to 30.

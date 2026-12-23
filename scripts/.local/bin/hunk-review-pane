@@ -95,12 +95,12 @@ print_viewers() {
 }
 
 if [ "${1:-}" = "--viewers" ]; then
-    viewer_memory_checked || exit 2
+    check_viewer_settings || exit 2
     print_viewers || exit 2
     exit 0
 fi
 
-viewer_memory_checked || exit 2
+check_viewer_settings || exit 2
 
 branch_review=false
 if [ "${1:-}" = "--branch" ]; then
@@ -131,7 +131,7 @@ run_viewer() {
         [ ${#viewer_cap_prefix[@]} -gt 0 ] || return "$status"
         # Always asked, so the failed scope is reset whatever the status.
         oom_killed=false
-        if viewer_scope_was_oom_killed "$unit"; then oom_killed=true; fi
+        if reset_viewer_scope_and_check_oom "$unit"; then oom_killed=true; fi
         if [ "$status" -eq 137 ]; then oom_killed=true; fi
         [ "$oom_killed" = true ] || return "$status"
         # The dead viewer's pid and any handoff must not outlive it: nvim-jump would signal a reused pid.
@@ -210,7 +210,7 @@ while true; do
     rm -f "$HUNK_REVIEW_HANDOFF"
 
     # Unknown target: exec_handoff_tool prints the message and returns without exec.
-    is_handoff_target "$target" || { exec_handoff_tool "$target"; exit 1; }
+    is_handoff_tool "$target" || { exec_handoff_tool "$target"; exit 1; }
     # The subshell keeps this loop alive: exec_handoff_tool replaces the shell it runs in.
     (cd "$repo_root" && exec_handoff_tool "$target")
 done

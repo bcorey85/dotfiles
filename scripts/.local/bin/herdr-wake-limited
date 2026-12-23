@@ -46,7 +46,7 @@ from herdr_agents import herdr_api
 LOCK_TIMEOUT_SECONDS = float(os.environ.get("HERDR_WAKE_LIMITED_LOCK_TIMEOUT", "10"))
 SWEEP_INTERVAL_SECONDS = 600
 SWEEP_TIMEOUT_SECONDS = 300
-RESUME_PROMPT = (
+CONTINUE_PROMPT = (
     "Your last turn stopped on an API error that has now cleared. "
     "Go on with the task from where it stopped."
 )
@@ -203,20 +203,20 @@ def run_lane_sweep():
         warn(f"could not write {log_file}: {error}")
 
 
-def _send_resume_or_give_up(agent, error_id, entry):
+def _continue_or_give_up(agent, error_id, entry):
     count = 0 if entry is None else entry["count"]
     if count >= api_error_stop.MAX_CONSECUTIVE_RESUMES:
         record_action(agent, "gave up", "gave-up")
         return {"uuid": error_id, "count": count}
     pane_id = agent["pane_id"]
-    if herdr_api("agent", "prompt", pane_id, RESUME_PROMPT) is None:
+    if herdr_api("agent", "prompt", pane_id, CONTINUE_PROMPT) is None:
         warn(f"could not prompt {pane_id}")
         return entry
     record_action(agent, "resumed", "resumed")
     return {"uuid": error_id, "count": count + 1}
 
 
-def resume_stopped_pane(agent, resumed, legacy_uuids, now, may_prompt):
+def continue_stopped_pane(agent, resumed, legacy_uuids, now, may_prompt):
     """Prompt a pane ending on a cleared API error; return updated state entry, None, or TRANSCRIPT_UNREADABLE."""
     session_id = herdr_agents.herdr_agent_session_id(agent)
     transcript = herdr_agents.herdr_agent_transcript(agent)
@@ -238,10 +238,10 @@ def resume_stopped_pane(agent, resumed, legacy_uuids, now, may_prompt):
     resume_at = api_error_stop.resume_epoch(record, now)
     if resume_at is None or now < resume_at:
         return entry
-    return _send_resume_or_give_up(agent, error_id, entry)
+    return _continue_or_give_up(agent, error_id, entry)
 
 
-def resume_api_errors(all_agents, screen_handled):
+def continue_after_api_errors(all_agents, screen_handled):
     resumed_file = script_utils.xdg_state_home() / "herdr-wake-limited.resumed"
     resumed, legacy_uuids = read_resumed_state(resumed_file)
     persisted = dict(resumed)
@@ -251,7 +251,7 @@ def resume_api_errors(all_agents, screen_handled):
     keep_all_entries = False
     for agent in all_agents:
         may_prompt = herdr_agents.is_waiting(agent) and agent["pane_id"] not in screen_handled
-        entry = resume_stopped_pane(agent, resumed, legacy_uuids, now, may_prompt)
+        entry = continue_stopped_pane(agent, resumed, legacy_uuids, now, may_prompt)
         if entry == script_utils.TRANSCRIPT_UNREADABLE:
             keep_all_entries = True
             continue
@@ -279,7 +279,7 @@ def run_locked():
     screen_handled = handle_screens(waiting_agents, under_tuios)
     if under_tuios:
         return 0
-    resume_api_errors(all_agents, screen_handled)
+    continue_after_api_errors(all_agents, screen_handled)
     run_lane_sweep()
     return 0
 

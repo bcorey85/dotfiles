@@ -1,5 +1,5 @@
 # Sourced by the herdr scripts and .githooks/post-merge: finds the main checkout of a worktree and names a checkout.
-# Only worktree_repo_root_of calls fail(); its caller defines fail(), which prints its arguments and exits non-zero.
+# Only require_main_checkout_of calls fail(); its caller defines fail(), which prints its arguments and exits non-zero.
 
 # Print the absolute folder of git's `rev-parse <flag>` answer (for example --git-dir) in folder $1.
 # Resolves the path by hand: --path-format=absolute needs git 2.31.
@@ -57,7 +57,7 @@ work_tree_of_entry() {
 
 # Print the main checkout (or bare repository directory) of worktree $1.
 # Refuses a missing entry or a separate-git-dir non-worktree.
-worktree_repo_root_of() {
+require_main_checkout_of() {
     local wt="$1" listing first_entry next_line
     listing=$(git -C "$wt" worktree list --porcelain) || fail "could not list the worktrees of $wt; nothing changed"
     first_entry=$(sed -n '1s/^worktree //p' <<<"$listing")

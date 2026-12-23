@@ -23,7 +23,7 @@ viewer_memory_digit_limit() {
     esac
 }
 
-viewer_memory_checked() {
+check_viewer_settings() {
     local status=0
     # Digits are spelled out: [0-9] also matches non-ASCII digits in some UTF-8 locales, such as en_US.UTF-8.
     if ! [[ $viewer_memory_max =~ ^[0123456789]+[KMG]$ ]]; then
@@ -90,7 +90,7 @@ viewer_memory_max_bytes() {
 }
 
 # Twin of claude/.claude/scripts/lib/memory_cap_scope.py cap_available: change one, change both.
-# One deliberate difference: this side also needs systemctl, for viewer_scope_was_oom_killed.
+# One deliberate difference: this side also needs systemctl, for reset_viewer_scope_and_check_oom.
 memory_cap_available() {
     [[ "$(uname -s)" == Linux ]] || return 1
     command -v systemd-run >/dev/null 2>&1 || return 1
@@ -109,7 +109,7 @@ set_viewer_cap_prefix() {
 
 # Returns 0 when scope $1 was ended by the kernel for passing its cap. The failed scope is reset
 # on every call so the unit name can be reused.
-viewer_scope_was_oom_killed() {
+reset_viewer_scope_and_check_oom() {
     local unit="$1"
     local result
     result=$(systemctl --user show "$unit.scope" -p Result --value 2>/dev/null) || result=""

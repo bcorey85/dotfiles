@@ -86,7 +86,7 @@ end
 -- its own repo root), so every read and every write has to be scoped —
 -- otherwise one project's findings show up in another's list, or get destroyed
 -- by its clear.
-local function in_repo(abs, repo_root)
+local function in_scope(abs, repo_root)
   return not repo_root or abs:sub(1, #repo_root + 1) == repo_root .. "/"
 end
 
@@ -151,7 +151,7 @@ local function read_entries()
     local abs = ok and entry_abs(e, repo_root) or nil
     if not abs then
       skipped = skipped + 1
-    elseif in_repo(abs, repo_root) then
+    elseif in_scope(abs, repo_root) then
       entries[#entries + 1] = {
         path = abs,
         lnum = tonumber(e.line) or 1,
@@ -288,7 +288,7 @@ function M.clear()
   for _, line in ipairs(lines or {}) do
     local ok, e = pcall(vim.json.decode, line)
     local abs = ok and entry_abs(e, repo_root) or nil
-    if abs and in_repo(abs, repo_root) then
+    if abs and in_scope(abs, repo_root) then
       removed = removed + 1
     else
       kept[#kept + 1] = line

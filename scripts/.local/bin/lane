@@ -2,14 +2,14 @@
 """lane: harness-agnostic git worktree and lane lifecycle CLI.
 
 Usage:
-  lane start <branch> [--repo DIR] [--base REF] [--brief TEXT | --brief-file PATH] [--push] [--json]
+  lane create <branch> [--repo DIR] [--base REF] [--brief TEXT | --brief-file PATH] [--push] [--json]
   lane status [NAME] [--fetch] [--json]
   lane close <NAME|PATH> [--check] [--wait SECONDS] [--json]
-  lane prune [--apply] [--deadline SECONDS] [--json]
+  lane sweep [--apply] [--deadline SECONDS] [--json]
   lane list [--json]
   lane get <NAME> [--json]
   lane set-session <NAME> <SESSION_ID>
-  lane remove <NAME>
+  lane remove-entry <NAME>
 
 Zero herdr, tuios, or Claude dependencies. Usable from Claude Code, agy, or a plain shell.
 """
@@ -29,11 +29,11 @@ def _print_json(data):
     print(json.dumps(data, indent=2))
 
 
-def cmd_start(args):
+def cmd_create(args):
     brief = args.brief or ""
     if args.brief_file:
         brief = pathlib.Path(args.brief_file).read_text(encoding="utf-8")
-    entry = lane_core.start_lane(
+    entry = lane_core.create_lane(
         args.repo,
         args.branch,
         base=args.base,
@@ -50,7 +50,7 @@ def cmd_start(args):
 
 
 def cmd_status(args):
-    lane_entries = lane_core.load_lane_entries()
+    lane_entries = lane_core.lane_entries_module()
     entries = [lane_core.resolve_lane_entry(args.name)] if args.name else lane_entries.all_entries()
     compare_refs = lane_core.CompareRefs() if args.fetch else None
     rows = []
@@ -93,8 +93,8 @@ def cmd_close(args):
     return 0
 
 
-def cmd_prune(args):
-    lane_entries = lane_core.load_lane_entries()
+def cmd_sweep(args):
+    lane_entries = lane_core.lane_entries_module()
     entries = lane_entries.all_entries()
     if not args.apply:
         compare_refs = lane_core.CompareRefs()
@@ -128,7 +128,7 @@ def cmd_prune(args):
 
 
 def cmd_list(args):
-    entries = lane_core.load_lane_entries().all_entries()
+    entries = lane_core.lane_entries_module().all_entries()
     if args.json:
         _print_json({"lanes": entries})
     else:
@@ -147,13 +147,13 @@ def cmd_get(args):
 
 
 def cmd_set_session(args):
-    entry = lane_core.load_lane_entries().set_session(args.name, args.session_id)
+    entry = lane_core.lane_entries_module().set_session(args.name, args.session_id)
     _print_json({"entry": entry})
     return 0
 
 
-def cmd_remove(args):
-    entry = lane_core.load_lane_entries().remove_entry(args.name)
+def cmd_remove_entry(args):
+    entry = lane_core.lane_entries_module().remove_entry(args.name)
     _print_json({"removed": entry})
     return 0
 
@@ -162,17 +162,17 @@ def build_parser():
     parser = argparse.ArgumentParser(prog="lane", description="Harness-agnostic git worktree and lane lifecycle CLI")
     sub = parser.add_subparsers(dest="verb", required=True)
 
-    p_start = sub.add_parser("start", help="create a sibling worktree and record a lane entry")
-    p_start.add_argument("branch")
-    p_start.add_argument("--repo", default=".")
-    p_start.add_argument("--base", default=None)
-    p_start.add_argument("--brief", default="")
-    p_start.add_argument("--brief-file", default=None)
-    p_start.add_argument("--reports-to", default="")
-    p_start.add_argument("--orchestrator", default=None)
-    p_start.add_argument("--push", action="store_true")
-    p_start.add_argument("--json", action="store_true")
-    p_start.set_defaults(func=cmd_start)
+    p_create = sub.add_parser("create", help="create a sibling worktree and record a lane entry")
+    p_create.add_argument("branch")
+    p_create.add_argument("--repo", default=".")
+    p_create.add_argument("--base", default=None)
+    p_create.add_argument("--brief", default="")
+    p_create.add_argument("--brief-file", default=None)
+    p_create.add_argument("--reports-to", default="")
+    p_create.add_argument("--orchestrator", default=None)
+    p_create.add_argument("--push", action="store_true")
+    p_create.add_argument("--json", action="store_true")
+    p_create.set_defaults(func=cmd_create)
 
     p_status = sub.add_parser("status", help="inspect one or all lanes")
     p_status.add_argument("name", nargs="?", default=None)
@@ -187,11 +187,11 @@ def build_parser():
     p_close.add_argument("--json", action="store_true")
     p_close.set_defaults(func=cmd_close)
 
-    p_prune = sub.add_parser("prune", help="list or close finished lanes")
-    p_prune.add_argument("--apply", action="store_true")
-    p_prune.add_argument("--deadline", type=float, default=lane_core.DEFAULT_DEADLINE_SECONDS)
-    p_prune.add_argument("--json", action="store_true")
-    p_prune.set_defaults(func=cmd_prune)
+    p_sweep = sub.add_parser("sweep", help="list or close finished lanes")
+    p_sweep.add_argument("--apply", action="store_true")
+    p_sweep.add_argument("--deadline", type=float, default=lane_core.DEFAULT_DEADLINE_SECONDS)
+    p_sweep.add_argument("--json", action="store_true")
+    p_sweep.set_defaults(func=cmd_sweep)
 
     p_list = sub.add_parser("list", help="list recorded lane entries")
     p_list.add_argument("--json", action="store_true")
@@ -207,9 +207,9 @@ def build_parser():
     p_session.add_argument("session_id")
     p_session.set_defaults(func=cmd_set_session)
 
-    p_remove = sub.add_parser("remove", help="remove a lane entry without touching git")
+    p_remove = sub.add_parser("remove-entry", help="remove a lane entry without touching git")
     p_remove.add_argument("name")
-    p_remove.set_defaults(func=cmd_remove)
+    p_remove.set_defaults(func=cmd_remove_entry)
 
     return parser
 

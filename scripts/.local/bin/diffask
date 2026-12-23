@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ad-hoc questions about the current repo's diff, answered by a headless
 # LLM CLI — for the herdr popup bound to prefix A, so you can interrogate a
-# change without leaving codediff (prefix d) or neogit (prefix g). Rides the
+# change without leaving codediff (prefix alt+d) or neogit (prefix g). Rides the
 # CLIs' own auth; no direct API keys.
 #
 # Context sent with every question: staged+unstaged diff vs HEAD, or — when

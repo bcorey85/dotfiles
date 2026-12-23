@@ -48,7 +48,7 @@ Usage: herdr-worktree-prune [--apply] [--branches] [-h|--help]
 
 A branch is deleted with `git update-ref -d refs/heads/<name> <tip>` on the tip
 just checked as an ancestor of the compare ref, of the branch the main checkout
-has checked out or of the branch of a linked worktree (see the lane-list rule
+has checked out or of a lane's base branch (see the lane-list rule
 below), never forced: git refuses when the tip moved in between. Then its
 `branch.<name>` config section is removed. A branch whose tip is ahead of its
 own upstream is still deleted when one of those refs holds it; its list line
@@ -58,12 +58,11 @@ Run it from the main checkout or any linked worktree of a repo. Every mode
 first runs `git fetch --quiet origin <default branch>` (list mode too: it
 updates only the remote-tracking ref origin/<default branch>) and compares with
 that ref. Worktree mode, the delete check and the plan-file exception of
---check and --remove also accept the branch the main checkout has checked out
-and the branch of any linked worktree that is not prunable, detached or unborn
-(an integration branch). A linked worktree that is an open lane
-(`lanes.py list`) gives no credit, so an integration or
-parent tree is never read as merged into a lane cut from it; when the lane
-list cannot be read, no linked branch gives credit (--check and --remove read
+--check and --remove also accept the branch the main checkout has checked out.
+For a tree with a lane entry (`lanes.py list`) they accept that lane's base
+branch too, when a linked worktree that is not prunable, detached or unborn has
+it checked out (an integration branch) and that worktree is no open lane; when
+the lane list cannot be read, no base branch counts (--check and --remove read
 the list too). --branches lists compare-merged branches only. They stop, remove
 nothing and exit 1 when there is no git repo, no origin remote, no
 refs/remotes/origin/HEAD (`git remote set-head origin --auto`) or origin
@@ -75,18 +74,17 @@ reason is printed:
     runs from, not one that holds the working directory;
   - its folder exists, it is not locked, not detached, not bare;
   - its branch is not the default branch and its tip is an ancestor of the
-    compare ref, of the branch the main checkout has checked out or of the
-    branch of any linked worktree that is not prunable, detached, unborn or
-    an open lane, when it is on a branch (a squash or rebase merge looks
-    unmerged: check by hand); a tip equal to a checkout or linked worktree
-    branch's tip does not count as merged into it;
+    compare ref, of the branch the main checkout has checked out or of its
+    lane's base branch as above (a squash or rebase merge looks unmerged: check
+    by hand); a tip equal to a checkout or base branch's tip does not count as
+    merged into it;
   - git status is clean (ignored files do not count, except plan files below),
     no dirty, unpinned, or stashed submodule (an initialized clean submodule at
     its pinned commit, or an empty gitlink, is removable), no nested repository
     at any depth inside an ignored folder.
     Exception, on a merged branch only: untracked and ignored files under
-    docs/plans/<lane>/, where <lane> is the last `/` segment of the branch
-    name, do not count; --apply and --remove delete exactly those files, then
+    docs/plans/<last branch segment>/ (the part of the branch name after its
+    last `/`) do not count; --apply and --remove delete exactly those files, then
     run the plain `git worktree remove`. On any other branch they keep the
     tree. A plan file under any other folder of docs/plans/, ignored or not,
     keeps the tree, as does any other untracked file or any modified or staged
@@ -201,7 +199,7 @@ from worktree_prune_eval import (
     check_stash,
     check_tree_state,
     check_verb_checks,
-    credited_worktrees,
+    base_branch_worktrees,
     describe,
     evaluate,
     folder_labels,
@@ -212,7 +210,7 @@ from worktree_prune_eval import (
     is_empty_gitlink,
     label_keep,
     lane_name_of,
-    merge_verdict_of,
+    base_worktrees_and_verdict,
     open_lane_of,
     parse_stash_subject,
     plan_files_are_leftover,
@@ -261,12 +259,12 @@ def start_up():
         raise PruneError(f"cannot read the working directory: {error}") from error
     cwd_real = real(cwd)
     main_tree = list_worktrees(None)[0]
-    checkout_name, checkout_hash = main_tree.branch, main_tree.head
-    if checkout_hash == UNBORN_HEAD:
+    main_checkout_branch, main_checkout_commit = main_tree.branch, main_tree.head
+    if main_checkout_commit == UNBORN_HEAD:
         # An unborn main branch has no commit to be merged into: treat it like a detached main checkout.
-        checkout_name, checkout_hash = None, None
+        main_checkout_branch, main_checkout_commit = None, None
     return Repo(main_tree.path, default_branch, f"origin/{default_branch}", resolved.stdout.strip(), cwd_real,
-                checkout_name, checkout_hash)
+                main_checkout_branch, main_checkout_commit)
 
 
 # ---- worktree mode ----
@@ -287,14 +285,14 @@ def kept_breakdown(keeps):
 
 def print_plan(repo, world, plan, state):
     print(f"compare ref: {repo.compare_name} ({repo.compare_hash[:8]})")
-    linked = credited_worktrees(world.worktrees, world.lanes)
-    extra_names = [name for name, _ in repo.merge_targets(linked=linked)[1:]]
+    base_worktrees = base_branch_worktrees(world.worktrees, world.lanes)
+    extra_names = [name for name, _ in repo.merge_targets(base_worktrees=base_worktrees)[1:]]
     for name in extra_names:
         print(f"also merged into: {name}")
     state.print_new_notes(world.notes)
     removable = [(tree, folder_bytes(tree.path)) for tree, keep in plan if keep is None]
     for tree, size in removable:
-        ahead = ahead_text(repo, tree.branch, linked)
+        ahead = ahead_text(repo, tree.branch, base_worktrees)
         print(f"remove  {show(tree.path)}  [{describe(tree)}]  {human_size(size)}{ahead}")
     keeps = [(tree, keep) for tree, keep in plan if keep is not None]
     for tree, keep in keeps:
@@ -376,11 +374,11 @@ def delete_branch_after_removal(repo, tree, tally, state):
     """Delete the removed tree's branch. With `state.branch_warns_only` (a close) a branch that stays is a stderr
     warning and an unmerged one is said to be kept; otherwise it counts as failed."""
     try:
-        linked = credited_worktrees(list_worktrees(repo.main_path), read_lanes(), state.closing_lane)
+        base_worktrees = base_branch_worktrees(list_worktrees(repo.main_path), read_lanes(), state.closing_lane)
     except PruneError as error:
         branch_stays(tree, f"{error}", tally, state)
         return
-    outcome = delete_branch(repo, tree.branch, linked)
+    outcome = delete_branch(repo, tree.branch, base_worktrees)
     if outcome.unmerged and state.branch_warns_only:
         print(f"branch {tree.branch} kept (not merged)")
         return

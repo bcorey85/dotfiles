@@ -266,7 +266,7 @@ command -v herdr-api >/dev/null \
     || { echo "herdr-worktree: herdr-api is not on PATH; run ~/dotfiles/install/stow to link it into ~/.local/bin" >&2; exit 1; }
 
 watch_seconds="${HERDR_WORKTREE_WATCH_SECONDS:-120}"
-fork_timeout="${HERDR_WORKTREE_FORK_TIMEOUT:-30}"
+lane_start_timeout="${HERDR_WORKTREE_FORK_TIMEOUT:-30}"
 if [ -n "$lane" ]; then
     # Checked before anything is created: a failure after the lane starts would
     # report a working lane as failed.
@@ -285,8 +285,8 @@ if [ -n "$lane" ]; then
         echo "HERDR_WORKTREE_WATCH_SECONDS must be a whole number of seconds, got: $watch_seconds" >&2
         exit 1
     fi
-    if [[ ! "$fork_timeout" =~ ^[1-9][0-9]*$ ]]; then
-        echo "HERDR_WORKTREE_FORK_TIMEOUT must be a whole number of seconds, at least 1, got: $fork_timeout" >&2
+    if [[ ! "$lane_start_timeout" =~ ^[1-9][0-9]*$ ]]; then
+        echo "HERDR_WORKTREE_FORK_TIMEOUT must be a whole number of seconds, at least 1, got: $lane_start_timeout" >&2
         exit 1
     fi
 fi
@@ -303,7 +303,7 @@ fi
 
 checkout=$(git rev-parse --show-toplevel 2>/dev/null) \
     || { echo "herdr-worktree: not inside a git repo" >&2; exit 1; }
-main_checkout=$(worktree_repo_root_of "$checkout")
+main_checkout=$(require_main_checkout_of "$checkout")
 
 base_given="$base"
 if [ -z "$base" ]; then
@@ -357,11 +357,11 @@ else
     label="$(basename "$worktree")"
 fi
 
-claude_session=""
+agent_session=""
 if [ -n "$fork" ]; then
-    claude_session=$(jq -r 'select(.result.pane.agent == "claude") | .result.pane.agent_session.value // empty' \
+    agent_session=$(jq -r 'select(.result.pane.agent == "claude") | .result.pane.agent_session.value // empty' \
         <<<"$caller_pane")
-    [ -n "$claude_session" ] || { echo "herdr-worktree: --fork needs a claude pane" >&2; exit 1; }
+    [ -n "$agent_session" ] || { echo "herdr-worktree: --fork needs a claude pane" >&2; exit 1; }
 fi
 
 "$script_dir/herdr-lane-sweep" >&2 || echo "herdr-worktree: lane sweep failed; the run goes on" >&2
@@ -484,8 +484,8 @@ if [ -n "$lane" ]; then
         echo "herdr-worktree: lane entry not written: $add_error$lane_file_note; herdr-lane-resume will not know this lane" >&2
     elif [ "$harness" = pi ]; then
         # Pi accepts a caller-supplied UUID, so no Claude pane watcher is needed.
-        claude_session=$(python3 -m uuid)
-        python3 "$lanes_cli" set-session "$label" "pi:$claude_session" >/dev/null
+        agent_session=$(python3 -m uuid)
+        python3 "$lanes_cli" set-session "$label" "pi:$agent_session" >/dev/null
     fi
 fi
 
@@ -503,9 +503,9 @@ fi
 if [ "$harness" != claude ] || [ -n "${HERDR_HARNESS:-}" ]; then
     dev_flags+=(--harness "$harness")
 fi
-layout=$("$bin_dir/herdr-dev" ${dev_flags[@]+"${dev_flags[@]}"} "$worktree" "$ws" "$claude_session" "$prompt")
-claude_pane=$(sed -n 1p <<<"$layout")
-claude_cmd=$(sed -n 2p <<<"$layout")
+layout=$("$bin_dir/herdr-dev" ${dev_flags[@]+"${dev_flags[@]}"} "$worktree" "$ws" "$agent_session" "$prompt")
+agent_pane=$(sed -n 1p <<<"$layout")
+agent_cmd=$(sed -n 2p <<<"$layout")
 
 if git -C "$worktree" remote get-url origin &>/dev/null; then
     # The new pane may already be editing: never integrate a remote update here.
@@ -525,7 +525,7 @@ start_watcher() {
     watch_log=$(git -C "$worktree" rev-parse --path-format=absolute --git-path herdr-worktree-watch.log)
     # The caller's process group can be torn down, so the watcher runs in its own session.
     # Its output goes to the watch log, so a failure of the launch or of the watcher stays readable.
-    "$bin_dir/detach" "$bin_dir/herdr-worktree-watch" "$@" "$ws" "$worktree" "$main_checkout" "$claude_pane" "$claude_session" \
+    "$bin_dir/detach" "$bin_dir/herdr-worktree-watch" "$@" "$ws" "$worktree" "$main_checkout" "$agent_pane" "$agent_session" \
         </dev/null >>"$watch_log" 2>&1 &
     disown
 }
@@ -536,8 +536,8 @@ fi
 [ "$harness" = "claude" ] || exit 0
 
 # herdr adopts a pane as a claude agent once it detects the process.
-for _ in $(seq "$fork_timeout"); do
-    pane_agent=$(herdr-api pane get "$claude_pane" 2>/dev/null | jq -r '.result.pane.agent // empty') || pane_agent=""
+for _ in $(seq "$lane_start_timeout"); do
+    pane_agent=$(herdr-api pane get "$agent_pane" 2>/dev/null | jq -r '.result.pane.agent // empty') || pane_agent=""
     if [ "$pane_agent" = "claude" ]; then
         start_watcher
         echo "herdr-worktree: watching workspace $ws for ${watch_seconds}s; recovery steps go to $watch_log if it closes" >&2
@@ -545,5 +545,5 @@ for _ in $(seq "$fork_timeout"); do
     fi
     sleep 1
 done
-echo "herdr-worktree: the lane did not start: pane $claude_pane shows no claude agent after ${fork_timeout}s. Run this in that pane: $claude_cmd" >&2
+echo "herdr-worktree: the lane did not start: pane $agent_pane shows no claude agent after ${lane_start_timeout}s. Run this in that pane: $agent_cmd" >&2
 exit 1

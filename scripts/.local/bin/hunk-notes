@@ -60,4 +60,4 @@ if [ "$added" -eq 0 ]; then
         exit 1
     fi
 fi
-echo "hunk $root -> ${file#"$root"/}:$line ($added/${#files[@]} notes)"
+echo "hunk $root -> ${file#"$root"/}:$line_spec ($added/${#files[@]} notes)"

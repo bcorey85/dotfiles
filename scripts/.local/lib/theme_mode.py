@@ -112,7 +112,7 @@ def current_family() -> str:
     return family if family in list_families() else DEFAULT_FAMILY
 
 
-def resolve_ghostty_file(ghostty_cfg: dict) -> tuple[pathlib.Path | None, str]:
+def prepare_ghostty_file(ghostty_cfg: dict) -> tuple[pathlib.Path | None, str]:
     """Return (custom_file_path_or_None, theme_name_or_empty)."""
     home = home_dir()
     if "colors" in ghostty_cfg:
@@ -128,7 +128,7 @@ def resolve_ghostty_file(ghostty_cfg: dict) -> tuple[pathlib.Path | None, str]:
 
 def ghostty_apply(mode_data: dict) -> None:
     ghostty_cfg = mode_data.get("ghostty", {})
-    custom, theme_name = resolve_ghostty_file(ghostty_cfg)
+    custom, theme_name = prepare_ghostty_file(ghostty_cfg)
     if custom is not None:
         directive = f"config-file = {custom}"
     elif theme_name:
@@ -225,9 +225,9 @@ def herdr_apply(mode: str, mode_data: dict) -> None:
         )
 
 
-def find_ghostty_theme_file(mode_data: dict) -> pathlib.Path | None:
+def prepare_ghostty_theme_file(mode_data: dict) -> pathlib.Path | None:
     ghostty_cfg = mode_data.get("ghostty", {})
-    custom, theme_name = resolve_ghostty_file(ghostty_cfg)
+    custom, theme_name = prepare_ghostty_file(ghostty_cfg)
     if custom is not None:
         return custom
     if not theme_name:
@@ -285,7 +285,7 @@ def render_tuios_theme(ghostty_file: pathlib.Path, family: str, mode: str) -> st
 def tuios_apply(family: str, mode: str, mode_data: dict) -> None:
     if not shutil.which("tuios"):
         return
-    ghostty_file = find_ghostty_theme_file(mode_data)
+    ghostty_file = prepare_ghostty_theme_file(mode_data)
     if ghostty_file is None:
         return
     xdg = os.environ.get("XDG_CONFIG_HOME")

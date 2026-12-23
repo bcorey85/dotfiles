@@ -189,7 +189,7 @@ const isViewed = (state: State, file: DiffFile) =>
  * Paths `h` collapsed since the last load. A mark read from disk opens raw, so
  * only a mark in this set is one the screen shows.
  */
-const collapsedPaths = new Set<string>();
+const collapsedSinceLoad = new Set<string>();
 
 /**
  * Where to land after marking a file viewed: the next file in review order that
@@ -203,7 +203,7 @@ function nextUnviewed(state: State, fromPath: string): ReviewFile | null {
   for (let step = 1; step < files.length; step++) {
     const candidate = files[(from + step) % files.length];
     const marked = state.viewed[candidate.path] === candidate.hash;
-    if (!marked || !collapsedPaths.has(candidate.path)) return candidate;
+    if (!marked || !collapsedSinceLoad.has(candidate.path)) return candidate;
   }
   return null;
 }
@@ -340,7 +340,7 @@ export default function claudeReview(hunk: HunkApi): void {
       if (viewSelected && isViewed(state, file)) {
         delete state.viewed[file.path];
         writeState(state, reviewsWorkingTree);
-        collapsedPaths.delete(file.path);
+        collapsedSinceLoad.delete(file.path);
         // Restore raw diff before the view stops matching the file.
         ctx.fileViews.select(null);
         ctx.notify(`reopened ${file.path}`);
@@ -349,7 +349,7 @@ export default function claudeReview(hunk: HunkApi): void {
 
       state.viewed[file.path] = patchHash(file);
       writeState(state, reviewsWorkingTree);
-      collapsedPaths.add(file.path);
+      collapsedSinceLoad.add(file.path);
       const history = markHistory.get(state.repoRoot) ?? [];
       history.push(file.path);
       markHistory.set(state.repoRoot, history);
@@ -607,12 +607,12 @@ export default function claudeReview(hunk: HunkApi): void {
       const unmarked = files.filter(
         (file) => state.viewed[file.path] !== file.hash,
       );
-      // `p` unmarks a file but leaves its path in `collapsedPaths`, so a file
+      // `p` unmarks a file but leaves its path in `collapsedSinceLoad`, so a file
       // counts as done only when it is both marked and collapsed.
       const raw = files.filter(
         (file) =>
           state.viewed[file.path] !== file.hash ||
-          !collapsedPaths.has(file.path),
+          !collapsedSinceLoad.has(file.path),
       );
       if (raw.length === 0) {
         ctx.notify("claude-review: every file is already viewed", "warning");
@@ -647,9 +647,9 @@ export default function claudeReview(hunk: HunkApi): void {
       // Every file `p` reopened still presents the view with raw rows prepared.
       ctx.fileViews.refresh(VIEW_ID);
       const others = raw.filter(
-        (file) => file.path !== selected.path && !collapsedPaths.has(file.path),
+        (file) => file.path !== selected.path && !collapsedSinceLoad.has(file.path),
       );
-      collapsedPaths.add(selected.path);
+      collapsedSinceLoad.add(selected.path);
       if (others.length === 0) {
         ctx.notify(`viewed all ${files.length} file(s)`);
         return;
@@ -664,7 +664,7 @@ export default function claudeReview(hunk: HunkApi): void {
           return;
         }
         for (const file of files) {
-          collapsedPaths.add(file.path);
+          collapsedSinceLoad.add(file.path);
         }
         ctx.notify(`viewed all ${files.length} file(s)`);
       }, COLLAPSE_SETTLE_MS);
@@ -778,7 +778,7 @@ export default function claudeReview(hunk: HunkApi): void {
   hunk.on("note_edited", ({ note }, ctx) => recordNote(note, ctx));
   hunk.on("session_reload", ({ changeset }, ctx) => {
     // A load opens every file raw.
-    collapsedPaths.clear();
+    collapsedSinceLoad.clear();
     const paths = landingPaths;
     landingPaths = [];
     for (const path of paths) {

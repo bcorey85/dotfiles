@@ -14,7 +14,7 @@ from worktree_git import (
     git,
     inside,
     list_worktrees,
-    merged_into,
+    merge_verdict,
     not_on_text,
     real,
     run,
@@ -376,7 +376,7 @@ def lane_name_of(tree, lanes, closing_lane=None):
     return matched
 
 
-def credited_worktrees(worktrees, lanes, lane_name=None):
+def base_branch_worktrees(worktrees, lanes, lane_name=None):
     if lanes.worktrees is None or not lane_name:
         return []
     base_branch = lanes.base_branches.get(lane_name)
@@ -385,23 +385,23 @@ def credited_worktrees(worktrees, lanes, lane_name=None):
     return [tree for tree in worktrees[1:] if tree.branch == base_branch and open_lane_of(tree, lanes) is None]
 
 
-def merge_verdict_of(repo, world, tree):
+def base_worktrees_and_verdict(repo, world, tree):
     lane_name = lane_name_of(tree, world.lanes, getattr(world, "closing_lane", None))
-    linked = credited_worktrees(world.worktrees, world.lanes, lane_name)
-    return linked, merged_into(repo, tree.head, linked, tree.branch)
+    base_worktrees = base_branch_worktrees(world.worktrees, world.lanes, lane_name)
+    return base_worktrees, merge_verdict(repo, tree.head, base_worktrees, tree.branch)
 
 
 def check_merged(repo, world, tree):
-    linked, verdict = merge_verdict_of(repo, world, tree)
+    base_worktrees, verdict = base_worktrees_and_verdict(repo, world, tree)
     if verdict.target is not None:
         return None
     if verdict.error is not None:
         return Keep(CANNOT_CHECK, verdict.error)
-    targets = repo.merge_targets(except_name=tree.branch, linked=linked)
+    targets = repo.merge_targets(except_name=tree.branch, base_worktrees=base_worktrees)
     target_hashes = [target_hash for _, target_hash in targets]
     counted = git(repo.main_path, "rev-list", "--count", tree.head, "--not", *target_hashes)
     count = counted.stdout.strip() if counted.returncode == 0 else "an unknown number of"
-    missing_from = not_on_text(repo, tree.branch, linked)
+    missing_from = not_on_text(repo, tree.branch, base_worktrees)
     reason = f"{count} commits not on {missing_from}; a squash or rebase merge looks the same, check by hand"
     if world.lanes.worktrees is None and world.worktrees[1:]:
         reason += f"; linked worktree branches were not counted: the lane list could not be read: {world.lanes.problem}"
@@ -426,7 +426,7 @@ def has_closing_entry(world, tree):
 
 
 def plan_files_are_leftover(repo, world, tree):
-    _, verdict = merge_verdict_of(repo, world, tree)
+    _, verdict = base_worktrees_and_verdict(repo, world, tree)
     if verdict.target is None:
         return False
     if not world.close_rules or not has_closing_entry(world, tree):

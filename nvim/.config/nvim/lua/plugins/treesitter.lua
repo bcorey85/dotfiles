@@ -79,7 +79,7 @@ return {
     })
 
     -- SELECT textobjects (af/if/ac/ic/aa/ia) are now handled by mini.ai via
-    -- gen_spec.treesitter — see lua/plugins/mini-ai.lua. Registering them here
+    -- gen_spec.treesitter — see lua/plugins/mini.lua. Registering them here
     -- too would reintroduce the a/i timeout-ambiguity mini.ai solves.
     local move = require("nvim-treesitter-textobjects.move")
 

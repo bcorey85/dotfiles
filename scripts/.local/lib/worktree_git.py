@@ -45,22 +45,22 @@ class Repo:
     compare_hash: str
     cwd_real: str
     # The branch the main checkout has checked out and its commit; None when main is detached or bare.
-    checkout_name: str | None = None
-    checkout_hash: str | None = None
+    main_checkout_branch: str | None = None
+    main_checkout_commit: str | None = None
 
-    def merge_targets(self, except_name=None, linked=()):
+    def merge_targets(self, except_name=None, base_worktrees=()):
         """Every (name, hash) a lane's tip may be merged into: the compare ref, the main checkout's branch when it
-        has one whose commit differs from the compare hash, then the branch of every worktree in `linked` that is
-        not prunable, detached or unborn and whose commit differs from the compare hash.
-        `linked` holds the linked worktrees allowed to give credit (none by default); the caller leaves out the
-        trees of open lanes. The branch `except_name` is left out: it is the one being judged, which holds no
+        has one whose commit differs from the compare hash, then the branch of every worktree in `base_worktrees`
+        that is not prunable, detached or unborn and whose commit differs from the compare hash.
+        `base_worktrees` holds the linked worktrees whose branch counts (none by default); the caller leaves out
+        the trees of open lanes. The branch `except_name` is left out: it is the one being judged, which holds no
         merge of itself."""
         targets = [(self.compare_name, self.compare_hash)]
-        if self.checkout_name is not None and self.checkout_hash != self.compare_hash:
-            targets.append((self.checkout_name, self.checkout_hash))
+        if self.main_checkout_branch is not None and self.main_checkout_commit != self.compare_hash:
+            targets.append((self.main_checkout_branch, self.main_checkout_commit))
         named = {name for name, _ in targets}
         named.add(except_name)
-        for tree in linked:
+        for tree in base_worktrees:
             if tree.bare or tree.prunable or tree.detached or tree.branch is None or tree.head == UNBORN_HEAD:
                 continue
             if tree.branch in named or tree.head == self.compare_hash:
@@ -182,15 +182,15 @@ def branch_tip(repo, name):
     return resolved.stdout.strip()
 
 
-def merged_into(repo, commit, linked=(), own_branch=None):
+def merge_verdict(repo, commit, base_worktrees=(), own_branch=None):
     """Whether `commit` is an ancestor of the compare ref, of the main checkout's branch or of the branch of any
-    linked worktree that is not prunable, detached or unborn and is in `linked`, leaving out `own_branch`, the
+    linked worktree that is not prunable, detached or unborn and is in `base_worktrees`, leaving out `own_branch`, the
     branch being judged.
 
     Those branches are asked by their live refs, not by the hash taken at start-up: a branch can move during a
     run. A commit equal to such a branch's tip does not count as merged into it: a fresh worktree cut from
     that branch, or a branch it was just made from, holds no work of its own."""
-    targets = repo.merge_targets(except_name=own_branch, linked=linked)
+    targets = repo.merge_targets(except_name=own_branch, base_worktrees=base_worktrees)
     compare_name, compare_hash = targets[0]
     asked = git(repo.main_path, "merge-base", "--is-ancestor", commit, compare_hash)
     if asked.returncode == 0:
@@ -221,7 +221,7 @@ def merged_into(repo, commit, linked=(), own_branch=None):
     return MergeVerdict()
 
 
-def not_on_text(repo, own_branch=None, linked=()):
+def not_on_text(repo, own_branch=None, base_worktrees=()):
     """'origin/main' or 'origin/main nor on bench-base': the refs the branch `own_branch` is missing from."""
-    names = [name for name, _ in repo.merge_targets(except_name=own_branch, linked=linked)]
+    names = [name for name, _ in repo.merge_targets(except_name=own_branch, base_worktrees=base_worktrees)]
     return " nor on ".join(names)

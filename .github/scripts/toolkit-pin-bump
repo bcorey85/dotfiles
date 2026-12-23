@@ -75,8 +75,8 @@ if [ -z "$remote" ]; then
     remote="$(git config -f "$repo/.gitmodules" "submodule.$SUBMODULE.url")"
 fi
 
-# action <line for a real run> <line for a dry run, after "would ">
-action() {
+# report_action <line for a real run> <line for a dry run, after "would ">
+report_action() {
     if [ "$dry_run" = true ]; then
         echo "would $2"
         return
@@ -208,7 +208,7 @@ close_superseded() {
             if [ "$dry_run" != true ]; then
                 gh pr close "$number" --comment "Superseded by #$replacement" --delete-branch > /dev/null
             fi
-            action "closed superseded PR #$number" "close superseded PR #$number"
+            report_action "closed superseded PR #$number" "close superseded PR #$number"
         fi
     done <<EOF
 $open_bot_prs
@@ -219,7 +219,7 @@ request_auto_merge() {
     if [ "$dry_run" != true ]; then
         gh pr merge "$1" --auto --merge > /dev/null
     fi
-    action "auto-merge on" "turn auto-merge on"
+    report_action "auto-merge on" "turn auto-merge on"
 }
 
 branch_head() {
@@ -242,9 +242,9 @@ echo "$bump_line"
 
 if [ "$dry_run" = true ]; then
     if [ -z "$(branch_head)" ]; then
-        action "" "push $branch"
+        report_action "" "push $branch"
     fi
-    action "" "open PR for $tag"
+    report_action "" "open PR for $tag"
     request_auto_merge "$branch"
     close_superseded "new"
     exit 0
@@ -259,7 +259,7 @@ if [ -z "$(branch_head)" ]; then
         GIT_COMMITTER_NAME="$BOT_NAME" GIT_COMMITTER_EMAIL="$BOT_EMAIL" \
         git commit-tree "$tree" -p HEAD -m "chore: pin $SUBMODULE to $tag")"
     git push -q origin "$commit:refs/heads/$branch"
-    action "pushed $branch" "push $branch"
+    report_action "pushed $branch" "push $branch"
 fi
 
 body="Moves the $SUBMODULE pin from $pin to $new ($tag).
@@ -267,7 +267,7 @@ body="Moves the $SUBMODULE pin from $pin to $new ($tag).
 Compare: $compare_url"
 pr_url="$(gh pr create --base "$base" --head "$branch" --title "chore: pin $SUBMODULE to $tag" --body "$body")"
 pr_number="${pr_url##*/}"
-action "opened PR #$pr_number" "open PR for $tag"
+report_action "opened PR #$pr_number" "open PR for $tag"
 
 request_auto_merge "$branch"
 close_superseded "$pr_number"

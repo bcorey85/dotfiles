@@ -51,20 +51,20 @@ def leaves(node):
     return leaves(node["first"]) + leaves(node["second"])
 
 
-def equal_ratios(node, tab_id, path):
+def set_equal_ratios(node, tab_id, path):
     """Set every split under `node` so its leaves end up equal-sized."""
     if node["type"] == "pane":
         return
     ratio = leaves(node["first"]) / leaves(node)
     call("layout.set_split_ratio", {"tab_id": tab_id, "path": path, "ratio": ratio})
-    equal_ratios(node["first"], tab_id, path + [False])
-    equal_ratios(node["second"], tab_id, path + [True])
+    set_equal_ratios(node["first"], tab_id, path + [False])
+    set_equal_ratios(node["second"], tab_id, path + [True])
 
 
 def main():
     try:
         layout = call("layout.export", {})["layout"]
-        equal_ratios(layout["root"], layout["tab_id"], [])
+        set_equal_ratios(layout["root"], layout["tab_id"], [])
     except (OSError, RuntimeError, ValueError, KeyError) as e:
         print(f"herdr-balance: {e}", file=sys.stderr)
         return 1

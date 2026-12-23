@@ -11,10 +11,10 @@ PLAN_ROOT = "docs/plans/"
 
 
 def plan_folder(tree):
-    """The plan folder (the plan root plus `<lane>/`) a finished lane leaves plan files in. <lane> is the last `/`
-    segment of the tree's branch."""
-    lane = tree.branch.rsplit("/", 1)[-1]
-    return f"{PLAN_ROOT}{lane}/"
+    """The plan folder a finished lane leaves plan files in: the plan root plus the last `/` segment of the tree's
+    branch."""
+    last_segment = tree.branch.rsplit("/", 1)[-1]
+    return f"{PLAN_ROOT}{last_segment}/"
 
 
 def folder_of(name):

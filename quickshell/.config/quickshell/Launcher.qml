@@ -16,7 +16,7 @@ PanelWindow {
     property int selected: 0
 
     // Launch counts, so the apps you actually use sort first.
-    property var frecency: ({})
+    property var launchCounts: ({})
 
     readonly property string query: input.text
     readonly property string prefix: mode === "apps" ? query.slice(0, 1) : ""
@@ -36,17 +36,17 @@ PanelWindow {
     readonly property var results: {
         // Unfiltered, the ranker would sort these by name length; a power menu
         // wants its declared order (Lock first, Shutdown late).
-        if (mode === "power") return term === "" ? launcher.powerActions : filter(launcher.powerActions, a => a.text);
-        if (mode === "clipboard") return filter(launcher.clips, c => c.text);
+        if (mode === "power") return term === "" ? launcher.powerActions : rankRows(launcher.powerActions, a => a.text);
+        if (mode === "clipboard") return rankRows(launcher.clips, c => c.text);
         if (prefix === "=") return calc(term);
         if (prefix === ">") return term === "" ? [] : [{ kind: "run", text: term, sub: "run command" }];
-        return filter(DesktopEntries.applications.values.filter(a => !a.noDisplay), a => a.name);
+        return rankRows(DesktopEntries.applications.values.filter(a => !a.noDisplay), a => a.name);
     }
 
     // Subsequence match, ranked: exact prefix beats word start beats scattered.
-    // Frecency breaks ties, which is the whole difference between this and an
+    // Launch count breaks ties, which is the whole difference between this and an
     // alphabetical list.
-    function filter(items, label) {
+    function rankRows(items, label) {
         const q = term.toLowerCase().trim();
         const scored = [];
 
@@ -71,7 +71,7 @@ PanelWindow {
                 score = 50;
             }
 
-            score += Math.min(200, (launcher.frecency[name] ?? 0) * 20);
+            score += Math.min(200, (launcher.launchCounts[name] ?? 0) * 20);
             score -= Math.min(40, name.length);
             scored.push({ item: item, name: name, score: score });
         }
@@ -118,8 +118,8 @@ PanelWindow {
         if (!r) return;
 
         if (r.kind === "app") {
-            launcher.frecency[r.text] = (launcher.frecency[r.text] ?? 0) + 1;
-            frecencyFile.setText(JSON.stringify(launcher.frecency));
+            launcher.launchCounts[r.text] = (launcher.launchCounts[r.text] ?? 0) + 1;
+            launchCountsFile.setText(JSON.stringify(launcher.launchCounts));
             r.entry.execute();
         } else if (r.kind === "run") {
             runProc.exec(["sh", "-c", r.text]);
@@ -161,15 +161,15 @@ PanelWindow {
     }
 
     FileView {
-        id: frecencyFile
+        id: launchCountsFile
         // env() returns null when unset, so test truthiness, not "".
         path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/quickshell-launcher.json"
         printErrors: false
         onLoaded: {
             try {
-                launcher.frecency = JSON.parse(text());
+                launcher.launchCounts = JSON.parse(text());
             } catch (e) {
-                launcher.frecency = ({});
+                launcher.launchCounts = ({});
             }
         }
     }

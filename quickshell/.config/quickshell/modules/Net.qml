@@ -11,7 +11,7 @@ BarItem {
 
     readonly property var dev: {
         const list = Networking.devices.values;
-        // Prefer a connected device; wifi wins over wired only if wired is down.
+        // Prefer a connected device; wifi wins over wired.
         return list.find(d => d.connected && d.type === DeviceType.Wifi)
             ?? list.find(d => d.connected)
             ?? null;

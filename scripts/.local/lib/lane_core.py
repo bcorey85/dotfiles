@@ -52,7 +52,7 @@ def _toolkit_lib_dir():
     return repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib"
 
 
-def load_lane_entries():
+def lane_entries_module():
     """Import claude/.claude/scripts/lib/lane_entries.py without polluting top-level import order."""
     lib_dir = str(_toolkit_lib_dir())
     if lib_dir not in sys.path:
@@ -76,7 +76,7 @@ def run_git(folder, *args, timeout=COMMAND_TIMEOUT_SECONDS, deadline_fn=None):
         raise LaneCoreError(f"git {args[0]} did not run: {error}") from error
 
 
-def origin_branch_names(main_checkout, timeout=COMMAND_TIMEOUT_SECONDS, deadline_fn=None):
+def compare_branch_names(main_checkout, timeout=COMMAND_TIMEOUT_SECONDS, deadline_fn=None):
     """Branch names on origin to fetch and compare against (origin's default + main checkout's branch)."""
     names = []
     default = run_git(
@@ -122,7 +122,7 @@ def origin_branch_names(main_checkout, timeout=COMMAND_TIMEOUT_SECONDS, deadline
 
 def fetch_compare_refs(main_checkout, timeout=COMMAND_TIMEOUT_SECONDS, deadline_fn=None):
     """Fetch origin's compare branches once for `main_checkout` and return their remote-tracking refs."""
-    names = origin_branch_names(main_checkout, timeout=timeout, deadline_fn=deadline_fn)
+    names = compare_branch_names(main_checkout, timeout=timeout, deadline_fn=deadline_fn)
     if not names:
         raise LaneCoreError(
             "no origin default branch (git remote set-head origin --auto) and no origin copy of the current branch"
@@ -224,7 +224,7 @@ def _keep(lane, *, exists, on_branch=False, tip=None, clean=False, merged=None, 
 
 
 def _check_worktree_git(lane, timeout):
-    """Check worktree branch, tip commit, and dirty status; returns (tip, keep_reason)."""
+    """Check worktree branch, tip commit, and dirty status; returns (tip, on_branch, clean, keep_reason)."""
     worktree = lane["worktree"]
     main_checkout = lane["main_checkout"]
     branch = lane["branch"]
@@ -382,7 +382,7 @@ def _link_python_version(main_checkout, worktree):
         dst.symlink_to(src)
 
 
-def start_lane(repo_dir, branch, *, base=None, brief="", reports_to="", orchestrator=None, push=False):
+def create_lane(repo_dir, branch, *, base=None, brief="", reports_to="", orchestrator=None, push=False):
     """Create a sibling worktree + branch, link .python-version, and record a lane entry."""
     main_checkout = resolve_main_checkout(repo_dir)
     base_ref = base or "HEAD"
@@ -415,7 +415,7 @@ def start_lane(repo_dir, branch, *, base=None, brief="", reports_to="", orchestr
                 raise LaneCoreError(f"git push failed: {first_output_line(pushed.stderr)}")
 
     name = pathlib.Path(worktree).name
-    lane_entries = load_lane_entries()
+    lane_entries = lane_entries_module()
     entry = lane_entries.add_entry(
         name=name,
         worktree=worktree,
@@ -432,7 +432,7 @@ def start_lane(repo_dir, branch, *, base=None, brief="", reports_to="", orchestr
 
 def resolve_lane_entry(name_or_path):
     """Look up a lane entry by lane name or by a path inside its worktree."""
-    lane_entries = load_lane_entries()
+    lane_entries = lane_entries_module()
     if "/" in name_or_path:
         entry = lane_entries.entry_containing(name_or_path)
         if entry is None:
@@ -451,7 +451,7 @@ def close_lane(name_or_path, *, wait=0, check_only=False, delete_branch=True):
     worktree = entry["worktree"]
     main_checkout = entry["main_checkout"]
     branch = entry["branch"]
-    lane_entries = load_lane_entries()
+    lane_entries = lane_entries_module()
 
     inspection = inspect_lane(entry)
     if not inspection.worktree_exists:

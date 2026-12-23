@@ -1,7 +1,7 @@
 # Sourced by hunk-review-popup and hunk-review-pane. The list of handoff targets that run a
 # tool (lazygit, nvim).
 
-is_handoff_target() {
+is_handoff_tool() {
     case "$1" in
         lazygit | nvim) return 0 ;;
         *) return 1 ;;
@@ -16,7 +16,7 @@ is_notes_sent_target() {
 # Replaces the calling shell with the tool for target $1 (callers run it in a subshell when
 # they must survive). Returns 1 with a message, and no exec, for an unknown target.
 exec_handoff_tool() {
-    if ! is_handoff_target "$1"; then
+    if ! is_handoff_tool "$1"; then
         echo "$(basename "$0"): unknown handoff target '$1' — enter to close"
         read -r _
         return 1

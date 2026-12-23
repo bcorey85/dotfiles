@@ -378,7 +378,11 @@ function cwc() {
         read -q "reply?Delete branch $wt_branch? (y/n) "
         echo
         if [[ "$reply" == "y" ]]; then
-            git branch -d "$wt_branch" 2>/dev/null || git branch -D "$wt_branch"
+            if ! git branch -d "$wt_branch"; then
+                read -q "reply?Force-delete $wt_branch and lose its unmerged commits? (y/n) "
+                echo
+                [[ "$reply" == "y" ]] && git branch -D "$wt_branch"
+            fi
         fi
     fi
 }

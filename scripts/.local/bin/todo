@@ -2,7 +2,7 @@
 # todo — frictionless task capture + check-off for the org lane. Appends to
 # ~/vault/org/inbox.org, the same file nvim-orgmode's `t` capture template
 # targets, so everything lands in the agenda (prefix n a / n e). Complements
-# `note` (diary lane → daily-recap): todos are things to DO, notes are things
+# `note` (the diary): todos are things to DO, notes are things
 # that HAPPENED.
 #
 # Usage:
@@ -49,8 +49,7 @@ picks="$(grep -rn --include='*.org' -E '^\*+ (TODO|NEXT|WAITING) ' . 2>/dev/null
 [ -n "$picks" ] || exit 0
 
 # Flip each picked headline's keyword to DONE and record a CLOSED timestamp
-# (same shape nvim-orgmode writes), which the nightly /daily-recap reads as
-# "completed today". Process picks bottom-up so the inserted CLOSED lines
+# (same shape nvim-orgmode writes). Process picks bottom-up so the inserted CLOSED lines
 # don't shift the line numbers of picks above. Write to a temp file in the
 # same directory and rename atomically so an interrupted write never wipes
 # the org file.

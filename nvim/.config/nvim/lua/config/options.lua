@@ -23,7 +23,7 @@ else
 end
 -- With cmdheight=0 the native showcmd (pending count/operator, and the visual
 -- selection size like 3x5 in visual-block) has no cmdline to render in. Route
--- it into the statusline instead, where the `%S` field in config/statusline.lua
+-- it into the statusline instead, where the `%S` field in lualine
 -- displays it. showcmd itself is on by default.
 vim.opt.shortmess:append("I")
 vim.opt.showcmdloc = "statusline"

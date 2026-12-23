@@ -1,5 +1,5 @@
 #!/bin/bash
-# Reopen a dead lane from its lane file, change a lane's recorded owner, or close a finished lane.
+# Reopen a dead lane from its lane file, change a lane's orchestrating session, or close a finished lane.
 #
 # Usage: herdr-lane-resume [--harness claude|agy|pi] <name>
 #        herdr-lane-resume --reown <name> <session>
@@ -14,8 +14,9 @@
 #               changing nothing, when the worktree is gone, the entry holds no
 #               session id, an agent of any kind already runs in the worktree or a
 #               workspace is already open on it.
-#   --reown     record a live, named session (its name or id) as the lane's owner
-#               and its name as reports_to, then print the old and new owner.
+#   --reown     record a live, named session (its name or id) as the lane's
+#               orchestrating session and its name as reports_to, then print the old
+#               and new one.
 #               Messages no session and makes no herdr call; an unknown lane, a
 #               session that is not live or has no name, or a name that several
 #               sessions hold changes nothing.
@@ -41,7 +42,7 @@
 #               and exits with its exit code. Under tuios, which gives its workspaces
 #               no worktree, a workspace labelled <name> is also closed. An argument
 #               holding a / is a worktree path, anything else a lane name.
-#   entry-less  a name or path with no lane file entry closes too, when an open herdr
+#   entry-less  a name or path with no lane entry closes too, when an open herdr
 #               workspace sits on that linked worktree path, or on exactly one linked
 #               worktree of that name (under tuios only a path works). Refuses,
 #               changing nothing but the origin/<default> ref, for the main
@@ -95,7 +96,7 @@ known_lanes() {
 }
 
 # Print the entry of lane $1 as JSON, or stop with the known names when there is none.
-lane_entry() {
+require_lane_entry() {
     local entry names
     entry=$(find_entry "$1") || exit 1
     if [ -z "$entry" ]; then
@@ -149,7 +150,7 @@ workspaces_on() {
 resume_lane() {
     local name="$1" entry wt main_checkout session brief live_pane open_ws opened ws
 
-    entry=$(lane_entry "$name")
+    entry=$(require_lane_entry "$name")
     wt=$(jq -r '.worktree' <<<"$entry")
     main_checkout=$(jq -r '.main_checkout' <<<"$entry")
     session=$(jq -r '.session_id' <<<"$entry")
@@ -238,7 +239,7 @@ array_has() {
 
 # Print the checkout path of the one linked worktree whose folder name is $1, from the open
 # workspaces. Refuses, changing nothing, on zero, several, the main checkout, or tuios.
-match_workspace_name() {
+require_worktree_named() {
     local name="$1" rows workspace_id label checkout linked resolved names
     local linked_matches=() plain_matches=()
 
@@ -276,7 +277,7 @@ match_workspace_name() {
 # Stops, changing nothing but the origin/<default> ref, unless herdr-worktree-prune --check (run
 # from main checkout $2) says the state of worktree $1 lets the prune remove it. The refusal carries
 # prune's reason. $3, when given, is the lane being closed: prune waives that lane's own entry.
-prune_check_allows() {
+refuse_if_prune_keeps() {
     local wt="$1" main_checkout="$2" lane="${3:-}" verdict_json verdict code reason
 
     verdict_json=$(cd "$main_checkout" && "$bin_dir/herdr-worktree-prune" --check "$wt" ${lane:+--lane "$lane"}) \
@@ -353,7 +354,7 @@ close_and_remove() {
 
     refuse_caller_inside "$wt"
     # The prune keeps what its own rules keep, so refuse before the workspace closes.
-    prune_check_allows "$wt" "$main_checkout" "$lane"
+    refuse_if_prune_keeps "$wt" "$main_checkout" "$lane"
     # The check waits on origin, so an agent and the workspaces may have changed meanwhile.
     refuse_working_agent "$wt" "$subject"
     workspace_ids=$(workspaces_on "$wt" "$workspace_name") || exit 1
@@ -362,7 +363,7 @@ close_and_remove() {
     remove_worktree "$wt" "$main_checkout" "$close_wait" "$lane" || fail "$removal_failure"
 }
 
-# Close a lane that has no lane file entry: worktree $1 is a linked worktree with an
+# Close a lane that has no lane entry: worktree $1 is a linked worktree with an
 # open workspace and no working agent.
 entryless_close() {
     local wt="$1" close_wait main_checkout name workspace_ids
@@ -374,7 +375,7 @@ entryless_close() {
     if ! is_worktree_top "$wt"; then
         fail "$wt is not the top of a linked worktree; nothing changed"
     fi
-    main_checkout=$(worktree_repo_root_of "$wt") || exit 1
+    main_checkout=$(require_main_checkout_of "$wt") || exit 1
 
     name=$(checkout_label "$wt")
     workspace_ids=$(workspaces_on "$wt" "$name") || exit 1
@@ -386,7 +387,7 @@ entryless_close() {
     prune_when_asked "$main_checkout"
 }
 
-# Close the lane named or located by $1: a lane file entry takes the entry path, none takes
+# Close the lane named or located by $1: a lane entry takes the entry path, none takes
 # the entry-less path. An argument holding a / is a worktree path, anything else a lane name.
 close_target() {
     local arg="$1" wt entry entry_worktree entry_name worktree
@@ -415,7 +416,7 @@ close_target() {
         return
     fi
     # Its own line, so a refusal inside stops the script (an assignment keeps errexit).
-    worktree=$(match_workspace_name "$arg")
+    worktree=$(require_worktree_named "$arg")
     entryless_close "$worktree"
 }
 
@@ -448,7 +449,7 @@ close_lane() {
 
     close_wait=$(checked_close_wait) || exit 1
 
-    entry=$(lane_entry "$name")
+    entry=$(require_lane_entry "$name")
     wt=$(jq -r '.worktree' <<<"$entry")
     main_checkout=$(jq -r '.main_checkout' <<<"$entry")
     [ ! -d "$wt" ] || wt=$(real_path "$wt")
@@ -466,10 +467,10 @@ close_lane() {
     prune_when_asked "$main_checkout"
 }
 
-# Record session $2 as the owner of lane $1 and print the old and new owner.
+# Record session $2 as the orchestrating session of lane $1 and print the old and new one.
 reown_lane() {
     local reply changed new_id new_name old
-    lane_entry "$1" >/dev/null || exit 1
+    require_lane_entry "$1" >/dev/null || exit 1
     reply=$(python3 "$lanes_cli" set-orchestrator "$1" "$2") || exit 1
     changed=$(jq -r '.changed' <<<"$reply") || fail "lanes.py set-orchestrator returned invalid JSON"
     new_id=$(jq -r '.orchestrator' <<<"$reply")

@@ -11,7 +11,7 @@ local M = {}
 
 -- Run herdr (via herdr-api, so tuios works too), synchronously; returns trimmed
 -- stdout or nil on failure.
-local function herdr(args)
+local function herdr_api(args)
   local cmd = { "herdr-api" }
   vim.list_extend(cmd, args)
   local res = vim.system(cmd, { text = true }):wait()
@@ -22,8 +22,8 @@ local function herdr(args)
 end
 
 -- Run herdr and decode JSON; returns the `result` object or nil.
-local function herdr_json(args)
-  local out = herdr(args)
+local function herdr_api_json(args)
+  local out = herdr_api(args)
   if not out then
     return nil
   end
@@ -37,10 +37,10 @@ end
 -- First pane running claude: current workspace, then any workspace. Returns
 -- the pane object or nil.
 local function find_claude_pane()
-  local current = herdr_json({ "pane", "current" })
+  local current = herdr_api_json({ "pane", "current" })
   local current_ws = current and current.pane and current.pane.workspace_id
 
-  local data = herdr_json({ "pane", "list" })
+  local data = herdr_api_json({ "pane", "list" })
   local panes = data and data.panes or {}
 
   local function match(p)

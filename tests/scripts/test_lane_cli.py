@@ -62,7 +62,7 @@ class TestLaneCli(unittest.TestCase):
         return res
 
     def test_start_inspect_refuse_unmerged_then_close_merged(self):
-        out = self._run("start", "fix/demo-bug", "--repo", str(self.repo), "--brief", "fix it", "--json").stdout
+        out = self._run("create", "fix/demo-bug", "--repo", str(self.repo), "--brief", "fix it", "--json").stdout
         started = json.loads(out)
         worktree = pathlib.Path(started["worktree"])
         self.assertTrue(worktree.is_dir())
@@ -88,8 +88,8 @@ class TestLaneCli(unittest.TestCase):
         self.assertEqual(listed["lanes"], [])
 
     def test_prune_closes_merged_and_keeps_unmerged(self):
-        merged_lane = json.loads(self._run("start", "feat/merged-one", "--repo", str(self.repo), "--json").stdout)
-        open_lane = json.loads(self._run("start", "feat/open-one", "--repo", str(self.repo), "--json").stdout)
+        merged_lane = json.loads(self._run("create", "feat/merged-one", "--repo", str(self.repo), "--json").stdout)
+        open_lane = json.loads(self._run("create", "feat/open-one", "--repo", str(self.repo), "--json").stdout)
 
         merged_wt = pathlib.Path(merged_lane["worktree"])
         (merged_wt / "done.txt").write_text("done\n", encoding="utf-8")
@@ -103,7 +103,7 @@ class TestLaneCli(unittest.TestCase):
         _git(open_wt, "add", "wip.txt")
         _git(open_wt, "commit", "-m", "wip")
 
-        pruned = json.loads(self._run("prune", "--apply", "--json").stdout)
+        pruned = json.loads(self._run("sweep", "--apply", "--json").stdout)
         outcomes = {row["name"]: row["outcome"] for row in pruned["results"]}
         self.assertEqual(outcomes[merged_lane["name"]], "closed")
         self.assertEqual(outcomes[open_lane["name"]], "kept")
@@ -111,7 +111,7 @@ class TestLaneCli(unittest.TestCase):
         self.assertTrue(open_wt.exists())
 
     def test_close_removes_stale_entry_when_worktree_gone(self):
-        started = json.loads(self._run("start", "feat/stale-entry", "--repo", str(self.repo), "--json").stdout)
+        started = json.loads(self._run("create", "feat/stale-entry", "--repo", str(self.repo), "--json").stdout)
         _git(self.repo, "worktree", "remove", started["worktree"])
 
         closed = json.loads(self._run("close", started["name"], "--json").stdout)

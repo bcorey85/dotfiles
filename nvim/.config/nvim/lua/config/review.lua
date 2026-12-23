@@ -85,7 +85,7 @@ local function write_review_entry(line_ref, snippet_lines)
     local claude_dir = vim.uv.os_homedir() .. "/.claude"
     vim.fn.mkdir(claude_dir, "p")
 
-    local review_path = claude_dir .. "/claude-comments.md"
+    local comments_path = claude_dir .. "/claude-comments.md"
     local timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
 
     local entry
@@ -108,9 +108,9 @@ local function write_review_entry(line_ref, snippet_lines)
       entry = string.format("## %s:%s\n%s\n\n%s\n\n---\n\n", abs_path, line_ref, timestamp, input)
     end
 
-    local fh = io.open(review_path, "a")
+    local fh = io.open(comments_path, "a")
     if not fh then
-      vim.notify("Failed to open " .. review_path, vim.log.levels.ERROR)
+      vim.notify("Failed to open " .. comments_path, vim.log.levels.ERROR)
       return
     end
     fh:write(entry)
@@ -145,8 +145,8 @@ vim.api.nvim_create_user_command("ClaudeReviewComment", function(args)
 end, { range = true, desc = "Leave Claude review comment" })
 
 local function preview_review_comments()
-  local review_path = vim.uv.os_homedir() .. "/.claude/claude-comments.md"
-  local fh = io.open(review_path, "r")
+  local comments_path = vim.uv.os_homedir() .. "/.claude/claude-comments.md"
+  local fh = io.open(comments_path, "r")
   if not fh then
     vim.notify("No pending Claude review comments", vim.log.levels.INFO)
     return

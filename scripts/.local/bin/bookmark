@@ -59,8 +59,7 @@ case "$url" in
     ;;
 esac
 
-# Org-side log only — daily-recap treats org files as read-only sources, and
-# the notes/ stub (not this file) is the processing queue.
+# Org-side log only — the notes/ stub (not this file) is the processing queue.
 {
   printf '* [[%s]]\n  [%s]\n' "$url" "$(date +'%Y-%m-%d %a')"
   if [ -n "$note" ]; then printf '  %s\n' "$note"; fi

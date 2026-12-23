@@ -15,7 +15,7 @@
 #   workspace_id    defaults to the workspace of the current pane (requires
 #                   running inside herdr or tuios). herdr-project-open passes it
 #                   explicitly so the layout lands in the workspace it just made.
-#   claude_session  a Claude session id; the claude pane opens a fork of that
+#   agent_session   a Claude session id; the claude pane opens a fork of that
 #                   conversation (or, with --resume, that conversation itself)
 #                   instead of a fresh one (herdr-worktree --fork). Empty: a
 #                   fresh session, named for the worktree when start_prompt is
@@ -23,7 +23,7 @@
 #                   scheduler off, so no inherited job fires and CronCreate is
 #                   unavailable.
 #   start_prompt    free text; the pane's session starts working on it at
-#                   once, with or without claude_session. Any text up to
+#                   once, with or without agent_session. Any text up to
 #                   128 KiB is safe: it
 #                   reaches the pane through a temp file, not the typed command
 #                   line, and follows `--`. The file is removed only once claude
@@ -84,7 +84,7 @@ esac
 dir="${1:-.}"
 dir="$(cd "$dir" && pwd)" || { echo "herdr-dev: no such directory: ${1:-.}" >&2; exit 1; }
 ws="${2:-}"
-claude_session="${3:-}"
+agent_session="${3:-}"
 start_prompt="${4:-}"
 
 # Match the launching process, not the focused pane or the newest agent in the repo.
@@ -102,13 +102,13 @@ connect_hcom() {
         # An unconfigured hcom agy launch would install persistent hooks.
         HCOM_AUTO_APPROVE=0 hcom status --json | jq -e --arg path "$HOME/.gemini/config/hooks.json" '
             .tools.antigravity | .hooks and .settings_path == $path' >/dev/null || return 1
-        claude_cmd="HCOM_AUTO_APPROVE=0 hcom agy --settings '{\"statusLine\":null}'${claude_cmd#agy}"
+        agent_cmd="HCOM_AUTO_APPROVE=0 hcom agy --settings '{\"statusLine\":null}'${agent_cmd#agy}"
     else
         # Keep the Claude cron setting and both harnesses' session arguments.
-        claude_cmd="${claude_cmd/$harness/hcom $harness}"
+        agent_cmd="${agent_cmd/$harness/hcom $harness}"
     fi
     # The new pane needs the parent's store, not its process identity.
-    claude_cmd="HCOM_DIR=$(printf '%q' "$HCOM_DIR") $claude_cmd"
+    agent_cmd="HCOM_DIR=$(printf '%q' "$HCOM_DIR") $agent_cmd"
     branch=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null) || branch="$(basename "$dir")"
     start_prompt+=$'\n\n'"Report to the orchestrator via hcom instead of SendMessage.
 Before sending, check that hcom list $name session_id still returns $session.
@@ -180,33 +180,33 @@ agent=$(herdr-api pane list --workspace "$ws" \
 
 herdr-api tab rename "$code_tab" code >/dev/null
 herdr-api pane rename "$agent" "$harness" >/dev/null
-claude_cmd="$harness"
+agent_cmd="$harness"
 prompt_flag=--
 if [ "$harness" = pi ]; then
-    if [ -n "$claude_session" ]; then
+    if [ -n "$agent_session" ]; then
         session_flag=--session-id
         [ -z "$resume" ] || session_flag=--session
-        claude_cmd="pi $session_flag $(printf '%q' "$claude_session")"
+        agent_cmd="pi $session_flag $(printf '%q' "$agent_session")"
     fi
 elif [ "$harness" = agy ]; then
     prompt_flag=--prompt-interactive
-    if [ -n "$claude_session" ]; then
-        claude_cmd="agy --resume $(printf '%q' "$claude_session")"
+    if [ -n "$agent_session" ]; then
+        agent_cmd="agy --resume $(printf '%q' "$agent_session")"
     fi
 else
-    claude_cmd="claude"
+    agent_cmd="claude"
     # The claude pane's session takes the worktree's name, so peers can tell it
     # from the session it was forked from (fork mode) or from its sibling lanes.
     session_label=$(checkout_label "$dir")
     session_name=$(printf '%q' "$session_label")
-    if [ -n "$claude_session" ]; then
+    if [ -n "$agent_session" ]; then
         fork_flag=" --fork-session"
         if [ -n "$resume" ]; then
             fork_flag=""
         fi
-        claude_cmd="$lane_claude --resume $claude_session$fork_flag --name $session_name"
+        agent_cmd="$lane_claude --resume $agent_session$fork_flag --name $session_name"
     elif [ -n "$start_prompt" ]; then
-        claude_cmd="$lane_claude --name $session_name"
+        agent_cmd="$lane_claude --name $session_name"
     fi
 fi
 if [ -n "$start_prompt" ]; then
@@ -216,24 +216,24 @@ if [ -n "$start_prompt" ]; then
     # Keep shell metacharacters in the brief out of the pane command.
     prompt_file=$(mktemp)
     printf '%s' "$start_prompt" >"$prompt_file"
-    claude_cmd="$claude_cmd $prompt_flag \"\$(cat '$prompt_file')\" && rm -f '$prompt_file'"
+    agent_cmd="$agent_cmd $prompt_flag \"\$(cat '$prompt_file')\" && rm -f '$prompt_file'"
 fi
-[ -z "$headless" ] || claude_cmd="HERDR_HEADLESS=1 $claude_cmd"
-start_in_fresh_pane "$agent" "$claude_cmd"
+[ -z "$headless" ] || agent_cmd="HERDR_HEADLESS=1 $agent_cmd"
+start_in_fresh_pane "$agent" "$agent_cmd"
 
 # Without --headless, the right pane is a live hunk diff. To go back to nvim, swap the
 # hunk line below for the two commented nvim lines.
-editor=""
+diff_pane=""
 if [ -z "$headless" ]; then
-    editor=$(split "$agent" 0.4)
-    # herdr-api pane rename "$editor" editor >/dev/null
-    # run "$editor" "nvim ."
-    run "$editor" "hunk-review-pane"
+    diff_pane=$(split "$agent" 0.4)
+    # herdr-api pane rename "$diff_pane" editor >/dev/null
+    # run "$diff_pane" "nvim ."
+    run "$diff_pane" "hunk-review-pane"
 fi
 
-if [ -n "$editor" ] && [ -n "${TUIOS_SOCKET:-}" ]; then
-    # 50 | 50 to 40 | 60: move the editor's left edge a tenth of the width.
-    herdr-api pane resize --direction left --amount 0.1 --pane "$editor" >/dev/null
+if [ -n "$diff_pane" ] && [ -n "${TUIOS_SOCKET:-}" ]; then
+    # 50 | 50 to 40 | 60: move the diff pane's left edge a tenth of the width.
+    herdr-api pane resize --direction left --amount 0.1 --pane "$diff_pane" >/dev/null
 fi
 
 # ── Tab 2 "console": three equal shells (--headless: no console tab) ───────
@@ -257,12 +257,12 @@ if [ -z "$headless" ]; then
     build_console_tab
 fi
 
-# Land on the editor, or on the claude pane when headless. `pane focus` is
+# Land on the diff pane, or on the claude pane when headless. `pane focus` is
 # directional only — there is no focus-this-id form — so aim right from the
 # claude pane.
 herdr-api tab focus "$code_tab" >/dev/null
-if [ -n "$editor" ]; then
+if [ -n "$diff_pane" ]; then
     herdr-api pane focus --direction right --pane "$agent" >/dev/null
 fi
 
-printf '%s\n' "$agent" "$claude_cmd"
+printf '%s\n' "$agent" "$agent_cmd"

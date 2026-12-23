@@ -69,7 +69,7 @@ const EDIT_TOOLS: Record<string, string> = {
 };
 
 interface GateResult {
-  denied: boolean;
+  blocked: boolean;
   reason?: string;
 }
 
@@ -128,10 +128,10 @@ function runGate(
   function crashed(why: string): GateResult {
     console.error(`[claude-security-bridge] ${script} ${why}`);
     if (!failClosed) {
-      return { denied: false };
+      return { blocked: false };
     }
     return {
-      denied: true,
+      blocked: true,
       reason: `[claude-security-bridge] ${script} ${why} - blocking the call. Fix the gate, then retry.`,
     };
   }
@@ -191,7 +191,7 @@ function runGate(
           verdict?.permissionDecision === "ask"
         ) {
           return finish({
-            denied: true,
+            blocked: true,
             reason: verdict.permissionDecisionReason ?? `${script} denied`,
           });
         }
@@ -202,12 +202,12 @@ function runGate(
     // Custom gates convention: exit 2, human reason on stderr.
     if (code === 2) {
       return finish({
-        denied: true,
+        blocked: true,
         reason: stderr.trim() || `${script} blocked`,
       });
     }
     if (code === 0) {
-      return finish({ denied: false });
+      return finish({ blocked: false });
     }
     // Any other exit (1 from an uncaught error, 127 for a missing gate file, a
     // signal) is a crash: Claude Code runs the call on it, the bridge does not.
@@ -255,7 +255,7 @@ export default function bridge(pi: HookPi): void {
       const results = await Promise.all(
         mapping.gates.map((g) => runGate(g, payload, cwd, true)),
       );
-      const hit = results.find((r) => r.denied);
+      const hit = results.find((r) => r.blocked);
       if (hit) return { block: true, reason: hit.reason };
     }
     return undefined;

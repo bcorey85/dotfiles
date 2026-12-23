@@ -133,11 +133,11 @@ if [ -z "$sock" ]; then
 fi
 
 # <C-\><C-n> exits any mode (insert/visual/cmdline) before the command.
-nvim --server "$sock" --remote-send "<C-\\><C-n>:edit +${line%-*} $(printf '%q' "$file")<CR>zz"
+nvim --server "$sock" --remote-send "<C-\\><C-n>:edit +${line_spec%-*} $(printf '%q' "$file")<CR>zz"
 # Every jump replaces the last list unless --push; one location with no --note
 # and no --push only clears it.
 note_error=$(nvim --server "$sock" --remote-expr "luaeval('select(2, pcall(function(a) return require(\"util.jump_note\").show(a.jumps, a.push) end, _A))', {'jumps': [$jumps], 'push': $push})" 2>&1) || true
 list_hint=
 [ ${#files[@]} -eq 1 ] || list_hint=" (1/${#files[@]}, ]v/[v for the rest)"
 [ -z "$list_hint${notes[0]}" ] || [ -z "$note_error" ] || echo "note not shown: $note_error" >&2
-echo "$(cwd_of "$sock") -> ${file#"$(cwd_of "$sock")"/}:$line$list_hint"
+echo "$(cwd_of "$sock") -> ${file#"$(cwd_of "$sock")"/}:$line_spec$list_hint"

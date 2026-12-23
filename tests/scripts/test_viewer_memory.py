@@ -67,7 +67,7 @@ class ViewerMemoryTest(unittest.TestCase):
     def test_bad_cap_value_is_refused_naming_the_variable(self):
         for value in ("1.5G", "G", "12", "1T", "-1M"):
             with self.subTest(value=value):
-                result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": value})
+                result = run_bash("check_viewer_settings", {"HUNK_REVIEW_MEMORY_MAX": value})
                 self.assertEqual(result.returncode, 1, f"{value!r} accepted")
                 self.assertIn("HUNK_REVIEW_MEMORY_MAX=", result.stderr)
                 self.assertIn("expected digits then K, M or G", result.stderr)
@@ -75,7 +75,7 @@ class ViewerMemoryTest(unittest.TestCase):
     def test_non_ascii_digit_cap_value_is_refused(self):
         self.require_en_us_locale()
         value = "\N{ARABIC-INDIC DIGIT ONE}G"
-        result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": value, "LC_ALL": "en_US.UTF-8"})
+        result = run_bash("check_viewer_settings", {"HUNK_REVIEW_MEMORY_MAX": value, "LC_ALL": "en_US.UTF-8"})
         self.assertEqual(result.returncode, 1, f"{value!r} accepted")
         self.assertIn("HUNK_REVIEW_MEMORY_MAX=", result.stderr)
         self.assertIn("expected digits then K, M or G", result.stderr)
@@ -83,13 +83,13 @@ class ViewerMemoryTest(unittest.TestCase):
     def test_zero_cap_says_must_be_more_than_zero(self):
         for value in ("0G", "0K", "000M"):
             with self.subTest(value=value):
-                result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": value})
+                result = run_bash("check_viewer_settings", {"HUNK_REVIEW_MEMORY_MAX": value})
                 self.assertEqual(result.returncode, 1, f"{value!r} accepted")
                 self.assertIn(f"HUNK_REVIEW_MEMORY_MAX={value}: must be more than zero", result.stderr)
                 self.assertNotIn("expected digits", result.stderr)
 
     def test_too_large_cap_says_too_large(self):
-        result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": "99999999999G"})
+        result = run_bash("check_viewer_settings", {"HUNK_REVIEW_MEMORY_MAX": "99999999999G"})
         self.assertEqual(result.returncode, 1)
         self.assertIn("HUNK_REVIEW_MEMORY_MAX=", result.stderr)
         self.assertIn("too large", result.stderr)
@@ -107,15 +107,15 @@ class ViewerMemoryTest(unittest.TestCase):
         }
         for value, expected_status in cases.items():
             with self.subTest(value=value):
-                result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": value})
+                result = run_bash("check_viewer_settings", {"HUNK_REVIEW_MEMORY_MAX": value})
                 self.assertEqual(result.returncode, expected_status, f"{value}: {result.stderr}")
 
     def test_default_restart_window_is_60_seconds(self):
-        result = run_bash("viewer_memory_checked && echo $viewer_restart_window_seconds")
+        result = run_bash("check_viewer_settings && echo $viewer_restart_window_seconds")
         self.assertEqual(result.stdout.strip(), "60", result.stderr)
 
     def test_bad_restart_window_is_refused(self):
-        result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": "soon"})
+        result = run_bash("check_viewer_settings", {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": "soon"})
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("HUNK_REVIEW_RESTART_WINDOW_SECONDS=soon", result.stderr)
         self.assertIn("expected digits", result.stderr)
@@ -124,7 +124,7 @@ class ViewerMemoryTest(unittest.TestCase):
         self.require_en_us_locale()
         value = "\N{ARABIC-INDIC DIGIT THREE}"
         result = run_bash(
-            "viewer_memory_checked", {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": value, "LC_ALL": "en_US.UTF-8"}
+            "check_viewer_settings", {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": value, "LC_ALL": "en_US.UTF-8"}
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(f"HUNK_REVIEW_RESTART_WINDOW_SECONDS={value}", result.stderr)
@@ -133,7 +133,7 @@ class ViewerMemoryTest(unittest.TestCase):
     def test_too_long_restart_window_says_too_large(self):
         for value in ("9" * 19, "99999999999999999999"):
             with self.subTest(value=value):
-                result = run_bash("viewer_memory_checked", {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": value})
+                result = run_bash("check_viewer_settings", {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": value})
                 self.assertEqual(result.returncode, 1)
                 expected = f"HUNK_REVIEW_RESTART_WINDOW_SECONDS={value}: too large (at most 18 digits)"
                 self.assertIn(expected, result.stderr)
@@ -141,7 +141,7 @@ class ViewerMemoryTest(unittest.TestCase):
 
     def test_both_bad_values_are_named_in_one_run(self):
         result = run_bash(
-            "viewer_memory_checked", {"HUNK_REVIEW_MEMORY_MAX": "1T", "HUNK_REVIEW_RESTART_WINDOW_SECONDS": "soon"}
+            "check_viewer_settings", {"HUNK_REVIEW_MEMORY_MAX": "1T", "HUNK_REVIEW_RESTART_WINDOW_SECONDS": "soon"}
         )
         self.assertEqual(result.returncode, 1)
         self.assertIn("HUNK_REVIEW_MEMORY_MAX=1T", result.stderr)
@@ -149,14 +149,14 @@ class ViewerMemoryTest(unittest.TestCase):
 
     def test_restart_window_of_18_digits_with_leading_zeros_is_accepted(self):
         result = run_bash(
-            "viewer_memory_checked && echo $viewer_restart_window_seconds",
+            "check_viewer_settings && echo $viewer_restart_window_seconds",
             {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": "00" + "9" * 18},
         )
         self.assertEqual(result.stdout.strip(), "9" * 18, result.stderr)
 
     def test_leading_zero_restart_window_is_read_as_decimal(self):
         result = run_bash(
-            "viewer_memory_checked && echo $((viewer_restart_window_seconds + 1))",
+            "check_viewer_settings && echo $((viewer_restart_window_seconds + 1))",
             {"HUNK_REVIEW_RESTART_WINDOW_SECONDS": "09"},
         )
         self.assertEqual(result.stdout.strip(), "10", result.stderr)
@@ -266,7 +266,7 @@ class ViewerMemoryTest(unittest.TestCase):
             f'rm "{result_file}"; echo reset noise >&2 ;;\n'
             f'  *) echo "unexpected systemctl call: $*" >&2; exit 64 ;;\nesac\n',
         )
-        run = run_bash("viewer_scope_was_oom_killed lane-unit", path_prefix=str(self.stubs))
+        run = run_bash("reset_viewer_scope_and_check_oom lane-unit", path_prefix=str(self.stubs))
         log = log_file.read_text() if log_file.exists() else ""
         return run, log
 

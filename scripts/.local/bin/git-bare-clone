@@ -108,6 +108,24 @@ move_into() {
     rmdir "$from"
 }
 
+# EXIT traps for convert_repo. They run after its locals are gone, so they read
+# the globals CONVERT_REPO and CONVERT_STAGING.
+undo_convert() {
+    if [ -d "$CONVERT_STAGING/.bare" ]; then
+        mv "$CONVERT_STAGING/.bare" "$CONVERT_REPO/.git"
+        mv "$CONVERT_STAGING/config.before" "$CONVERT_REPO/.git/config"
+    fi
+    rm -rf "$CONVERT_STAGING"
+    git -C "$CONVERT_REPO" worktree prune
+    echo "git-bare-clone: conversion failed; $CONVERT_REPO is unchanged" >&2
+}
+
+report_split_convert() {
+    echo "git-bare-clone: conversion stopped while moving files, and no file was lost." >&2
+    echo "  The repository and the files already moved are in $CONVERT_STAGING" >&2
+    echo "  Files not moved yet are still in $CONVERT_REPO" >&2
+}
+
 convert_repo() {
     local repo="$1"
     [ -d "$repo" ] || fail "no directory at $repo"
@@ -130,15 +148,22 @@ convert_repo() {
     parent=$(dirname "$repo")
     staging=$(mktemp -d "$parent/.git-bare-convert.XXXXXX")
     chmod 755 "$staging"
+    CONVERT_REPO="$repo"
+    CONVERT_STAGING="$staging"
+    trap undo_convert EXIT
 
+    cp -p "$repo/.git/config" "$staging/config.before"
     mv "$repo/.git" "$staging/.bare"
     git --git-dir="$staging/.bare" config core.bare true
     configure_bare_origin "$staging/.bare"
     printf 'gitdir: ./.bare\n' > "$staging/.git"
     git -C "$staging" worktree add "$staging/$branch" "$branch"
 
+    trap report_split_convert EXIT
     move_into "$repo" "$staging/$branch"
+    rm "$staging/config.before"
     mv "$staging" "$repo"
+    trap - EXIT
     git -C "$repo" worktree repair "$repo/$branch" >/dev/null 2>&1 || true
     echo "git-bare-clone: converted $repo -> $repo/$branch"
 }

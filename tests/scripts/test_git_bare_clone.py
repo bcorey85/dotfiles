@@ -122,6 +122,46 @@ class GitBareCloneTest(unittest.TestCase):
         self.assertEqual(os.readlink(moved / "link.local.yaml"), "local.yaml")
         self.assertEqual((repo / "main" / "README.md").read_text(), "my hidden edit\n")
 
+    def test_convert_puts_the_repo_back_when_the_worktree_cannot_be_added(self):
+        repo = self.root / "existing"
+        run_git(self.root, "clone", "-q", str(self.origin), str(repo))
+        hook = repo / ".git" / "hooks" / "post-checkout"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        config_before = (repo / ".git" / "config").read_text()
+        siblings_before = sorted(self.root.iterdir())
+
+        failed = subprocess.run([str(SCRIPT), "--convert", str(repo)], capture_output=True, text=True)
+
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn(f"{repo.resolve()} is unchanged", failed.stderr)
+        self.assertEqual((repo / ".git" / "config").read_text(), config_before)
+        self.assertEqual(run_git(repo, "status", "--porcelain").stdout, "")
+        self.assertEqual(run_git(repo, "worktree", "list", "--porcelain").stdout.count("worktree "), 1)
+        self.assertEqual(sorted(self.root.iterdir()), siblings_before)
+
+    @unittest.skipIf(os.geteuid() == 0, "root ignores folder permissions")
+    def test_convert_says_where_the_files_are_when_a_move_fails(self):
+        repo = self.root / "existing"
+        run_git(self.root, "clone", "-q", str(self.origin), str(repo))
+        source = repo / "src"
+        source.mkdir()
+        (source / "app.py").write_text("app\n")
+        run_git(repo, "add", ".")
+        run_git(repo, "commit", "-q", "-m", "source")
+        source.chmod(0o555)
+        self.addCleanup(source.chmod, 0o755)
+
+        failed = subprocess.run([str(SCRIPT), "--convert", str(repo)], capture_output=True, text=True)
+
+        self.assertNotEqual(failed.returncode, 0)
+        staging = next(self.root.glob(".git-bare-convert.*"))
+        self.assertIn(f"files already moved are in {staging.resolve()}", failed.stderr)
+        self.assertIn(f"not moved yet are still in {repo.resolve()}", failed.stderr)
+        self.assertTrue((staging / ".bare").is_dir())
+        self.assertEqual((source / "app.py").read_text(), "app\n")
+
 
 if __name__ == "__main__":
     unittest.main()

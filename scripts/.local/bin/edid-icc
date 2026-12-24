@@ -27,14 +27,11 @@ import time
 
 D50 = (0.9642, 1.0000, 0.8249)
 
-BRADFORD = ((0.8951, 0.2664, -0.1614),
-            (-0.7502, 1.7135, 0.0367),
-            (0.0389, -0.0685, 1.0296))
+BRADFORD = ((0.8951, 0.2664, -0.1614), (-0.7502, 1.7135, 0.0367), (0.0389, -0.0685, 1.0296))
 
 
 def matmul(a, b):
-    return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3))
-                 for i in range(3))
+    return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)) for i in range(3))
 
 
 def matvec(m, v):
@@ -46,10 +43,14 @@ def inverse(m):
     det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
     if abs(det) < 1e-12:
         raise ValueError("singular primary matrix")
-    return tuple(tuple(x / det for x in row) for row in (
-        (e * i - f * h, c * h - b * i, b * f - c * e),
-        (f * g - d * i, a * i - c * g, c * d - a * f),
-        (d * h - e * g, b * g - a * h, a * e - b * d)))
+    return tuple(
+        tuple(x / det for x in row)
+        for row in (
+            (e * i - f * h, c * h - b * i, b * f - c * e),
+            (f * g - d * i, a * i - c * g, c * d - a * f),
+            (d * h - e * g, b * g - a * h, a * e - b * d),
+        )
+    )
 
 
 def parse_edid(blob):
@@ -77,7 +78,7 @@ def parse_edid(blob):
 
     name = None
     for off in (0x36, 0x48, 0x5A, 0x6C):
-        d = blob[off:off + 18]
+        d = blob[off : off + 18]
         if d[:5] == b"\x00\x00\x00\xfc\x00":  # display product name descriptor
             name = d[5:].split(b"\n")[0].strip().decode("ascii", "replace")
     return prim, gamma, name or "Display"
@@ -85,6 +86,7 @@ def parse_edid(blob):
 
 def xy_to_XYZ_matrix(prim):
     """Columns are the RGB primaries scaled so R+G+B reproduces the white point."""
+
     def vec(xy):
         x, y = xy
         return (x / y, 1.0, (1.0 - x - y) / y)
@@ -101,13 +103,12 @@ def bradford(src, dst):
     """Chromatic adaptation matrix taking white point src to dst."""
     s = matvec(BRADFORD, src)
     d = matvec(BRADFORD, dst)
-    scale = tuple(tuple((d[i] / s[i]) if i == j else 0.0 for j in range(3))
-                  for i in range(3))
+    scale = tuple(tuple((d[i] / s[i]) if i == j else 0.0 for j in range(3)) for i in range(3))
     return matmul(inverse(BRADFORD), matmul(scale, BRADFORD))
 
 
 def s15(v):
-    return struct.pack(">i", int(round(v * 65536.0)))
+    return struct.pack(">i", round(v * 65536.0))
 
 
 def tag_XYZ(xyz):
@@ -115,8 +116,7 @@ def tag_XYZ(xyz):
 
 
 def tag_curve(gamma):
-    return (b"curv" + b"\0" * 4 + struct.pack(">I", 1)
-            + struct.pack(">H", int(round(gamma * 256.0))))
+    return b"curv" + b"\0" * 4 + struct.pack(">I", 1) + struct.pack(">H", round(gamma * 256.0))
 
 
 def tag_text(s):
@@ -125,8 +125,16 @@ def tag_text(s):
 
 def tag_desc(s):
     a = s.encode("ascii", "replace") + b"\0"
-    return (b"desc" + b"\0" * 4 + struct.pack(">I", len(a)) + a
-            + b"\0" * 4 + b"\0" * 8 + struct.pack(">HB", 0, 0) + b"\0" * 67)
+    return (
+        b"desc"
+        + b"\0" * 4
+        + struct.pack(">I", len(a))
+        + a
+        + b"\0" * 4
+        + b"\0" * 8
+        + struct.pack(">HB", 0, 0)
+        + b"\0" * 67
+    )
 
 
 def tag_chad(m):
@@ -165,26 +173,28 @@ def build(prim, gamma, name):
         offset += len(data) + pad
 
     t = time.gmtime()
-    header = (struct.pack(">I", 128 + table_size + len(body))  # profile size
-              + b"none"                                        # preferred CMM
-              + struct.pack(">I", 0x02400000)                  # version 2.4
-              + b"mntr" + b"RGB " + b"XYZ "        # class, colorspace, PCS
-              + struct.pack(">HHHHHH", t.tm_year, t.tm_mon, t.tm_mday,
-                            t.tm_hour, t.tm_min, t.tm_sec)
-              + b"acsp"                            # file signature
-              + b"\0" * 4                          # primary platform
-              + struct.pack(">I", 0)               # profile flags
-              + b"none"                            # device manufacturer
-              + b"\0" * 4                          # device model
-              + b"\0" * 8                          # device attributes
-              + struct.pack(">I", 0)               # rendering intent: perceptual
-              + b"".join(s15(v) for v in D50)      # PCS illuminant
-              + b"\0" * 4                          # profile creator
-              + b"\0" * 44)                        # profile id + reserved
+    header = (
+        struct.pack(">I", 128 + table_size + len(body))  # profile size
+        + b"none"  # preferred CMM
+        + struct.pack(">I", 0x02400000)  # version 2.4
+        + b"mntr"
+        + b"RGB "
+        + b"XYZ "  # class, colorspace, PCS
+        + struct.pack(">HHHHHH", t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec)
+        + b"acsp"  # file signature
+        + b"\0" * 4  # primary platform
+        + struct.pack(">I", 0)  # profile flags
+        + b"none"  # device manufacturer
+        + b"\0" * 4  # device model
+        + b"\0" * 8  # device attributes
+        + struct.pack(">I", 0)  # rendering intent: perceptual
+        + b"".join(s15(v) for v in D50)  # PCS illuminant
+        + b"\0" * 4  # profile creator
+        + b"\0" * 44
+    )  # profile id + reserved
     assert len(header) == 128, len(header)
 
-    table = struct.pack(">I", len(tags)) + b"".join(
-        sig + struct.pack(">II", off, ln) for sig, off, ln in entries)
+    table = struct.pack(">I", len(tags)) + b"".join(sig + struct.pack(">II", off, ln) for sig, off, ln in entries)
     return header + table + body
 
 
@@ -205,13 +215,10 @@ def connectors():
 
 def demo():
     """sRGB primaries must reproduce the published sRGB D50 colorant matrix."""
-    prim = {"r": (0.64, 0.33), "g": (0.30, 0.60),
-            "b": (0.15, 0.06), "w": (0.3127, 0.3290)}
+    prim = {"r": (0.64, 0.33), "g": (0.30, 0.60), "b": (0.15, 0.06), "w": (0.3127, 0.3290)}
     m, w = xy_to_XYZ_matrix(prim)
     adapted = matmul(bradford(w, D50), m)
-    expected = ((0.4360, 0.3851, 0.1431),
-                (0.2225, 0.7169, 0.0606),
-                (0.0139, 0.0971, 0.7141))
+    expected = ((0.4360, 0.3851, 0.1431), (0.2225, 0.7169, 0.0606), (0.0139, 0.0971, 0.7141))
     for i in range(3):
         for j in range(3):
             assert abs(adapted[i][j] - expected[i][j]) < 0.001, (i, j, adapted[i][j])

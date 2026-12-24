@@ -32,7 +32,7 @@
       <key code="8" output="g" />
       <key code="9" output="w" />
       <key code="10" output="§" />
-      <key code="11" output="z" />
+      <key code="11" output="q" />
       <key code="12" output="v" />
       <key code="13" output="m" />
       <key code="14" output="l" />
@@ -56,7 +56,7 @@
       <key code="32" output="f" />
       <key code="33" output="[" />
       <key code="34" output="o" />
-      <key code="35" output="q" />
+      <key code="35" output="z" />
       <key code="36" output="&#x000D;" />
       <key code="37" output="e" />
       <key code="38" output="n" />
@@ -147,7 +147,7 @@
       <key code="8" output="G" />
       <key code="9" output="W" />
       <key code="10" output="±" />
-      <key code="11" output="Z" />
+      <key code="11" output="Q" />
       <key code="12" output="V" />
       <key code="13" output="M" />
       <key code="14" output="L" />
@@ -171,7 +171,7 @@
       <key code="32" output="F" />
       <key code="33" output="{" />
       <key code="34" output="O" />
-      <key code="35" output="Q" />
+      <key code="35" output="Z" />
       <key code="36" output="&#x000D;" />
       <key code="37" output="E" />
       <key code="38" output="N" />
@@ -262,7 +262,7 @@
       <key code="8" output="G" />
       <key code="9" output="W" />
       <key code="10" output="§" />
-      <key code="11" output="Z" />
+      <key code="11" output="Q" />
       <key code="12" output="V" />
       <key code="13" output="M" />
       <key code="14" output="L" />
@@ -286,7 +286,7 @@
       <key code="32" output="F" />
       <key code="33" output="[" />
       <key code="34" output="O" />
-      <key code="35" output="Q" />
+      <key code="35" output="Z" />
       <key code="36" output="&#x000D;" />
       <key code="37" output="E" />
       <key code="38" output="N" />
@@ -377,7 +377,7 @@
       <key code="8" output="g" />
       <key code="9" output="w" />
       <key code="10" output="±" />
-      <key code="11" output="z" />
+      <key code="11" output="q" />
       <key code="12" output="v" />
       <key code="13" output="m" />
       <key code="14" output="l" />
@@ -401,7 +401,7 @@
       <key code="32" output="f" />
       <key code="33" output="{" />
       <key code="34" output="o" />
-      <key code="35" output="q" />
+      <key code="35" output="z" />
       <key code="36" output="&#x000D;" />
       <key code="37" output="e" />
       <key code="38" output="n" />

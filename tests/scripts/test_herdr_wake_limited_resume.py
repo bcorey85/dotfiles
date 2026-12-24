@@ -1,6 +1,6 @@
-"""Resume-prompt tests for scripts/.local/bin/herdr-wake-limited.
+"""Continue-prompt tests for scripts/.local/bin/herdr-wake-limited.
 
-Checks resume prompts sent to a pane whose transcript ends on a cleared usage-limit or server
+Checks continue prompts sent to a pane whose transcript ends on a cleared usage-limit or server
 error: eligibility, wait margins, age cap, input-line detection, retry cap, and resumed-file state.
 """
 
@@ -19,7 +19,7 @@ from herdr_wake_limited_fixture import (
 
 
 class HerdrWakeLimitedResumeTest(HerdrWakeLimitedTestBase):
-    def test_a_pane_past_its_usage_limit_reset_gets_one_resume_prompt(self):
+    def test_a_pane_past_its_usage_limit_reset_gets_one_continue_prompt(self):
         self.stage_error("rate_limit", apiErrorStatus=429, quotaLimits={"resetsAt": RESET_AN_HOUR_AGO})
 
         first = self.run_wake()

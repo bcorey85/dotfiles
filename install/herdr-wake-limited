@@ -1,22 +1,15 @@
 #!/bin/bash
 set -e
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-print_success() { echo -e "${GREEN}✓${NC} $1"; }
-print_error() { echo -e "${RED}✗${NC} $1"; }
-print_info() { echo -e "${YELLOW}→${NC} $1"; }
+. "$(dirname "${BASH_SOURCE[0]}")/lib/print.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib/schedule.sh"
 
 # herdr-wake-limited — runs scripts/.local/bin/herdr-wake-limited every 2
 # minutes. It presses Enter in Claude panes stuck at "Your usage limit has
 # reset / Press enter to continue", which Claude shows when the computer slept
 # past the limit reset and which nothing else clears. It also sends a herdr
 # notification once per pane stuck on a "Please run /login" login-expired line
-# (no keys sent; herdr panes only, not tuios), and one resume prompt to a pane
+# (no keys sent; herdr panes only, not tuios), and one continue prompt to a pane
 # whose transcript ends on a usage-limit or overload API error once the error
 # has cleared (a usage limit a minute after its reset time, an overload five
 # minutes after it; none once that time passed more than a day ago; at most
@@ -38,67 +31,9 @@ fi
 # link follows whichever checkout install/stow linked, never a worktree.
 SCRIPT="$HOME/.local/bin/herdr-wake-limited"
 
+command=("$SCRIPT")
 if [[ "$(uname)" == "Darwin" ]]; then
-  PLIST="$HOME/Library/LaunchAgents/com.dotfiles.herdr-wake-limited.plist"
-  mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
-  SCRIPT_XML="${SCRIPT//&/&amp;}"
-  SCRIPT_XML="${SCRIPT_XML//</"&lt;"}"
-  SCRIPT_XML="${SCRIPT_XML//>/"&gt;"}"
-
-  cat >"$PLIST" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.dotfiles.herdr-wake-limited</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/zsh</string>
-    <string>-l</string>
-    <string>-c</string>
-    <string>$SCRIPT_XML</string>
-  </array>
-  <key>StartInterval</key><integer>120</integer>
-  <key>StandardOutPath</key><string>$HOME/Library/Logs/herdr-wake-limited.log</string>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/herdr-wake-limited.log</string>
-</dict>
-</plist>
-EOF
-
-  launchctl unload "$PLIST" 2>/dev/null || true
-  launchctl load "$PLIST"
-  print_success "LaunchAgent loaded — every 2 minutes, logs at ~/Library/Logs/herdr-wake-limited.log"
-  print_info "test now with: launchctl start com.dotfiles.herdr-wake-limited"
-elif command -v systemctl &>/dev/null && systemctl --user show-environment &>/dev/null; then
-  UNIT_DIR="$HOME/.config/systemd/user"
-  mkdir -p "$UNIT_DIR"
-
-  cat >"$UNIT_DIR/herdr-wake-limited.service" <<EOF
-[Unit]
-Description=Press Enter in Claude panes stuck at the usage-limit reset prompt
-
-[Service]
-Type=oneshot
-ExecStart="$SCRIPT"
-EOF
-
-  cat >"$UNIT_DIR/herdr-wake-limited.timer" <<EOF
-[Unit]
-Description=Run herdr-wake-limited every 2 minutes
-
-[Timer]
-OnBootSec=2min
-OnUnitActiveSec=2min
-
-[Install]
-WantedBy=timers.target
-EOF
-
-  systemctl --user daemon-reload
-  systemctl --user enable --now herdr-wake-limited.timer
-  print_success "systemd user timer enabled — every 2 minutes"
-  print_info "test now with: systemctl --user start herdr-wake-limited.service"
-else
-  print_info "no launchd or systemd user session (WSL?) — run scripts/.local/bin/herdr-wake-limited from cron"
-  exit 0
+  # A login shell gives the LaunchAgent the user's PATH.
+  command=(/bin/zsh -l -c "$SCRIPT")
 fi
+schedule_every herdr-wake-limited 2 "Press Enter in Claude panes stuck at the usage-limit reset prompt" "${command[@]}"

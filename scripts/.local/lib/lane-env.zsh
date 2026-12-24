@@ -10,18 +10,22 @@ _lane_env_apply() {
     # A relative XDG_STATE_HOME is ignored, as lane_entries.py does.
     local state_home=$XDG_STATE_HOME
     [[ $state_home == /* ]] || state_home=$HOME/.local/state
-    local lane_file=$state_home/herdr-lanes/${PWD:A:t}.json
-    [[ -r $lane_file ]] || return 0
-    local lane_json
-    lane_json=$(<$lane_file) || return 0
+    local folder=${PWD:A}
     # The lane file is pretty-printed, so the worktree sits on a line of its own.
     # This must match what lane_entries.py `_write` writes (indent 2, ensure_ascii off).
     # JSON writes a backslash and a double quote escaped, so escape $PWD the same way before the match.
-    local json_pwd=${PWD:A}
+    local json_pwd=$folder
     json_pwd=${json_pwd//\\/\\\\}
     json_pwd=${json_pwd//\"/\\\"}
-    [[ $lane_json == *$'\n  "worktree": "'"$json_pwd"'"'* ]] || return 0
-    export CLAUDE_CODE_DISABLE_CRON=1
+    local lane_file lane_json
+    for lane_file in $state_home/herdr-lanes/*.json(N); do
+        [[ -r $lane_file ]] || continue
+        lane_json=$(<$lane_file) || continue
+        if [[ $lane_json == *$'\n  "worktree": "'"$json_pwd"'"'* ]]; then
+            export CLAUDE_CODE_DISABLE_CRON=1
+            return 0
+        fi
+    done
 }
 _lane_env_apply
 unfunction _lane_env_apply

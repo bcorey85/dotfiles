@@ -9,9 +9,10 @@
 #   note-popup today    # view today's daily note if there is one, else today's raw journal
 set -euo pipefail
 
-VAULT="${VAULT_DIR:-$HOME/vault}"
+# shellcheck source-path=SCRIPTDIR/../lib source=vault-dir.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/vault-dir.bash"
 TODAY="$(date +%F)"
-JOURNAL="$VAULT/org/journal.org"
+JOURNAL="$ORG/journal.org"
 
 if [ "${1:-}" = "today" ]; then
   # A daily note wins if it exists; else fall back to today's raw journal

@@ -245,7 +245,7 @@ require_worktree_named() {
 
     if [ -n "${TUIOS_SOCKET:-}" ]; then
         names=$(known_lanes) || exit 1
-        fail "no lane file entry for $name, and under tuios a name cannot be matched to a worktree; pass the worktree path; known lanes: $names; nothing changed"
+        fail "no lane entry for $name, and under tuios a name cannot be matched to a worktree; pass the worktree path; known lanes: $names; nothing changed"
     fi
     rows=$(workspace_rows) || exit 1
     while IFS=$'\x1f' read -r workspace_id label checkout linked; do
@@ -369,7 +369,7 @@ entryless_close() {
     local wt="$1" close_wait main_checkout name workspace_ids
 
     close_wait=$(checked_close_wait) || exit 1
-    [ -d "$wt" ] || fail "no lane file entry and no folder at $wt"
+    [ -d "$wt" ] || fail "no lane entry and no folder at $wt"
     wt=$(real_path "$wt")
     is_linked_worktree "$wt" || fail "$wt is not a linked worktree"
     if ! is_worktree_top "$wt"; then

@@ -22,7 +22,29 @@ usage() {
 [[ $# -lt 1 ]] && usage
 
 SERVER="$1"
-SCOPE="${2:-user}"
+shift
+
+# Checked before anything is removed: a bad scope must leave the old config in place.
+SCOPE=user
+case "${1:-}" in
+  "") ;;
+  --scope)
+    [[ $# -eq 2 ]] || usage
+    SCOPE="$2"
+    ;;
+  --scope=*)
+    [[ $# -eq 1 ]] || usage
+    SCOPE="${1#--scope=}"
+    ;;
+  *)
+    [[ $# -eq 1 ]] || usage
+    SCOPE="$1"
+    ;;
+esac
+case "$SCOPE" in
+  local | user | project) ;;
+  *) usage ;;
+esac
 
 # Find the server config
 MATCH=""
@@ -47,8 +69,7 @@ if claude mcp list 2>/dev/null | grep -q "^$name"; then
   claude mcp remove "$name"
 fi
 
-SCOPE_FLAG=""
-[[ -n "$SCOPE" ]] && SCOPE_FLAG="--scope $SCOPE"
+SCOPE_FLAG="--scope $SCOPE"
 
 if [[ "$auth" == "pat" ]]; then
   read -rsp "$token_prompt: " token

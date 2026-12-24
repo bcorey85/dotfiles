@@ -4,35 +4,16 @@ import ".."
 
 // Bell in the bar: click for history, right-click toggles do-not-disturb.
 // This is the piece dunst only had as `dunstctl history-pop`.
-Item {
+BarItem {
     id: root
 
-    implicitWidth: label.implicitWidth + 20
-    implicitHeight: parent ? parent.height : Theme.barHeight
-
-    Rectangle {
-        anchors.fill: parent
-        color: mouse.containsMouse ? Theme.panel : "transparent"
-    }
-
-    Text {
-        id: label
-        anchors.centerIn: parent
-        text: Notifs.dnd ? "󰂛" : (Notifs.history.length > 0 ? "󰂚 " + Notifs.history.length : "󰂜")
-        color: Notifs.dnd ? Theme.muted : (Notifs.live.values.length > 0 ? Theme.accent : Theme.fg)
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSize
-    }
-
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouseEvent => {
-            if (mouseEvent.button === Qt.RightButton) Notifs.dnd = !Notifs.dnd;
-            else popup.toggle();
-        }
+    text: Notifs.dnd ? "󰂛" : (Notifs.history.length > 0 ? "󰂚 " + Notifs.history.length : "󰂜")
+    color: Notifs.dnd ? Theme.muted : (Notifs.live.values.length > 0 ? Theme.accent : Theme.fg)
+    clickable: true
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
+    onClicked: mouseEvent => {
+        if (mouseEvent.button === Qt.RightButton) Notifs.dnd = !Notifs.dnd;
+        else popup.toggle();
     }
 
     BarPopup {

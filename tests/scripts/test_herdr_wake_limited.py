@@ -2,7 +2,7 @@
 
 Behavior-specific suites live alongside this file:
 - test_herdr_wake_limited_login.py (login-expiry notifications)
-- test_herdr_wake_limited_resume.py (resume prompts after API errors)
+- test_herdr_wake_limited_resume.py (continue prompts after API errors)
 - test_herdr_wake_limited_sweep.py (periodic lane sweep)
 """
 

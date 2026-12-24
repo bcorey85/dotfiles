@@ -14,8 +14,8 @@
 #                  line, empty line (or Ctrl-C/Ctrl-D) closes
 set -e
 
-VAULT="${VAULT_DIR:-$HOME/vault}"
-ORG="$VAULT/org"
+# shellcheck source-path=SCRIPTDIR/../lib source=vault-dir.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/vault-dir.bash"
 INBOX="$ORG/inbox.org"
 
 add() {

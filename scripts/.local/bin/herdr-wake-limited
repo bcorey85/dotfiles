@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Press Enter in Claude panes stuck at the usage-limit "press enter" prompt, announce
-panes stopped on an expired login, and send one resume prompt to a pane whose
+panes stopped on an expired login, and send one continue prompt to a pane whose
 transcript ends on a usage-limit or overload API error once it has cleared.
 
 Usage: herdr-wake-limited [-h|--help]
@@ -16,6 +16,7 @@ Reads the visible screen of every idle or done claude agent from `herdr-api agen
 
 Exits 0 quietly when herdr does not answer so a timer can run it every few minutes.
 """
+
 import contextlib
 import datetime
 import json
@@ -26,15 +27,11 @@ import subprocess
 import sys
 import time
 
-# The stowed link resolves into the dotfiles checkout, whose agent-toolkit submodule lib reads transcripts.
-_script_lib = pathlib.Path(__file__).resolve().parent.parent / "lib"
-_repo_root = pathlib.Path(__file__).resolve().parents[3]
-_lib_candidates = (
-    _repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib",
-    _repo_root / "claude" / ".claude" / "scripts" / "lib",
-    pathlib.Path.home() / ".claude" / "scripts" / "lib",
-)
-sys.path[:0] = [str(_script_lib), str(next((p for p in _lib_candidates if p.is_dir()), _lib_candidates[0]))]
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
+from toolkit_lib import toolkit_lib_dir
+
+toolkit_lib = str(toolkit_lib_dir())
+sys.path.insert(1, toolkit_lib)
 import api_error_stop
 import file_lock
 import herdr_agents
@@ -47,8 +44,7 @@ LOCK_TIMEOUT_SECONDS = float(os.environ.get("HERDR_WAKE_LIMITED_LOCK_TIMEOUT", "
 SWEEP_INTERVAL_SECONDS = 600
 SWEEP_TIMEOUT_SECONDS = 300
 CONTINUE_PROMPT = (
-    "Your last turn stopped on an API error that has now cleared. "
-    "Go on with the task from where it stopped."
+    "Your last turn stopped on an API error that has now cleared. Go on with the task from where it stopped."
 )
 
 
@@ -130,9 +126,7 @@ def handle_pane(agent, noticed, under_tuios, screen_handled):
     """Act on one pane's screen; True when its id stays in the noticed set."""
     pane_id = agent["pane_id"]
     screen = read_visible(pane_id)
-    handled, stays_noticed = login_expiry_notice.check_pane(
-        agent, screen, noticed, under_tuios, record_action, warn
-    )
+    handled, stays_noticed = login_expiry_notice.check_pane(agent, screen, noticed, under_tuios, record_action, warn)
     if handled:
         screen_handled.add(pane_id)
         return stays_noticed

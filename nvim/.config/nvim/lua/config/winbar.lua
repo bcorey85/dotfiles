@@ -3,7 +3,7 @@
 -- LSP class/method symbols barbecue layered on top. The filename used to live
 -- on the statusline's left; it now lives here.
 --
--- Why literal strings instead of a `%!` expression (like the statusline uses):
+-- Why literal strings instead of a `%!` expression:
 -- a `%!` winbar is always evaluated against the genuinely-current window, so
 -- every split would render the focused file's path. We instead compute a plain
 -- string per window and assign it to that window's local 'winbar', refreshing

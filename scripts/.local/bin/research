@@ -16,10 +16,9 @@
 #   research <question...>     one-shot
 set -euo pipefail
 
-VAULT="${VAULT_DIR:-$HOME/vault}"
-ORG="$VAULT/org"
+. "$(dirname "$(readlink -f "$0")")/../lib/vault-capture.bash"
+
 QF="$ORG/questions.org"
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/claude-bg"
 mkdir -p "$ORG" "$LOG_DIR"
 
 q=""
@@ -34,47 +33,16 @@ fi
 # artifact; this file just makes sure a question outlives a failed run.
 printf '* %s\n  [%s]\n' "$q" "$(date +'%Y-%m-%d %a')" >>"$QF"
 
-if ! command -v claude >/dev/null; then
-  printf '✓ logged to questions.org (claude not installed — no answer stub)\n'
-  sleep 1
-  exit 0
-fi
-
-# Filename taxonomy: same rule as `bookmark` — the topic prefix is the vault's
-# index, and the headless run can't list notes/ to learn the existing prefixes.
-prefixes=""
-if [ -d "$VAULT/notes" ]; then
-  prefixes="$({ ls "$VAULT/notes" 2>/dev/null || true; } | sed -n 's/^\(.*\) - .*/\1/p' \
-    | sort | uniq -c | sort -rn | awk '$1 >= 2 { $1 = ""; sub(/^ /, ""); print }' | paste -sd '|' -)"
-fi
-
+opening="$(note_opening ", and a statement of the answer rather than a restatement of the question")"
 prompt="Research and answer this question from a senior software engineer: $q
 
-Create exactly ONE new markdown file in 'notes/' (flat — never a subfolder). Filename: '<Topic> - <Descriptive Title>.md' — Title Case, spaces around the hyphen, never a kebab-case slug, and a statement of the answer rather than a restatement of the question. The topic prefix is the vault's taxonomy, so reuse one of these existing prefixes whenever one fits: $prefixes. Mint a new prefix only if none of those applies. Mirror the section structure of 'templates/Note.md' exactly, filled as follows:
-- Date: today's date
+$opening
 - Source: 'question capture', plus links to any references actually used
 - Key Points: a direct, technically precise answer in 5-12 bullets — mechanisms, tradeoffs, and rules of thumb, not filler
-- Leave 'Quick Reactions', 'Explain It Back', 'Related', and 'Open Questions For Later' as empty scaffolding for the human to fill.
+$NOTE_EMPTY_SECTIONS
 
-End the note with at most ONE tag from the vault's current vocabulary — #backend #devops #architecture #llms #linux — or no tag at all. The tag is a retrieval handle: pick the word that would be searched for, not the one that classifies correctly (#linux is Linux as a personal OS; #devops is infrastructure work). The vocabulary is open and grows, but this is an unattended capture, so do not add to it here — if nothing above fits, use no tag and the filename prefix will find it.
+$NOTE_TAG_RULE
 
 Use WebSearch/WebFetch only when the answer benefits from sources or current information; answer from knowledge otherwise."
 
-# Same launch discipline as `bookmark`: prompt via stdin (the variadic
-# --allowedTools flag swallows a positional prompt), per-run scoped
-# permissions, and its own session (see `detach`) so the run outlives the
-# popup's process group.
-detach="$(dirname "$0")/detach"
-if [ ! -x "$detach" ]; then
-  echo "research: logged to questions.org, no answer stub: $detach missing; run install/stow" >&2
-  sleep 2
-  exit 1
-fi
-log="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-research.log"
-pf="$(mktemp "${TMPDIR:-/tmp}/research-prompt.XXXXXX")"
-printf '%s' "$prompt" >"$pf"
-runner="cd $(printf %q "$VAULT") && $(printf %q "$(command -v claude)") -p --model sonnet --allowedTools WebFetch WebSearch $(printf %q 'Write(notes/**)') <$(printf %q "$pf") >$(printf %q "$log") 2>&1; rm -f $(printf %q "$pf")"
-"$detach" sh -c "$runner" >/dev/null 2>&1 &
-disown
-printf '✓ logged — answer stub landing in notes/ (log: %s)\n' "${log/#$HOME/\~}"
-sleep 1
+capture_note research questions.org answer "$prompt" WebFetch WebSearch 'Write(notes/**)'

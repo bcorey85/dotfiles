@@ -39,6 +39,8 @@ export PATH="$HOME/.local/bin:$PATH"
 . "$(dirname "$(readlink -f "$0")")/../lib/main-checkout.bash"
 # shellcheck source-path=SCRIPTDIR/../lib source=capture-apart.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/capture-apart.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=watch-seconds.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/watch-seconds.bash"
 
 agy=""
 if [ "${1:-}" = --agy ]; then
@@ -56,7 +58,6 @@ log=$(git -C "$worktree" rev-parse --path-format=absolute --git-path herdr-workt
 # The lane entry and the recovery step are named by the worktree's label.
 label=$(checkout_label "$worktree")
 
-watch_seconds="${HERDR_WORKTREE_WATCH_SECONDS:-120}"
 # Step 2's herdr-dev call resumes the lane's session, which already holds its brief, so it
 # never retypes it.
 # Keep the text free of single quotes: the log wraps it in them.
@@ -74,12 +75,17 @@ if [ -n "$agy" ]; then
     cd "$main_checkout"
     sleep "$watch_seconds"
     # Only a unique, bound lane can confirm a stall. Its status says nothing about the cause.
-    if [ -n "$pane" ] && hcom list --json 2>/dev/null | jq -se --arg pane "$pane" --arg wt "$worktree" '
-        select(length == 1) | .[0] | select(type == "array")
+    [ -n "$pane" ] || { echo "could not check Agy lane $worktree: it has no pane" >&2; exit 1; }
+    capture_apart hcom list --json \
+        || { echo "could not check Agy lane $worktree: hcom list failed: ${captured_err:-$captured_out}" >&2; exit 1; }
+    blocked=$(jq -s --arg pane "$pane" --arg wt "$worktree" '
+        if length != 1 or (.[0] | type) != "array" then error("not one list of agents") else .[0] end
         | map(select(.directory == $wt and .launch_context.pane_id == $pane
             and (.tool == "antigravity" or .tool == "agy")
             and .hooks_bound == true and .process_bound == true))
-        | length == 1 and .[0].status == "blocked"' >/dev/null 2>&1; then
+        | length == 1 and .[0].status == "blocked"' <<<"$captured_out") \
+        || { echo "could not check Agy lane $worktree: unexpected hcom list reply" >&2; exit 1; }
+    if [ "$blocked" = true ]; then
         message="Agy lane $worktree is blocked in pane $pane"
         echo "$message" >>"$log"
         [ -z "${TUIOS_SOCKET:-}" ] || exit 0

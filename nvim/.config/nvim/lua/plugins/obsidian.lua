@@ -4,7 +4,7 @@ return {
   ft = "markdown",
   -- Gate to the vault: obsidian pulls in a require chain (obsidian.actions /
   -- .note / .api / .yaml) that cost a few ms on EVERY startup, but the plugin is
-  -- only useful inside ~/vault. cond is evaluated in config.pack — when false the
+  -- only useful inside ~/vault. lazy.nvim evaluates cond — when false the
   -- spec (and its setup, keymaps, completion wiring) is skipped entirely. Loads
   -- when the cwd OR any file argument is under the vault, so popup launches
   -- (herdr prefix n p / prefix v) get the <leader>N* commands without cd'ing —

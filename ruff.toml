@@ -2,15 +2,10 @@
 target-version = "py310"
 line-length = 120
 include = [
-    "claude/.claude/scripts/**/*.py",
-    "claude/.claude/skills/*/scripts/*.py",
     "scripts/.local/lib/*.py",
+    "tests/*.py",
     "tests/scripts/**/*.py",
-    "tests/duplicate_code.py",
-    "tests/test_quality.py",
-    "tests/toolkit_lint.py",
 ]
-extend-exclude = ["claude/.claude/skills/synced", "claude/.claude/skills/herdr", "claude/.claude/skills/tuios"]
 
 [format]
 
@@ -26,48 +21,10 @@ max-complexity = 10
 
 # Every ignore is per file and says why. No rule is ignored for the whole tree.
 [lint.per-file-ignores]
-# These files put the scripts folder on sys.path first, so the sibling-module imports that follow cannot sit at the top.
-"claude/.claude/skills/adr/scripts/adr_flow.py" = ["E402"]
-"claude/.claude/skills/refactor/scripts/refactor_flow.py" = ["E402"]
-# Every script in a toolkit folder starts with a sys.path line that adds its own folder and lib/, so the sibling
-# imports that follow cannot sit at the top.
-"claude/.claude/scripts/*/*.py" = ["E402"]
-# HOOK_SCRIPTS_DIR can point the test at another copy of makefile_text, so sys.path is set after the assignments that
-# read it and the import that follows cannot sit at the top.
-"tests/scripts/test_makefile_text.py" = ["E402"]
-# WAIT_LOOP_GATE_SCRIPT can point the test at another copy of the gate, so sys.path is set after SCRIPT is read and the
-# imports that follow cannot sit at the top.
-"tests/scripts/test_wait_loop_gate.py" = ["E402"]
-# The lib folder comes from an environment variable that can point at another copy, so sys.path is set after the
-# assignment that reads it and the import that follows cannot sit at the top.
-"tests/scripts/test_masked_commit_pipelines.py" = ["E402"]
-# The scripts folders go on sys.path first, so the review_loop_plan import that follows cannot sit at the top.
-"tests/scripts/test_change_size_bar.py" = ["E402"]
-# The scripts folders go on sys.path first, so the merge_gate_paths and script_utils imports that follow
-# cannot sit at the top.
-# Import toolkit modules only after the fixture selects the script under test.
-"tests/scripts/merge_gate_test_support.py" = ["E402"]
-"tests/scripts/test_merge_gate.py" = ["E402"]
-"tests/scripts/test_merge_gate_revert.py" = ["E402"]
-"tests/scripts/test_git_alias_commits.py" = ["E402"]
-# script_utils re-exports script_core and script_state_io names for its callers; its import list is that surface, and
-# F401's fix would delete it.
-"claude/.claude/scripts/lib/script_utils.py" = ["F401"]
-# A failed open() is reported on its own and the hook then exits 0, so open() stays outside the with block that
-# covers the writes.
-"claude/.claude/scripts/telemetry/log_agent_usage.py" = ["SIM115"]
-# The en dash (U+2013) is the character the plan and heading parsers must accept, so the strings keep it.
-"claude/.claude/scripts/code/coder_report.py" = ["RUF001"]
-"claude/.claude/scripts/lib/plan_criteria.py" = ["RUF001"]
-"claude/.claude/scripts/lib/plan_format.py" = ["RUF001"]
-"claude/.claude/scripts/lib/plan_sections.py" = ["RUF001"]
-"tests/scripts/test_adr_flow.py" = ["RUF001"]
-# test_plan_format.py has two ignores, each with its own reason:
-#   E402: the script folder comes from PLAN_FORMAT_SCRIPT, so plan_format can only be imported after sys.path is set.
-#   RUF001: the en dash (U+2013) is the character the plan and heading parsers must accept, so the strings keep it.
-"tests/scripts/test_plan_format.py" = ["E402", "RUF001"]
-# The no-break space and em space are the whitespace characters the test feeds to the parser.
-"tests/scripts/test_review_fixes.py" = ["RUF001"]
-# The heavy right-pointing angle (U+276F) is the marker vitest prints before a failure's source location, so the
-# strings keep it.
-"tests/scripts/test_check_output.py" = ["RUF001"]
+# These scripts put their lib folder on sys.path first, so the imports that follow cannot sit at the top.
+"scripts/.local/bin/*" = ["E402"]
+# The lib folder goes on sys.path before the imports that need it.
+"tests/suite_parts.py" = ["E402"]
+# The color math keeps the capital names of the CIE and OKLab formulas.
+"scripts/.local/bin/edid-icc" = ["N802", "N803", "N806"]
+"scripts/.local/bin/oklch" = ["E741", "N802", "N803", "N806"]

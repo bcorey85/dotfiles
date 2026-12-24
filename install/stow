@@ -1,23 +1,54 @@
 #!/bin/bash
 set -e
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
+. "$(dirname "${BASH_SOURCE[0]}")/lib/print.sh"
 
-print_success() { echo -e "${GREEN}✓${NC} $1"; }
-print_error() { echo -e "${RED}✗${NC} $1"; }
-print_info() { echo -e "${YELLOW}→${NC} $1"; }
-
+# Usage: install/stow [--uninstall] [wsl|ubuntu|mac|arch]
+UNINSTALL=0
+if [ "${1:-}" = "--uninstall" ]; then
+    UNINSTALL=1
+    shift
+fi
 PLATFORM=${1:-}
-
-print_info "Creating symlinks with stow..."
 
 # Get the dotfiles root (parent of install/)
 DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
 cd "$DOTFILES_DIR"
+TOOLKIT_DIR="$DOTFILES_DIR/agent-toolkit"
+TOOLKIT_PACKAGES="claude gemini pi scripts"
+
+# Stow configs — common packages for all platforms
+PACKAGES="nvim scripts zsh opencode omp ghostty kanata starship git lazygit herdr tuios zed ripgrep"
+
+# Arch-only packages
+if [ "$PLATFORM" = "arch" ]; then
+    PACKAGES="$PACKAGES hypr quickshell gtk qt"
+fi
+
+# macOS-only packages; systemd user units everywhere else
+if [ "$PLATFORM" = "mac" ] || [ "$(uname -s)" = "Darwin" ]; then
+    IS_MAC=1
+else
+    IS_MAC=0
+fi
+if [ "$PLATFORM" = "mac" ]; then
+    PACKAGES="$PACKAGES aerospace"
+fi
+if [ "$IS_MAC" = 0 ]; then
+    PACKAGES="$PACKAGES systemd"
+fi
+
+if [ "$UNINSTALL" = 1 ]; then
+    if [ -e "$TOOLKIT_DIR/.git" ]; then
+        stow -d "$TOOLKIT_DIR" -t "$HOME" -D $TOOLKIT_PACKAGES
+        print_success "unstowed agent-toolkit: $TOOLKIT_PACKAGES"
+    fi
+    stow --no-folding -t "$HOME" -D $PACKAGES
+    print_success "unstowed $PACKAGES"
+    exit 0
+fi
+
+print_info "Creating symlinks with stow..."
 
 # Keep plain `git pull` updating both dotfiles and the agent-toolkit submodule
 # cleanly even when global pull.rebase=true is set.
@@ -75,31 +106,13 @@ mkdir -p ~/.config/tuios/config.d
 mkdir -p ~/.gemini/config
 mkdir -p ~/.gemini/antigravity-cli
 
-FAILED=""
-
-# Stow configs — common packages for all platforms
-PACKAGES="nvim scripts zsh opencode omp ghostty kanata starship git lazygit herdr tuios zed ripgrep"
-
-# Arch-only packages
-if [ "$PLATFORM" = "arch" ]; then
-    PACKAGES="$PACKAGES hypr quickshell gtk qt"
-fi
-
-# macOS-only packages; systemd user units everywhere else
-if [ "$PLATFORM" = "mac" ] || [ "$(uname -s)" = "Darwin" ]; then
-    IS_MAC=1
-else
-    IS_MAC=0
-fi
-if [ "$PLATFORM" = "mac" ]; then
-    PACKAGES="$PACKAGES aerospace"
-fi
+# Other install scripts write units into ~/.config/systemd/user, so create the real
+# directories first: stow then links only tests.slice instead of folding the directory.
 if [ "$IS_MAC" = 0 ]; then
-    # Other install scripts write units into ~/.config/systemd/user, so create the real
-    # directories first: stow then links only tests.slice instead of folding the directory.
     mkdir -p ~/.config/systemd/user
-    PACKAGES="$PACKAGES systemd"
 fi
+
+FAILED=""
 
 # One package at a time, NOT `stow -R $PACKAGES`: a single conflict makes stow
 # abort the WHOLE run ("All operations aborted"), so one stale real file where a
@@ -164,14 +177,13 @@ fold_agy_settings() {
 
 # Stow the agent-toolkit submodule when checked out (optional so unauthenticated
 # clones without --recurse-submodules still stow host packages cleanly).
-TOOLKIT_DIR="$DOTFILES_DIR/agent-toolkit"
 if [ -e "$TOOLKIT_DIR/.git" ]; then
     configure_pi_filter
 
     if "$DOTFILES_DIR/install/toolkit-migrate"; then
         fold_agy_settings || FAILED="$FAILED agy-settings-fold"
 
-        for pkg in claude gemini pi scripts; do
+        for pkg in $TOOLKIT_PACKAGES; do
             if stow -d "$TOOLKIT_DIR" -t "$HOME" -R "$pkg" 2>/tmp/stow-toolkit-$pkg.err; then
                 print_success "stowed agent-toolkit/$pkg"
             else

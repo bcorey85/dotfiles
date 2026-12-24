@@ -75,8 +75,7 @@ To cut an agent-toolkit release and bring it here in one command, run `toolkit-r
 
 ```bash
 cd ~/dotfiles
-stow -d agent-toolkit -t "$HOME" -D claude gemini pi scripts
-stow -D nvim herdr zsh kanata scripts
+./install/stow --uninstall arch   # the platform you set up: wsl, ubuntu, mac or arch
 ```
 
 ## Troubleshooting

@@ -4,12 +4,9 @@
 -- Loads only inside herdr, and never in a herdr popup nvim: the herdr CLI acts
 -- on the pane behind the modal popup, so edge nav moves focus out from under it
 -- and locks input.
-local popup = vim.env.NEOGIT_POPUP or vim.env.GIT_QF_POPUP or vim.env.CODEDIFF_POPUP
-  or vim.env.FYLER_POPUP or vim.env.ORG_POPUP or vim.env.INSITU_POPUP or vim.env.FIND_POPUP or vim.env.REVIEW_POPUP
-
 return {
   "lmilojevicc/herdr-splits.nvim",
-  cond = vim.env.HERDR_ENV == "1" and popup == nil,
+  cond = vim.env.HERDR_ENV == "1" and not require("util.popup").active(),
   event = "VeryLazy",
   config = function()
     require("herdr-splits").setup({

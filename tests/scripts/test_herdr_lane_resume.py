@@ -16,7 +16,15 @@ import textwrap
 import unittest
 
 import toolkit_paths
-from stubs import add_submodule, copy_sourced_libs, run_through_stow_symlink, write_stub
+from stubs import (
+    add_lane,
+    add_submodule,
+    copy_sourced_libs,
+    make_repo_with_origin,
+    run_through_stow_symlink,
+    write_stub,
+)
+from stubs import agent_row as agent
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HERDR_LANE_RESUME = pathlib.Path(os.environ.get("HERDR_LANE_RESUME", BIN_DIR / "herdr-lane-resume"))
@@ -82,10 +90,6 @@ fi
 printf 'prune %s %s lanes=%s\\n' "$PWD" "$*" "$(python3 "$HERDR_LANES_CLI" list)" >> "$EVENTS"
 if [ -e "$STATE_DIR/prune-fails" ]; then exit 3; fi
 exit 0"""
-
-
-def agent(pane_id, cwd, status, kind="claude"):
-    return {"pane_id": pane_id, "cwd": str(cwd), "agent": kind, "agent_status": status}
 
 
 # A lanes.py stand-in: `get` reports no entry, every other verb fails.
@@ -166,19 +170,11 @@ class HerdrLaneResumeTest(unittest.TestCase):
             ["python3", str(LANES_CLI), *args], env=self.env(), input=stdin, capture_output=True, text=True, check=True
         )
 
+    def record_lane(self, name, worktree, branch, *flags):
+        add_lane(LANES_CLI, self.env(), name, worktree, self.main_checkout, branch, *flags, brief=BRIEF)
+
     def add_lane(self, session_id="s1"):
-        self.lanes(
-            "add",
-            "--name",
-            NAME,
-            "--worktree",
-            str(self.worktree),
-            "--main-checkout",
-            str(self.main_checkout),
-            "--branch",
-            "fork",
-            stdin=BRIEF,
-        )
+        self.record_lane(NAME, self.worktree, "fork")
         if session_id:
             self.lanes("set-session", NAME, session_id)
 
@@ -867,7 +863,7 @@ exec {real_python} "$@"''',
         result = self.run_script("--close", f"../{NAME}", cwd=self.main_checkout)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("no lane file entry", result.stderr)
+        self.assertNotIn("no lane entry", result.stderr)
         self.assertEqual(self.lane_names(), [])
 
     def test_the_script_finds_its_library_when_run_through_a_stow_symlink(self):
@@ -901,15 +897,7 @@ class RealRepoCase(HerdrLaneResumeTest):
         shutil.rmtree(self.worktree)
         self.fake_workspaces = []
 
-        origin = self.root / "origin.git"
-        self.git(self.root, "init", "--bare", "-b", "master", str(origin))
-        self.git(self.root, "init", "-b", "master", str(self.main_checkout))
-        (self.main_checkout / "README").write_text("start\n")
-        self.git(self.main_checkout, "add", "README")
-        self.git(self.main_checkout, "commit", "-m", "start")
-        self.git(self.main_checkout, "remote", "add", "origin", str(origin))
-        self.git(self.main_checkout, "push", "-u", "origin", "master")
-        self.git(self.main_checkout, "remote", "set-head", "origin", "master")
+        make_repo_with_origin(self.git, self.root, self.main_checkout, "master")
 
         self.git(self.main_checkout, "worktree", "add", str(self.worktree), "-b", "fork")
         (self.worktree / "feature").write_text("work\n")
@@ -983,22 +971,7 @@ class EntrylessCloseTest(RealRepoCase):
         plan_folder.mkdir(parents=True)
         (plan_folder / "00-ticket.md").write_text("ticket\n")
         base_commit = self.git(self.main_checkout, "rev-parse", "master").stdout.strip()
-        self.lanes(
-            "add",
-            "--name",
-            NAME,
-            "--worktree",
-            str(self.worktree),
-            "--main-checkout",
-            str(self.main_checkout),
-            "--branch",
-            "fork",
-            "--base-commit",
-            base_commit,
-            "--base-branch",
-            "integration",
-            stdin=BRIEF,
-        )
+        self.record_lane(NAME, self.worktree, "fork", "--base-commit", base_commit, "--base-branch", "integration")
         self.workspace_on(self.worktree)
 
         result = self.run_script("--close", NAME)
@@ -1157,18 +1130,7 @@ class EntrylessCloseTest(RealRepoCase):
     def test_entryless_close_by_name_under_tuios_lists_the_known_lanes(self):
         self.merge_fork()
         self.workspace_on(self.worktree)
-        self.lanes(
-            "add",
-            "--name",
-            "other-lane",
-            "--worktree",
-            str(self.root / "other-lane"),
-            "--main-checkout",
-            str(self.main_checkout),
-            "--branch",
-            "other",
-            stdin=BRIEF,
-        )
+        self.record_lane("other-lane", self.root / "other-lane", "other")
 
         result = self.run_script("--close", NAME, tuios=True)
 
@@ -1331,12 +1293,12 @@ class EntrylessCloseTest(RealRepoCase):
     def test_a_path_that_is_not_a_folder_refuses(self):
         result = self.run_script("--close", str(self.root / "missing" / "x"))
 
-        self.assert_refused_changing_nothing(result, "no lane file entry and no folder at")
+        self.assert_refused_changing_nothing(result, "no lane entry and no folder at")
 
     def test_a_relative_path_that_is_gone_is_named_by_its_absolute_path(self):
         result = self.run_script("--close", "missing/x", cwd=self.root)
 
-        self.assert_refused_changing_nothing(result, f"no lane file entry and no folder at {self.root}/missing/x")
+        self.assert_refused_changing_nothing(result, f"no lane entry and no folder at {self.root}/missing/x")
 
     def test_a_subfolder_of_a_lane_worktree_is_refused_as_not_the_top(self):
         self.add_lane()
@@ -1554,18 +1516,7 @@ class CloseRemovalTest(RealRepoCase):
 
     def test_a_second_lane_entry_on_the_path_refuses_before_any_workspace_closes(self):
         self.push_fork()
-        self.lanes(
-            "add",
-            "--name",
-            "twin",
-            "--worktree",
-            str(self.worktree),
-            "--main-checkout",
-            str(self.main_checkout),
-            "--branch",
-            "fork",
-            stdin=BRIEF,
-        )
+        self.record_lane("twin", self.worktree, "fork")
 
         result = self.run_script("--close", NAME)
 

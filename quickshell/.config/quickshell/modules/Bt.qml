@@ -5,40 +5,21 @@ import ".."
 
 // Left-click opens an inline device list with connect/disconnect. blueman-manager
 // is still there for pairing; this covers the daily case without a foreign window.
-Item {
+BarItem {
     id: root
 
     readonly property var adapter: Bluetooth.defaultAdapter
     readonly property var connected: Bluetooth.devices.values.filter(d => d.connected)
 
-    implicitWidth: label.implicitWidth + 20
-    implicitHeight: parent ? parent.height : Theme.barHeight
-
-    Rectangle {
-        anchors.fill: parent
-        color: mouse.containsMouse ? Theme.panel : "transparent"
+    text: {
+        if (!adapter?.enabled) return "󰂲";
+        if (connected.length === 0) return "󰂯";
+        const d = connected[0];
+        return "󰂱 " + d.deviceName + (d.batteryAvailable ? " " + Math.round(d.battery * 100) + "%" : "");
     }
-
-    Text {
-        id: label
-        anchors.centerIn: parent
-        text: {
-            if (!root.adapter?.enabled) return "󰂲";
-            if (root.connected.length === 0) return "󰂯";
-            const d = root.connected[0];
-            return "󰂱 " + d.deviceName + (d.batteryAvailable ? " " + Math.round(d.battery * 100) + "%" : "");
-        }
-        color: root.adapter?.enabled ? Theme.teal : Theme.muted
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSize
-    }
-
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        onClicked: popup.toggle()
-    }
+    color: adapter?.enabled ? Theme.teal : Theme.muted
+    clickable: true
+    onClicked: popup.toggle()
 
     BarPopup {
         id: popup

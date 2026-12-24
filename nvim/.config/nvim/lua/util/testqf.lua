@@ -78,33 +78,8 @@ end
 
 local cached ---@type {id: string, label: string}|nil
 
--- Run herdr (via herdr-api, so tuios works too), synchronously; returns trimmed
--- stdout or nil on failure.
-local function herdr(args)
-  local cmd = { "herdr-api" }
-  vim.list_extend(cmd, args)
-  local res = vim.system(cmd, { text = true }):wait()
-  if res.code ~= 0 or not res.stdout or res.stdout == "" then
-    return nil
-  end
-  return vim.trim(res.stdout)
-end
-
--- Decode herdr JSON output; returns the `result` object or nil.
-local function herdr_json(args)
-  local out = herdr(args)
-  if not out then
-    return nil
-  end
-  local ok, data = pcall(vim.json.decode, out)
-  if not ok or not data or not data.result then
-    return nil
-  end
-  return data.result
-end
-
 local function pane_alive(id)
-  local data = herdr_json({ "pane", "list" })
+  local data = require("util.herdr").result({ "pane", "list" })
   for _, p in ipairs(data and data.panes or {}) do
     if p.pane_id == id then
       return true
@@ -129,7 +104,7 @@ end
 
 local function candidates()
   local own = vim.env.HERDR_PANE_ID
-  local data = herdr_json({ "pane", "list" })
+  local data = require("util.herdr").result({ "pane", "list" })
   local out = {}
   for _, p in ipairs(data and data.panes or {}) do
     local cmd = p.process or p.command or p.pane_title or ""

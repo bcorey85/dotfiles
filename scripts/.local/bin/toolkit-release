@@ -1,19 +1,10 @@
 #!/bin/bash
 set -e
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-print_success() { echo -e "${GREEN}✓${NC} $1"; }
-print_error() { echo -e "${RED}✗${NC} $1"; }
-print_info() { echo -e "${YELLOW}→${NC} $1"; }
-
 # Checks that the agent-toolkit master tip passed script-tests, cuts a release, waits for the dotfiles pin PR to merge, then runs install/update.
 # Usage: toolkit-release [--bump patch|minor|major]
 DOTFILES_DIR="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
+. "$DOTFILES_DIR/install/lib/print.sh"
 TOOLKIT_REPO="bcorey85/agent-toolkit"
 DOTFILES_REPO="bcorey85/dotfiles"
 PIN_BRANCH_PREFIX="bot/toolkit-pin-"

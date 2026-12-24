@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 import toolkit_paths
-from stubs import copy_script_lib_modules, copy_sourced_libs, write_stub
+from stubs import add_lane, copy_script_lib_modules, copy_sourced_libs, make_repo_with_origin, write_stub
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HERDR_LANE_SWEEP = pathlib.Path(os.environ.get("HERDR_LANE_SWEEP", BIN_DIR / "herdr-lane-sweep"))
@@ -40,15 +40,8 @@ class HerdrLaneSweepTest(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = pathlib.Path(os.path.realpath(scratch.name))
 
-        self.origin = self.root / "origin.git"
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(self.origin)], check=True)
         self.main_checkout = self.root / "repo"
-        self.main_checkout.mkdir()
-        git(self.main_checkout, "init", "-q", "-b", "master")
-        git(self.main_checkout, "commit", "-q", "--allow-empty", "-m", "base")
-        git(self.main_checkout, "remote", "add", "origin", str(self.origin))
-        git(self.main_checkout, "push", "-q", "-u", "origin", "master")
-        git(self.main_checkout, "remote", "set-head", "origin", "master")
+        self.origin = make_repo_with_origin(git, self.root, self.main_checkout, "master")
 
         self.bin_dir = self.root / "bin"
         self.bin_dir.mkdir()
@@ -56,7 +49,16 @@ class HerdrLaneSweepTest(unittest.TestCase):
         shutil.copy(HERDR_LANE_SWEEP, self.script)
         self.script.chmod(0o755)
         copy_sourced_libs(self.root)
-        copy_script_lib_modules(self.root, "lane_list.py", "lane_core.py", "first_output_line.py", "quiet_git.py")
+        copy_script_lib_modules(
+            self.root,
+            "lane_list.py",
+            "lane_core.py",
+            "first_output_line.py",
+            "quiet_git.py",
+            "branch_reflog.py",
+            "worktree_git.py",
+            "worktree_plan_files.py",
+        )
         write_stub(self.bin_dir / "herdr-lane-resume", CLOSE_STUB)
 
         self.events = self.root / "events"
@@ -80,23 +82,10 @@ class HerdrLaneSweepTest(unittest.TestCase):
         commit as the base commit unless `record_base` is False."""
         worktree = self.root / name
         git(self.main_checkout, "worktree", "add", "-q", "-b", name, str(worktree), start_ref)
-        command = [
-            "python3",
-            str(LANES_CLI),
-            "add",
-            "--name",
-            name,
-            "--worktree",
-            str(worktree),
-            "--main-checkout",
-            str(self.main_checkout),
-            "--branch",
-            name,
-        ]
+        flags = []
         if record_base:
-            command += ["--base-commit", git(self.main_checkout, "rev-parse", start_ref)]
-        added = subprocess.run(command, input="brief", capture_output=True, text=True, env=self.env())
-        self.assertEqual(added.returncode, 0, added.stderr)
+            flags = ["--base-commit", git(self.main_checkout, "rev-parse", start_ref)]
+        add_lane(LANES_CLI, self.env(), name, worktree, self.main_checkout, name, *flags)
         return worktree
 
     def set_base_commit(self, name, value):
@@ -301,6 +290,18 @@ class HerdrLaneSweepTest(unittest.TestCase):
 
         self.assertEqual(finished.stdout.splitlines(), ["kept lane-a: uncommitted changes"])
         self.assertEqual(self.closed_calls(), [])
+
+    def test_a_merged_lane_that_holds_only_its_own_plan_files_is_closed(self):
+        worktree = self.add_lane("lane-a")
+        self.commit_in(worktree)
+        self.merge_and_push("lane-a")
+        plan_folder = worktree / "docs" / "plans" / "lane-a"
+        plan_folder.mkdir(parents=True)
+        (plan_folder / "plan.md").write_text("plan\n")
+
+        finished = self.sweep()
+
+        self.assertEqual(finished.stdout.splitlines(), ["closed lane-a"], finished.stderr)
 
     def test_a_lane_whose_worktree_folder_is_gone_is_closed(self):
         worktree = self.add_lane("lane-a")

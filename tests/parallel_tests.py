@@ -3,12 +3,10 @@
 
   parallel_tests.py                       run the suite, print one line per file and failing output; exit 1 on failure
   parallel_tests.py test_a.py test_b.py   run only the named files from tests/scripts; an unknown name exits non-zero
-  parallel_tests.py --worker FILE I N     (internal) run the tests of FILE whose position mod N is I
+  parallel_tests.py --worker FILE         (internal) run the tests of FILE
 
-A file listed in SHARDS runs as several processes, each taking every Nth test, so one huge file cannot bound the
-wall-clock. Each process writes how many tests the file holds; the file fails when the tests its processes ran do
-not add up to that number, or when one of several processes ran none. Expected failures and skips follow unittest:
-they do not fail the file.
+Each process writes how many tests its file holds; the file fails when the process ran a different number. Expected
+failures and skips follow unittest: they do not fail the file, and the run prints how many tests were skipped.
 
 With SUITE_SUMMARY_FILE set, the run also writes its test count, file count and failed files there as JSON."""
 
@@ -35,25 +33,15 @@ SCRIPTS_TESTS = REPO_ROOT / "tests" / "scripts"
 FILE_TIMEOUT_SECONDS = float(os.environ.get("TEST_FILE_TIMEOUT_SECONDS") or 1200)
 # How much nicer than the runner each test process runs.
 WORKER_NICENESS = 10
-# Files known to take minutes; each runs as this many processes, and the limit above applies to each process. The
-# file's printed seconds are the sum over the processes that this run started.
-SHARDS = {
-    "test_git_discipline_gate.py": 3,
-    "test_gate_commands.py": 2,
-}
-# Names the file where a test process writes how many tests the file holds and how many it took.
-SHARD_REPORT_VARIABLE = "PARALLEL_TESTS_SHARD_REPORT"
+# Names the file where a test process writes how many tests the file holds.
+TEST_TOTAL_VARIABLE = "PARALLEL_TESTS_TOTAL_FILE"
 # tests/run.sh names a file here and turns its counts into the run's suite receipt.
 SUMMARY_FILE_VARIABLE = "SUITE_SUMMARY_FILE"
 # Slowest files by measured time, started before the rest (the rest start by file size, largest first).
 HEAVY_FIRST = [
-    "test_git_discipline_gate.py",
-    "test_gate_commands.py",
     "test_herdr_lane_resume.py",
     "test_herdr_worktree_prune_remove.py",
     "test_herdr_worktree_prune_safety.py",
-    "test_quality_check_cap.py",
-    "test_refactor_flow.py",
 ]
 
 
@@ -65,25 +53,25 @@ def flatten(suite):
             yield item
 
 
-def run_worker(test_file, shard_index, shard_count):
+def run_worker(test_file):
     # Raised niceness is inherited by every process the tests start, so interactive work stays responsive.
     os.nice(WORKER_NICENESS)
     sys.path.insert(0, str(SCRIPTS_TESTS))
     module = importlib.import_module(pathlib.Path(test_file).stem)
     all_tests = list(flatten(unittest.defaultTestLoader.loadTestsFromModule(module)))
-    chosen = [test for position, test in enumerate(all_tests) if position % shard_count == shard_index]
-    report_file = os.environ.get(SHARD_REPORT_VARIABLE)
-    if report_file:
-        pathlib.Path(report_file).write_text(json.dumps({"total": len(all_tests), "chosen": len(chosen)}))
-    suite = unittest.TestSuite(chosen)
+    total_file = os.environ.get(TEST_TOTAL_VARIABLE)
+    if total_file:
+        test_total = len(all_tests)
+        pathlib.Path(total_file).write_text(str(test_total))
+    suite = unittest.TestSuite(all_tests)
     outcome = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if outcome.wasSuccessful() else 1
 
 
 def build_jobs(file_names=()):
-    # Returns (file name, shard index, shard count) jobs, heaviest first. Given file names, keeps only those files
-    # and exits non-zero on a name that is not a test file in SCRIPTS_TESTS. The file name is the last key of the order,
-    # so every runner on the same checkout computes the same list.
+    # Returns the test file names to run, heaviest first. Given file names, keeps only those files and exits non-zero
+    # on a name that is not a test file in SCRIPTS_TESTS. The file name is the last key of the order, so every runner
+    # on the same checkout computes the same list.
     files = sorted(SCRIPTS_TESTS.glob("test_*.py"), key=lambda path: (-path.stat().st_size, path.name))
     if file_names:
         file_names = [pathlib.Path(name).name for name in file_names]
@@ -92,12 +80,8 @@ def build_jobs(file_names=()):
         if unknown_names:
             sys.exit(f"parallel_tests.py: not a test file in {SCRIPTS_TESTS}: {' '.join(unknown_names)}")
         files = [path for path in files if path.name in file_names]
-    jobs = []
-    for path in files:
-        shard_count = SHARDS.get(path.name, 1)
-        for shard_index in range(shard_count):
-            jobs.append((path.name, shard_index, shard_count))
-    jobs.sort(key=lambda job: HEAVY_FIRST.index(job[0]) if job[0] in HEAVY_FIRST else len(HEAVY_FIRST))
+    jobs = [path.name for path in files]
+    jobs.sort(key=lambda name: HEAVY_FIRST.index(name) if name in HEAVY_FIRST else len(HEAVY_FIRST))
     return jobs
 
 
@@ -160,61 +144,36 @@ def acquire_slot(folder, count):
         time.sleep(0.05)
 
 
-def run_job(job, environment, report_folder):
+def run_job(test_file, environment, report_folder):
     slot_descriptor = acquire_slot(slot_folder(), slot_count())
     try:
-        return run_job_in_slot(job, environment, report_folder)
+        return run_job_in_slot(test_file, environment, report_folder)
     finally:
         os.close(slot_descriptor)
 
 
-def read_shard_report(report_path):
-    # Returns the {"total", "chosen"} counts a test process wrote, or None when it wrote none or broke off mid-write.
+def read_test_total(total_path):
+    # Returns the test count a test process wrote, or None when it wrote none or broke off mid-write.
     try:
-        report = json.loads(report_path.read_text())
+        return int(total_path.read_text())
     except (OSError, ValueError):
         return None
-    if not isinstance(report, dict) or not all(isinstance(report.get(key), int) for key in ("total", "chosen")):
-        return None
-    return report
 
 
-def count_problems(test_file, shard_runs):
-    # Returns one line per way the processes of a file fail to add up to the whole file. `shard_runs` holds one
-    # (tests run, shard report) pair per process.
-    shard_count = len(shard_runs)
-    process_name = f"{test_file} (one of {shard_count} processes)" if shard_count > 1 else test_file
-    reports = [report for _, report in shard_runs]
-    if None in reports:
-        return [f"{process_name} wrote no readable count of its tests"]
-    problems = []
-    totals = sorted({report["total"] for report in reports})
-    if len(totals) > 1:
-        problems.append(f"{test_file}: its processes loaded different numbers of tests: {totals}")
-    tests_run = sum(count for count, _ in shard_runs)
-    if tests_run != totals[0]:
-        problems.append(f"{test_file}: {tests_run} tests ran, but the file holds {totals[0]}")
-    for count, report in shard_runs:
-        if count != report["chosen"]:
-            problems.append(f"{process_name} ran {count} of the {report['chosen']} tests it took")
-    if shard_count > 1 and any(count == 0 for count, _ in shard_runs):
-        problems.append(f"{process_name} ran no test: lower its SHARDS entry or remove it")
-    return problems
+def count_problems(test_file, tests_run, total):
+    # Returns one line per way the tests that ran fail to add up to the whole file.
+    if total is None:
+        return [f"{test_file} wrote no readable count of its tests"]
+    if tests_run != total:
+        return [f"{test_file}: {tests_run} tests ran, but the file holds {total}"]
+    return []
 
 
-def run_job_in_slot(job, environment, report_folder):
-    test_file, shard_index, shard_count = job
-    report_path = pathlib.Path(report_folder) / f"{test_file}.{shard_index}.json"
-    environment = dict(environment, **{SHARD_REPORT_VARIABLE: str(report_path)})
+def run_job_in_slot(test_file, environment, report_folder):
+    total_path = pathlib.Path(report_folder) / f"{test_file}.total"
+    environment = dict(environment, **{TEST_TOTAL_VARIABLE: str(total_path)})
     started = time.monotonic()
-    command = [
-        sys.executable,
-        str(pathlib.Path(__file__).resolve()),
-        "--worker",
-        test_file,
-        str(shard_index),
-        str(shard_count),
-    ]
+    command = [sys.executable, str(pathlib.Path(__file__).resolve()), "--worker", test_file]
     # The worker leads its own process group, so a timeout kills the subprocesses its tests started too.
     process = subprocess.Popen(
         command,
@@ -240,18 +199,29 @@ def run_job_in_slot(job, environment, report_folder):
     seconds = time.monotonic() - started
     output = (stdout or "") + (stderr or "")
     if timed_out:
-        process_note = f" (process {shard_index + 1} of {shard_count})" if shard_count > 1 else ""
-        output += f"\n{test_file} timed out after {FILE_TIMEOUT_SECONDS:g}s and was killed{process_note}\n"
+        output += f"\n{test_file} timed out after {FILE_TIMEOUT_SECONDS:g}s and was killed\n"
     ran = re.search(r"^Ran (\d+) tests?", output, re.MULTILINE)
     test_count = int(ran.group(1)) if ran else 0
     passed = not timed_out and process.returncode == 0 and ran is not None
-    return test_file, test_count, seconds, passed, output, read_shard_report(report_path)
+    return {
+        "count": test_count,
+        "total": read_test_total(total_path),
+        "skipped": skipped_count(output),
+        "seconds": seconds,
+        "passed": passed,
+        "output": output,
+    }
+
+
+def skipped_count(output):
+    # The count unittest puts on its last line, such as "OK (skipped=2)" or "FAILED (failures=1, skipped=2)".
+    summary = re.search(r"^(?:OK|FAILED) \(.*?\bskipped=(\d+)", output, re.MULTILINE)
+    return int(summary.group(1)) if summary else 0
 
 
 def run_jobs(jobs):
-    # Returns {file name: entry} for the jobs; "shards" and "shard_runs" hold one item per process, in job order.
+    # Returns {file name: entry} for the jobs.
     workers = slot_count()
-    per_file = {}
     # Importing toolkit_paths sets the guards in this process's environment, which every test process inherits.
     # It comes from this file's own tree: a REPO_ROOT suite need not hold toolkit_paths.
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "scripts"))
@@ -261,51 +231,41 @@ def run_jobs(jobs):
         environment = fixed_git_environment(fixed_git_config)
         job_runner = functools.partial(run_job, environment=environment, report_folder=config_folder)
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            for job, result in zip(jobs, pool.map(job_runner, jobs), strict=True):
-                test_file, test_count, seconds, passed, output, shard_report = result
-                entry = per_file.setdefault(
-                    test_file,
-                    {"count": 0, "seconds": 0.0, "passed": True, "failures": [], "shard_runs": [], "shards": []},
-                )
-                entry["shards"].append((job[1], job[2]))
-                entry["count"] += test_count
-                entry["seconds"] += seconds
-                entry["passed"] = entry["passed"] and passed
-                entry["shard_runs"].append((test_count, shard_report))
-                if not passed:
-                    entry["failures"].append(output)
+            entries = pool.map(job_runner, jobs)
+            per_file = dict(zip(jobs, entries, strict=True))
     return per_file
 
 
 def fail_files_with_count_problems(per_file):
-    # A file whose processes all passed still fails when their test counts do not add up to the whole file.
+    # A file whose process passed still fails when the tests that ran do not add up to the whole file.
     for test_file, entry in per_file.items():
-        problems = count_problems(test_file, entry["shard_runs"])
+        problems = count_problems(test_file, entry["count"], entry["total"])
         if problems and entry["passed"]:
             entry["passed"] = False
-            entry["failures"].append("\n".join(problems))
+            entry["output"] = "\n".join(problems)
 
 
 def report_results(per_file, wall_started):
     # Prints one line per file, the failing output and the total line, writes the summary file when one is named, and
     # returns the exit code.
-    total_tests, total_seconds, failed_files = 0, 0.0, []
+    total_tests, total_skipped, total_seconds, failed_files = 0, 0, 0.0, []
     for test_file in sorted(per_file):
         entry = per_file[test_file]
         status = "OK" if entry["passed"] else "FAIL"
-        print(f"{test_file:42} {entry['count']:5} tests {entry['seconds']:7.1f}s {status}")
+        skipped_note = f" ({entry['skipped']} skipped)" if entry["skipped"] else ""
+        print(f"{test_file:42} {entry['count']:5} tests {entry['seconds']:7.1f}s {status}{skipped_note}")
         total_tests += entry["count"]
+        total_skipped += entry["skipped"]
         total_seconds += entry["seconds"]
         if not entry["passed"]:
             failed_files.append(test_file)
     for test_file in failed_files:
         print(f"\n===== {test_file} FAILED =====")
-        for output in per_file[test_file]["failures"]:
-            print(output)
+        print(per_file[test_file]["output"])
     wall = time.monotonic() - wall_started
     print(
         f"\n{total_tests} tests in {len(per_file)} files, wall-clock {wall:.1f}s, "
-        f"sum of per-file seconds {total_seconds:.1f}s, {len(failed_files)} failed"
+        f"sum of per-file seconds {total_seconds:.1f}s, {total_skipped} skipped, {len(failed_files)} failed"
     )
     summary_file = os.environ.get(SUMMARY_FILE_VARIABLE)
     if summary_file:
@@ -323,6 +283,6 @@ def main(file_names=()):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 5 and sys.argv[1] == "--worker":
-        sys.exit(run_worker(sys.argv[2], int(sys.argv[3]), int(sys.argv[4])))
+    if len(sys.argv) == 3 and sys.argv[1] == "--worker":
+        sys.exit(run_worker(sys.argv[2]))
     sys.exit(main(sys.argv[1:]))

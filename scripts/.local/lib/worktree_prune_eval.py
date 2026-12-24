@@ -21,8 +21,9 @@ from worktree_git import (
     show,
 )
 from worktree_plan_files import (
+    held_plan_files,
+    held_plan_files_reason,
     is_plan_file_entry,
-    lane_plan_files,
     plan_root_files,
 )
 from worktree_processes import Process, read_processes
@@ -30,7 +31,6 @@ from worktree_pushed import pushed_verdict
 
 HERDR_TIMEOUT_SECONDS = 20
 SUBMODULE_MODE = "160000"
-PLAN_FILES_NAMED = 3
 
 # Reason codes: the totals line counts kept trees by these.
 MAIN_CHECKOUT = "main checkout"
@@ -441,15 +441,10 @@ def check_plan_files(repo, world, tree):
     names = plan_root_files(tree)
     if isinstance(names, str):
         return Keep(CANNOT_CHECK, names)
-    lane_files = lane_plan_files(tree, names)
-    held = [name for name in names if name not in lane_files]
-    if lane_files and not plan_files_are_leftover(repo, world, tree):
-        held = names
+    held = held_plan_files(tree, names, leftover=lambda: plan_files_are_leftover(repo, world, tree))
     if not held:
         return None
-    shown = ", ".join(held[:PLAN_FILES_NAMED])
-    more = f" and {len(held) - PLAN_FILES_NAMED} more" if len(held) > PLAN_FILES_NAMED else ""
-    return Keep(DIRTY, f"uncommitted changes: {len(held)} plan files stay: {shown}{more}")
+    return Keep(DIRTY, held_plan_files_reason(held))
 
 
 def gitlink_commits(tree_path):
@@ -480,13 +475,6 @@ def _tree_modules_dir(tree_path):
     resolved = pathlib.Path(raw_dir) if os.path.isabs(raw_dir) else pathlib.Path(tree_path) / raw_dir
     modules = resolved / "modules"
     return (modules if modules.exists() else None), None
-
-
-def tree_has_modules_dir(tree_path):
-    modules, error = _tree_modules_dir(tree_path)
-    if error is not None:
-        return True, error
-    return modules is not None, None
 
 
 def is_empty_gitlink(tree_path, rel_path, has_modules_dir):

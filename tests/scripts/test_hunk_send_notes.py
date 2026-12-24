@@ -8,13 +8,12 @@ Outside herdr, with no saved note, or with no Claude pane to send to, it shows a
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import tempfile
 import unittest
 
 import toolkit_paths  # noqa: F401  (guards the real review row files for every test process)
-from stubs import write_stub
+from stubs import node_with_type_stripping, write_stub
 
 EXTENSION = pathlib.Path(__file__).resolve().parents[2] / "hunk/.config/hunk/extensions/claude-review.ts"
 
@@ -36,16 +35,6 @@ await commands.get('S')({
 });
 console.log(JSON.stringify({ notices, signals }));
 """
-
-
-def node_with_type_stripping():
-    node = shutil.which("node")
-    if node is None:
-        return None
-    version = subprocess.check_output([node, "--version"], text=True, timeout=10)
-    if tuple(map(int, version[1:].split(".")[:2])) < (22, 7):
-        return None
-    return node
 
 
 class SendNotesToClaudeTest(unittest.TestCase):

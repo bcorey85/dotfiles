@@ -8,8 +8,8 @@
 # plain append is found without reimplementing datetree insertion in bash.
 set -e
 
-VAULT="${VAULT_DIR:-$HOME/vault}"
-ORG="$VAULT/org"
+# shellcheck source-path=SCRIPTDIR/../lib source=vault-dir.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/vault-dir.bash"
 FILE="$ORG/journal.org"
 
 usage="usage: note <text>    e.g. note cdc - platform blocked on auth schema"

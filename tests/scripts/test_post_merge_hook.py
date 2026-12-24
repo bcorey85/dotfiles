@@ -42,6 +42,8 @@ class PostMergeHookTest(unittest.TestCase):
         self.git(self.repo, "init", "-q", "-b", "master")
         self.git(self.repo, "config", "core.hooksPath", ".githooks")
         self.add_file(self.repo / "install" / "check-script-links", CHECK_SCRIPT.read_text(), 0o755)
+        print_lib = CHECK_SCRIPT.parent / "lib" / "print.sh"
+        self.add_file(self.repo / "install" / "lib" / "print.sh", print_lib.read_text(), 0o644)
         self.add_file(self.repo / ".githooks" / "post-merge", HOOK.read_text(), 0o755)
         self.add_file(self.repo / "scripts" / ".local" / "bin" / "one", "#!/bin/sh\n", 0o755)
         lib_file = self.repo / "scripts" / ".local" / "lib" / "main-checkout.bash"

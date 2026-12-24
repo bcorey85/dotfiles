@@ -70,13 +70,7 @@ return {
       -- prefix n org menu): they launch straight into their own UI, and the
       -- splash frame reads as flicker there.
       dashboard = {
-        enabled = vim.env.CODEDIFF_POPUP == nil
-          and vim.env.NEOGIT_POPUP == nil
-          and vim.env.GIT_QF_POPUP == nil
-          and vim.env.FYLER_POPUP == nil
-          and vim.env.ORG_POPUP == nil
-          and vim.env.INSITU_POPUP == nil
-          and vim.env.FIND_POPUP == nil,
+        enabled = not require("util.popup").active(),
         width = 60,
         pane_gap = 8,
         formats = {
@@ -177,12 +171,6 @@ return {
           backdrop = { transparent = false, blend = 99 },
           wo = { number = false, relativenumber = false },
         },
-        -- on_close: every exit path (q, <leader>z, :q, herdr zoom keybinding)
-        -- triggers this; cleanup restores readonly/modifiable and removes the
-        -- q map.
-        on_close = function(_win)
-          require("util.reading").cleanup()
-        end,
       },
       -- terminal: toggleable bottom-split terminal keyed by cwd (one per
       -- project). A split (not a float) so herdr-splits <C-hjkl> can navigate

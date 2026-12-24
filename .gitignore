@@ -15,45 +15,9 @@ starship/.config/starship.toml
 # Machine-specific hyprland config (created by install/hyprland)
 hypr/.config/hypr/machine.lua
 
-# === Claude Code (claude/.claude/) ===
-# Allowlist strategy: ignore everything by default, then un-ignore the
-# authored config we want shared. New runtime files Claude drops in here
-# are ignored automatically — no need to chase them with new rules.
-claude/.claude/*
-
-# Authored config shared across machines:
-!claude/.claude/agents/
-!claude/.claude/skills/
-# Stock skills the CLI syncs from the claude.ai account; regenerated, never authored.
-claude/.claude/skills/synced/
-# herdr's agent skill, regenerated from `herdr --skill` by install/herdr.
-claude/.claude/skills/herdr/
-# tuios's agent skill, regenerated from `tuios --skill` by install/tuios.
-claude/.claude/skills/tuios/
-# Skills the CLI removed from the synced set, moved here instead of deleted.
-claude/.claude/skills/.trash/
-!claude/.claude/hooks/
-!claude/.claude/rules/
-!claude/.claude/scripts/
-!claude/.claude/output-styles/
-!claude/.claude/CLAUDE.md
-!claude/.claude/README.md
-!claude/.claude/orchestration.md
-!claude/.claude/settings.json
-!claude/.claude/keybindings.json
-# Custom themes: only the authored dredge theme, not other local ones.
-!claude/.claude/themes/
-claude/.claude/themes/*
-!claude/.claude/themes/dredge.json
-!claude/.claude/themes/dredge-light.json
-!claude/.claude/statusline-command.sh
-!claude/.claude/policy-limits.json
-!claude/.claude/.security-level
-
-nvim/.config/nvim/lazy-lock.json
-
-# Claude Code harness-managed runtime state (auto-refreshed by the CLI)
-claude/.claude/policy-limits.json
+# Old package folders, moved into agent-toolkit; a machine not yet migrated still holds runtime files there.
+/claude/
+/pi/
 
 # === opencode (opencode/.config/opencode/) ===
 # opencode regenerates these at runtime via the plugin SDK; don't track them.
@@ -64,19 +28,6 @@ opencode/.config/opencode/bun.lock
 
 # Child-run transcripts, handoffs, and worktree manifests. Runtime only.
 .pi-subagents/
-
-# === pi (pi/.pi/agent/) ===
-# Packages pi installs, its login token, and its session logs. Runtime only.
-pi/.pi/agent/npm/
-pi/.pi/agent/auth.json
-pi/.pi/agent/sessions/
-pi/.pi/agent/missions/
-pi/.pi/agent/bin/
-pi/.pi/agent/install/
-pi/.pi/agent/models-store.json
-pi/.pi/agent/pi-subagents/
-pi/.pi/agent/extensions/pi-permission-system/logs/
-pi/.pi/agent/powerline-footer/inbox.jsonl
 
 .DS_store
 

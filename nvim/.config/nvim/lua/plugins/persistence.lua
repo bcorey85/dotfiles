@@ -12,20 +12,11 @@
 -- real project session / dump a full layout into a popup:
 --   • herdr popups: prefix g (neogit), prefix s (git hunk qf), prefix d
 --     (codediff review), prefix e (fyler explorer), prefix C-c/C-a (org
---     capture/agenda), prefix space / v (FIND_POPUP), hunk's e (REVIEW_POPUP). Same env flags the
---     herdr-splits spec guards on.
+--     capture/agenda), prefix space / v (FIND_POPUP), hunk's e (REVIEW_POPUP).
 --   • headless nvim (CI / scripted checks): no UI ⇒ list_uis() is empty.
 -- (need=1 already blocks autosave for the buffer-less neogit popup, but the
 -- git-qf popup can open real files — so we also hard-stop saving below.)
-local disabled = vim.env.NEOGIT_POPUP ~= nil
-  or vim.env.GIT_QF_POPUP ~= nil
-  or vim.env.CODEDIFF_POPUP ~= nil
-  or vim.env.FYLER_POPUP ~= nil
-  or vim.env.ORG_POPUP ~= nil
-  or vim.env.INSITU_POPUP ~= nil
-  or vim.env.FIND_POPUP ~= nil
-  or vim.env.REVIEW_POPUP ~= nil
-  or #vim.api.nvim_list_uis() == 0
+local disabled = require("util.popup").active() or #vim.api.nvim_list_uis() == 0
 
 return {
   "folke/persistence.nvim",

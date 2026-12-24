@@ -14,7 +14,7 @@ from herdr_worktree_fixture import (
     git,
     git_output,
 )
-from stubs import write_stub
+from stubs import add_lane, write_stub
 
 
 class HerdrWorktreeBaseTest(HerdrWorktreeFixture):
@@ -157,28 +157,10 @@ class HerdrWorktreeBaseTest(HerdrWorktreeFixture):
         self.advance_origin("master", 2)
         self.commit_empty(self.main_checkout, 1, "unpushed work")
         sweep_calls = self.stub_recording_sweep()
-        subprocess.run(
-            [
-                "python3",
-                str(LANES_CLI),
-                "add",
-                "--name",
-                "repo-new-thing",
-                "--worktree",
-                str(self.root / "gone"),
-                "--main-checkout",
-                str(self.main_checkout),
-                "--branch",
-                "old",
-                "--reports-to",
-                "someone",
-            ],
-            input="old",
-            env=dict(os.environ, XDG_STATE_HOME=str(self.state_home)),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
+        gone = self.root / "gone"
+        flags = ("--reports-to", "someone")
+        add_lane(LANES_CLI, env, "repo-new-thing", gone, self.main_checkout, "old", *flags, brief="old")
 
         finished = self.run_lane(self.main_checkout, "fix/new-thing")
 

@@ -112,6 +112,7 @@ Never touched: refs/review-snapshots, refs/pull-keep-index, git gc, git
 worktree prune (a worktree whose folder is gone is kept, and `git worktree
 prune` clears its entry), git stash drop, git branch -D, any remote branch.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -131,9 +132,7 @@ from worktree_git import (
     PruneError,
     Repo,
     Tally,
-    Worktree,
     git,
-    inside,
     list_worktrees,
     real,
     show,
@@ -141,90 +140,31 @@ from worktree_git import (
 from worktree_plan_files import PlanFileDeletion, delete_plan_files
 from worktree_processes import read_processes, wait_for_processes_to_leave
 from worktree_prune_eval import (
-    APPLY_WORDING,
-    BARE,
-    CANNOT_CHECK,
     CHECKS,
-    CHECKS_AFTER_BRANCH,
-    CHECKS_BEFORE_BRANCH,
     CLOSE_CHECKS,
-    CLOSE_CLEARS,
-    CURRENT_TREE,
-    DEFAULT_BRANCH,
-    DETACHED,
-    DIRTY,
-    FOLDER_GONE,
-    HERDR,
-    HERDR_TIMEOUT_SECONDS,
-    LANE_OPEN,
-    LOCKED,
-    MAIN_CHECKOUT,
-    NESTED_REPO,
-    NOT_MERGED,
     NOT_PUSHED,
-    PLAN_FILES_NAMED,
-    PROCESS,
     REMOVE_WORDING,
-    STASH,
-    SUBMODULE,
-    SUBMODULE_MODE,
     VANISHED,
-    Herdr,
-    HerdrUnavailableError,
     Keep,
-    LaneRead,
     RunState,
-    Stash,
-    Wording,
-    Workspace,
     World,
-    agent_cwds_from_json,
-    ask_herdr_list,
-    carries_folder_name,
-    check_bare,
-    check_current,
-    check_default,
-    check_detached,
-    check_folder,
-    check_herdr,
-    check_herdr_label,
-    check_herdr_read,
-    check_lane_open,
-    check_locked,
-    check_main,
-    check_merged,
-    check_plan_files,
-    check_process,
-    check_pushed,
-    check_stash,
-    check_tree_state,
-    check_verb_checks,
     base_branch_worktrees,
+    check_pushed,
+    check_verb_checks,
     describe,
     evaluate,
-    folder_labels,
     gitlink_paths,
-    has_closing_entry,
-    herdr_json,
-    is_closing_entry,
-    is_empty_gitlink,
-    label_keep,
-    lane_name_of,
-    base_worktrees_and_verdict,
-    open_lane_of,
-    parse_stash_subject,
     plan_files_are_leftover,
     read_herdr,
     read_lanes,
     read_stashes,
-    take_world as _eval_take_world,
-    tree_has_modules_dir,
-    workspaces_from_json,
 )
+from worktree_prune_eval import take_world as _eval_take_world
 
 
 def take_world(repo, state):
     return _eval_take_world(repo, state, read_processes_fn=read_processes)
+
 
 USAGE_LINE = (
     "usage: herdr-worktree-prune [--apply] [--branches] [-h|--help] | --check <path> [--lane <name>] | "
@@ -235,6 +175,7 @@ REMOTE_HEAD_PREFIX = "refs/remotes/origin/"
 
 # ---- start-up ----
 
+
 def start_up():
     if git(None, "rev-parse", "--git-dir").returncode != 0:
         raise PruneError("not in a git repository")
@@ -244,10 +185,15 @@ def start_up():
     target = head.stdout.strip()
     if head.returncode != 0 or not target.startswith(REMOTE_HEAD_PREFIX):
         raise PruneError("origin/HEAD is not set: run `git remote set-head origin --auto`")
-    default_branch = target[len(REMOTE_HEAD_PREFIX):]
-    fetched = git(None, "fetch", "--quiet", "origin",
-                  f"+refs/heads/{default_branch}:refs/remotes/origin/{default_branch}",
-                  timeout=FETCH_TIMEOUT_SECONDS)
+    default_branch = target[len(REMOTE_HEAD_PREFIX) :]
+    fetched = git(
+        None,
+        "fetch",
+        "--quiet",
+        "origin",
+        f"+refs/heads/{default_branch}:refs/remotes/origin/{default_branch}",
+        timeout=FETCH_TIMEOUT_SECONDS,
+    )
     if fetched.returncode != 0:
         raise PruneError(f"git fetch origin {default_branch} failed: {fetched.stderr.strip()}")
     resolved = git(None, "rev-parse", "--verify", "--quiet", f"{REMOTE_HEAD_PREFIX}{default_branch}^{{commit}}")
@@ -263,8 +209,15 @@ def start_up():
     if main_checkout_commit == UNBORN_HEAD:
         # An unborn main branch has no commit to be merged into: treat it like a detached main checkout.
         main_checkout_branch, main_checkout_commit = None, None
-    return Repo(main_tree.path, default_branch, f"origin/{default_branch}", resolved.stdout.strip(), cwd_real,
-                main_checkout_branch, main_checkout_commit)
+    return Repo(
+        main_tree.path,
+        default_branch,
+        f"origin/{default_branch}",
+        resolved.stdout.strip(),
+        cwd_real,
+        main_checkout_branch,
+        main_checkout_commit,
+    )
 
 
 # ---- worktree mode ----
@@ -272,8 +225,10 @@ def start_up():
 
 def plan_trees(repo, world, state):
     """(tree, Keep or None) for every worktree, ordered by path, judged by `state.checks`."""
-    return [(tree, evaluate(repo, world, tree, state.checks))
-            for tree in sorted(world.worktrees, key=lambda tree: tree.path)]
+    return [
+        (tree, evaluate(repo, world, tree, state.checks))
+        for tree in sorted(world.worktrees, key=lambda tree: tree.path)
+    ]
 
 
 def kept_breakdown(keeps):
@@ -350,8 +305,8 @@ def remove_one(repo, tree, tally, state):
         tally.failed += 1
         return
     links, _ = gitlink_paths(current.path)
-    remove_args = ("worktree", "remove", "--force", "--force", current.path) if links else (
-        "worktree", "remove", current.path
+    remove_args = (
+        ("worktree", "remove", "--force", "--force", current.path) if links else ("worktree", "remove", current.path)
     )
     removal = git(repo.main_path, *remove_args)
     if removal.returncode != 0:
@@ -408,17 +363,28 @@ def prune_worktrees(repo, apply):
     tally = Tally(kept=kept_count)
     for tree in removable:
         remove_one(repo, tree, tally, state)
-    print(f"removed {tally.removed}, freed {tally.freed} bytes ({human_size(tally.freed)}), "
-          f"kept {tally.kept}, failed {tally.failed}")
+    print(
+        f"removed {tally.removed}, freed {tally.freed} bytes ({human_size(tally.freed)}), "
+        f"kept {tally.kept}, failed {tally.failed}"
+    )
     return 1 if tally.failed else 0
 
 
 # ---- check mode ----
 
+
 def take_tree_world(repo, state):
     """The world for --check: the worktree list, the stashes, the herdr lists and the lane list. No process read."""
-    return World(list_worktrees(repo.main_path), read_stashes(repo.main_path), None, read_herdr(state), [],
-                 read_lanes(), state.closing_lane, state.close_rules)
+    return World(
+        list_worktrees(repo.main_path),
+        read_stashes(repo.main_path),
+        None,
+        read_herdr(state),
+        [],
+        read_lanes(),
+        state.closing_lane,
+        state.close_rules,
+    )
 
 
 def find_tree(worktrees, path):
@@ -448,6 +414,7 @@ def check_path(repo, path, lane):
 
 # ---- remove mode ----
 
+
 def remove_path(repo, path, lane, wait):
     """Remove the one worktree at `path` by the close rules after waiting up to `wait` seconds for its processes."""
     tree = find_tree(list_worktrees(repo.main_path), path)
@@ -459,6 +426,7 @@ def remove_path(repo, path, lane, wait):
 
 
 # ---- command line ----
+
 
 class UsageError(Exception):
     pass
@@ -482,8 +450,9 @@ MAX_WAIT_DIGITS = 6
 
 def parse_wait(text):
     if not (text.isascii() and text.isdigit()) or len(text) > MAX_WAIT_DIGITS:
-        raise UsageError(f"--wait takes a whole number of seconds of at most {MAX_WAIT_DIGITS} digits, "
-                         f"not {text[:40]!r}")
+        raise UsageError(
+            f"--wait takes a whole number of seconds of at most {MAX_WAIT_DIGITS} digits, not {text[:40]!r}"
+        )
     return int(text)
 
 

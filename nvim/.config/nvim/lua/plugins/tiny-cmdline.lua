@@ -8,8 +8,6 @@
 --
 -- cond gates this to the ui2 branch (cmdheight==0) so it no-ops on older nvim
 -- (0.10/0.11 on WSL/Ubuntu/Arch where options.lua falls back to cmdheight=1).
--- The plugin registers its own UIEnter/CmdlineEnter autocmds on setup, so it
--- must load at startup (it does — pack.lua loads everything eagerly).
 return {
   "rachartier/tiny-cmdline.nvim",
   event = "CmdlineEnter",

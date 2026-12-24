@@ -513,7 +513,7 @@ export default function claudeReview(hunk: HunkApi): void {
         try {
           execFileSync(
             "git",
-            ["-C", state.repoRoot, "diff", "--quiet", "HEAD", "--", file.path],
+            ["-C", state.repoRoot, "diff", "--quiet", "--", file.path],
             { stdio: ["ignore", "ignore", "pipe"] },
           );
         } catch (error) {
@@ -684,7 +684,14 @@ export default function claudeReview(hunk: HunkApi): void {
         ctx.notify("claude-review: not inside a git repository", "error");
         return;
       }
-      if (countNotes(root) === 0) {
+      let noteCount: number;
+      try {
+        noteCount = countNotes(root);
+      } catch (error) {
+        ctx.notify(`claude-review: reading the notes failed — ${String(error)}`, "error");
+        return;
+      }
+      if (noteCount === 0) {
         ctx.notify("claude-review: no notes to send — c adds one", "warning");
         return;
       }
@@ -770,6 +777,7 @@ export default function claudeReview(hunk: HunkApi): void {
       mirrorNote(root, note);
     } catch (error) {
       hunk.log(`failed to record note ${note.id}: ${String(error)}`);
+      ctx.notify(`claude-review: the note was not saved for /cc — ${String(error)}`, "error");
     }
   }
 

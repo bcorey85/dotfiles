@@ -16,7 +16,7 @@
 -- util.buf.is_file() before building file:line references.
 --
 -- Neogit emits User autocmds (NeogitCommitComplete, NeogitPushComplete, etc.)
--- which statusline.lua subscribes to in place of fugitive's FugitiveChanged.
+-- which util/git_status.lua subscribes to.
 return {
   "NeogitOrg/neogit",
   cmd = { "Neogit" },
@@ -265,9 +265,16 @@ return {
     -- none exists. Pure vim.system / gh call — independent of any git plugin.
     map("<leader>gr", function()
       vim.system({ "gh", "pr", "view", "--web" }, { text = true }, function(out)
-        if out.code ~= 0 then
-          vim.system({ "gh", "pr", "create", "--web" })
+        if out.code == 0 then
+          return
         end
+        vim.system({ "gh", "pr", "create", "--web" }, { text = true }, function(created)
+          if created.code ~= 0 then
+            vim.schedule(function()
+              vim.notify("gh pr create failed: " .. (created.stderr or ""), vim.log.levels.ERROR)
+            end)
+          end
+        end)
       end)
     end, "Open/create PR on GitHub")
 

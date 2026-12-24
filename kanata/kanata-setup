@@ -14,7 +14,7 @@ KANATA_CONFIG_REL_PATH="kanata-config.kbd"
 # (DO NOT EDIT)
 SYSTEM_KANATA_CONFIG_DST="/etc/kanata/kanata-config.kbd"
 
-# Kanata version to download (latest release — not pinned)
+# Kanata version to download (pinned)
 KANATA_VERSION="v1.9.0"
 
 # Dedicated user/group names

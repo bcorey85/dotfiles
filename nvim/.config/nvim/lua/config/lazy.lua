@@ -2,7 +2,7 @@
 --
 -- LSP: config.lsp reads vim.lsp.config.eslint.root_dir, so it REQUIRES
 -- nvim-lspconfig on the rtp. It runs from the lspconfig spec's config()
--- (plugins/lspconfig.lua), gated on BufReadPre — not here — so servers still
+-- (plugins/lspconfig.lua), on VeryLazy — not here — so servers still
 -- activate lazily on file open.
 
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"

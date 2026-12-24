@@ -51,7 +51,7 @@
 # only under tuios). The watcher never answers a prompt.
 #
 # For a Claude lane, the run fails when the new pane shows no claude agent
-# within HERDR_WORKTREE_FORK_TIMEOUT seconds (default 30). The error names the
+# within HERDR_WORKTREE_LANE_START_TIMEOUT seconds (default 30). The error names the
 # pane and the command to run there. Once the lane starts, herdr-worktree-watch
 # checks the workspace HERDR_WORKTREE_WATCH_SECONDS later (default 120). If the
 # workspace is gone it writes the recovery steps to herdr-worktree-watch.log in
@@ -114,6 +114,8 @@ script_dir="$(dirname "$(readlink -f "$0")")"
 . "$script_dir/../lib/base-gap.bash"
 # shellcheck source-path=SCRIPTDIR/../lib source=mise-shims.bash
 . "$script_dir/../lib/mise-shims.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=watch-seconds.bash
+. "$script_dir/../lib/watch-seconds.bash"
 export PATH="$HOME/.local/bin:$mise_shims_dir:$PATH"
 
 fail() {
@@ -265,8 +267,7 @@ lane=""
 command -v herdr-api >/dev/null \
     || { echo "herdr-worktree: herdr-api is not on PATH; run ~/dotfiles/install/stow to link it into ~/.local/bin" >&2; exit 1; }
 
-watch_seconds="${HERDR_WORKTREE_WATCH_SECONDS:-120}"
-lane_start_timeout="${HERDR_WORKTREE_FORK_TIMEOUT:-30}"
+lane_start_timeout="${HERDR_WORKTREE_LANE_START_TIMEOUT:-30}"
 if [ -n "$lane" ]; then
     # Checked before anything is created: a failure after the lane starts would
     # report a working lane as failed.
@@ -286,7 +287,7 @@ if [ -n "$lane" ]; then
         exit 1
     fi
     if [[ ! "$lane_start_timeout" =~ ^[1-9][0-9]*$ ]]; then
-        echo "HERDR_WORKTREE_FORK_TIMEOUT must be a whole number of seconds, at least 1, got: $lane_start_timeout" >&2
+        echo "HERDR_WORKTREE_LANE_START_TIMEOUT must be a whole number of seconds, at least 1, got: $lane_start_timeout" >&2
         exit 1
     fi
 fi

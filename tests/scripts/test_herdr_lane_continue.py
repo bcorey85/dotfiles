@@ -14,7 +14,7 @@ import threading
 import unittest
 
 import toolkit_paths
-from stubs import write_stub
+from stubs import agent_row, write_stub
 
 sys.path.insert(0, str(toolkit_paths.LIB_DIR))
 import cut_off_turn
@@ -110,13 +110,7 @@ class HerdrLaneContinueTest(unittest.TestCase):
         """A claude pane in `cwd` running `session_id`, whose transcript holds the `turn` lines."""
         if pane_id is None:
             pane_id = f"p{len(self.agents)}"
-        agent = {
-            "agent": "claude",
-            "pane_id": pane_id,
-            "cwd": str(cwd),
-            "agent_status": status,
-            "agent_session": {"value": session_id},
-        }
+        agent = agent_row(pane_id, cwd, status, agent_session={"value": session_id})
         self.agents.append(agent)
         (self.root / "agents.json").write_text(json.dumps({"result": {"agents": self.agents}}))
         if turn is not None:

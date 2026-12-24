@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 # The one lint entry point: tests/run.sh and a coder both call it.
-#   bash tests/lint.sh                 the whole lint of the suite
-#   bash tests/lint.sh <file.py>...    only those files: ruff check, ruff format --check, toolkit_lint and
-#                                      test_quality, plus C901 and duplicates touching the named toolkit scripts;
-#                                      other arguments are skipped
-# The whole lint is the ruff rules in ruff.toml, ruff format --check, the repo-wide C901 complexity gate across all
-# toolkit scripts, toolkit_lint.py (owner rules, hook safety, scripts/CLAUDE.md hygiene, dead scripts, per-folder line
-# ratchet), test_quality.py, and duplicate_code.py. A failing run ends with `lint failed: <step> (<count>), ...`,
-# where <count> is `N errors`, `1 error` or `failed, no error count`.
+#   bash tests/lint.sh              the whole lint of the suite
+#   bash tests/lint.sh <file>...    only the Python files among them; each other argument is named as skipped
+# A file is Python when it ends in .py or its first line is a python shebang. The lint is the ruff rules in ruff.toml,
+# ruff format --check and test_quality.py. A failing run ends with `lint failed: <step> (<count>), ...`, where <count>
+# is `N errors`, `1 error` or `failed, no error count`.
 # Exit: 0 clean, 1 a lint failure, 2 ruff is not installed (run.sh stops the run on 2).
 set -euo pipefail
 
@@ -68,9 +65,6 @@ runPythonLint() {
     local stepName="$1"
     local scriptPath="$2"
     shift 2
-    if [ ! -f "$scriptPath" ]; then
-        return 0
-    fi
     local stepExit=0
     python3 "$scriptPath" "$@" | tee "$stepLog" || stepExit="${PIPESTATUS[0]}"
     if [ "$stepExit" -eq 0 ]; then
@@ -96,13 +90,27 @@ finish() {
     exit "$lintStatus"
 }
 
+isPython() {
+    local firstLine=""
+    case "$1" in
+        *.py) return 0 ;;
+    esac
+    [ -f "$1" ] || return 1
+    IFS= read -r firstLine <"$1" || true
+    [[ "$firstLine" == '#!'*python* ]]
+}
+
 if [ "$#" -eq 0 ]; then
-    ruffTargets=(scripts/.local/lib tests/scripts)
-    for extra in tests/test_quality.py; do
-        if [ -f "$repoRoot/$extra" ]; then
-            ruffTargets+=("$extra")
+    ruffTargets=()
+    while IFS= read -r trackedFile; do
+        if [ -f "$trackedFile" ] && isPython "$trackedFile"; then
+            ruffTargets+=("$trackedFile")
         fi
-    done
+    done < <(git ls-files --cached --others --exclude-standard)
+    if [ "${#ruffTargets[@]}" -eq 0 ]; then
+        echo "lint: git listed no Python file" >&2
+        exit 1
+    fi
     runStep "ruff rules" "${ruffTargets[@]}"
     runFormatStep "ruff format" "${ruffTargets[@]}"
     runPythonLint "test quality" "$repoRoot/tests/test_quality.py"
@@ -111,21 +119,16 @@ fi
 
 # Relative arguments are the caller's: resolve them against the caller's folder, since the lint runs from the root.
 givenFiles=()
-givenGatedFiles=()
-physicalRoot="$(pwd -P)"
 for givenFile in "$@"; do
-    givenAbsolute="$(python3 -c 'import os, sys; print(os.path.realpath(os.path.join(*sys.argv[1:])))' \
-        "$callerDir" "$givenFile")"
-    case "$givenAbsolute" in
-        *.py) ;;
-        *) continue ;;
+    case "$givenFile" in
+        /*) givenAbsolute="$givenFile" ;;
+        *) givenAbsolute="$callerDir/$givenFile" ;;
     esac
+    if ! isPython "$givenAbsolute"; then
+        echo "lint: skipped $givenFile (not a Python file)"
+        continue
+    fi
     givenFiles+=("$givenAbsolute")
-    case "$givenAbsolute" in
-        "$physicalRoot"/claude/.claude/scripts/* | "$physicalRoot"/claude/.claude/skills/*/scripts/*)
-            givenGatedFiles+=("$givenAbsolute")
-            ;;
-    esac
 done
 
 if [ "${#givenFiles[@]}" -eq 0 ]; then
@@ -134,12 +137,5 @@ fi
 
 runStep "ruff rules" "${givenFiles[@]}"
 runFormatStep "ruff format" "${givenFiles[@]}"
-if [ "${#givenGatedFiles[@]}" -gt 0 ]; then
-    runStep "complexity gate" --select C901 "${givenGatedFiles[@]}"
-fi
-runPythonLint "toolkit lint" "$repoRoot/tests/toolkit_lint.py" "${givenFiles[@]}"
 runPythonLint "test quality" "$repoRoot/tests/test_quality.py" "${givenFiles[@]}"
-if [ "${#givenGatedFiles[@]}" -gt 0 ]; then
-    runPythonLint "duplicate code" "$repoRoot/tests/duplicate_code.py" "${givenGatedFiles[@]}"
-fi
 finish

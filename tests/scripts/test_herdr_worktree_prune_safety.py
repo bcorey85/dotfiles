@@ -11,9 +11,11 @@ from herdr_worktree_prune_fixture import (
     PruneTestCase,
     line_of,
     load_lib_module,
-    load_script_module,
 )
 from stubs import write_stub
+
+prune_eval = load_lib_module("worktree_prune_eval")
+worktree_git = load_lib_module("worktree_git")
 
 
 class KeptTreeTest(PruneTestCase):
@@ -290,27 +292,25 @@ class LaneTest(PruneTestCase):
         self.assertFalse(tree.exists())
 
     def test_a_folder_inside_an_open_lane_worktree_is_kept(self):
-        module = load_script_module()
-        world = types.SimpleNamespace(lanes=module.LaneRead([("lane-a", "/x/lane-a")]), closing_lane=None)
+        world = types.SimpleNamespace(lanes=prune_eval.LaneRead([("lane-a", "/x/lane-a")]), closing_lane=None)
 
-        inside_keep = module.check_lane_open(None, world, module.Worktree(path="/x/lane-a/sub"))
-        apart_keep = module.check_lane_open(None, world, module.Worktree(path="/x/lane-ab"))
+        inside_keep = prune_eval.check_lane_open(None, world, worktree_git.Worktree(path="/x/lane-a/sub"))
+        apart_keep = prune_eval.check_lane_open(None, world, worktree_git.Worktree(path="/x/lane-ab"))
 
-        self.assertEqual(inside_keep.code, module.LANE_OPEN)
+        self.assertEqual(inside_keep.code, prune_eval.LANE_OPEN)
         self.assertIsNone(apart_keep)
 
     def test_a_closing_lane_names_the_other_entry_only_when_it_names_the_same_worktree(self):
-        module = load_script_module()
-        lanes = module.LaneRead([("lane-a", "/x/lane-a/sub"), ("lane-b", "/x/lane-a/sub"), ("lane-c", "/y/lane-c")])
+        lanes = prune_eval.LaneRead([("lane-a", "/x/lane-a/sub"), ("lane-b", "/x/lane-a/sub"), ("lane-c", "/y/lane-c")])
         world = types.SimpleNamespace(lanes=lanes, closing_lane="lane-a")
 
-        same_keep = module.check_lane_open(None, world, module.Worktree(path="/x/lane-a/sub"))
-        inside_keep = module.check_lane_open(None, world, module.Worktree(path="/y/lane-c/sub"))
+        same_keep = prune_eval.check_lane_open(None, world, worktree_git.Worktree(path="/x/lane-a/sub"))
+        inside_keep = prune_eval.check_lane_open(None, world, worktree_git.Worktree(path="/y/lane-c/sub"))
 
         self.assertIn(
             "lane lane-b also names this worktree; remove its entry (lanes.py remove lane-b) first", same_keep.text
         )
-        self.assertEqual(inside_keep.code, module.LANE_OPEN)
+        self.assertEqual(inside_keep.code, prune_eval.LANE_OPEN)
         self.assertIn("it lies inside open lane lane-c's worktree; close lane-c first", inside_keep.text)
         self.assertNotIn("also names", inside_keep.text)
 
@@ -474,7 +474,6 @@ class ProcessTest(PruneTestCase):
         self.assertEqual(found, [processes.Process(4242, "sleep", str(self.root))])
 
     def test_without_proc_and_lsof_every_tree_is_kept_as_unchecked(self):
-        module = load_script_module()
         processes = load_lib_module("worktree_processes")
         empty_dir = self.root / "empty-bin"
         empty_dir.mkdir()
@@ -487,8 +486,9 @@ class ProcessTest(PruneTestCase):
 
         self.assertIsNone(found)
         world = types.SimpleNamespace(processes=None)
-        keep = module.check_process(None, world, module.Worktree(path=str(self.root)))
-        self.assertEqual((keep.code, keep.text), (module.CANNOT_CHECK, "cannot check running processes"))
+        tree = worktree_git.Worktree(path=str(self.root))
+        keep = prune_eval.check_process(None, world, tree)
+        self.assertEqual((keep.code, keep.text), (prune_eval.CANNOT_CHECK, "cannot check running processes"))
 
 
 class HerdrTest(PruneTestCase):

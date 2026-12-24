@@ -16,7 +16,7 @@ import sys
 import tempfile
 import unittest
 
-from stubs import write_stub
+from stubs import add_lane, write_stub
 
 HERDR_WORKTREE_PRUNE = pathlib.Path(
     os.environ.get("HERDR_WORKTREE_PRUNE")
@@ -289,7 +289,6 @@ class Lab:
         done = subprocess.run(
             [sys.executable, self.env["HERDR_LANES_CLI"], *args],
             env=self.env,
-            input="brief\n",
             capture_output=True,
             text=True,
             timeout=60,
@@ -302,18 +301,8 @@ class Lab:
         base_arguments = ["--base-commit", base_commit] if base_commit else []
         if base_branch:
             base_arguments += ["--base-branch", base_branch]
-        self.lanes(
-            "add",
-            "--name",
-            name,
-            "--worktree",
-            str(tree),
-            "--main-checkout",
-            str(self.main),
-            "--branch",
-            branch or f"feature/{name}",
-            *base_arguments,
-        )
+        lanes_cli = self.env["HERDR_LANES_CLI"]
+        add_lane(lanes_cli, self.env, name, tree, self.main, branch or f"feature/{name}", *base_arguments)
 
     def prune(self, *args, cwd=None, env=None):
         return subprocess.run(
@@ -344,6 +333,14 @@ class PruneTestCase(unittest.TestCase):
         lane_state.mkdir()
         self.lab.env["XDG_STATE_HOME"] = str(lane_state)
         self.lab.env["HERDR_LANES_CLI"] = str(LANES_CLI)
+
+    def integration_lab(self):
+        integration = self.root / "integration"
+        self.lab.git(self.lab.main, "worktree", "add", "-q", "-b", "integration", str(integration))
+        return integration
+
+    def merge_into_integration(self, integration, branch):
+        self.lab.git(integration, "merge", "-q", "--no-ff", "--no-edit", branch)
 
     def hold_cwd(self, folder):
         holder = subprocess.Popen(["sleep", "300"], cwd=str(folder))

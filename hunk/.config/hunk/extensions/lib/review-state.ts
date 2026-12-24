@@ -77,7 +77,8 @@ export function writeState(state: State, workingTree: boolean): void {
   writeFileSync(path, `${JSON.stringify(state, null, 2)}\n`);
 }
 
-function readComments(path: string): CommentEntry[] {
+/** The JSONL's non-blank lines; a file not written yet has none. */
+function readCommentLines(path: string): string[] {
   let contents: string;
   try {
     contents = readFileSync(path, "utf8");
@@ -85,10 +86,11 @@ function readComments(path: string): CommentEntry[] {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
     throw error;
   }
-  return contents
-    .split("\n")
-    .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line));
+  return contents.split("\n").filter((line) => line.trim().length > 0);
+}
+
+function readComments(path: string): CommentEntry[] {
+  return readCommentLines(path).map((line) => JSON.parse(line));
 }
 
 function commentsPath(repoRoot: string): string {
@@ -97,13 +99,7 @@ function commentsPath(repoRoot: string): string {
 
 /** Saved notes /cc has not resolved yet; a malformed record still counts. */
 export function countNotes(repoRoot: string): number {
-  try {
-    return readFileSync(commentsPath(repoRoot), "utf8")
-      .split("\n")
-      .filter((line) => line.trim().length > 0).length;
-  } catch {
-    return 0;
-  }
+  return readCommentLines(commentsPath(repoRoot)).length;
 }
 
 /** Mirror a saved hunk note into the JSONL that /cc reads and resolves. */

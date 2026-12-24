@@ -3,6 +3,7 @@
 import hashlib
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -70,6 +71,7 @@ class ToolkitMigrateTest(unittest.TestCase):
         self.git(self.dotfiles, "init", "-q", "-b", "master")
         write(self.dotfiles / "scripts" / ".local" / "bin" / "host-tool", "#!/bin/sh\n", 0o755)
         write(self.dotfiles / "install" / "toolkit-migrate", MIGRATE.read_text(), 0o755)
+        shutil.copytree(MIGRATE.parent / "lib", self.dotfiles / "install" / "lib")
         self.git(self.dotfiles, "add", "install", "scripts")
         self.git(self.dotfiles, "commit", "-q", "-m", "base")
 

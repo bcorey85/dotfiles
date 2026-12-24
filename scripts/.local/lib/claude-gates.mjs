@@ -8,11 +8,10 @@ import { join } from "node:path";
 
 const SCRIPTS_DIR = join(homedir(), ".claude", "scripts");
 const GATE_TIMEOUT_MS = 10_000;
-const CHECK_CAP_GATE = "gates/quality_check_cap.py";
 
 /** Claude tool name → gate scripts (PreToolUse). */
-const PRE_TOOL_GATES = {
-  Bash: ["bash-safety-gate.sh", "gates/git_discipline_gate.py", CHECK_CAP_GATE],
+export const PRE_TOOL_GATES = {
+  Bash: ["bash-safety-gate.sh", "gates/git_discipline_gate.py"],
   Read: ["block-credential-read.sh"],
   Grep: ["block-credential-read.sh"],
   Glob: ["block-credential-read.sh"],
@@ -22,15 +21,12 @@ const PRE_TOOL_GATES = {
 
 /**
  * The reason the gate script blocks the call, or undefined when it passes.
- * A crash or timeout blocks when `failClosed` is set: the call would run un-gated.
+ * A crash or timeout blocks too: the call would run un-gated.
  */
-function runGate(script, payload, cwd, failClosed) {
+function runGate(script, payload, cwd) {
   return new Promise((resolve) => {
     function reportCrash(why) {
       console.error(`[claude-gates] ${script} ${why}`);
-      if (!failClosed) {
-        return undefined;
-      }
       return `[claude-gates] ${script} ${why} - blocking the call. Fix the gate, then retry.`;
     }
     let stdout = "";
@@ -116,17 +112,6 @@ export async function findBlockReason({ sessionId, tool, input, cwd }) {
     tool_input: expandTilde(input),
   };
   const gates = PRE_TOOL_GATES[tool];
-  const reasons = await Promise.all(gates.map((gate) => runGate(gate, payload, cwd, true)));
+  const reasons = await Promise.all(gates.map((gate) => runGate(gate, payload, cwd)));
   return reasons.find((reason) => reason !== undefined);
-}
-
-/** PostToolUse: records a check that ran or an edit that landed. It gates nothing, so it fails open. */
-export async function recordToolUse({ sessionId, tool, input, cwd }) {
-  const payload = {
-    hook_event_name: "PostToolUse",
-    session_id: sessionId,
-    tool_name: tool,
-    tool_input: input,
-  };
-  await runGate(CHECK_CAP_GATE, payload, cwd, false);
 }

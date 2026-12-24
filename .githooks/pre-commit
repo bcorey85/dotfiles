@@ -12,6 +12,10 @@ cd "$(git rev-parse --show-toplevel)"
 # Fail-closed: a failed caller search (exit 2) refuses the commit too.
 callers_script="$hooks_dir/../agent-toolkit/claude/.claude/scripts/tools/callers.py"
 if [[ ! -f "$callers_script" ]]; then
+    # A new worktree has no submodule checkout yet.
+    callers_script="$HOME/.claude/scripts/tools/callers.py"
+fi
+if [[ ! -f "$callers_script" ]]; then
     echo "pre-commit: callers.py not found; run 'git submodule update --init' and commit again" >&2
     exit 1
 fi

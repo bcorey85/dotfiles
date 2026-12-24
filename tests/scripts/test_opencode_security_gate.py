@@ -12,6 +12,7 @@ import toolkit_paths
 
 PLUGIN = toolkit_paths.REPO_ROOT / "opencode" / ".config" / "opencode" / "plugins" / "security-gate.js"
 GATES_LIB = toolkit_paths.REPO_ROOT / "scripts" / ".local" / "lib" / "claude-gates.mjs"
+TOOLKIT_SCRIPTS = toolkit_paths.REPO_ROOT / "agent-toolkit" / "claude" / ".claude" / "scripts"
 
 DRIVER = """
 const [plugin_file, tool, args] = process.argv.slice(2);
@@ -23,6 +24,11 @@ try {
 } catch (error) {
   console.log(error.message);
 }
+"""
+
+PRINT_GATES = """
+const { PRE_TOOL_GATES } = await import(process.argv[1]);
+console.log(JSON.stringify(Object.values(PRE_TOOL_GATES).flat()));
 """
 
 DENY_AND_RECORD = """#!/bin/bash
@@ -56,6 +62,16 @@ class OpencodeSecurityGateTest(unittest.TestCase):
         self.assertEqual(finished.returncode, 0, finished.stderr)
         return finished.stdout.strip()
 
+    def test_every_listed_gate_exists_in_the_toolkit(self):
+        command = ["node", "--input-type=module", "-e", PRINT_GATES, GATES_LIB.as_uri()]
+        finished = subprocess.run(command, capture_output=True, text=True, timeout=60)
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        gates = json.loads(finished.stdout)
+
+        self.assertTrue(gates)
+        missing = [gate for gate in gates if not (TOOLKIT_SCRIPTS / gate).is_file()]
+        self.assertEqual(missing, [])
+
     def test_a_denied_read_is_blocked_with_the_hook_reason_and_claude_names(self):
         (self.gates_dir / "block-credential-read.sh").write_text(DENY_AND_RECORD)
 
@@ -78,7 +94,6 @@ class OpencodeSecurityGateTest(unittest.TestCase):
     def test_a_call_every_gate_passes_goes_through_and_a_gate_exit_2_blocks_with_its_stderr(self):
         (self.gates_dir / "bash-safety-gate.sh").write_text("exit 0\n")
         (self.gates_dir / "gates").mkdir()
-        (self.gates_dir / "gates" / "quality_check_cap.py").write_text("")
         git_gate = self.gates_dir / "gates" / "git_discipline_gate.py"
         git_gate.write_text("")
         (self.gates_dir / "tools").mkdir()

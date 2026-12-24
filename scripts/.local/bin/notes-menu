@@ -7,6 +7,8 @@
 # note, vault sync.
 
 export PATH="$HOME/.local/bin:$PATH"
+# shellcheck source-path=SCRIPTDIR/../lib source=vault-dir.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/vault-dir.bash"
 
 b=$'\e[34m'
 d=$'\e[2m'
@@ -38,12 +40,12 @@ while :; do
     case "$k" in
         t) exec todo -i ;;
         b) exec bookmark -i ;;
-        B) exec nvim ~/vault/org/books.org ;;
+        B) exec nvim "$ORG/books.org" ;;
         r) exec research -i ;;
         '?') exec vault-ask -i ;;
-        J) exec nvim + ~/vault/org/journal.org ;;
+        J) exec nvim + "$ORG/journal.org" ;;
         d)
-            f=~/vault/daily/$(date +%F).md
+            f="$VAULT/daily/$(date +%F).md"
             if [ -f "$f" ]; then exec glow-fit -p "$f"; else echo "no daily note compiled yet"; sleep 2; exit 0; fi
             ;;
         A) exec achievement -i ;;

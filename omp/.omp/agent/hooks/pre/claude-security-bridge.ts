@@ -7,8 +7,6 @@
  *
  * Which gates run and how their verdicts are read: scripts/.local/lib/claude-gates.mjs.
  *
- * Session id: a per-session UUID that quality-check-cap keys its state to.
- *
  * Known gaps (inherent to bridging, not fixable here):
  *   - omp's eval tool executes arbitrary JS/Python with no bash string to
  *     inspect — no Claude equivalent exists, so no gate covers it.
@@ -22,7 +20,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { findBlockReason, recordToolUse } from "../../../../../scripts/.local/lib/claude-gates.mjs";
+import { findBlockReason } from "../../../../../scripts/.local/lib/claude-gates.mjs";
 
 const SESSION_ID = randomUUID();
 
@@ -37,11 +35,10 @@ const CLAUDE_TOOLS: Record<string, string> = {
   ast_edit: "Edit",
 };
 
-/** Minimal structural slice of omp's hook event (tool_call / tool_result). */
+/** Minimal structural slice of omp's tool_call event. */
 interface ToolEvent {
   toolName: string;
   input?: Record<string, unknown>;
-  isError?: boolean;
 }
 
 /** Minimal structural slice of omp's hook context. */
@@ -56,10 +53,6 @@ interface HookPi {
       event: ToolEvent,
       ctx: HookCtx,
     ) => Promise<{ block: boolean; reason?: string } | undefined>,
-  ): void;
-  on(
-    event: "tool_result",
-    handler: (event: ToolEvent, ctx: HookCtx) => Promise<undefined>,
   ): void;
 }
 
@@ -84,21 +77,6 @@ export default function bridge(pi: HookPi): void {
       if (reason !== undefined) {
         return { block: true, reason };
       }
-    }
-    return undefined;
-  });
-
-  pi.on("tool_result", async (event, ctx) => {
-    const tool = CLAUDE_TOOLS[event.toolName];
-    const cwd = ctx?.cwd ?? process.cwd();
-    if (tool === "Bash") {
-      const input = { command: event.input?.command ?? "" };
-      await recordToolUse({ sessionId: SESSION_ID, tool, input, cwd });
-      return undefined;
-    }
-
-    if (!event.isError && (tool === "Write" || tool === "Edit")) {
-      await recordToolUse({ sessionId: SESSION_ID, tool, input: {}, cwd });
     }
     return undefined;
   });

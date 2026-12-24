@@ -3,7 +3,7 @@
 
 import { resolve } from "node:path";
 
-import { findBlockReason, recordToolUse } from "../../../../scripts/.local/lib/claude-gates.mjs";
+import { findBlockReason } from "../../../../scripts/.local/lib/claude-gates.mjs";
 
 /** opencode tool name → Claude tool name, which picks the gate scripts. */
 const CLAUDE_TOOLS = {
@@ -69,12 +69,6 @@ export const SecurityGate = async ({ directory }) => {
       const reason = findPluginBlockReason(call) ?? (await findBlockReason(call));
       if (reason !== undefined) {
         throw new Error(reason);
-      }
-    },
-    "tool.execute.after": async (input) => {
-      const call = toClaudeCall(input, input.args);
-      if (call && ["Bash", "Write", "Edit"].includes(call.tool)) {
-        await recordToolUse(call);
       }
     },
   };

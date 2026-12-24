@@ -3,6 +3,8 @@
 # A bare layout (git-bare-clone) has no files at its root, so its worktrees are listed instead.
 
 export PATH="$HOME/.local/bin:$PATH"
+# shellcheck source-path=SCRIPTDIR/../lib source=vault-dir.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/vault-dir.bash"
 
 # Print the worktrees inside bare layout $1, or $1 itself when it has none.
 bare_layout_worktrees() {
@@ -28,7 +30,7 @@ list_projects() {
             printf '%s\n' "$dir"
         fi
     done < <(find "$HOME/dev" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)
-    echo "$HOME/vault"
+    echo "$VAULT"
     echo "$HOME/dotfiles"
 }
 

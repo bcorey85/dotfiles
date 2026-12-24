@@ -1,11 +1,8 @@
 -- Debug Adapter Protocol: nvim-dap + dap-ui + dap-python.
 --
--- DEFERRED LOADING PATTERN — all three packages are installed to the runtimepath
--- by vim.pack at startup (so :PackUpdate manages them), but NO dap module is
--- required until the first <leader>d keypress. The setup() below only registers
--- keymaps; configure() does the real work the first time any of them fires.
--- Cost at startup: zero (no require("dap"), no adapter registration, no autocmds
--- from dap itself). Cost on first debug action: one-time configure() call.
+-- DEFERRED LOADING PATTERN — lazy.nvim loads the packages on the first
+-- <leader>d keypress (`keys` below). config() only registers keymaps;
+-- configure() does the real work the first time any of them fires.
 return {
   "mfussenegger/nvim-dap",
   -- dap-ui / dap-python / dap-virtual-text / nvim-nio load as dependencies when

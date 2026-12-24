@@ -17,10 +17,9 @@
 #   bookmark <url> [note...]   one-shot
 set -euo pipefail
 
-VAULT="${VAULT_DIR:-$HOME/vault}"
-ORG="$VAULT/org"
+. "$(dirname "$(readlink -f "$0")")/../lib/vault-capture.bash"
+
 BM="$ORG/bookmarks.org"
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/claude-bg"
 mkdir -p "$ORG" "$LOG_DIR"
 
 clip_text() {
@@ -65,50 +64,17 @@ esac
   if [ -n "$note" ]; then printf '  %s\n' "$note"; fi
 } >>"$BM"
 
-if ! command -v claude >/dev/null; then
-  printf '✓ logged to bookmarks.org (claude not installed — no summary)\n'
-  sleep 1
-  exit 0
-fi
-
-# Filename taxonomy: the topic prefix IS the vault's index (see its CLAUDE.md),
-# so a capture has to reuse an existing prefix wherever one fits. The headless
-# run can't list notes/ — its allowlist is write-only — so the live prefix list
-# is computed here and interpolated into the prompt.
-prefixes=""
-if [ -d "$VAULT/notes" ]; then
-  prefixes="$({ ls "$VAULT/notes" 2>/dev/null || true; } | sed -n 's/^\(.*\) - .*/\1/p' \
-    | sort | uniq -c | sort -rn | awk '$1 >= 2 { $1 = ""; sub(/^ /, ""); print }' | paste -sd '|' -)"
-fi
-
+opening="$(note_opening "")"
 prompt="Fetch this URL and distill it: $url
 
-Create exactly ONE new markdown file in 'notes/' (flat — never a subfolder). Filename: '<Topic> - <Descriptive Title>.md' — Title Case, spaces around the hyphen, never a kebab-case slug. The topic prefix is the vault's taxonomy, so reuse one of these existing prefixes whenever one fits: $prefixes. Mint a new prefix only if none of those applies. Mirror the section structure of 'templates/Note.md' exactly, filled as follows:
-- Date: today's date
+$opening
 - Source: the URL, plus author/site when evident
 - Key Points: 5-10 bullets of the substantive claims and arguments — specific enough to be useful without reopening the page
-- Leave 'Quick Reactions', 'Explain It Back', 'Related', and 'Open Questions For Later' as empty scaffolding for the human to fill.${note:+
+$NOTE_EMPTY_SECTIONS${note:+
 - Exception: under 'Quick Reactions' add this capture note from the reader: \"$note\"}
 
-End the note with at most ONE tag from the vault's current vocabulary — #backend #devops #architecture #llms #linux — or no tag at all. The tag is a retrieval handle: pick the word that would be searched for, not the one that classifies correctly (#linux is Linux as a personal OS; #devops is infrastructure work). The vocabulary is open and grows, but this is an unattended capture, so do not add to it here — if nothing above fits, use no tag and the filename prefix will find it.
+$NOTE_TAG_RULE
 
 If the fetch fails, still create the file with Source filled and a single 'FETCH FAILED: <reason>' bullet under Key Points."
 
-# Prompt via stdin: --allowedTools is variadic and would swallow a positional
-# prompt. Own session (see `detach`), not nohup: the popup's whole process
-# group is torn down shortly after capture, so the run needs its own session,
-# not just SIGHUP immunity.
-detach="$(dirname "$0")/detach"
-if [ ! -x "$detach" ]; then
-  echo "bookmark: logged to bookmarks.org, no source stub: $detach missing; run install/stow" >&2
-  sleep 2
-  exit 1
-fi
-log="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-bookmark.log"
-pf="$(mktemp "${TMPDIR:-/tmp}/bookmark-prompt.XXXXXX")"
-printf '%s' "$prompt" >"$pf"
-runner="cd $(printf %q "$VAULT") && $(printf %q "$(command -v claude)") -p --model sonnet --allowedTools WebFetch $(printf %q 'Write(notes/**)') <$(printf %q "$pf") >$(printf %q "$log") 2>&1; rm -f $(printf %q "$pf")"
-"$detach" sh -c "$runner" >/dev/null 2>&1 &
-disown
-printf '✓ logged — source stub landing in notes/ (log: %s)\n' "${log/#$HOME/\~}"
-sleep 1
+capture_note bookmark bookmarks.org source "$prompt" WebFetch 'Write(notes/**)'

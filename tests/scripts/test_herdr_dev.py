@@ -7,6 +7,7 @@ pane and the console tab; without it the layout splits the claude pane and start
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -31,6 +32,12 @@ case "$1 $2" in
     *) echo '{}' ;;
 esac
 exit 0"""
+
+# The hcom session that starts the lane, as `hcom list --json` shows it.
+HCOM_PARENT = (
+    '[{"name":"dume","session_id":"sid","launch_context":{"process_id":"proc-1"},'
+    '"hooks_bound":true,"process_bound":true,"status":"active"}]'
+)
 
 
 class HerdrDevTest(unittest.TestCase):
@@ -58,6 +65,7 @@ esac""",
         env["HOME"] = str(self.root)
         env["PATH"] = f"{self.bin_dir}:{env['PATH']}"
         env["HERDR_API_LOG"] = str(self.root / "api-log")
+        env["TMPDIR"] = str(self.root)
         return subprocess.run(["bash", str(HERDR_DEV), *args], env=env, capture_output=True, text=True, timeout=60)
 
     def typed_into_claude_pane(self):
@@ -65,6 +73,12 @@ esac""",
         lines = (self.root / "api-log").read_text().splitlines()
         prefix = CLAUDE_PANE_PREFIX
         return [line[len(prefix) :] for line in lines if line.startswith(prefix)]
+
+    def prompt_file_of(self, command):
+        prompt_file = re.search(r"cat '([^']+)'", command)
+        if prompt_file is None:
+            self.fail(f"no prompt file in: {command}")
+        return pathlib.Path(prompt_file.group(1))
 
     def test_resume_types_resume_without_fork(self):
         result = self.run_dev("--resume", str(self.worktree), "w1", "s1")
@@ -80,12 +94,7 @@ esac""",
         typed = self.typed_into_claude_pane()[0]
         self.assertTrue(typed.startswith(f"{NO_CRON} claude --resume s1 --name my-lane -- "), typed)
         self.assertNotIn("--fork-session", typed)
-        prompt_file = re.search(r"cat '([^']+)'", typed)
-        if prompt_file is None:
-            self.fail(f"no prompt file in: {typed}")
-        prompt_path = pathlib.Path(prompt_file.group(1))
-        self.addCleanup(prompt_path.unlink, missing_ok=True)
-        self.assertEqual(prompt_path.read_text(), "go on")
+        self.assertEqual(self.prompt_file_of(typed).read_text(), "go on")
 
     def test_positional_form_still_forks(self):
         result = self.run_dev(str(self.worktree), "w1", "s1")
@@ -104,14 +113,76 @@ esac""",
 
         self.assertEqual(result.returncode, 0, result.stderr)
         typed = self.typed_into_claude_pane()[0]
-        prompt_file = re.search(r"cat '([^']+)'", typed)
-        if prompt_file is None:
-            self.fail(f"no prompt file in: {typed}")
-        prompt_path = pathlib.Path(prompt_file.group(1))
-        self.addCleanup(prompt_path.unlink, missing_ok=True)
         self.assertTrue(typed.startswith(f"{NO_CRON} claude --name my-lane -- "), typed)
         self.assertNotIn("--resume", typed)
-        self.assertEqual(prompt_path.read_text(), "Fix it.")
+        self.assertEqual(self.prompt_file_of(typed).read_text(), "Fix it.")
+
+    def test_pi_and_agy_take_their_own_session_flags(self):
+        cases = (
+            ("pi", [], "", "pi"),
+            ("pi", [], "s1", "pi --session-id s1"),
+            ("pi", ["--resume"], "s1", "pi --session s1"),
+            ("agy", [], "", "agy"),
+            ("agy", [], "s1", "agy --resume s1"),
+            ("agy", ["--resume"], "s1", "agy --resume s1"),
+        )
+        for harness, flags, session, typed in cases:
+            with self.subTest(harness=harness, flags=flags, session=session):
+                result = self.run_dev(*flags, "--harness", harness, str(self.worktree), "w1", session)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.typed_into_claude_pane()[-1], typed)
+
+    def run_with_hcom(self, sessions):
+        write_stub(self.bin_dir / "hcom", f"echo '{sessions}'")
+        extra_env = {"HCOM_PROCESS_ID": "proc-1", "HCOM_DIR": "/hcom-store"}
+        result = self.run_dev("--hcom", str(self.worktree), "w1", "", "Fix it.", extra_env=extra_env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.typed_into_claude_pane()[0], result.stderr
+
+    def test_hcom_launches_the_lane_through_hcom_and_names_the_parent_in_the_brief(self):
+        typed, _ = self.run_with_hcom(HCOM_PARENT)
+
+        self.assertTrue(typed.startswith(f"HCOM_DIR=/hcom-store {NO_CRON} hcom claude --name my-lane -- "), typed)
+        self.assertIn("hcom send @dume", self.prompt_file_of(typed).read_text())
+
+    def test_hcom_with_no_matching_parent_starts_normally_and_says_so(self):
+        typed, errors = self.run_with_hcom("[]")
+
+        self.assertTrue(typed.startswith(f"{NO_CRON} claude --name my-lane -- "), typed)
+        self.assertEqual(self.prompt_file_of(typed).read_text(), "Fix it.")
+        self.assertIn("hcom unavailable", errors)
+
+    def test_the_claude_command_is_typed_after_the_shell_prompt_shows_and_the_input_line_is_cleared(self):
+        result = self.run_dev(str(self.worktree), "w1", "s1", "Fix it.")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = (self.root / "api-log").read_text().splitlines()
+        claude_pane_calls = [call for call in calls if " p1" in call]
+        typed = next(index for index, call in enumerate(claude_pane_calls) if call.startswith("pane send-text"))
+        self.assertTrue(claude_pane_calls[typed - 2].startswith("pane wait-output"), claude_pane_calls)
+        self.assertEqual(claude_pane_calls[typed - 1], "pane send-keys p1 ctrl+u")
+
+    def test_the_prompt_file_is_removed_only_after_claude_succeeds_and_both_go_to_stdout(self):
+        result = self.run_dev(str(self.worktree), "w1", "s1", "Fix it.")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        claude_pane, claude_command = result.stdout.splitlines()
+        self.assertEqual(claude_pane, "p1")
+        prompt_file = self.prompt_file_of(claude_command)
+        self.assertEqual(prompt_file.read_text(), "Fix it.")
+        self.assertTrue(claude_command.endswith(f"&& rm -f '{prompt_file}'"), claude_command)
+
+    def test_a_worktree_folder_with_shell_special_characters_is_typed_as_one_name_argument(self):
+        folder_name = "my repo $x's"
+        worktree = self.root / folder_name
+        worktree.mkdir()
+
+        result = self.run_dev(str(worktree), "w1", "s1", "Fix it.")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        typed_words = shlex.split(result.stdout.splitlines()[1])
+        self.assertEqual(typed_words[typed_words.index("--name") + 1], folder_name)
 
     def test_a_lane_in_a_bare_layout_is_named_for_repo_and_folder(self):
         layout = self.root / "shop"
@@ -150,16 +221,7 @@ esac""",
         for harness in ("claude", "pi", "agy"):
             for flags in ([], ["--headless"]):
                 with self.subTest(harness=harness, flags=flags):
-                    result = self.run_dev(
-                        *flags,
-                        "--harness",
-                        harness,
-                        str(self.worktree),
-                        "w1",
-                        "",
-                        "Fix it.",
-                        extra_env={"TMPDIR": str(self.root)},
-                    )
+                    result = self.run_dev(*flags, "--harness", harness, str(self.worktree), "w1", "", "Fix it.")
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(self.typed_into_claude_pane()[-1].startswith(HEADLESS + " "), bool(flags))
 

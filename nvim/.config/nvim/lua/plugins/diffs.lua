@@ -15,10 +15,9 @@
 --
 -- WHY vim.g.diffs is set here at top level and not inside setup():
 -- diffs.nvim has no setup() — its plugin/diffs.lua reads `vim.g.diffs`
--- synchronously the moment it is sourced, and vim.pack sources plugin/ files
--- during vim.pack.add(). Our pack wrapper (config/pack.lua) evaluates each
--- spec file's body BEFORE add() but runs setup() AFTER it. So the config must
--- land at file-evaluation time (here), or the plugin loads with stale defaults.
+-- synchronously the moment it is sourced, which lazy.nvim does before it runs
+-- the spec's config(). So the config must land at file-evaluation time (here),
+-- or the plugin loads with stale defaults.
 --
 -- conflict.enabled = false: defaults turn on conflict highlighting + virtual
 -- text + diagnostic suppression on files with raw markers, which would shadow

@@ -15,7 +15,6 @@ from stubs import copy_sourced_libs, write_stub
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HERDR_WORKTREE = BIN_DIR / "herdr-worktree"
-HERDR_DEV = BIN_DIR / "herdr-dev"
 DETACH = BIN_DIR / "detach"
 LANES_CLI = pathlib.Path(os.environ.get("HERDR_LANES_CLI", toolkit_paths.TOOLS_DIR / "lanes.py"))
 SESSION_PANE = pathlib.Path(os.environ.get("HERDR_SESSION_PANE", toolkit_paths.TOOLS_DIR / "session_pane.py"))
@@ -95,7 +94,7 @@ echo '{CREATED_WORKSPACE}'""",
         write_stub(self.bin_dir / "herdr-lane-sweep", "exit 0")
 
     def run_herdr_worktree(
-        self, cwd, *args, fork_start_timeout="30", base_path=None, watch_seconds=None, lanes_cli=None, session_id=None
+        self, cwd, *args, lane_start_timeout="30", base_path=None, watch_seconds=None, lanes_cli=None, session_id=None
     ):
         env = {
             key: value
@@ -122,7 +121,7 @@ echo '{CREATED_WORKSPACE}'""",
         if session_id is not None:
             env["CLAUDE_CODE_SESSION_ID"] = session_id
         env["HOME"] = str(self.root)
-        env["HERDR_WORKTREE_FORK_TIMEOUT"] = fork_start_timeout
+        env["HERDR_WORKTREE_LANE_START_TIMEOUT"] = lane_start_timeout
         env["PATH"] = f"{self.bin_dir}:{base_path or env['PATH']}"
         return subprocess.run(
             [str(self.bin_dir / "herdr-worktree"), *args], cwd=cwd, env=env, capture_output=True, text=True

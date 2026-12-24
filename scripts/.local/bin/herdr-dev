@@ -111,7 +111,7 @@ connect_hcom() {
     # The new pane needs the parent's store, not its process identity.
     agent_cmd="HCOM_DIR=$(printf '%q' "$HCOM_DIR") $agent_cmd"
     branch=$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null) || branch="$(basename "$dir")"
-    start_prompt+=$'\n\n'"Report to the orchestrator via hcom instead of SendMessage.
+    start_prompt+=$'\n\n'"Report to the orchestrating session via hcom instead of SendMessage.
 Before sending, check that hcom list $name session_id still returns $session.
 Send progress, blockers, ruling requests and the final result with hcom send @$name -- 'branch: message'.
 If unavailable or mismatched, write to the brief's fallback file instead, and only then run:

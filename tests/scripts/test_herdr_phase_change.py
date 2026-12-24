@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 import toolkit_paths
-from stubs import copy_sourced_libs, run_through_stow_symlink, write_stub
+from stubs import add_lane, agent_row, copy_sourced_libs, run_through_stow_symlink, write_stub
 
 LANES_CLI = pathlib.Path(os.environ.get("HERDR_LANES_CLI", toolkit_paths.TOOLS_DIR / "lanes.py"))
 SESSION_PANE = pathlib.Path(os.environ.get("SESSION_PANE_SCRIPT", toolkit_paths.TOOLS_DIR / "session_pane.py"))
@@ -38,9 +38,7 @@ STUB_HERDR_API = r"""
 state="$STATE_DIR"
 case "$1 $2" in
     "agent list")
-        first='{"agent":"claude","pane_id":"wS:pL1","cwd":"'$state'/wt","agent_session":{"value":"s1"}}'
-        second='{"agent":"claude","pane_id":"wS:pL2","cwd":"'$state'/other","agent_session":{"value":"s9"}}'
-        echo '{"result":{"agents":['"$first,$second"']}}'
+        cat "$state/agents.json"
         ;;
     "agent get")
         echo "$3" >> "$state/get-targets"
@@ -96,6 +94,11 @@ class HerdrPhaseChangeTest(unittest.TestCase):
         self.state_dir.mkdir()
         (self.state_dir / "status").write_text("done\n")
         (self.state_dir / "session").write_text("s1\n")
+        agents = [
+            agent_row("wS:pL1", self.state_dir / "wt", agent_session={"value": "s1"}),
+            agent_row("wS:pL2", self.state_dir / "other", agent_session={"value": "s9"}),
+        ]
+        (self.state_dir / "agents.json").write_text(json.dumps({"result": {"agents": agents}}))
         self.prompts = self.state_dir / "prompts"
         self.get_targets = self.state_dir / "get-targets"
         self.prompt_targets = self.state_dir / "prompt-targets"
@@ -142,28 +145,7 @@ class HerdrPhaseChangeTest(unittest.TestCase):
 
     def add_lane(self, name, worktree, brief="original brief"):
         env = dict(os.environ, XDG_STATE_HOME=str(self.root / "lane-state"))
-        subprocess.run(
-            [
-                "python3",
-                str(LANES_CLI),
-                "add",
-                "--name",
-                name,
-                "--worktree",
-                str(worktree),
-                "--main-checkout",
-                str(self.root),
-                "--branch",
-                "b",
-                "--reports-to",
-                "boss",
-            ],
-            input=brief,
-            env=env,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        add_lane(LANES_CLI, env, name, worktree, self.root, "b", "--reports-to", "boss", brief=brief)
 
     def lane_entry(self, name):
         env = dict(os.environ, XDG_STATE_HOME=str(self.root / "lane-state"))
@@ -183,7 +165,7 @@ class HerdrPhaseChangeTest(unittest.TestCase):
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
         sent = self.submitted_prompts()[-1]
-        self.assertEqual(sent, "[from orchestrator pane wS:pA9] Option 2. Go on." + REPORT_TO)
+        self.assertEqual(sent, "[from orchestrating session pane wS:pA9] Option 2. Go on." + REPORT_TO)
         entry = self.lane_entry("lane-a")
         self.assertEqual(entry["session_id"], "s2")
         self.assertEqual(entry["brief"], sent)
@@ -291,7 +273,8 @@ class HerdrPhaseChangeTest(unittest.TestCase):
 
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(
-            self.submitted_prompts(), ["/clear", "[from orchestrator pane wS:pA9] Option 2. Go on." + REPORT_TO]
+            self.submitted_prompts(),
+            ["/clear", "[from orchestrating session pane wS:pA9] Option 2. Go on." + REPORT_TO],
         )
 
     def test_a_slash_prompt_goes_out_without_the_pane_prefix(self):

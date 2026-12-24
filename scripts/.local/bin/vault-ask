@@ -12,7 +12,8 @@
 #   vault-ask <question...>     one-shot
 set -euo pipefail
 
-VAULT="${VAULT_DIR:-$HOME/vault}"
+# shellcheck source-path=SCRIPTDIR/../lib source=vault-dir.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/vault-dir.bash"
 
 q=""
 if [ "${1:-}" = "-i" ] || [ $# -eq 0 ]; then

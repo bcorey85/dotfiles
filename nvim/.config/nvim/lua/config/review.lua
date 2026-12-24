@@ -182,7 +182,7 @@ local function preview_review_comments()
     local header = entry:match("^## ([^\n]+)")
     if header then
       local path = header:match("^(.-):%S+$") or header
-      if not repo_root or path:sub(1, #repo_root) == repo_root then
+      if require("util.git").in_repo(path, repo_root) then
         filtered[#filtered + 1] = entry
       end
     end

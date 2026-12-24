@@ -12,25 +12,26 @@ python3 (not bash) because the API speaks newline-framed JSON over a unix
 socket and bash has no unix-socket client; python3 is guaranteed everywhere
 ansible runs. stdlib only, no dependency.
 """
+
+import itertools
 import json
 import os
 import socket
 import sys
 
-SOCK = os.environ.get("HERDR_SOCKET_PATH") or os.path.expanduser(
-    "~/.config/herdr/herdr.sock"
-)
+SOCK = os.environ.get("HERDR_SOCKET_PATH") or os.path.expanduser("~/.config/herdr/herdr.sock")
 
 
-def call(method, params, _id=[0]):
-    _id[0] += 1
+REQUEST_IDS = itertools.count(1)
+
+
+def call(method, params):
+    request_id = str(next(REQUEST_IDS))
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(3)
     try:
         s.connect(SOCK)
-        s.sendall(
-            (json.dumps({"id": str(_id[0]), "method": method, "params": params}) + "\n").encode()
-        )
+        s.sendall((json.dumps({"id": request_id, "method": method, "params": params}) + "\n").encode())
         buf = b""
         while b"\n" not in buf:
             chunk = s.recv(65536)
@@ -57,8 +58,8 @@ def set_equal_ratios(node, tab_id, path):
         return
     ratio = leaves(node["first"]) / leaves(node)
     call("layout.set_split_ratio", {"tab_id": tab_id, "path": path, "ratio": ratio})
-    set_equal_ratios(node["first"], tab_id, path + [False])
-    set_equal_ratios(node["second"], tab_id, path + [True])
+    set_equal_ratios(node["first"], tab_id, [*path, False])
+    set_equal_ratios(node["second"], tab_id, [*path, True])
 
 
 def main():

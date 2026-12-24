@@ -1,4 +1,4 @@
--- String helpers shared by the hand-rolled statusline/winbar modules.
+-- String helpers for the winbar.
 local M = {}
 
 -- Escape `%` so a string embedded in a statusline/winbar expression isn't read

@@ -5,7 +5,7 @@
 # CLIs' own auth; no direct API keys.
 #
 # Context sent with every question: staged+unstaged diff vs HEAD, or — when
-# the tree is clean — the branch diff vs merge-base with the default branch.
+# the tree is clean — the branch diff vs the base a whole-branch review uses.
 # Untracked files are listed by name only.
 #
 # Each question is independent (the diff is re-sent; the last exchange is
@@ -28,6 +28,9 @@
 # Usage: diffask [one-shot question]
 
 set -euo pipefail
+
+# shellcheck source-path=SCRIPTDIR/../lib source=branch-review-base.bash
+. "$(dirname "$(readlink -f "$0")")/../lib/branch-review-base.bash"
 
 # Machine-local config (~/.config/diffask/config, shell syntax): sets the
 # DIFFASK_* defaults. Explicit environment still wins, so one-off overrides
@@ -63,17 +66,18 @@ fi
 collect_context() {
     local diff untracked
     diff=$(git diff HEAD 2>/dev/null || true)
-    if [ -z "$diff" ]; then
-        # Clean tree: fall back to the branch's diff against the default
-        # branch, so reviewing committed-but-unmerged work still has context.
-        local default base
-        default=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
-        default="${default#origin/}"
-        [ -z "$default" ] && default=main
-        base=$(git merge-base HEAD "$default" 2>/dev/null || true)
-        [ -n "$base" ] && [ "$base" != "$(git rev-parse HEAD)" ] && diff=$(git diff "$base" HEAD)
-    fi
     untracked=$(git ls-files --others --exclude-standard)
+    if [ -z "$diff" ]; then
+        # Clean tree: fall back to the branch's diff against its base, so
+        # reviewing committed-but-unmerged work still has context.
+        local base
+        if base=$(branch_review_merge_base); then
+            [ "$base" != "$(git rev-parse HEAD)" ] && diff=$(git diff "$base" HEAD)
+        elif [ -z "$untracked" ]; then
+            echo "diffask: clean tree, and the branch base could not be found" >&2
+            exit 1
+        fi
+    fi
     if [ -z "$diff" ] && [ -z "$untracked" ]; then
         echo "diffask: no changes to ask about (clean tree, no branch diff)" >&2
         exit 1

@@ -1,4 +1,5 @@
-"""The untracked and git-ignored plan files a finished lane leaves in its worktree, for herdr-worktree-prune."""
+"""The untracked and git-ignored plan files a finished lane leaves in its worktree, for herdr-worktree-prune and
+lane_core."""
 
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ import pathlib
 from worktree_git import git
 
 PLAN_ROOT = "docs/plans/"
+PLAN_FILES_NAMED = 3
 
 
 def plan_folder(tree):
@@ -79,6 +81,21 @@ def lane_plan_files(tree, names):
     """The listed files inside the tree's own plan folder; a name ending in `/` is a nested repository."""
     folder = own_plan_folder(tree, names)
     return [name for name in names if name.startswith(folder) and not name.endswith("/")]
+
+
+def held_plan_files(tree, names, *, leftover):
+    """The listed plan files that keep the tree: those outside its own plan folder, and every one while `leftover()`
+    says the lane's own may not be deleted yet."""
+    lane_files = lane_plan_files(tree, names)
+    if lane_files and not leftover():
+        return names
+    return [name for name in names if name not in lane_files]
+
+
+def held_plan_files_reason(held):
+    shown = ", ".join(held[:PLAN_FILES_NAMED])
+    more = f" and {len(held) - PLAN_FILES_NAMED} more" if len(held) > PLAN_FILES_NAMED else ""
+    return f"uncommitted changes: {len(held)} plan files stay: {shown}{more}"
 
 
 def untracked_plan_files(tree):

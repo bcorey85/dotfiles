@@ -4,38 +4,19 @@ import ".."
 
 // Click opens a calendar drawn by this shell — the thing waybar structurally
 // cannot do (its on-click can only launch gsimplecal as a foreign window).
-Item {
+BarItem {
     id: root
-    implicitWidth: label.implicitWidth + 20
-    implicitHeight: parent ? parent.height : Theme.barHeight
 
     property date now: clock.date
+
+    text: Qt.formatDateTime(now, "hh:mm AP  MM/dd/yyyy")
+    bold: true
+    clickable: true
+    onClicked: popup.toggle()
 
     SystemClock {
         id: clock
         precision: SystemClock.Minutes
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: mouse.containsMouse ? Theme.panel : "transparent"
-    }
-
-    Text {
-        id: label
-        anchors.centerIn: parent
-        text: Qt.formatDateTime(root.now, "hh:mm AP  MM/dd/yyyy")
-        color: Theme.fg
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSize
-        font.bold: true
-    }
-
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        onClicked: popup.toggle()
     }
 
     BarPopup {

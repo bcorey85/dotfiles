@@ -6,11 +6,11 @@ issue, but a GitHub issue is still an issue. This glossary does not prescribe or
 ## Sessions and lanes
 
 - **base branch** (noun): The branch a lane was cut from. The base commit is the commit it was cut at. `base_branch` and `base_commit` in `agent-toolkit/claude/.claude/scripts/lib/lane_entries.py`
-- **close** (verb): Remove a lane's worktree and its lane entry. The branch goes only if it is merged. `close_lane` in `scripts/.local/lib/lane_core.py`; `scripts/.local/bin/herdr-lane-resume`
+- **close** (verb): Remove a lane's worktree and its lane entry. The branch goes only if it is merged. `close_lane` in `scripts/.local/bin/herdr-lane-resume`
 - **continue** (verb): Prompt a live session whose last turn stopped early to go on. Avoid: "resume" (reopens a dead lane; the printed `resumed` and the `.resumed` state file keep the word). `scripts/.local/bin/herdr-lane-continue`; `continue_stopped_pane` in `scripts/.local/bin/herdr-wake-limited`
 - **dead lane** (noun): A lane with no running session, or one stopped on an error. `agent-toolkit/claude/.claude/scripts/tools/lane_status.py`
 - **dispatch** (verb): Start a subagent with a prompt. Avoid: "launch", "spawn" (for a subagent; a subprocess spawn is fine). `Agent` tool call
-- **finished lane** (noun): A lane whose tree is clean and whose own commits are merged. `inspect_lane` in `scripts/.local/lib/lane_core.py`
+- **finished lane** (noun): A lane whose tree is clean and whose own commits are merged. `lane_keep_reason` in `scripts/.local/lib/lane_core.py`
 - **harness** (noun): The agent program a pane runs: Claude Code, agy or pi. `--harness` in `scripts/.local/bin/herdr-dev`
 - **land** (verb): Merge a finished branch into the main branch and push it. `land` in `agent-toolkit/claude/.claude/scripts/tools/land_lane.py`; `agent-toolkit/claude/.claude/scripts/tools/merge_gate.py`
 - **lane** (noun): A worktree and branch with a brief, worked by one session at a time, which reports to an orchestrating session unless started standalone. Avoid: "worker" (the review run's `--lane` option and `lane=` key are code keys and stay). `agent-toolkit/claude/.claude/scripts/lib/lane_entries.py`
@@ -65,7 +65,7 @@ issue, but a GitHub issue is still an issue. This glossary does not prescribe or
 - **block** (verb): What a gate does when it stops a call. Avoid: "refuse", "deny" (for a hook stopping a call). `permissionDecision` in a hook's output
 - **close run** (noun): The run of every test command a plan owes when its branch closes. It is not the full check. `agent-toolkit/claude/.claude/scripts/review/close_commands.py`
 - **full check** (noun): The repo's whole quality check, run once when a branch closes, under a time limit; with `--base`, only the parts the change touches. Avoid: "full suite run", "full suite" (a check-only repo runs no suite). `agent-toolkit/claude/.claude/scripts/review/full_check.py`
-- **full-check receipt** (noun): The record that a full check ran on one tree; a gate accepts it only when its result verified the tree. "Receipt" alone means this record. `receipt_problem` in `agent-toolkit/claude/.claude/scripts/lib/full_check_receipt.py`
+- **full-check receipt** (noun): The record that a full check ran on one tree; a gate accepts it only when its result verified the tree. "Receipt" alone means this record. `check_latest_receipt` in `agent-toolkit/claude/.claude/scripts/lib/full_check_receipt.py`
 - **gate** (noun): A deterministic check that can block a step, such as a hook gate or the coder gate. A reviewer agent is never a gate. `agent-toolkit/claude/.claude/scripts/gates/`; `agent-toolkit/claude/.claude/scripts/code/coder_gate.py`
 - **review credit** (noun): The record a clean review writes for the reviewed tree. `write_credit` in `agent-toolkit/claude/.claude/scripts/lib/review_credit.py`
 - **reviewed tree** (noun): The tree a clean review covered, so a push of that same tree passes. Avoid: "receipt" (the review credit records the reviewed tree). `agent-toolkit/claude/.claude/scripts/lib/reviewed_tree.py`

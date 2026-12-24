@@ -1,15 +1,8 @@
 #!/bin/bash
 set -e
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-print_success() { echo -e "${GREEN}✓${NC} $1"; }
-print_error() { echo -e "${RED}✗${NC} $1"; }
-print_info() { echo -e "${YELLOW}→${NC} $1"; }
+. "$(dirname "${BASH_SOURCE[0]}")/lib/print.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib/download.sh"
 
 # Builds the pinned grammar for lib/bash_ast.py (arch uses pacman). Bump VERSION and SHA256 together.
 # gh release view <TAG> --repo tree-sitter/tree-sitter-bash --json assets
@@ -74,24 +67,12 @@ if [ "$UPDATE" -eq 0 ] && [ -f "$LIB_DIR/bash.so.version" ] && [ "$(cat "$LIB_DI
   exit 0
 fi
 
-sha256_of() {
-  if command -v sha256sum &>/dev/null; then
-    sha256sum "$1" | cut -d' ' -f1
-  else
-    shasum -a 256 "$1" | cut -d' ' -f1
-  fi
-}
-
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 print_info "Downloading tree-sitter-bash ${VERSION}..."
 curl -fsSL "$ASSET_URL" -o "$TMP/dl"
-ACTUAL=$(sha256_of "$TMP/dl")
-if [ "$ACTUAL" != "$SHA256" ]; then
-  print_error "tree-sitter-bash checksum mismatch: expected $SHA256, got $ACTUAL"
-  exit 1
-fi
+verify_sha256 "$TMP/dl" "$SHA256"
 
 mkdir "$TMP/src" "$TMP/out"
 tar -xzf "$TMP/dl" -C "$TMP/src"

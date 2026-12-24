@@ -1,9 +1,7 @@
 #!/bin/bash
 set -e
 
-GREEN='\033[0;32m'
-NC='\033[0m'
-print_success() { echo -e "${GREEN}✓${NC} $1"; }
+. "$(dirname "${BASH_SOURCE[0]}")/lib/print.sh"
 
 COMP_DIR="$HOME/.zsh/completions"
 mkdir -p "$COMP_DIR"

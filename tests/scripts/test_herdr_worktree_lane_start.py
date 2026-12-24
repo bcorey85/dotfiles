@@ -19,7 +19,7 @@ from herdr_worktree_fixture import (
     git,
     git_output,
 )
-from stubs import copy_sourced_libs, write_stub
+from stubs import add_lane, copy_sourced_libs, write_stub
 
 
 class HerdrWorktreeLaneStartTest(HerdrWorktreeFixture):
@@ -62,7 +62,7 @@ class HerdrWorktreeLaneStartTest(HerdrWorktreeFixture):
         watch_args = self.stub_watcher()
 
         finished = self.run_herdr_worktree(
-            self.linked_worktree, "--prompt", "Fix it.", "fix/new-thing", fork_start_timeout="1"
+            self.linked_worktree, "--prompt", "Fix it.", "fix/new-thing", lane_start_timeout="1"
         )
 
         self.assertNotEqual(finished.returncode, 0)
@@ -216,28 +216,7 @@ class HerdrWorktreeLaneStartTest(HerdrWorktreeFixture):
                 self.stub_fork(CLAUDE_PANE)
                 env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
                 gone = self.root / "gone"
-                subprocess.run(
-                    [
-                        "python3",
-                        str(LANES_CLI),
-                        "add",
-                        "--name",
-                        "repo-new-thing",
-                        "--worktree",
-                        str(gone),
-                        "--main-checkout",
-                        str(self.main_checkout),
-                        "--branch",
-                        "old",
-                        "--reports-to",
-                        "someone",
-                    ],
-                    input="old",
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    check=True,
-                )
+                add_lane(LANES_CLI, env, "repo-new-thing", gone, self.main_checkout, "old", "--reports-to", "someone")
 
                 try:
                     finished = self.run_herdr_worktree(
@@ -258,27 +237,16 @@ class HerdrWorktreeLaneStartTest(HerdrWorktreeFixture):
         other_wt = self.root / "other-live-wt"
         other_wt.mkdir()
         env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
-        subprocess.run(
-            [
-                "python3",
-                str(LANES_CLI),
-                "add",
-                "--name",
-                "repo-new-thing",
-                "--worktree",
-                str(other_wt),
-                "--main-checkout",
-                str(self.main_checkout),
-                "--branch",
-                "old",
-                "--reports-to",
-                "someone",
-            ],
-            input="old brief",
-            env=env,
-            capture_output=True,
-            text=True,
-            check=True,
+        add_lane(
+            LANES_CLI,
+            env,
+            "repo-new-thing",
+            other_wt,
+            self.main_checkout,
+            "old",
+            "--reports-to",
+            "someone",
+            brief="old brief",
         )
 
         finished = self.run_herdr_worktree(self.linked_worktree, "--prompt", "new brief", "fix/new-thing")
@@ -330,7 +298,7 @@ class HerdrWorktreeLaneStartTest(HerdrWorktreeFixture):
         watch_args = self.stub_watcher()
 
         finished = self.run_herdr_worktree(
-            self.linked_worktree, "--fork", "--prompt", "Fix it.", "fix/new-thing", fork_start_timeout="1"
+            self.linked_worktree, "--fork", "--prompt", "Fix it.", "fix/new-thing", lane_start_timeout="1"
         )
 
         self.assertNotEqual(finished.returncode, 0)
@@ -474,18 +442,19 @@ class HerdrWorktreeLaneStartTest(HerdrWorktreeFixture):
         self.assertFalse((self.root / "repo-new-thing").exists())
         self.assertFalse(self.herdr_args.exists())
 
-    def test_a_fork_with_a_bad_fork_timeout_fails_before_creating_anything(self):
+    def test_a_fork_with_a_bad_lane_start_timeout_fails_before_creating_anything(self):
         self.stub_fork(CLAUDE_PANE)
 
         for bad_value in ("abc", "0"):
             with self.subTest(bad_value=bad_value):
                 finished = self.run_herdr_worktree(
-                    self.linked_worktree, "--fork", "--prompt", "Go on.", "fix/new-thing", fork_start_timeout=bad_value
+                    self.linked_worktree, "--fork", "--prompt", "Go on.", "fix/new-thing", lane_start_timeout=bad_value
                 )
 
                 self.assertNotEqual(finished.returncode, 0)
                 self.assertIn(
-                    f"HERDR_WORKTREE_FORK_TIMEOUT must be a whole number of seconds, at least 1, got: {bad_value}",
+                    "HERDR_WORKTREE_LANE_START_TIMEOUT must be a whole number of seconds, at least 1,"
+                    f" got: {bad_value}",
                     finished.stderr,
                 )
                 self.assertFalse((self.root / "repo-new-thing").exists())

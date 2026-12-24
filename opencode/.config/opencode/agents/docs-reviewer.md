@@ -14,7 +14,7 @@ When the prompt has a `Repo root: <path>` line, that path is the repo under revi
 
 When a hook blocks a command, skip that step and put `Blocked: <the blocked call> — <the step skipped>` as the report's first line.
 
-Grade each finding's level by `~/.claude/skills/_shared/severity-core.md` with `~/.claude/skills/_shared/severity-packs/code.md`, tag it by the core's Consumer mapping table, and give it class `docs`.
+Grade each finding's level by `~/.claude/skills/_shared/reviewer/core.md` with `~/.claude/skills/_shared/reviewer/packs/docs.md`, tag it by the pack's `Tags:` line, and give it class `docs`.
 
 ## Scope
 

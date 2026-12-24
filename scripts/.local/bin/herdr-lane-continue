@@ -29,6 +29,7 @@ goes on to the next lane. A lane skipped for its screen or because it changed do
 Exit 2 when a lane file or the agent list cannot be read, the lock is held, the state file is unreadable or cannot
 be written, or on an unknown argument.
 """
+
 import contextlib
 import json
 import os
@@ -36,21 +37,11 @@ import pathlib
 import sys
 from typing import NamedTuple
 
-# The stowed link resolves into the dotfiles checkout, whose agent-toolkit submodule lib reads transcripts.
-_repo_root = pathlib.Path(__file__).resolve().parents[3]
-toolkit_lib = next(
-    (
-        p
-        for p in (
-            _repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib",
-            _repo_root / "claude" / ".claude" / "scripts" / "lib",
-            pathlib.Path.home() / ".claude" / "scripts" / "lib",
-        )
-        if p.is_dir()
-    ),
-    _repo_root / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib",
-)
-sys.path.insert(0, str(toolkit_lib))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
+from toolkit_lib import toolkit_lib_dir
+
+toolkit_lib = str(toolkit_lib_dir())
+sys.path.insert(0, toolkit_lib)
 import claude_pane_screen
 import cut_off_turn
 import file_lock
@@ -64,8 +55,10 @@ EXIT_USAGE = 2
 EXIT_STOPPED = EXIT_USAGE
 LOCK_TIMEOUT_SECONDS = 10
 PROMPTED = "prompted"
-PROMPT = (f"{cut_off_turn.PROMPT_MARKER} The herdr server restarted and your last turn was cut off. "
-          "If work remains, go on from where it stopped. This answers no question and approves nothing.")
+PROMPT = (
+    f"{cut_off_turn.PROMPT_MARKER} The herdr server restarted and your last turn was cut off. "
+    "If work remains, go on from where it stopped. This answers no question and approves nothing."
+)
 
 
 class StateFileError(Exception):
@@ -74,6 +67,7 @@ class StateFileError(Exception):
 
 class SendOutcome(NamedTuple):
     """The text printed after a cut-off lane's name, and whether the send failed."""
+
     text: str
     failed: bool
 
@@ -81,6 +75,7 @@ class SendOutcome(NamedTuple):
 class JudgedLane(NamedTuple):
     """The text printed for a lane, its agent (None when none was found) and its LastTurn (None when no turn was
     read)."""
+
     text: str
     agent: dict | None
     turn: cut_off_turn.LastTurn | None
@@ -223,8 +218,10 @@ def prompt_cut_off_lanes(cut_off, state_file, prompted):
                 save_error = error
         print(f"{lane['name']}: {outcome.text}", flush=True)
         if save_error is not None:
-            print(f"herdr-lane-continue: could not write {state_file} after prompting {lane['name']}: {save_error}",
-                  file=sys.stderr)
+            print(
+                f"herdr-lane-continue: could not write {state_file} after prompting {lane['name']}: {save_error}",
+                file=sys.stderr,
+            )
             return EXIT_STOPPED
     return exit_code
 

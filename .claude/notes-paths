@@ -1,9 +1,3 @@
-# Markdown a commit ships without /review: toolkit rules, agents and skills.
-claude/.claude/agents/
-claude/.claude/skills/
-claude/.claude/rules/
-claude/.claude/CLAUDE.md
-claude/.claude/orchestration.md
-claude/.claude/scripts/CLAUDE.md
+# Markdown a commit ships without /review: this repo's rules.
 .claude/rules/
 CLAUDE.md

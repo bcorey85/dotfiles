@@ -13,7 +13,7 @@
 #   claude-bg logs                     tail -f the latest log
 set -euo pipefail
 
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/claude-bg"
+. "$(dirname "$(readlink -f "$0")")/../lib/claude-bg-log.bash"
 NOTIFY="$HOME/.claude/scripts/tools/notify"
 mkdir -p "$LOG_DIR"
 

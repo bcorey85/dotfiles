@@ -6,7 +6,7 @@ import ".."
 // Left-click mutes, scroll adjusts, right-click opens the mixer: master level,
 // per-app streams, and output device switching — the whole reason pavucontrol
 // used to be open.
-Item {
+BarItem {
     id: root
 
     readonly property var sink: Pipewire.defaultAudioSink
@@ -24,40 +24,21 @@ Item {
     }
 
     visible: audio !== null
-    implicitWidth: visible ? label.implicitWidth + 20 : 0
-    implicitHeight: parent ? parent.height : Theme.barHeight
+    text: muted ? "  Muted" : (pct >= 66 ? " " : pct >= 33 ? " " : " ") + " VOL " + pct + "%"
+    color: muted ? Theme.muted : Theme.orange
+    clickable: true
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
 
-    Rectangle {
-        anchors.fill: parent
-        color: mouse.containsMouse ? Theme.panel : "transparent"
+    onClicked: mouseEvent => {
+        if (!audio) return;
+        if (mouseEvent.button === Qt.RightButton) popup.toggle();
+        else audio.muted = !audio.muted;
     }
 
-    Text {
-        id: label
-        anchors.centerIn: parent
-        text: root.muted ? "  Muted" : (root.pct >= 66 ? " " : root.pct >= 33 ? " " : " ") + " VOL " + root.pct + "%"
-        color: root.muted ? Theme.muted : Theme.orange
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSize
-    }
-
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-
-        onClicked: mouseEvent => {
-            if (!root.audio) return;
-            if (mouseEvent.button === Qt.RightButton) popup.toggle();
-            else root.audio.muted = !root.audio.muted;
-        }
-
-        onWheel: wheelEvent => {
-            if (!root.audio) return;
-            const step = wheelEvent.angleDelta.y > 0 ? 0.05 : -0.05;
-            root.audio.volume = Math.max(0, Math.min(1, root.audio.volume + step));
-        }
+    onWheel: wheelEvent => {
+        if (!audio) return;
+        const step = wheelEvent.angleDelta.y > 0 ? 0.05 : -0.05;
+        audio.volume = Math.max(0, Math.min(1, audio.volume + step));
     }
 
     BarPopup {

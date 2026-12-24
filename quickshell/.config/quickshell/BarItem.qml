@@ -1,5 +1,5 @@
 // Shared chrome for every right-side module: hover wash, uniform padding,
-// optional click. Modules supply `text` and `color` only.
+// optional click and wheel. Text wider than `maximumWidth` is elided.
 import QtQuick
 import QtQuick.Layouts
 
@@ -8,12 +8,16 @@ Item {
 
     property string text: ""
     property color color: Theme.fg
+    property bool bold: false
+    property real maximumWidth: Infinity
     property bool clickable: false
-    signal clicked
+    property alias acceptedButtons: mouse.acceptedButtons
+    signal clicked(var mouseEvent)
+    signal wheel(var wheelEvent)
 
     visible: text !== ""
     Layout.fillHeight: true
-    implicitWidth: visible ? label.implicitWidth + 20 : 0
+    implicitWidth: visible ? Math.min(maximumWidth, label.implicitWidth + 20) : 0
 
     Rectangle {
         anchors.fill: parent
@@ -27,10 +31,13 @@ Item {
     Text {
         id: label
         anchors.centerIn: parent
+        width: Math.min(implicitWidth, root.width - 20)
         text: root.text
         color: root.color
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSize
+        font.bold: root.bold
+        elide: Text.ElideRight
 
         Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
     }
@@ -40,6 +47,7 @@ Item {
         anchors.fill: parent
         enabled: root.clickable
         hoverEnabled: root.clickable
-        onClicked: root.clicked()
+        onClicked: mouseEvent => root.clicked(mouseEvent)
+        onWheel: wheelEvent => root.wheel(wheelEvent)
     }
 }

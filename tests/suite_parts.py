@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Runs the unit suite in parts, and checks that the parts together ran every test once.
 
-  suite_parts.py run I/N REPORT   run part I of N, write REPORT as one line of JSON
-  suite_parts.py check            read the JSON object of part reports on stdin; one line per problem, exit 1"""
+suite_parts.py run I/N REPORT   run part I of N, write REPORT as one line of JSON
+suite_parts.py check            read the JSON object of part reports on stdin; one line per problem, exit 1"""
 
 import collections
 import json
@@ -13,17 +13,12 @@ import time
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 _LIB_DIR = _REPO_ROOT / "agent-toolkit" / "claude" / ".claude" / "scripts" / "lib"
-if not _LIB_DIR.is_dir():
-    _LIB_DIR = _REPO_ROOT / "claude" / ".claude" / "scripts" / "lib"
 sys.path.insert(0, str(_LIB_DIR))
 import parallel_tests
 import script_utils
 
 PART_FORM = "I/N with 1 <= I <= N, for example 2/6"
-REPORT_FORM = (
-    '{"part": I, "of": N, "jobs": [{"file": name, "shard": int, "shards": int, "ran": int, '
-    '"total": int or null, "chosen": int or null}]}'
-)
+REPORT_FORM = '{"part": I, "of": N, "jobs": [{"file": name, "ran": int, "total": int or null}]}'
 
 
 def parse_part(spec):
@@ -40,19 +35,7 @@ def part_report(index, count, per_file):
     jobs = []
     for test_file in sorted(per_file):
         entry = per_file[test_file]
-        processes = zip(entry["shards"], entry["shard_runs"], strict=True)
-        for (shard_index, shard_count), (ran, shard_report) in processes:
-            shard_report = shard_report or {}
-            jobs.append(
-                {
-                    "file": test_file,
-                    "shard": shard_index,
-                    "shards": shard_count,
-                    "ran": ran,
-                    "total": shard_report.get("total"),
-                    "chosen": shard_report.get("chosen"),
-                }
-            )
+        jobs.append({"file": test_file, "ran": entry["count"], "total": entry["total"]})
     return {"part": index, "of": count, "jobs": jobs}
 
 
@@ -79,11 +62,8 @@ def run_part(spec, report_path):
 def is_job_entry(job):
     if not isinstance(job, dict) or not isinstance(job.get("file"), str):
         return False
-    required_values = [job.get(key) for key in ("shard", "shards", "ran")]
-    optional_values = [job.get(key) for key in ("total", "chosen")]
-    required = all(script_utils.is_int(value) for value in required_values)
-    optional = all(value is None or script_utils.is_int(value) for value in optional_values)
-    return required and optional
+    total = job.get("total")
+    return script_utils.is_int(job.get("ran")) and (total is None or script_utils.is_int(total))
 
 
 def read_report(text):
@@ -120,26 +100,20 @@ def part_set_problems(reports):
     return problems
 
 
-def job_key(job):
-    return job["file"], job["shard"], job["shards"]
-
-
 def job_problems(reported_jobs):
     # Returns (problems, files whose job list is wrong). The reported jobs must be exactly build_jobs(), each once.
     built_jobs = parallel_tests.build_jobs()
     expected = collections.Counter(built_jobs)
-    reported = collections.Counter(job_key(job) for job in reported_jobs)
+    reported = collections.Counter(job["file"] for job in reported_jobs)
     problems = []
     bad_files = set()
-    for key in sorted(expected.keys() | reported.keys()):
-        file_name, shard, shards = key
-        label = f"{file_name} process {shard + 1} of {shards}"
-        if reported[key] == 0:
-            problems.append(f"job missing from the reports: {label}")
-        elif key not in expected:
-            problems.append(f"job unknown to the job list: {label}")
-        elif reported[key] > 1:
-            problems.append(f"job reported {reported[key]} times: {label}")
+    for file_name in sorted(expected.keys() | reported.keys()):
+        if reported[file_name] == 0:
+            problems.append(f"job missing from the reports: {file_name}")
+        elif file_name not in expected:
+            problems.append(f"job unknown to the job list: {file_name}")
+        elif reported[file_name] > 1:
+            problems.append(f"job reported {reported[file_name]} times: {file_name}")
         else:
             continue
         bad_files.add(file_name)
@@ -147,18 +121,13 @@ def job_problems(reported_jobs):
 
 
 def file_count_problems(reported_jobs, bad_files):
-    # Returns (problems, file count): each file's tests run against its shards' totals, for files with a right job list.
-    shard_runs = collections.defaultdict(list)
-    for job in sorted(reported_jobs, key=job_key):
-        shard_report = None
-        if job["total"] is not None and job["chosen"] is not None:
-            shard_report = {"total": job["total"], "chosen": job["chosen"]}
-        shard_runs[job["file"]].append((job["ran"], shard_report))
+    # Returns (problems, file count): each file's tests run against its total, for files reported as the job list says.
     problems = []
-    for file_name in sorted(shard_runs):
-        if file_name not in bad_files:
-            problems += parallel_tests.count_problems(file_name, shard_runs[file_name])
-    return problems, len(shard_runs)
+    for job in sorted(reported_jobs, key=lambda job: job["file"]):
+        if job["file"] not in bad_files:
+            problems += parallel_tests.count_problems(job["file"], job["ran"], job["total"])
+    file_count = len({job["file"] for job in reported_jobs})
+    return problems, file_count
 
 
 def check_reports(outputs):

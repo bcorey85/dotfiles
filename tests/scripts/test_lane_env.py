@@ -33,7 +33,7 @@ class LaneEnvTest(unittest.TestCase):
         self.worktree.mkdir(parents=True)
         self.state = self.home / ".local" / "state"
 
-    def write_lane_file(self, worktree, xdg_state=True):
+    def write_lane_file(self, worktree, xdg_state=True, name=NAME):
         """Writes the lane file through the owner, so a change to its folder or format fails these tests."""
         env = {"HOME": str(self.home)}
         if xdg_state:
@@ -41,7 +41,7 @@ class LaneEnvTest(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, env):
             if not xdg_state:
                 os.environ.pop("XDG_STATE_HOME", None)
-            lane_entries.add_entry(NAME, str(worktree), str(self.home), "x", "brief", "orchestrator")
+            lane_entries.add_entry(name, str(worktree), str(self.home), "x", "brief", "orchestrator")
 
     def read_cron(self, herdr_env: str | None = "1", xdg_state=True, cwd=None, pwd=None, state_home=None):
         env = {
@@ -66,6 +66,14 @@ class LaneEnvTest(unittest.TestCase):
     def test_lane_worktree_in_herdr_disables_cron(self):
         self.write_lane_file(self.worktree)
         self.assertEqual(self.read_cron(), "1")
+
+    def test_bare_layout_lane_worktree_disables_cron(self):
+        repo = self.worktree.parent / "repo"
+        worktree = repo / "feature"
+        worktree.mkdir(parents=True)
+        (repo / ".bare").mkdir()
+        self.write_lane_file(worktree, name="repo-feature")
+        self.assertEqual(self.read_cron(cwd=worktree), "1")
 
     def test_lane_worktree_under_non_ascii_parent_disables_cron(self):
         worktree = self.worktree.parent / "wérk" / NAME

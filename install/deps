@@ -1,15 +1,8 @@
 #!/bin/bash
 set -e
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-print_success() { echo -e "${GREEN}✓${NC} $1"; }
-print_error() { echo -e "${RED}✗${NC} $1"; }
-print_info() { echo -e "${YELLOW}→${NC} $1"; }
+. "$(dirname "${BASH_SOURCE[0]}")/lib/print.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib/download.sh"
 
 PLATFORM=${1:-}
 
@@ -17,6 +10,21 @@ if [[ ! "$PLATFORM" =~ ^(wsl|ubuntu|mac|arch)$ ]]; then
   print_error "Usage: ./setup-deps [wsl|ubuntu|mac|arch]"
   exit 1
 fi
+
+# Not packaged for apt or pacman; GitHub release binary.
+install_tlrc() {
+  if command -v tldr &>/dev/null; then
+    print_success "tlrc already installed"
+    return
+  fi
+  print_info "Installing tlrc..."
+  local version
+  version=$(latest_release_tag tldr-pages/tlrc)
+  install_from_tarball \
+    "https://github.com/tldr-pages/tlrc/releases/latest/download/tlrc-${version}-$(uname -m)-unknown-linux-musl.tar.gz" \
+    tldr
+  print_success "tlrc installed"
+}
 
 case $PLATFORM in
 wsl | ubuntu)
@@ -30,20 +38,7 @@ wsl | ubuntu)
   command -v bat &>/dev/null || ln -sf "$(command -v batcat)" ~/.local/bin/bat
   command -v fd &>/dev/null || ln -sf "$(command -v fdfind)" ~/.local/bin/fd
 
-  if ! command -v tldr &>/dev/null; then
-    print_info "Installing tlrc..."
-    TLRC_VER=$(curl -sI "https://github.com/tldr-pages/tlrc/releases/latest" | grep -i location | sed 's/.*tag\///' | tr -d '[:space:]')
-    TLRC_URL="https://github.com/tldr-pages/tlrc/releases/latest/download/tlrc-${TLRC_VER}-$(uname -m)-unknown-linux-musl.tar.gz"
-    mkdir -p ~/.local/bin
-    curl -fLo /tmp/tlrc.tar.gz "$TLRC_URL"
-    tar -xzf /tmp/tlrc.tar.gz -C /tmp
-    cp /tmp/tldr ~/.local/bin/
-    chmod +x ~/.local/bin/tldr
-    rm -f /tmp/tlrc.tar.gz /tmp/tldr
-    print_success "tlrc installed"
-  else
-    print_success "tlrc already installed"
-  fi
+  install_tlrc
 
   # mise — runtime version manager (replaces nvm; official repo via extrepo)
   if ! command -v mise &>/dev/null; then
@@ -73,20 +68,16 @@ wsl | ubuntu)
   fi
 
   # lazydocker — docker dashboard TUI (herdr prefix l popup). Not packaged for
-  # apt; GitHub release binary, same pattern as tlrc. Release tags are
+  # apt; GitHub release binary. Release tags are
   # v-prefixed but asset names are not, and assets say arm64, not aarch64.
   if ! command -v lazydocker &>/dev/null; then
     print_info "Installing lazydocker..."
     LD_ARCH=$(uname -m)
     [ "$LD_ARCH" = "aarch64" ] && LD_ARCH="arm64"
-    LD_VER=$(curl -sI "https://github.com/jesseduffield/lazydocker/releases/latest" | grep -i location | sed 's/.*tag\///' | tr -d '[:space:]')
-    LD_URL="https://github.com/jesseduffield/lazydocker/releases/latest/download/lazydocker_${LD_VER#v}_Linux_${LD_ARCH}.tar.gz"
-    mkdir -p ~/.local/bin
-    curl -fLo /tmp/lazydocker.tar.gz "$LD_URL"
-    tar -xzf /tmp/lazydocker.tar.gz -C /tmp lazydocker
-    cp /tmp/lazydocker ~/.local/bin/
-    chmod +x ~/.local/bin/lazydocker
-    rm -f /tmp/lazydocker.tar.gz /tmp/lazydocker
+    LD_VER=$(latest_release_tag jesseduffield/lazydocker)
+    install_from_tarball \
+      "https://github.com/jesseduffield/lazydocker/releases/latest/download/lazydocker_${LD_VER#v}_Linux_${LD_ARCH}.tar.gz" \
+      lazydocker
     print_success "lazydocker installed"
   else
     print_success "lazydocker already installed"
@@ -130,31 +121,20 @@ arch)
     print_success "paru already installed"
   fi
 
-  # AUR packages. `|| print_error` keeps a single failed/flaky AUR build
-  # (set -e is on) from aborting the rest of setup.
+  # AUR packages. A failed or flaky AUR build is reported and does not abort the
+  # rest of setup (set -e is on).
   if command -v paru &>/dev/null; then
     print_info "Installing AUR packages via paru..."
-    paru -S --needed discord_arch_electron google-chrome plexamp-bin ||
+    if paru -S --needed discord_arch_electron google-chrome plexamp-bin; then
+      print_success "AUR packages installed"
+    else
       print_error "some AUR packages failed to build — continuing"
-    print_success "AUR packages installed"
+    fi
   else
     print_error "paru not found — skipping AUR packages"
   fi
 
-  if ! command -v tldr &>/dev/null; then
-    print_info "Installing tlrc..."
-    TLRC_VER=$(curl -sI "https://github.com/tldr-pages/tlrc/releases/latest" | grep -i location | sed 's/.*tag\///' | tr -d '[:space:]')
-    TLRC_URL="https://github.com/tldr-pages/tlrc/releases/latest/download/tlrc-${TLRC_VER}-$(uname -m)-unknown-linux-musl.tar.gz"
-    mkdir -p ~/.local/bin
-    curl -fLo /tmp/tlrc.tar.gz "$TLRC_URL"
-    tar -xzf /tmp/tlrc.tar.gz -C /tmp
-    cp /tmp/tldr ~/.local/bin/
-    chmod +x ~/.local/bin/tldr
-    rm -f /tmp/tlrc.tar.gz /tmp/tldr
-    print_success "tlrc installed"
-  else
-    print_success "tlrc already installed"
-  fi
+  install_tlrc
   ;;
 mac)
   if ! xcode-select -p &>/dev/null; then

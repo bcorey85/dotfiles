@@ -2,10 +2,8 @@
 -- display with a prettier, cursor-line-focused inline render (only the current
 -- line's diagnostics, wrapped and source-tagged).
 --
--- The built-in `virtual_text` is disabled in config/lsp.lua (NOT here): plugin
--- setups run before `require("config.lsp")` in pack.lua, so anything this file
--- sets on vim.diagnostic.config would be clobbered by lsp.lua afterward. Signs,
--- underline, and the statusline counts are left to the native config.
+-- The built-in `virtual_text` is disabled in config/lsp.lua. Signs, underline,
+-- and the statusline counts are left to the native config.
 return {
   "rachartier/tiny-inline-diagnostic.nvim",
   event = "VeryLazy",

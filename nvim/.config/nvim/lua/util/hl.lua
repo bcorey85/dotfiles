@@ -1,7 +1,6 @@
 -- Highlight registrar. Defines a set of highlight groups and re-applies them on
 -- every ColorScheme change (Neovim clears user-defined highlights when the
--- colorscheme reloads). statusline.lua and winbar.lua each hand-rolled the same
--- define() + ColorScheme-autocmd pair; this collapses both into one call.
+-- colorscheme reloads).
 local M = {}
 
 -- augroup: unique augroup name for the ColorScheme autocmd.

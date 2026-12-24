@@ -46,7 +46,7 @@ class ToolkitReleaseTest(unittest.TestCase):
         self.script.parent.mkdir(parents=True)
         shutil.copy(SCRIPT, self.script)
         install_dir = self.root / "dotfiles" / "install"
-        install_dir.mkdir()
+        shutil.copytree(SCRIPT.parents[3] / "install" / "lib", install_dir / "lib")
         write_stub(install_dir / "update", 'touch "$STUB_STATE/updated"')
         stub_dir = self.root / "stubs"
         stub_dir.mkdir()

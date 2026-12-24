@@ -1,22 +1,19 @@
 import os
 import pathlib
-import shutil
 import subprocess
 import tempfile
 import unittest
 
 import toolkit_paths  # noqa: F401  (guards the real review row files for every test process)
+from stubs import node_with_type_stripping
 
 EXTENSION = pathlib.Path(__file__).resolve().parents[2] / "hunk/.config/hunk/extensions/claude-review.ts"
 
 
 class HunkReviewNotesTest(unittest.TestCase):
     def test_saving_a_note_preserves_a_mirror_with_a_malformed_record(self):
-        node = shutil.which("node")
+        node = node_with_type_stripping()
         if node is None:
-            self.skipTest("Node is not installed")
-        version = subprocess.check_output([node, "--version"], text=True, timeout=10)
-        if tuple(map(int, version[1:].split(".")[:2])) < (22, 7):
             self.skipTest("Node 22.7+ is needed to load the TypeScript extension")
 
         with tempfile.TemporaryDirectory() as root:
@@ -34,6 +31,7 @@ import { join } from 'node:path';
 const { default: activate } = await import(process.argv[1]);
 const handlers = new Map();
 const diagnostics = [];
+const toasts = [];
 activate({
   registerFileView() {}, registerCommand() {}, transformChangeset() {},
   on: (event, handler) => handlers.set(event, handler),
@@ -41,7 +39,7 @@ activate({
 });
 const save = (id) => handlers.get('note_created')({
   note: { id, filePath: 'example.txt', hunkIndex: 0, side: 'new', line: 1, body: id, draft: false },
-}, { cwd: process.cwd() });
+}, { cwd: process.cwd(), notify: (message) => toasts.push(message) });
 save('first');
 save('second');
 const dir = join(process.env.XDG_STATE_HOME, 'hunk-claude');
@@ -52,6 +50,7 @@ assert.equal(diagnostics.length, 0);
 save('third');
 assert.deepEqual(readFileSync(mirror), original, 'earlier notes must survive a failed mirror update');
 assert.equal(diagnostics.length, 1, 'the note event should report the failure');
+assert.equal(toasts.length, 1, 'a failed mirror must show on screen');
 """,
                     EXTENSION.as_uri(),
                 ],

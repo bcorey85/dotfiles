@@ -18,7 +18,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
 
-import theme_mode  # noqa: E402
+import theme_mode
 
 if __name__ == "__main__":
     raise SystemExit(theme_mode.main())

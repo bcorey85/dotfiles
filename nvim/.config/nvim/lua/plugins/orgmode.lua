@@ -9,7 +9,7 @@
 -- vault's .obsidian/app.json) so the org "doing" layer stays out of the vault
 -- graph/search. (~/org is a symlink to ~/vault/org for shell muscle memory.)
 --
--- Returns three specs as a list (pack.lua handles list-valued modules). Order
+-- Returns three specs as a list. Order
 -- matters: orgmode first (registers the org parser + filetype), then the two
 -- cosmetic plugins that decorate org buffers.
 return {

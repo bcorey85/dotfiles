@@ -1,18 +1,13 @@
-"""Branch pruning, failure handling, --check verb, and CLI parser tests for herdr-worktree-prune."""
+"""Branch pruning and failure handling of herdr-worktree-prune."""
 
 import contextlib
 import io
-import json
-import os
 import pathlib
 import shutil
 import subprocess
-import tempfile
 import unittest
-from unittest import mock
 
 from herdr_worktree_prune_fixture import (
-    LANES_CLI,
     REAL_GIT,
     STUB_GIT_FAILING_CONFIG,
     STUB_GIT_FAILING_ONE_REMOVAL,
@@ -25,6 +20,10 @@ from herdr_worktree_prune_fixture import (
     load_script_module,
 )
 from stubs import write_stub
+
+byte_size = load_lib_module("byte_size")
+prune_eval = load_lib_module("worktree_prune_eval")
+worktree_git = load_lib_module("worktree_git")
 
 
 class BranchesTest(PruneTestCase):
@@ -395,214 +394,6 @@ class FailureTest(PruneTestCase):
         self.assertFalse(tree.exists())
         self.assertNotIn("feature/lane-a", self.lab.branches())
         self.assertNotIn("Update the local main", applied.stdout)
-
-
-class CheckVerbTest(PruneTestCase):
-    def check(self, tree, *extra, env=None):
-        finished = self.lab.prune("--check", str(tree), *extra, env=env)
-        self.assertEqual(finished.returncode, 0, finished.stderr)
-        return json.loads(finished.stdout)
-
-    def test_check_verdicts_by_the_close_rules(self):
-        clean = self.lab.merged_lane("lane-clean")
-        dirty = self.lab.merged_lane("lane-dirty")
-        (dirty / "scratch.txt").write_text("not committed\n")
-        unmerged = self.lab.lane("lane-unmerged")
-        pushed_unmerged = self.lab.lane("lane-pushed")
-        self.lab.git(pushed_unmerged, "push", "-q", "origin", "feature/lane-pushed")
-        squashed = self.lab.lane("lane-squash")
-        self.lab.git(self.lab.main, "merge", "-q", "--squash", "feature/lane-squash")
-        self.lab.git(self.lab.main, "commit", "-q", "-m", "squash")
-        self.lab.git(self.lab.main, "push", "-q", "origin", "main")
-        listed = self.lab.prune()
-        expected = {
-            clean: ("remove", None, None),
-            dirty: ("keep", "uncommitted changes", "uncommitted changes"),
-            unmerged: ("keep", "not pushed", "commits not on any branch of origin"),
-            pushed_unmerged: ("remove", None, None),
-            squashed: ("keep", "not pushed", "commits not on any branch of origin"),
-        }
-
-        for tree, (verdict, code, reason_part) in expected.items():
-            with self.subTest(tree.name):
-                answer = self.check(tree)
-
-                self.assertEqual((answer["verdict"], answer["code"]), (verdict, code))
-                self.assertEqual(answer["path"], str(tree))
-                self.assertEqual(answer["branch"], f"feature/{tree.name}")
-                line = line_of(listed, tree)
-                if verdict == "keep":
-                    self.assertIn(reason_part, answer["reason"])
-                else:
-                    self.assertIsNone(answer["reason"])
-                if tree == dirty:
-                    self.assertTrue(line.endswith(answer["reason"]), line)
-                if tree == pushed_unmerged:
-                    self.assertTrue(line.startswith("keep"), line)
-
-    def test_a_workspace_with_a_checkout_path_an_agent_and_a_process_do_not_keep_a_pushed_clean_tree(self):
-        tree = self.lab.merged_lane("lane-a")
-        self.lab.set_workspaces([{"label": "lane-a", "worktree": {"checkout_path": str(tree)}}])
-        self.lab.set_agents([{"cwd": str(tree)}])
-        self.hold_cwd(tree)
-
-        answer = self.check(tree)
-
-        self.assertEqual(answer["verdict"], "remove")
-        self.assertTrue(line_of(self.lab.prune(), tree).startswith("keep"))
-
-    def test_an_open_lane_keeps_the_tree_unless_check_names_it(self):
-        tree = self.lab.merged_lane("lane-a")
-        self.lab.open_lane("lane-a", tree)
-
-        kept = self.check(tree)
-        named = self.check(tree, "--lane", "lane-a")
-
-        self.assertEqual((kept["verdict"], kept["code"]), ("keep", "open lane"))
-        self.assertIn("lane lane-a is open", kept["reason"])
-        self.assertEqual(named["verdict"], "remove", named)
-
-    def test_a_workspace_with_the_folder_name_and_no_path_keeps_it_outside_tuios_only(self):
-        tree = self.lab.merged_lane("lane-a")
-        self.lab.set_workspaces([{"label": "lane-a"}])
-
-        outside = self.check(tree)
-        inside = self.check(tree, env={**self.lab.env, "TUIOS_SOCKET": "/x"})
-
-        empty = self.check(tree, env={**self.lab.env, "TUIOS_SOCKET": ""})
-
-        self.assertEqual(outside["verdict"], "keep", outside)
-        self.assertEqual(inside["verdict"], "remove", inside)
-        self.assertEqual(empty["verdict"], "keep", empty)
-
-    def test_check_keeps_the_tree_when_a_herdr_list_does_not_answer(self):
-        tree = self.lab.merged_lane("lane-a")
-        for kind in ("workspace", "agent"):
-            with self.subTest(kind):
-                (self.lab.state_dir / f"fail-{kind}").write_text("")
-
-                answer = self.check(tree)
-
-                self.assertEqual((answer["verdict"], answer["code"]), ("keep", "cannot check"))
-                (self.lab.state_dir / f"fail-{kind}").unlink()
-
-    def test_a_path_that_is_not_a_worktree_exits_1_with_the_message(self):
-        finished = self.lab.prune("--check", str(self.root / "nowhere"))
-
-        self.assertEqual(finished.returncode, 1)
-        self.assertEqual(finished.stdout, "")
-        self.assertIn("is not a worktree of this repository", finished.stderr)
-
-    def test_check_and_remove_with_a_bad_command_line_print_usage_and_exit_2(self):
-        shapes = (
-            ("--check",),
-            ("--check", "a", "b"),
-            ("--remove",),
-            ("--remove", "a", "b"),
-            ("--check", "a", "--wait", "1"),
-            ("--lane", "x"),
-            ("--wait", "1"),
-            ("--remove", "a", "--wait", "x"),
-            ("--remove", "a", "--apply"),
-            ("--remove", "a", "--branches"),
-            ("--check", "a", "--apply"),
-            ("--remove", "--apply"),
-            ("--remove", "--wait"),
-            ("--check", "--remove"),
-            ("--remove", "--lane"),
-            ("--check", "--branches"),
-            ("--check", "--lane"),
-            ("--check", "--wait"),
-            ("--check", ""),
-            ("--remove", "x", "--lane", "--wait"),
-            ("--check", "a", "--lane", "--wait"),
-            ("--remove", "a", "--wait", "9" * 7),
-            ("--remove", "a", "--wait", "9" * 5000),
-        )
-        for arguments in shapes:
-            with self.subTest(arguments):
-                finished = self.lab.prune(*arguments)
-
-                self.assertEqual(finished.returncode, 2)
-                self.assertIn("usage: herdr-worktree-prune", finished.stderr)
-
-
-class UsageTest(PruneTestCase):
-    def test_help_prints_the_usage_block_and_says_list_mode_fetches(self):
-        finished = self.lab.prune("--help")
-
-        self.assertEqual(finished.returncode, 0)
-        self.assertIn("Usage: herdr-worktree-prune", finished.stdout)
-        self.assertIn("list mode too: it\nupdates only the remote-tracking ref", finished.stdout)
-
-    def test_an_unknown_flag_or_extra_argument_prints_usage_on_stderr_and_exits_2(self):
-        for argument in ("--force", "extra"):
-            with self.subTest(argument):
-                finished = self.lab.prune(argument)
-
-                self.assertEqual(finished.returncode, 2)
-                self.assertIn("usage: herdr-worktree-prune", finished.stderr)
-                self.assertEqual(finished.stdout, "")
-
-
-class ParserTest(unittest.TestCase):
-    def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        environment = mock.patch.dict(os.environ, {"XDG_STATE_HOME": scratch.name, "HERDR_LANES_CLI": str(LANES_CLI)})
-        environment.start()
-        self.addCleanup(environment.stop)
-        self.module = load_script_module()
-
-    def test_stash_subjects_name_a_branch_only_in_the_two_forms_that_carry_one(self):
-        cases = {
-            "WIP on feature/x: 1a2b3c4 a subject: with a colon": "feature/x",
-            "On feature/x: my message": "feature/x",
-            "WIP on (no branch): 1a2b3c4 a subject": None,
-            "On (no branch): my message": None,
-            "autostash": None,
-            "autostash while switching to 'main'": None,
-        }
-        for subject, expected in cases.items():
-            with self.subTest(subject):
-                self.assertEqual(self.module.parse_stash_subject(subject), expected)
-
-    def test_porcelain_entries_keep_paths_with_spaces_and_newlines_whole(self):
-        listing = (
-            "worktree /x/a b\0HEAD 1\0branch refs/heads/f/a\0\0"
-            "worktree /x/line\nbreak\0HEAD 2\0detached\0locked why not\0\0"
-            "worktree /x/gone\0HEAD 3\0branch refs/heads/g\0prunable gitdir file\0\0"
-        )
-
-        found = load_lib_module("worktree_git").parse_worktrees(listing)
-
-        self.assertEqual([tree.path for tree in found], ["/x/a b", "/x/line\nbreak", "/x/gone"])
-        self.assertEqual(found[0].branch, "f/a")
-        self.assertTrue(found[1].detached and found[1].locked)
-        self.assertEqual(found[1].lock_reason, "why not")
-        self.assertTrue(found[2].prunable)
-
-    def test_an_unknown_porcelain_field_stops_loudly(self):
-        with self.assertRaises(self.module.PruneError):
-            load_lib_module("worktree_git").parse_worktrees("worktree /x\0HEAD 1\0surprise yes\0\0")
-
-    def test_sizes_above_a_tebibyte_print_in_tib(self):
-        cases = {
-            512: "512 B",
-            2048: "2.0 KiB",
-            3 * 1024**3: "3.0 GiB",
-            1500 * 1024**3: "1.5 TiB",
-            3 * 1024**4: "3.0 TiB",
-            None: "size unknown",
-        }
-        for size, expected in cases.items():
-            with self.subTest(size):
-                self.assertEqual(self.module.human_size(size), expected)
-
-    def test_inside_compares_whole_path_components(self):
-        self.assertTrue(self.module.inside("/x/repo-a", "/x/repo-a"))
-        self.assertTrue(self.module.inside("/x/repo-a/sub", "/x/repo-a"))
-        self.assertFalse(self.module.inside("/x/repo-ab", "/x/repo-a"))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import time
 import unittest
 
 import toolkit_paths
-from stubs import SCRIPT_LIB_DIR, run_through_stow_symlink, write_stub
+from stubs import SCRIPT_LIB_DIR, add_lane, run_through_stow_symlink, write_stub
 
 BIN_DIR = pathlib.Path(__file__).resolve().parents[2] / "scripts" / ".local" / "bin"
 HERDR_WORKTREE_WATCH = pathlib.Path(os.environ.get("HERDR_WORKTREE_WATCH", BIN_DIR / "herdr-worktree-watch"))
@@ -118,28 +118,11 @@ esac""",
     def add_lane(self):
         """A lane entry for the fork, as herdr-worktree writes it for a lane: no session id yet."""
         env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
-        subprocess.run(
-            [
-                "python3",
-                str(LANES_CLI),
-                "add",
-                "--name",
-                "repo-fork",
-                "--worktree",
-                str(self.worktree),
-                "--main-checkout",
-                str(self.main_checkout),
-                "--branch",
-                "fork",
-                "--reports-to",
-                "boss",
-            ],
-            input="the brief",
-            env=env,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        self.record_fork_lane(env, self.worktree, self.main_checkout)
+
+    def record_fork_lane(self, env, worktree, main_checkout):
+        flags = ("--reports-to", "boss")
+        add_lane(LANES_CLI, env, "repo-fork", worktree, main_checkout, "fork", *flags, brief="the brief")
 
     def lane_session_id(self):
         env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
@@ -150,6 +133,44 @@ esac""",
 
     def herdr_calls_text(self):
         return self.herdr_calls.read_text() if self.herdr_calls.exists() else ""
+
+    def run_agy_watch(self, hcom_body):
+        write_stub(self.bin_dir / "hcom", hcom_body)
+        env = {key: value for key, value in os.environ.items() if key != "TUIOS_SOCKET"}
+        env.update(HOME=str(self.root), HERDR_WORKTREE_WATCH_SECONDS="0", PATH=f"{self.bin_dir}:{os.environ['PATH']}")
+        command = [str(HERDR_WORKTREE_WATCH), "--agy", "w1", str(self.worktree), str(self.main_checkout), "w1:p1", ""]
+        return subprocess.run(command, env=env, capture_output=True, text=True, timeout=30)
+
+    def agy_agents(self, status):
+        agent = {
+            "directory": str(self.worktree),
+            "launch_context": {"pane_id": "w1:p1"},
+            "tool": "agy",
+            "hooks_bound": True,
+            "process_bound": True,
+            "status": status,
+        }
+        return f"echo '{json.dumps([agent])}'"
+
+    def test_a_blocked_agy_lane_is_logged_and_notified(self):
+        finished = self.run_agy_watch(self.agy_agents("blocked"))
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.log.read_text(), f"Agy lane {self.worktree} is blocked in pane w1:p1\n")
+        self.assertIn("notification show", self.herdr_calls_text())
+
+    def test_an_active_agy_lane_is_neither_logged_nor_notified(self):
+        finished = self.run_agy_watch(self.agy_agents("active"))
+
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertFalse(self.log.exists())
+        self.assertNotIn("notification", self.herdr_calls_text())
+
+    def test_a_failed_hcom_list_is_reported_on_stderr(self):
+        finished = self.run_agy_watch("echo 'hcom is down' >&2; exit 1")
+
+        self.assertEqual(finished.returncode, 1)
+        self.assertIn("hcom list failed: hcom is down", finished.stderr)
 
     def test_a_lane_entry_gets_the_forks_session_id(self):
         self.add_lane()
@@ -178,28 +199,7 @@ esac""",
     def test_an_entry_for_another_worktree_with_the_same_name_is_left_alone_and_the_manual_steps_stay(self):
         other_worktree = self.root / "other-clone" / "repo-fork"
         env = dict(os.environ, XDG_STATE_HOME=str(self.state_home))
-        subprocess.run(
-            [
-                "python3",
-                str(LANES_CLI),
-                "add",
-                "--name",
-                "repo-fork",
-                "--worktree",
-                str(other_worktree),
-                "--main-checkout",
-                str(self.root / "other-clone"),
-                "--branch",
-                "fork",
-                "--reports-to",
-                "boss",
-            ],
-            input="the brief",
-            env=env,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        self.record_fork_lane(env, other_worktree, self.root / "other-clone")
         subprocess.run(
             ["python3", str(LANES_CLI), "set-session", "repo-fork", "other-id"],
             env=env,

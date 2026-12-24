@@ -585,7 +585,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         mode = args[2] if len(args) > 2 else current_mode()
         if mode not in ("dark", "light"):
-            mode = "dark"
+            print(f"unknown mode: '{mode}' (use dark or light)", file=sys.stderr)
+            return 2
         apply_all(family, mode)
         return 0
     if cmd == "list":

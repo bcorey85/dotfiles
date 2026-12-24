@@ -337,7 +337,7 @@ width = "60%"
 height = 3                              # cells: border + the one prompt line
 
 # ctrl+period — the fleet dashboard. Agents sorted by
-# attention (blocked > idle > done > working), recent output in the preview,
+# attention (blocked > done > working > idle), recent output in the preview,
 # Enter jumps. ghostty sends CSI-u for ctrl+.; prefix+ctrl+period is the
 # fallback for terminals that don't.
 [[keys.command]]

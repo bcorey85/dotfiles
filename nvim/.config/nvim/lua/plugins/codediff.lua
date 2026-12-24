@@ -409,34 +409,53 @@ return {
       reviewed[root] = reviewed[root] or {}
       return root, reviewed[root]
     end
-    -- Batch worktree hashes (one subprocess for the whole set, not per file).
-    local function work_hashes(root, rels)
-      local map = {}
-      if #rels == 0 then
-        return map
-      end
-      local args = { "git", "-C", root, "hash-object", "--" }
-      for _, r in ipairs(rels) do
-        table.insert(args, r)
-      end
+    local function git_lines(args)
       local out = vim.fn.systemlist(args)
       if vim.v.shell_error ~= 0 then
+        vim.notify("codediff review: " .. table.concat(args, " ") .. " failed: " .. table.concat(out, " "), vim.log.levels.ERROR)
+        return nil
+      end
+      return out
+    end
+    -- Batch worktree hashes (one subprocess for the whole set, not per file).
+    -- hash-object refuses the whole batch over one path that is no file, so a
+    -- deleted file or a submodule gets a fixed marker. Returns nil on failure.
+    local function work_hashes(root, rels)
+      local map, files = {}, {}
+      for _, rel in ipairs(rels) do
+        local stat = vim.uv.fs_stat(root .. "/" .. rel)
+        if stat and stat.type == "file" then
+          table.insert(files, rel)
+        else
+          map[rel] = stat and stat.type or "deleted"
+        end
+      end
+      if #files == 0 then
         return map
       end
-      for i, r in ipairs(rels) do
-        map[r] = out[i]
+      local out = git_lines({ "git", "-C", root, "hash-object", "--", unpack(files) })
+      if not out then
+        return nil
+      end
+      for i, rel in ipairs(files) do
+        map[rel] = out[i]
       end
       return map
     end
     -- Repo-relative paths with working-tree changes: unstaged UNION untracked
     -- (plain `git diff --name-only` misses new files, which need review most).
+    -- Returns nil when git fails.
     local function changed_set(root)
       local set = {}
       for _, cmd in ipairs({
         { "git", "-C", root, "diff", "--name-only" },
         { "git", "-C", root, "ls-files", "--others", "--exclude-standard" },
       }) do
-        for _, p in ipairs(vim.fn.systemlist(cmd)) do
+        local out = git_lines(cmd)
+        if not out then
+          return nil
+        end
+        for _, p in ipairs(out) do
           if p ~= "" then
             set[p] = true
           end
@@ -444,16 +463,22 @@ return {
       end
       return set
     end
+    -- Returns nil when the candidates could not be listed.
     local function tour_candidates(ex, root, marks)
       local ok, rf = pcall(require, "codediff.ui.explorer.refresh")
       if not (ok and ex and ex.tree and type(rf.get_all_files) == "function") then
-        return {}
+        glue_broke("reviewed-mark tour unavailable")
+        return nil
       end
       local ok2, all = pcall(rf.get_all_files, ex.tree)
       if not (ok2 and all) then
-        return {}
+        glue_broke("reviewed-mark tour unavailable")
+        return nil
       end
       local changed = changed_set(root)
+      if not changed then
+        return nil
+      end
       local rels = {}
       for _, f in ipairs(all) do
         if f.data and (f.data.group == "unstaged" or f.data.group == "conflicts") and changed[f.data.path] then
@@ -461,6 +486,9 @@ return {
         end
       end
       local hashes = work_hashes(root, rels)
+      if not hashes then
+        return nil
+      end
       local cands = {}
       for _, f in ipairs(all) do
         local rel = f.data and f.data.path
@@ -478,6 +506,9 @@ return {
         return
       end
       local cands = tour_candidates(ex, root, marks)
+      if not cands then
+        return
+      end
       if #cands == 0 then
         vim.notify("Everything reviewed", vim.log.levels.INFO)
         return
@@ -510,17 +541,16 @@ return {
       if not (root and marks and rel and rel ~= "") then
         return
       end
-      if marks[rel] ~= nil and work_hashes(root, { rel })[rel] == marks[rel] then
+      local hashes = work_hashes(root, { rel })
+      if not hashes then
+        return
+      end
+      if marks[rel] == hashes[rel] then
         marks[rel] = nil
         vim.notify("Unmarked " .. rel, vim.log.levels.INFO)
         return
       end
-      local h = work_hashes(root, { rel })[rel]
-      if not h then
-        vim.notify("Cannot hash " .. rel, vim.log.levels.WARN)
-        return
-      end
-      marks[rel] = h
+      marks[rel] = hashes[rel]
       vim.notify("Marked reviewed: " .. rel, vim.log.levels.INFO)
     end
     local function stage_marked()
@@ -530,6 +560,9 @@ return {
         return
       end
       local changed = changed_set(root)
+      if not changed then
+        return
+      end
       local targets = {}
       for rel in pairs(marks) do
         if changed[rel] then

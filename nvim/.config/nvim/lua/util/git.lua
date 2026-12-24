@@ -1,5 +1,5 @@
 -- Synchronous git helpers for on-demand keymaps and plugin callbacks.
--- statusline.lua deliberately keeps its own async `vim.system` path for
+-- util/git_status.lua deliberately keeps its own async `vim.system` path for
 -- non-blocking renders — do not route that through here.
 local M = {}
 
@@ -39,6 +39,11 @@ function M.relpath(abs)
     return abs:sub(#root + 2), true
   end
   return abs, false
+end
+
+-- True when `abs` is inside the repo at `root`; with no root, everything is.
+function M.in_repo(abs, root)
+  return not root or abs:sub(1, #root + 1) == root .. "/"
 end
 
 return M

@@ -150,17 +150,7 @@ class RemoveVerbTest(PruneTestCase):
         self.lab.git(self.lab.main, "worktree", "add", "-q", "-b", "feature/inner", str(tree))
         self.lab.commit(tree, "inner.txt")
         self.lab.git(tree, "push", "-q", "origin", "feature/inner")
-        self.lab.lanes(
-            "add",
-            "--name",
-            "inner",
-            "--worktree",
-            str(outer),
-            "--main-checkout",
-            str(self.lab.main),
-            "--branch",
-            "feature/inner",
-        )
+        self.lab.open_lane("inner", outer)
 
         finished = self.remove(tree, "--lane", "inner")
 
@@ -173,17 +163,7 @@ class RemoveVerbTest(PruneTestCase):
             with self.subTest(first):
                 tree = self.pushed_lane(f"t-{first}-{second}")
                 for name in (first, second):
-                    self.lab.lanes(
-                        "add",
-                        "--name",
-                        name,
-                        "--worktree",
-                        str(tree),
-                        "--main-checkout",
-                        str(self.lab.main),
-                        "--branch",
-                        "feature/x",
-                    )
+                    self.lab.open_lane(name, tree, branch="feature/x")
 
                 finished = self.remove(tree, "--lane", "lane-a")
 

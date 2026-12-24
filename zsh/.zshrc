@@ -38,14 +38,16 @@ fi
 #   HERDR_* / TUIOS_SESSION          already inside a mux → skip, so a pane's
 #                                    $SHELL never nests another mux. tuios
 #                                    panes carry the HERDR_* set too.
-if [ -z "$NO_MUX" ] && [ "$MUX" = tuios ] &&
+#   no terminal on stdin/stdout      skip: a tool capturing this shell's setup would
+#                                    attach as an 80x24 client and shrink every pane.
+if [ -z "$NO_MUX" ] && [ -t 0 ] && [ -t 1 ] && [ "$MUX" = tuios ] &&
   [ -z "${HERDR_TAB_ID}${HERDR_PANE_ID}${HERDR_SOCKET_PATH}${TUIOS_SESSION}" ]; then
   if [ -x "$HOME/.local/bin/tuios" ]; then
     "$HOME/.local/bin/tuios" attach
   elif command -v tuios &>/dev/null; then
     tuios attach
   fi
-elif [ -z "$NO_MUX" ] &&
+elif [ -z "$NO_MUX" ] && [ -t 0 ] && [ -t 1 ] &&
   [ -z "${HERDR_TAB_ID}${HERDR_PANE_ID}${HERDR_SOCKET_PATH}${TUIOS_SESSION}" ]; then
   # herdr reads config.toml at server start, so the template must be rendered
   # BEFORE the launch below — not in the herdr block further down, which the

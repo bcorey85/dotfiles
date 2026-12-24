@@ -2,6 +2,7 @@
 set -e
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/print.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib/links.sh"
 
 # Usage: install/stow [--uninstall] [wsl|ubuntu|mac|arch]
 UNINSTALL=0
@@ -25,7 +26,7 @@ if [ "$PLATFORM" = "arch" ]; then
     PACKAGES="$PACKAGES hypr quickshell gtk qt"
 fi
 
-# macOS-only packages; systemd user units everywhere else
+# macOS-only packages
 if [ "$PLATFORM" = "mac" ] || [ "$(uname -s)" = "Darwin" ]; then
     IS_MAC=1
 else
@@ -34,9 +35,27 @@ fi
 if [ "$PLATFORM" = "mac" ]; then
     PACKAGES="$PACKAGES aerospace"
 fi
-if [ "$IS_MAC" = 0 ]; then
-    PACKAGES="$PACKAGES systemd"
+
+# The toolkit's systemd user units, everywhere but macOS. An older toolkit pin does not have them.
+if [ "$IS_MAC" = 0 ] && [ -e "$TOOLKIT_DIR/.git" ]; then
+    if [ -d "$TOOLKIT_DIR/systemd" ]; then
+        TOOLKIT_PACKAGES="$TOOLKIT_PACKAGES systemd"
+    else
+        print_info "the checked-out agent-toolkit has no systemd package; skipping tests.slice"
+    fi
 fi
+
+# The user manager reads unit changes only after a reload; WSL without systemd has no manager to reload.
+reload_user_units() {
+    if [ "$IS_MAC" = 1 ] || ! command -v systemctl &>/dev/null; then
+        return 0
+    fi
+    if systemctl --user daemon-reload 2>/dev/null; then
+        print_success "systemd user units reloaded"
+    else
+        print_info "systemctl --user daemon-reload failed (no systemd user manager); unit changes load once a systemd user manager runs"
+    fi
+}
 
 if [ "$UNINSTALL" = 1 ]; then
     if [ -e "$TOOLKIT_DIR/.git" ]; then
@@ -45,6 +64,11 @@ if [ "$UNINSTALL" = 1 ]; then
     fi
     stow --no-folding -t "$HOME" -D $PACKAGES
     print_success "unstowed $PACKAGES"
+    if links_to_old_tests_slice "$DOTFILES_DIR"; then
+        rm -f "$HOME/.config/systemd/user/tests.slice"
+        print_success "removed the old tests.slice link"
+    fi
+    reload_user_units
     exit 0
 fi
 
@@ -201,14 +225,7 @@ else
     print_info "agent-toolkit is not checked out, so the toolkit migration and stow are skipped; run 'git submodule update --init' and re-run install/stow"
 fi
 
-# The user manager reads tests.slice only after a reload; WSL without systemd has no manager to reload.
-if [ "$IS_MAC" = 0 ] && command -v systemctl &>/dev/null; then
-    if systemctl --user daemon-reload 2>/dev/null; then
-        print_success "systemd user units reloaded"
-    else
-        print_info "systemctl --user daemon-reload failed (no systemd user manager); tests.slice loads once a systemd user manager runs"
-    fi
-fi
+reload_user_units
 
 if [ -n "$FAILED" ]; then
     print_error "Unstowed packages:$FAILED"

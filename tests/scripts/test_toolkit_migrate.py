@@ -42,7 +42,7 @@ def snapshot(root):
     return entries
 
 
-class ToolkitMigrateTest(unittest.TestCase):
+class ToolkitMigrateFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -127,6 +127,8 @@ class ToolkitMigrateTest(unittest.TestCase):
         env = {"HOME": str(self.home), "PATH": os.environ["PATH"]}
         return run([str(self.dotfiles / "install" / "toolkit-migrate")], self.home, env, check=False)
 
+
+class ToolkitMigrateTest(ToolkitMigrateFixture):
     def test_a_pre_cutover_home_keeps_its_state_and_links_and_a_second_run_changes_nothing(self):
         first = self.migrate()
 
@@ -153,6 +155,59 @@ class ToolkitMigrateTest(unittest.TestCase):
 
         self.assertEqual(0, second.returncode, second.stdout)
         self.assertEqual(before, snapshot(self.home))
+
+
+class TestsSliceLinkTest(ToolkitMigrateFixture):
+    """The tests.slice link into dotfiles goes only once agent-toolkit holds the unit."""
+
+    UNIT = pathlib.Path(".config") / "systemd" / "user" / "tests.slice"
+    OLD_LINK = "../../../dotfiles/systemd/.config/systemd/user/tests.slice"
+
+    def setUp(self):
+        super().setUp()
+        self.units = (self.home / self.UNIT).parent
+        self.units.mkdir(parents=True)
+        self.link = self.home / self.UNIT
+
+    def give_toolkit_the_unit(self):
+        write(self.toolkit / "systemd" / self.UNIT, "[Slice]\n")
+
+    def assert_migrate_changes_no_unit(self):
+        before = snapshot(self.units)
+        finished = self.migrate()
+        self.assertEqual(0, finished.returncode, finished.stdout)
+        self.assertEqual(before, snapshot(self.units))
+
+    def test_the_old_link_goes_whether_or_not_it_dangles_and_other_units_stay(self):
+        self.give_toolkit_the_unit()
+        write(self.units / "other.service", "[Service]\n")
+        other_link = self.units / "other.slice"
+        other_link.symlink_to("../../../dotfiles/systemd/.config/systemd/user/other.slice")
+        for dangles in (True, False):
+            with self.subTest(dangles=dangles):
+                if not dangles:
+                    write(self.dotfiles / "systemd" / self.UNIT, "[Slice]\n")
+                self.link.symlink_to(self.OLD_LINK)
+
+                finished = self.migrate()
+
+                self.assertEqual(0, finished.returncode, finished.stdout)
+                self.assertFalse(os.path.lexists(self.link), finished.stdout)
+                self.assertEqual({"other.service", "other.slice"}, set(snapshot(self.units)))
+
+    def test_an_older_toolkit_pin_keeps_the_old_link(self):
+        self.link.symlink_to(self.OLD_LINK)
+
+        self.assert_migrate_changes_no_unit()
+
+    def test_a_real_file_or_a_custom_link_stays(self):
+        self.give_toolkit_the_unit()
+        write(self.link, "[Slice]\nMemoryMax=4G\n")
+        self.assert_migrate_changes_no_unit()
+
+        self.link.unlink()
+        self.link.symlink_to(self.home / "my-units" / "tests.slice")
+        self.assert_migrate_changes_no_unit()
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 set -e
 
 . "$(dirname "${BASH_SOURCE[0]}")/lib/print.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib/links.sh"
 
 # Moves the untracked runtime state of the old dotfiles/{claude,gemini,pi} package dirs into
 # agent-toolkit, then removes the home links that still point into those dirs.
@@ -165,25 +166,6 @@ collect_candidates() {
     done
 }
 
-# One hop, lexical: a chain through an old link is never followed.
-lexical_target() {
-    local link="$1" raw="$2" absolute part result=""
-    local -a parts
-    case "$raw" in
-        /*) absolute="$raw" ;;
-        *) absolute="$(dirname "$link")/$raw" ;;
-    esac
-    IFS=/ read -r -a parts <<< "$absolute"
-    for part in "${parts[@]}"; do
-        case "$part" in
-            ""|.) ;;
-            ..) result="${result%/*}" ;;
-            *) result="$result/$part" ;;
-        esac
-    done
-    echo "$result"
-}
-
 is_stale_link() {
     local link="$1" target="$2" base
     for base in "$DOTFILES_DIR" "$DOTFILES_PHYS_DIR"; do
@@ -219,6 +201,18 @@ sweep_stale_links() {
     done <<< "$CANDIDATES"
 }
 
+# An older toolkit pin has no replacement to link, so the old link stays.
+sweep_tests_slice_link() {
+    local link="$HOME/.config/systemd/user/tests.slice"
+    if [ ! -f "$TOOLKIT_DIR/systemd/.config/systemd/user/tests.slice" ]; then
+        return 0
+    fi
+    if links_to_old_tests_slice "$DOTFILES_DIR"; then
+        rm -f "$link"
+        print_info "removed stale link $link"
+    fi
+}
+
 # Git removed these tracked files on the first pull. Recover only preferences,
 # never machine trust, and only on a home linked to the old Pi package.
 recover_pi_preferences() {
@@ -243,6 +237,7 @@ recover_pi_preferences() {
 migrate_state
 collect_candidates
 sweep_stale_links
+sweep_tests_slice_link
 if [ "$MIGRATING_PI" -eq 1 ]; then
     recover_pi_preferences
 fi

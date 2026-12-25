@@ -3,26 +3,32 @@
 # for walks over a diff (phase-end and review walks), where the code on screen is
 # the change itself. Use nvim-jump instead when the code may be unchanged.
 #
-# Replaces the last list's agent notes (user notes stay) and focuses the first
-# note. hunk anchors a note only on a line its diff shows; a list with no such
-# line still moves hunk to the first file.
+# Replaces the last list's agent notes (user notes stay) and focuses the first. hunk takes a
+# note only on a line its diff shows, so it goes on the first such line of its range. A list
+# with no such line leaves the last list's notes and still moves hunk to the first file.
 #
-# Usage: hunk-notes [--note TEXT] FILE[:LINE[-END]] [LINE]
-#        hunk-notes [--note TEXT] FILE:LINE [--note TEXT] FILE:LINE ...
+# --base REF first loads the whole branch into the session: the merge base of REF and
+# HEAD against the work tree, for a change that is already staged or committed. The next
+# list without it loads the `hunk diff` the session was opened with again.
+#
+# Usage: hunk-notes [--base REF] [--note TEXT] FILE[:LINE[-END]] [LINE]
+#        hunk-notes [--base REF] [--note TEXT] FILE:LINE [--note TEXT] FILE:LINE ...
 #
 # Each anchor hunk could not post is printed as `not posted: REL:LINE` before the summary
 # line. Exit 0 notes posted, or none landed and hunk moved to the first file, 1 the file is
-# not in a git repo, no hunk session owns the repo, hunk cannot show the file, or no such
-# directory, 2 bad args or hunk missing.
+# not in a git repo, no hunk session owns the repo, hunk cannot load the diff or show the
+# file, or no such directory, 2 bad args or hunk missing.
 
 set -euo pipefail
 
-usage() { sed -n '10,11p' "$0"; exit 2; }
+usage() { sed -n '14,15p' "$0"; exit 2; }
 
 # The argument parser is shared with nvim-jump. $0 is a stow symlink, so the library is found
 # from the script's real path.
 # shellcheck source-path=SCRIPTDIR/../lib source=location-args.bash
 . "$(dirname "$(readlink -f "$0")")/../lib/location-args.bash"
+# shellcheck disable=SC2034
+allow_base=1
 parse_location_args "$@"
 
 resolve_location_files
@@ -33,12 +39,48 @@ PATH="$mise_shims_dir:$PATH"
 command -v hunk >/dev/null || { echo "hunk not installed" >&2; exit 2; }
 
 root=$(git -C "$(dirname "$file")" rev-parse --show-toplevel 2>/dev/null) || { echo "$file is not in a git repo" >&2; exit 1; }
-if ! hunk session get --repo "$root" >/dev/null 2>&1; then
+if ! session=$(hunk session get --repo "$root" --json 2>/dev/null); then
     echo "no hunk session owns $root (hunk session list)" >&2
     exit 1
 fi
 
-hunk session comment clear --repo "$root" --yes >/dev/null 2>&1 || true
+load_diff() {
+    if ! hunk session reload --repo "$root" -- "$@" >/dev/null 2>&1; then
+        echo "hunk could not load \`hunk $*\` in $root" >&2
+        exit 1
+    fi
+}
+
+if [ -n "$base" ]; then
+    merge_base=$(git -C "$root" merge-base "$base" HEAD) || { echo "no merge base of $base and HEAD in $root" >&2; exit 1; }
+    untracked_flag=$(cd "$root" && hunk-untracked-flag)
+    load_diff diff --watch ${untracked_flag:+"$untracked_flag"} "$merge_base"
+else
+    shown=$(jq -r .session.title <<<"$session")
+    shown=${shown#"${root##*/} "}
+    opened_as=$(ps -ww -o args= -p "$(jq -r .session.pid <<<"$session")") || opened_as=
+    diff_command=' (diff( .*)?)$'
+    # The commit on screen is not one the session was opened with: an earlier --base loaded it.
+    if [[ $shown =~ ^[0-9a-f]{7,}$ && $opened_as != *"$shown"* && $opened_as =~ $diff_command ]]; then
+        read -ra opened_words <<<"${BASH_REMATCH[1]}"
+        load_diff "${opened_words[@]}"
+    fi
+fi
+
+review=$(hunk session review --repo "$root" --json 2>/dev/null) || review='{"review": {"files": []}}'
+for i in "${!files[@]}"; do
+    firsts[i]=$(jq --arg rel "${files[$i]#"$root"/}" --argjson first "${firsts[$i]}" --argjson last "${lasts[$i]}" '
+        [.review.files[] | select(.path == $rel) | .hunks[].newRange
+            | select(.[0] <= $last and .[1] >= $first) | [.[0], $first] | max]
+        | min // $first' <<<"$review")
+done
+
+for i in "${!files[@]}"; do
+    if hunk session navigate --repo "$root" --file "${files[$i]#"$root"/}" --new-line "${firsts[$i]}" >/dev/null 2>&1; then
+        hunk session comment clear --repo "$root" --yes >/dev/null 2>&1 || true
+        break
+    fi
+done
 added=0
 for i in "${!files[@]}"; do
     rel=${files[$i]#"$root"/}

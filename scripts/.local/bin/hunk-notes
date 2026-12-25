@@ -9,7 +9,7 @@
 #
 # --base REF first loads the whole branch into the session: the merge base of REF and
 # HEAD against the work tree, for a change that is already staged or committed. The next
-# list without it loads the diff the session was opened on again.
+# list without it loads the `hunk diff` the session was opened with again.
 #
 # Usage: hunk-notes [--base REF] [--note TEXT] FILE[:LINE[-END]] [LINE]
 #        hunk-notes [--base REF] [--note TEXT] FILE:LINE [--note TEXT] FILE:LINE ...
@@ -45,8 +45,8 @@ if ! session=$(hunk session get --repo "$root" --json 2>/dev/null); then
 fi
 
 load_diff() {
-    if ! hunk session reload --repo "$root" -- diff "$@" >/dev/null 2>&1; then
-        echo "hunk could not load \`hunk diff $*\` in $root" >&2
+    if ! hunk session reload --repo "$root" -- "$@" >/dev/null 2>&1; then
+        echo "hunk could not load \`hunk $*\` in $root" >&2
         exit 1
     fi
 }
@@ -54,14 +54,16 @@ load_diff() {
 if [ -n "$base" ]; then
     merge_base=$(git -C "$root" merge-base "$base" HEAD) || { echo "no merge base of $base and HEAD in $root" >&2; exit 1; }
     untracked_flag=$(cd "$root" && hunk-untracked-flag)
-    load_diff --watch ${untracked_flag:+"$untracked_flag"} "$merge_base"
-elif [[ $(jq -r .session.title <<<"$session") != *"working tree" ]]; then
-    # An earlier --base may have put this diff here: a session opened on no revision goes back to its own arguments.
+    load_diff diff --watch ${untracked_flag:+"$untracked_flag"} "$merge_base"
+else
+    shown=$(jq -r .session.title <<<"$session")
+    shown=${shown#"${root##*/} "}
     opened_as=$(ps -ww -o args= -p "$(jq -r .session.pid <<<"$session")") || opened_as=
-    options_only=' diff(( --[a-z-]+)*) *$'
-    if [[ $opened_as =~ $options_only ]]; then
-        # shellcheck disable=SC2086
-        load_diff ${BASH_REMATCH[1]}
+    diff_command=' (diff( .*)?)$'
+    # The commit on screen is not one the session was opened with: an earlier --base loaded it.
+    if [[ $shown =~ ^[0-9a-f]{7,}$ && $opened_as != *"$shown"* && $opened_as =~ $diff_command ]]; then
+        read -ra opened_words <<<"${BASH_REMATCH[1]}"
+        load_diff "${opened_words[@]}"
     fi
 fi
 

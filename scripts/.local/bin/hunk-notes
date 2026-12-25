@@ -3,9 +3,9 @@
 # for walks over a diff (phase-end and review walks), where the code on screen is
 # the change itself. Use nvim-jump instead when the code may be unchanged.
 #
-# Replaces the last list's agent notes (user notes stay) and focuses the first
-# note. hunk anchors a note only on a line its diff shows; a list with no such
-# line leaves the last list's notes and still moves hunk to the first file.
+# Replaces the last list's agent notes (user notes stay) and focuses the first. hunk takes a
+# note only on a line its diff shows, so it goes on the first such line of its range. A list
+# with no such line leaves the last list's notes and still moves hunk to the first file.
 #
 # --base REF first loads the whole branch into the session: the merge base of REF and
 # HEAD against the work tree, for a change that is already staged or committed. The next
@@ -66,6 +66,14 @@ else
         load_diff "${opened_words[@]}"
     fi
 fi
+
+review=$(hunk session review --repo "$root" --json 2>/dev/null) || review='{"review": {"files": []}}'
+for i in "${!files[@]}"; do
+    firsts[i]=$(jq --arg rel "${files[$i]#"$root"/}" --argjson first "${firsts[$i]}" --argjson last "${lasts[$i]}" '
+        [.review.files[] | select(.path == $rel) | .hunks[].newRange
+            | select(.[0] <= $last and .[1] >= $first) | [.[0], $first] | max]
+        | min // $first' <<<"$review")
+done
 
 for i in "${!files[@]}"; do
     if hunk session navigate --repo "$root" --file "${files[$i]#"$root"/}" --new-line "${firsts[$i]}" >/dev/null 2>&1; then

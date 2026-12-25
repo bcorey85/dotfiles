@@ -1,10 +1,10 @@
 # Sourced by hunk-notes and nvim-jump. Fills the parallel arrays files, line_specs and notes;
-# allow_push=1 also accepts --push (sets push). The caller defines usage().
+# allow_push=1 also accepts --push (sets push), allow_base=1 --base REF (sets base). The caller defines usage().
 
 parse_location_args() {
     files=(); line_specs=(); notes=()
     local pending_note= end_of_opts=0
-    push=v:false
+    push=v:false; base=
     while [ $# -gt 0 ]; do
         if [ "$end_of_opts" -eq 0 ]; then
             if [ "$1" = -- ]; then
@@ -13,6 +13,11 @@ parse_location_args() {
             if [ "${allow_push:-}" = 1 ] && [ "$1" = --push ]; then
                 # shellcheck disable=SC2034
                 push=v:true; shift; continue
+            fi
+            if [ "${allow_base:-}" = 1 ] && [ "$1" = --base ]; then
+                [ $# -ge 2 ] || usage
+                # shellcheck disable=SC2034
+                base=$2; shift 2; continue
             fi
             if [ "$1" = --note ]; then
                 [ $# -ge 2 ] || usage

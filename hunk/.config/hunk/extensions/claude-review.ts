@@ -26,7 +26,6 @@ import {
   ownDiffArgs,
   quitWithNotesSent,
   recordPid,
-  reloadReview,
   sendNotesToClaude,
 } from "./lib/review-host.ts";
 import { countNotes, mirrorNote, readState, sha, writeState } from "./lib/review-state.ts";
@@ -254,7 +253,7 @@ let landingPaths: string[] = [];
 
 /** Reload the review, landing on `fromPath` (`keep`) or else the next survivor. */
 function reloadLanding(
-  ctx: Ctx,
+  ctx: CommandCtx,
   state: State,
   fromPath: string | undefined,
   keep: boolean,
@@ -267,9 +266,9 @@ function reloadLanding(
       landingPaths.push(...files.slice(from + 1).map((file) => file.path));
     }
   }
-  reloadReview(state.repoRoot, (message) =>
-    ctx.notify(`claude-review: ${message}`, "warning"),
-  );
+  if (!ctx.commands.execute("hunk.app.refresh")) {
+    ctx.notify("claude-review: this review cannot refresh here — reopen it to see the result", "warning");
+  }
 }
 
 export default function claudeReview(hunk: HunkApi): void {

@@ -35,25 +35,23 @@ issue, but a GitHub issue is still an issue. This glossary does not prescribe or
 - **nit** (noun): A finding of the lowest level: worth noting, never required. `NIT` in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
 - **review loop** (noun): The rounds of review and fix passes that run on a change until it is clean or a done reason stops it. `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
 - **round budget** (noun): The number of review rounds a loop runs before it stops with `max_rounds_reached`. Avoid: "round cap". `<round budget>` in section "Inputs" of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
-- **setup-fault** (state): Done reason: the check could not run on this machine. `SETUP_FAULT` in `agent-toolkit/claude/.claude/scripts/review/full_check_base.py`
 - **stray** (noun): A file a fix pass changed outside the round's files that no finding names. The loop reports it and never puts it back. Step 5.2 and the `strays:` result line in `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
 
 ## Asks and rulings
 
 - **AC** (noun): One numbered acceptance item of a ticket; criteria names the file that lists them. Avoid: "criterion". `ID_LINE` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
 - **accepted** (state): Ask outcome: the ruler took the ask. Avoid: "approved", "yes" (not outcome words the ruling command takes). `ask_outcome` in section "Rows" of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
-- **ask** (noun): Anything the user or a session rules on: a finding that waits for a ruling before any change is made, or a point put to the user. Avoid: "question" (a coder report's open question is a different thing). `ASK` in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
+- **ask** (noun): Anything the user or a session rules on: a finding that waits for a ruling before any change is made, or a point put to the user. Avoid: "question". `ASK` in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
 - **coder packet** (noun): The block /code puts in the coder's prompt for one plan phase. Avoid: "brief" for the coder's prompt (a brief starts a lane). `agent-toolkit/claude/.claude/skills/code/SKILL.md`, Step 3
 - **decision log** (noun): The plan's record of rulings and sign-offs (eng-spec's `03-decisions.md`). Avoid: "decision ledger". `sign_off_names` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
 - **deferred** (state): Work moved to the phase's end instead of done now. the phase-end list in `agent-toolkit/claude/.claude/skills/code/SKILL.md`
-- **open question** (noun): A question a coder's report leaves open on its `OPEN QUESTIONS:` line. `OPEN_QUESTIONS_LINE` in `agent-toolkit/claude/.claude/scripts/code/coder_report.py`
 - **pending** (state): Waiting for a ruling, outside an ask outcome: a pending file, a pending plan impact, a pending sign-off. `pending sign-off` in `agent-toolkit/claude/.claude/skills/code/SKILL.md`
 - **phase** (noun): One numbered step of a plan, built by one coder pass and checked by one review. Avoid: "plan step". `agent-toolkit/claude/.claude/scripts/lib/plan_format.py`
 - **plan drift** (noun): Code that no longer matches what its plan says. `plan-drift` class in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
 - **plan folder** (noun): The folder that holds a plan file (or will), and optionally its ticket and `acceptance-criteria.md`. `PlanFolder` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
 - **plan impact** (noun): A coder finding whose fix changes the plan. Avoid: "plan change" (not the status or key name). `PlanImpact` in `agent-toolkit/claude/.claude/scripts/lib/plan_impact.py`
 - **protected file** (noun): A file a coder edits only after the user's own ruling, such as a CLAUDE.md or `settings.json`. The scripts CLAUDE.md is the exception: the orchestrating session rules on it. Avoid: "approval-only file". Step 6 of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
-- **rejected** (state): Ask outcome: the ruler declined the ask. `REJECTED` in `agent-toolkit/claude/.claude/scripts/lib/ask_outcome_words.py`
+- **rejected** (state): Ask outcome: the ruler declined the ask. `REJECTED` in `agent-toolkit/claude/.claude/scripts/lib/miss_reason.py`
 - **relayed ruling** (event): A user ruling given in one session and recorded by another, with the relaying session's name and the time of the user's turn, never the user's words. `agent-toolkit/claude/.claude/scripts/code/phase_rulings.py`
 - **ruling** (noun): The recorded verdict on an ask: accept or reject. Avoid: "decision" (the decision log keeps its name). Step 6 of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
 - **sign-off** (noun): A decision log line that says who ruled and when. Identifiers keep `signoff`. `sign_off_names` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
@@ -61,17 +59,12 @@ issue, but a GitHub issue is still an issue. This glossary does not prescribe or
 
 ## Checks and tree identity
 
-- **base run** (noun): One run of a command on a clean worktree of the base commit, to see whether a failure was there before the change. `agent-toolkit/claude/.claude/scripts/review/base_failure_run.py`
 - **block** (verb): What a gate does when it stops a call. Avoid: "refuse", "deny" (for a hook stopping a call). `permissionDecision` in a hook's output
-- **close run** (noun): The run of every test command a plan owes when its branch closes. It is not the full check. `agent-toolkit/claude/.claude/scripts/review/close_commands.py`
-- **full check** (noun): The repo's whole quality check, run once when a branch closes, under a time limit; with `--base`, only the parts the change touches. Avoid: "full suite run", "full suite" (a check-only repo runs no suite). `agent-toolkit/claude/.claude/scripts/review/full_check.py`
-- **full-check receipt** (noun): The record that a full check ran on one tree; a gate accepts it only when its result verified the tree. "Receipt" alone means this record. `check_latest_receipt` in `agent-toolkit/claude/.claude/scripts/lib/full_check_receipt.py`
+- **full check** (noun): The repo's whole quality check. Avoid: "full suite run", "full suite" (a check-only repo runs no suite). `resolved_check_command` in `agent-toolkit/claude/.claude/scripts/review/full_check_base.py`
 - **gate** (noun): A deterministic check that can block a step, such as a hook gate or the coder gate. A reviewer agent is never a gate. `agent-toolkit/claude/.claude/scripts/gates/`; `agent-toolkit/claude/.claude/scripts/code/coder_gate.py`
 - **review credit** (noun): The record a clean review writes for the reviewed tree. `write_credit` in `agent-toolkit/claude/.claude/scripts/lib/review_credit.py`
 - **reviewed tree** (noun): The tree a clean review covered, so a push of that same tree passes. Avoid: "receipt" (the review credit records the reviewed tree). `agent-toolkit/claude/.claude/scripts/lib/reviewed_tree.py`
-- **suite receipt** (noun): The record of one local run of the test suite on one tree. Avoid: "receipt" alone (the full-check receipt). `agent-toolkit/claude/.claude/scripts/lib/suite_receipts.py`
-- **targeted check** (noun): The run of only the commands the changed files need, after a phase or a fix pass. It never earns a full-check receipt. `agent-toolkit/claude/.claude/scripts/review/full_check_targeted.py`
-- **targeted evidence** (noun): The record of a finished targeted check. Avoid: "targeted receipt" (a receipt records a full check). `write_targeted_evidence` in `agent-toolkit/claude/.claude/scripts/lib/full_check_receipt.py`
+- **suite receipt** (noun): The record of one local run of the test suite on one tree. `agent-toolkit/claude/.claude/scripts/lib/suite_receipts.py`
 - **tree fingerprint** (noun): The identity of a tree's content against its base; the work tree uses `work_tree_fingerprint`. `tree_fingerprint` in `agent-toolkit/claude/.claude/scripts/lib/reviewed_tree.py`
 
 ## Forks, gates and stores

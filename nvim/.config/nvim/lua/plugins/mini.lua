@@ -108,6 +108,15 @@ return {
         end,
       })
 
+      -- ── mini.hipatterns ────────────────────────────────────────────────────
+      -- Labels for review markers. The colon keeps plain words uncolored.
+      require("mini.hipatterns").setup({
+        highlighters = {
+          todo = { pattern = "%f[%w]()TODO:()", group = "MiniHipatternsTodo" },
+          note = { pattern = "%f[%w]()NOTE:()", group = "MiniHipatternsNote" },
+        },
+      })
+
       -- ── mini.clue ──────────────────────────────────────────────────────────
       -- key-clue popup hints (replaced which-key). <C-w> resize submode via
       -- gen_clues.windows({ submode_resize = true }).

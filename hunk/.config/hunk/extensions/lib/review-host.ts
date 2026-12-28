@@ -35,6 +35,7 @@ interface HerdrAgent {
   pane_id?: string;
   workspace_id?: string;
   cwd?: string;
+  foreground_cwd?: string;
   focused?: boolean;
   tab_id?: string;
   agent_status?: string;
@@ -92,7 +93,11 @@ function pickClaudePane(
       agent.agent === "claude" && agent.workspace_id === workspaceId && Boolean(agent.pane_id),
   );
   if (inWorkspace.length === 0) return { error: "no Claude pane in this workspace" };
-  const candidates = inWorkspace.filter((agent) => isUnder(agent.cwd, repoRoot));
+  // `cwd` is where the pane started; a session that moved worktrees shows it only in `foreground_cwd`,
+  // which can also name a helper process's folder.
+  const byCwd = inWorkspace.filter((agent) => isUnder(agent.cwd, repoRoot));
+  const candidates =
+    byCwd.length > 0 ? byCwd : inWorkspace.filter((agent) => isUnder(agent.foreground_cwd, repoRoot));
   if (candidates.length === 0) return { error: "no Claude pane in this repo" };
   if (candidates.length === 1) return candidates[0];
   const inHunkTab = candidates.filter((agent) => hunkTabId !== undefined && agent.tab_id === hunkTabId);

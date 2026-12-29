@@ -27,8 +27,8 @@ issue, but a GitHub issue is still an issue. This glossary does not prescribe or
 
 ## Review loop
 
-- **blocker** (noun): A finding marked as one that must be fixed before the change can count as clean. `blocker:` in section "The result" of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
-- **finding** (noun): One problem a reviewer reports at one place in the code. Avoid: "issue" (reads as a GitHub issue). `FINDING_CLASSES` in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
+- **blocker** (noun): A finding marked as one that must be fixed before the change can count as clean. `[blocker]` in section "Disposition" of `agent-toolkit/claude/.claude/skills/_shared/reviewer/core.md`. The `blocker:` line of a loop result is another thing: the failure that ended the loop.
+- **finding** (noun): One problem a reviewer reports, with every place in the code that has it. Avoid: "issue" (reads as a GitHub issue). `FINDING_CLASSES` in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
 - **fix pass** (noun): One coder edit over a round's fix findings, or over a failing check's output. Avoid: "fix run" (a run holds several fix passes), "fix round". Step 5 of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
 - **fix-removed-change** (state): Done reason: fix passes removed the change under review. `fix_gutted_change` in Step 5.3 of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
 - **hand-back** (noun): The report a subagent returns to the session that dispatched it. `SubagentHandback` tool call; `agent-toolkit/claude/.claude/scripts/lib/loop_transcript.py`
@@ -42,13 +42,13 @@ issue, but a GitHub issue is still an issue. This glossary does not prescribe or
 - **AC** (noun): One numbered acceptance item of a ticket; criteria names the file that lists them. Avoid: "criterion". `ID_LINE` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
 - **accepted** (state): Ask outcome: the ruler took the ask. Avoid: "approved", "yes" (not outcome words the ruling command takes). `ask_outcome` in section "Rows" of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
 - **ask** (noun): Anything the user or a session rules on: a finding that waits for a ruling before any change is made, or a point put to the user. Avoid: "question". `ASK` in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
-- **coder packet** (noun): The block /code puts in the coder's prompt for one plan phase. Avoid: "brief" for the coder's prompt (a brief starts a lane). `agent-toolkit/claude/.claude/skills/code/SKILL.md`, Step 3
+- **coder packet** (noun): The prompt the review loop gives the coder that fixes its findings. Avoid: "brief" for the coder's prompt (a brief starts a lane). `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`, Step 5
 - **decision log** (noun): The plan's record of rulings and sign-offs (eng-spec's `03-decisions.md`). Avoid: "decision ledger". `sign_off_names` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
-- **deferred** (state): Work moved to the phase's end instead of done now. the phase-end list in `agent-toolkit/claude/.claude/skills/code/SKILL.md`
+- **deferred** (state): A finding or case left undone on purpose and listed. `agent-toolkit/claude/.claude/skills/close-branch/SKILL.md`, Step 3
 - **pending** (state): Waiting for a ruling, outside an ask outcome: a pending file, a pending plan impact, a pending sign-off. `pending sign-off` in `agent-toolkit/claude/.claude/skills/code/SKILL.md`
 - **phase** (noun): One numbered step of a plan, built by one coder pass and checked by one review. Avoid: "plan step". `agent-toolkit/claude/.claude/scripts/lib/plan_format.py`
 - **plan drift** (noun): Code that no longer matches what its plan says. `plan-drift` class in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
-- **plan folder** (noun): The folder that holds a plan file (or will), and optionally its ticket and `acceptance-criteria.md`. `PlanFolder` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
+- **plan folder** (noun): The folder that holds a plan file (or will), and optionally its ticket and `acceptance-criteria.md`. `task dir`, in flags and placeholders, is the same folder. `PlanFolder` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
 - **plan impact** (noun): A coder finding whose fix changes the plan. Avoid: "plan change" (not the status or key name). `PlanImpact` in `agent-toolkit/claude/.claude/scripts/lib/plan_impact.py`
 - **protected file** (noun): A file a coder edits only after the user's own ruling, such as a CLAUDE.md or `settings.json`. The scripts CLAUDE.md is the exception: the orchestrating session rules on it. Avoid: "approval-only file". Step 6 of `agent-toolkit/claude/.claude/skills/_shared/review-loop.md`
 - **rejected** (state): Ask outcome: the ruler declined the ask. `REJECTED` in `agent-toolkit/claude/.claude/scripts/lib/miss_reason.py`
@@ -69,9 +69,9 @@ issue, but a GitHub issue is still an issue. This glossary does not prescribe or
 
 ## Forks, gates and stores
 
-- **code-fork** (noun): The forked agent that runs the `/code` and `/review findings=` steps. Avoid: "fork" alone (also a herdr worktree fork), "code fork". `FORK_AGENT_TYPE` in `agent-toolkit/claude/.claude/scripts/lib/agent_names.py`
-- **run folder** (noun): The folder where a code-fork keeps its state and stop files. `RUN_FOLDER_NAME` in `agent-toolkit/claude/.claude/scripts/lib/code_run_names.py`
-- **stop file** (noun): The file a code-fork writes when it stops: `stop.md` from /code, `review-stop.md` from /review findings=. `STOP_FILES` in `agent-toolkit/claude/.claude/scripts/lib/stop_file_names.py`
+- **code-fork** (noun): The forked agent that runs the `/review` and `/review findings=` steps. Avoid: "fork" alone (also a herdr worktree fork), "code fork". `FORK_AGENT_TYPE` in `agent-toolkit/claude/.claude/scripts/lib/agent_names.py`
+- **run folder** (noun): The folder where `/code`, the close and a code-fork keep their state and stop files. `RUN_FOLDER_NAME` in `agent-toolkit/claude/.claude/scripts/lib/code_run_names.py`
+- **stop file** (noun): The file `/code` or a code-fork writes when it stops: `stop.md` from /code, `review-stop.md` from /review findings=. `STOP_FILES` in `agent-toolkit/claude/.claude/scripts/lib/stop_file_names.py`
 - **turn-end state** (noun): What a session's transcript says when a turn ends: the newest typed prompt, whether the turn messaged a peer session or started a herdr lane, the open background work, its Bash commands and its tail. Every Stop check reads it once. `TurnEndState` in `agent-toolkit/claude/.claude/scripts/lib/turn_end_state.py`
 
 ## Dotfiles

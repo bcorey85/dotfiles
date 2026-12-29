@@ -46,7 +46,7 @@ issue, but a GitHub issue is still an issue. This glossary does not prescribe or
 - **decision log** (noun): The plan's record of rulings and sign-offs (eng-spec's `03-decisions.md`). Avoid: "decision ledger". `sign_off_names` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
 - **deferred** (state): A finding or case left undone on purpose and listed. `agent-toolkit/claude/.claude/skills/close-branch/SKILL.md`, Step 3
 - **pending** (state): Waiting for a ruling, outside an ask outcome: a pending file, a pending plan impact, a pending sign-off. `pending sign-off` in `agent-toolkit/claude/.claude/skills/code/SKILL.md`
-- **phase** (noun): One numbered step of a plan, built by one coder pass and checked by one review. Avoid: "plan step". `agent-toolkit/claude/.claude/scripts/lib/plan_format.py`
+- **phase** (noun): One numbered step of a plan, built in one `/code` run, with a stop for the user after it. Avoid: "plan step". `agent-toolkit/claude/.claude/scripts/lib/plan_format.py`
 - **plan drift** (noun): Code that no longer matches what its plan says. `plan-drift` class in `agent-toolkit/claude/.claude/scripts/lib/review_row_vocab.py`
 - **plan folder** (noun): The folder that holds a plan file (or will), and optionally its ticket and `acceptance-criteria.md`. `task dir`, in flags and placeholders, is the same folder. `PlanFolder` in `agent-toolkit/claude/.claude/scripts/lib/plan_criteria.py`
 - **plan impact** (noun): A coder finding whose fix changes the plan. Avoid: "plan change" (not the status or key name). `PlanImpact` in `agent-toolkit/claude/.claude/scripts/lib/plan_impact.py`

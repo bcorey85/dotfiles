@@ -290,7 +290,9 @@ fi
 
 # hunk persists view toggles back into its own config, so the flags below are
 # forced per run. Review subcommands only — other subcommands reject them.
+_hunk_keybindings="${${(%):-%x}:A:h:h}/scripts/.local/lib/hunk_keybindings.py"
 hunk() {
+  [[ -x $_hunk_keybindings ]] && "$_hunk_keybindings"
   case "$1" in
     diff|show|patch|pager|difftool)
       command hunk "$1" --no-hunk-headers "${@:2}" ;;

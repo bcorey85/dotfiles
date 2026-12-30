@@ -7,6 +7,9 @@
 # note only on a line its diff shows, so it goes on the first such line of its range. A list
 # with no such line leaves the last list's notes and still moves hunk to the first file.
 #
+# Each TEXT is shown as `Review <n> - TEXT`, <n> being its place in the list. hunk's `walk`
+# extension steps by that number: change one, change both.
+#
 # --base REF first loads the whole branch into the session: the merge base of REF and
 # HEAD against the work tree, for a change that is already staged or committed. The next
 # list without it loads the `hunk diff` the session was opened with again.
@@ -21,7 +24,7 @@
 
 set -euo pipefail
 
-usage() { sed -n '14,15p' "$0"; exit 2; }
+usage() { sed -n '17,18p' "$0"; exit 2; }
 
 # The argument parser is shared with nvim-jump. $0 is a stow symlink, so the library is found
 # from the script's real path.
@@ -85,10 +88,12 @@ added=0
 for i in "${!files[@]}"; do
     rel=${files[$i]#"$root"/}
     first=${firsts[$i]}
+    summary=$rel:$first
+    [ -z "${notes[$i]}" ] || summary="Review $((i + 1)) - ${notes[$i]}"
     focus=
     [ "$added" -gt 0 ] || focus=--focus
     if hunk session comment add --repo "$root" --file "$rel" --new-line "$first" \
-        --summary "${notes[$i]:-$rel:$first}" --author claude $focus >/dev/null 2>&1; then
+        --summary "$summary" --author claude $focus >/dev/null 2>&1; then
         added=$((added + 1))
     else
         echo "not posted: $rel:$first"

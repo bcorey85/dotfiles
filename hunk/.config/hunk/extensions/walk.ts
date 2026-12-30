@@ -1,9 +1,10 @@
 /**
  * walk — step through a review walk in its reading order, not in file order.
  *
- * `o` goes to the next stop and `O` to the previous one. A stop is a numbered
- * `NOTE: Review <n>` comment in the diff or a note that an agent posted with
- * `hunk-notes`. Stops are read again on every press, so a reload keeps the place.
+ * `o` goes to the next stop and `O` to the previous one. A stop is a note that
+ * an agent posted with `hunk-notes`, or a numbered `NOTE: Review <n>` comment in
+ * the diff, which agent-toolkit releases up to v2.23.0 write. Stops are read
+ * again on every press, so a reload keeps the place.
  */
 import type {
   ExtensionCommandContext,
@@ -26,7 +27,7 @@ interface Stop {
 
 const STATUS_ID = "stop";
 
-// Written by agent-toolkit's review_notes.py. Its continuation lines have `|` in place of `-`.
+// Written by agent-toolkit releases up to v2.23.0. The continuation lines have `|` in place of `-`.
 const COMMENT_STOP = /^\s*(?:\/\/|#|--) NOTE: Review (\d+) - (.*)$/;
 const NOTE_NUMBER = /^(?:(?:NOTE: )?Review (\d+)\b|(\d+)[.):] )/;
 

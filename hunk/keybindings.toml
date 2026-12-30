@@ -1,0 +1,7 @@
+# hunk's keys on every machine. scripts/.local/lib/hunk_keybindings.py keeps this table and
+# [keybindings] in each machine's ~/.config/hunk/config.toml the same. Commit it to share a change.
+[keybindings]
+"claude-review.stageViewed" = "F"
+"claude-review.toggleViewed" = ["f", "-"]
+"claude-review.undoViewed" = "b"
+"hunk.app.toggleFocusArea" = false

@@ -122,6 +122,7 @@ run_viewer() {
         unit="hunk-review-$pane_label-$$-$viewer_start_count"
         set_untracked_flag
         set_base_args
+        "$(dirname "$(readlink -f "$0")")/../lib/hunk_keybindings.py" || :
         set_viewer_cap_prefix "$unit"
         start_seconds=$SECONDS
         # The ${a[@]+...} form: macOS /bin/bash 3.2 treats an empty array as unbound under set -u.

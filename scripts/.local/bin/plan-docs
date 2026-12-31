@@ -2,7 +2,7 @@
 """The plan and the phase stops of the focused pane's checkout in one herdr popup: which phase is next, and one key per
 document.
 
-Usage: plan-docs    (herdr prefix+p)
+Usage: plan-docs    (herdr prefix+j)
 
 A document opens in herdr's annotate view over the pane the popup was opened from, and comments go back to that pane.
 herdr names that pane in HERDR_ACTIVE_PANE_ID and its folder in HERDR_ACTIVE_PANE_CWD, so parallel sessions never get
@@ -37,7 +37,7 @@ PLAN_DOCUMENTS = {
     "d": (plan_format.DECISION_LOG_NAME, "Decisions"),
     "t": (TICKET_FILE_NAME, "Ticket"),
 }
-STOP_KEY = "p"
+STOP_KEY = "j"
 EARLIER_STOPS_KEY = "e"
 EARLIER_STOPS_FOLDER = "stops"
 NEXT_PLAN_KEY = "n"

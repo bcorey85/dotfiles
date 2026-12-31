@@ -96,6 +96,7 @@ rename_pane      = "prefix+ctrl+shift+p" # was prefix+shift+p (yours: gh-dash)
 close_workspace  = "prefix+ctrl+d"      # was prefix+shift+d (yours: detach)
 cycle_pane_next  = "prefix+ctrl+tab"    # was prefix+tab
 focus_pane_right = "prefix+ctrl+l"      # was prefix+l  (yours: lazydocker)
+focus_pane_down  = "prefix+ctrl+j"      # was prefix+j  (yours: plan docs)
 
 # ─── smart splits — C-hjkl nav / M-hjkl resize across herdr<->nvim ───────────
 # herdr side of herdr-splits.nvim (install: herdr plugin install
@@ -279,7 +280,7 @@ width = "100%"
 height = "100%"
 
 [[keys.command]]
-key = "prefix+p"                        # plan docs and phase stops of this pane's checkout
+key = "prefix+j"                        # plan docs and phase stops of this pane's checkout
 command = "~/.local/bin/plan-docs"
 type = "popup"
 width = "100%"

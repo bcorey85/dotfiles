@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""The plan and the phase stops of the focused pane's checkout in one herdr popup: which phase is next, and one key per
+document.
+
+Usage: plan-docs    (herdr prefix+p)
+
+A document opens in herdr's annotate view over the pane the popup was opened from, and comments go back to that pane.
+herdr names that pane in HERDR_ACTIVE_PANE_ID and its folder in HERDR_ACTIVE_PANE_CWD, so parallel sessions never get
+each other's plan. The plan changed last comes first; `n` goes to the next one. `e` opens the folder of earlier stops
+with a file list beside the text.
+"""
+
+import os
+import pathlib
+import subprocess
+import sys
+import termios
+import time
+import tty
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "lib"))
+from toolkit_lib import toolkit_lib_dir
+
+sys.path.insert(1, str(toolkit_lib_dir()))
+import code_run_folder
+import plan_format
+from herdr_agents import PaneCallError, herdr_reply
+from plan_file_names import PLANS_DIR, SPEC_FILE_NAME, TICKET_FILE_NAME
+from plan_sections import phase_status_entries
+from stop_file_names import STOP_FILE
+
+BREAKDOWN_FILE_NAME = "breakdown.md"
+PLAN_DOCUMENTS = {
+    "b": (BREAKDOWN_FILE_NAME, "Breakdown page"),
+    "s": (SPEC_FILE_NAME, "Spec"),
+    "c": (plan_format.CRITERIA_FILE_NAME, "Acceptance criteria"),
+    "d": (plan_format.DECISION_LOG_NAME, "Decisions"),
+    "t": (TICKET_FILE_NAME, "Ticket"),
+}
+STOP_KEY = "p"
+EARLIER_STOPS_KEY = "e"
+EARLIER_STOPS_FOLDER = "stops"
+NEXT_PLAN_KEY = "n"
+CLOSE_KEYS = ("q", "\x1b", "\x03", "")
+TITLE_WIDTH = 60
+
+BLUE, DIM, GREEN, RESET = "\033[34m", "\033[2m", "\033[32m", "\033[0m"
+
+
+def read_key():
+    terminal = sys.stdin.fileno()
+    before = termios.tcgetattr(terminal)
+    try:
+        tty.setraw(terminal)
+        return os.read(terminal, 1).decode(errors="replace")
+    finally:
+        termios.tcsetattr(terminal, termios.TCSADRAIN, before)
+
+
+def stop_with(message):
+    print(f"\n  {message}\n\n  {DIM}any key closes{RESET}", flush=True)
+    read_key()
+    sys.exit(0)
+
+
+def checkout_of(folder):
+    shown = subprocess.run(["git", "-C", folder, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if shown.returncode != 0:
+        stop_with(f"{folder} is not in a git repo.")
+    return pathlib.Path(shown.stdout.strip())
+
+
+def plan_folders(checkout):
+    """The plan folders of the checkout, the one with the newest document first."""
+    changed_at = {}
+    for document in (checkout / PLANS_DIR).glob("*/*.md"):
+        changed_at[document.parent] = max(changed_at.get(document.parent, 0), document.stat().st_mtime)
+    return sorted(changed_at, key=changed_at.get, reverse=True)
+
+
+def short_title(title):
+    """The phase's title without its size, risk and notes."""
+    for mark in (";", " — ", " (risk:"):
+        title = title.partition(mark)[0]
+    return title if len(title) <= TITLE_WIDTH else title[: TITLE_WIDTH - 1] + "…"
+
+
+def phase_lines(plan):
+    spec = plan / SPEC_FILE_NAME
+    if not spec.is_file():
+        return [f"{DIM}no {SPEC_FILE_NAME} yet{RESET}"]
+
+    spec_lines = spec.read_text().splitlines()
+    phases, _ = phase_status_entries(spec_lines, plan_format.closing_skill)
+    lines = []
+    next_shown = False
+    for phase in phases:
+        text = f"{phase['number']}  {short_title(phase['title'])}"
+        if not phase["open"]:
+            lines.append(f"{GREEN}✓ {text}{RESET}")
+        elif next_shown:
+            lines.append(f"{DIM}  {text}{RESET}")
+        else:
+            lines.append(f"{BLUE}▸ {text}{RESET}")
+            next_shown = True
+    return lines
+
+
+def stop_pages(checkout):
+    """Key -> (page, label) of the last phase stop and the folder of earlier ones."""
+    run_folder = code_run_folder.phase_dir_or_none(checkout)
+    if not run_folder:
+        return {}
+    return {
+        STOP_KEY: (run_folder / STOP_FILE, "Last phase stop"),
+        EARLIER_STOPS_KEY: (run_folder / EARLIER_STOPS_FOLDER, "Earlier phase stops"),
+    }
+
+
+def plan_pages(plan):
+    return {key: (plan / name, label) for key, (name, label) in PLAN_DOCUMENTS.items()}
+
+
+def page_line(key, page, label):
+    if not page.exists():
+        return f"{DIM}{key}  {label}: none yet{RESET}"
+    changed = time.strftime("%d %b %H:%M", time.localtime(page.stat().st_mtime))
+    return f"{BLUE}{key}{RESET}  {label:22}{DIM}{changed}{RESET}"
+
+
+def show(checkout, plans, at, pages):
+    if plans:
+        lines = [f"{BLUE}{plans[at].name}{RESET}  {DIM}{checkout.name}{RESET}", "", *phase_lines(plans[at])]
+    else:
+        lines = [f"{BLUE}{checkout.name}{RESET}  {DIM}no plan{RESET}"]
+    lines += ["", *(page_line(key, page, label) for key, (page, label) in pages.items())]
+    if len(plans) > 1:
+        lines += ["", f"{BLUE}{NEXT_PLAN_KEY}{RESET}  next plan ({at + 1} of {len(plans)})"]
+    lines += ["", f"{DIM}q/esc close{RESET}"]
+    print("\033[2J\033[H" + "\n".join(f"  {line}" for line in lines), flush=True)
+
+
+def open_document(page):
+    pane = os.environ.get("HERDR_ACTIVE_PANE_ID")
+    if not pane:
+        stop_with(f"herdr did not name the pane this was opened from. The file: {page}")
+
+    settings = [f"PLANNOTATOR_TUI_FILE={page}", f"PLANNOTATOR_TUI_DELIVER_TO={pane}"]
+    if page.name == BREAKDOWN_FILE_NAME:
+        settings.append("PLANNOTATOR_TUI_GATE=1")
+    env_options = [word for setting in settings for word in ("--env", setting)]
+    view = ["--plugin", "annotate", "--entrypoint", "doc", "--placement", "zoomed", "--focus"]
+    place = ["--target-pane", pane, "--cwd", str(page.parent)]
+    try:
+        herdr_reply(["plugin", "pane", "open", *view, *place, *env_options])
+    except PaneCallError as error:
+        stop_with(f"herdr did not open it: {error}")
+
+
+def main():
+    checkout = checkout_of(os.environ.get("HERDR_ACTIVE_PANE_CWD") or os.getcwd())
+    plans = plan_folders(checkout)
+    stops = stop_pages(checkout)
+
+    at = 0
+    while True:
+        pages = {**stops, **(plan_pages(plans[at]) if plans else {})}
+        show(checkout, plans, at, pages)
+        key = read_key()
+        if key in CLOSE_KEYS:
+            return
+        if key == NEXT_PLAN_KEY and plans:
+            at = (at + 1) % len(plans)
+            continue
+        page, _ = pages.get(key, (None, None))
+        if page and page.exists():
+            open_document(page)
+            return
+
+
+if __name__ == "__main__":
+    main()

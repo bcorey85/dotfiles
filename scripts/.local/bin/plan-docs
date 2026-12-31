@@ -25,11 +25,10 @@ sys.path.insert(1, str(toolkit_lib_dir()))
 import code_run_folder
 import plan_format
 from herdr_agents import PaneCallError, herdr_reply
-from plan_file_names import PLANS_DIR, SPEC_FILE_NAME, TICKET_FILE_NAME
+from plan_file_names import BREAKDOWN_FILE_NAME, PLANS_DIR, SPEC_FILE_NAME, TICKET_FILE_NAME
 from plan_sections import phase_status_entries
-from stop_file_names import STOP_FILE
+from stop_file_names import EARLIER_STOPS_FOLDER, STOP_FILE
 
-BREAKDOWN_FILE_NAME = "breakdown.md"
 PLAN_DOCUMENTS = {
     "b": (BREAKDOWN_FILE_NAME, "Breakdown page"),
     "s": (SPEC_FILE_NAME, "Spec"),
@@ -39,7 +38,6 @@ PLAN_DOCUMENTS = {
 }
 STOP_KEY = "j"
 EARLIER_STOPS_KEY = "e"
-EARLIER_STOPS_FOLDER = "stops"
 NEXT_PLAN_KEY = "n"
 CLOSE_KEYS = ("q", "\x1b", "\x03", "")
 TITLE_WIDTH = 60

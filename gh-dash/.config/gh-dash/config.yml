@@ -66,6 +66,13 @@ defaults:
                 hidden: true
             lines:
                 width: 15
+            linkedIssues:
+                width: 3
+            conflicts:
+                width: 3
+            commits:
+                width: 5
+                hidden: true
         issues:
             updatedAt:
                 width: 5
@@ -80,12 +87,21 @@ defaults:
             assignees:
                 width: 20
                 hidden: true
+            comments:
+                width: 5
+            reactions:
+                width: 6
+            linkedPrs:
+                width: 3
     refetchIntervalMinutes: 30
 keybindings:
     prs:
         - key: C
           command: gh pr create --editor
           name: create new PR
+        - key: d
+          command: $HOME/.local/bin/gh-dash-diff {{.RepoName}} {{.PrNumber}}
+          name: diff in hunk
 repoPaths: {}
 theme:
     ui:
@@ -94,7 +110,7 @@ theme:
             showSeparator: true
             compact: false
 pager:
-    diff: ""
+    diff: hunk pager --no-hunk-headers
 confirmQuit: false
 showAuthorIcons: true
 smartFilteringAtLaunch: true

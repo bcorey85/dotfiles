@@ -19,7 +19,7 @@ TOOLKIT_DIR="$DOTFILES_DIR/agent-toolkit"
 TOOLKIT_PACKAGES="claude gemini pi scripts"
 
 # Stow configs — common packages for all platforms
-PACKAGES="nvim scripts zsh opencode omp ghostty kanata starship git lazygit herdr tuios zed ripgrep"
+PACKAGES="nvim scripts zsh opencode omp ghostty kanata starship git lazygit herdr tuios zed ripgrep gh-dash"
 
 # Arch-only packages
 if [ "$PLATFORM" = "arch" ]; then
@@ -114,6 +114,13 @@ for f in settings.json keymap.json; do
         mv ~/.config/zed/$f ~/.config/zed/$f.backup.$(date +%Y%m%d_%H%M%S)
     fi
 done
+
+# gh-dash writes a default config.yml on first launch. When stow linked
+# ~/.config/gh-dash itself, that file lives in this repo: leave it.
+if [ ! -L ~/.config/gh-dash ] && [ -f ~/.config/gh-dash/config.yml ] && [ ! -L ~/.config/gh-dash/config.yml ]; then
+    print_info "Backing up existing gh-dash config..."
+    mv ~/.config/gh-dash/config.yml ~/.config/gh-dash/config.yml.backup.$(date +%Y%m%d_%H%M%S)
+fi
 
 if [ "$PLATFORM" = "arch" ] && [ -d ~/.config/hypr ] && [ ! -L ~/.config/hypr ]; then
     print_info "Backing up existing hypr config..."

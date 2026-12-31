@@ -1,0 +1,150 @@
+#!/bin/bash
+# Review a PR's diff in hunk, from a worktree that holds the PR's code, so hunk's `e` opens that code.
+#
+# Usage: gh-dash-diff <owner/repo> <pr number>     (gh-dash runs it on `d`)
+#
+# The clone is looked up in the current folder, ~/dev/* and ~/dotfiles. hunk then runs in:
+#   1. the worktree that has the PR's branch checked out (never for a PR from a fork: its branch
+#      name can match an unrelated local branch);
+#   2. else a throwaway detached worktree in ${XDG_CACHE_HOME:-~/.cache}/gh-dash-diff, removed when
+#      hunk quits, unless it holds edits or new commits;
+#   3. else, with no local clone, the current folder, where `e` cannot open the PR's code.
+
+set -euo pipefail
+
+script_lib="$(dirname "$(readlink -f "$0")")/../lib"
+# shellcheck source-path=SCRIPTDIR/../lib source=main-checkout.bash
+. "$script_lib/main-checkout.bash"
+# shellcheck source-path=SCRIPTDIR/../lib source=mise-shims.bash
+. "$script_lib/mise-shims.bash"
+export PATH="$HOME/.local/bin:$PATH:$mise_shims_dir"
+# .zshrc sets EDITOR, so a herdr popup's shell has none and hunk's `e` would refuse.
+export EDITOR="${EDITOR:-nvim}"
+
+# gh-dash redraws over this script's output, so every message waits for enter.
+say_and_wait() {
+    printf 'gh-dash-diff: %s\n[enter] ' "$*" >&2
+    read -r _ || true
+}
+
+fail() {
+    say_and_wait "$*"
+    exit 1
+}
+
+# Print the name of the remote in repository $1 that points at GitHub repo $2.
+remote_for() {
+    git -C "$1" remote -v 2>/dev/null | awk -v repo="$2" '
+        { url = tolower($2); sub(/\/$/, "", url); sub(/\.git$/, "", url); want = tolower(repo) }
+        length(url) > length(want) && substr(url, length(url) - length(want)) ~ /^[:\/]/ &&
+            substr(url, length(url) - length(want) + 1) == want { print $1; exit }'
+}
+
+# Print the git dir of each local clone of GitHub repo $1, once per clone.
+clones_of() {
+    local folder remote
+    for folder in "$PWD" "$HOME"/dev/*/ "$HOME/dotfiles"; do
+        [ -d "$folder" ] || continue
+        remote=$(remote_for "$folder" "$1")
+        [ -n "$remote" ] || continue
+        git_folder "$folder" --git-common-dir || true
+    done | awk '!seen[$0]++'
+}
+
+# Print the worktree of clone $1 that has branch $2 checked out.
+worktree_on_branch() {
+    git -C "$1" worktree list --porcelain | awk -v want="branch refs/heads/$2" '
+        /^worktree / { folder = substr($0, 10) }
+        $0 == want { print folder; exit }'
+}
+
+warn_when_behind() {
+    local worktree="$1" pr_commit="$2"
+    if ! git -C "$worktree" merge-base --is-ancestor "$pr_commit" HEAD 2>/dev/null; then
+        say_and_wait "$worktree does not have the PR's latest commit, so 'e' may open older code"
+    fi
+}
+
+add_throwaway() {
+    local clone="$1" worktree="$2" pr_commit="$3" remote
+    remote=$(remote_for "$clone" "$repo")
+    echo "gh-dash-diff: checking out $repo#$number..." >&2
+    git -C "$clone" fetch --quiet --no-tags "$remote" "refs/pull/$number/head" || return 1
+    mkdir -p "$(dirname "$worktree")"
+    git -C "$clone" worktree prune
+    # A hooks folder tracked in the repo would run the PR author's code here.
+    git -C "$clone" -c core.hooksPath=/dev/null worktree add --quiet --detach "$worktree" "$pr_commit"
+}
+
+remove_unedited_throwaway() {
+    local clone="$1" worktree="$2" pr_commit="$3" changes head
+    [ -d "$worktree" ] || return 0
+    changes=$(git -C "$worktree" status --porcelain) || return 0
+    head=$(git -C "$worktree" rev-parse HEAD) || return 0
+    if [ -n "$changes" ] || [ "$head" != "$pr_commit" ]; then
+        say_and_wait "kept $worktree: it has your edits"
+        return 0
+    fi
+    git -C "$clone" worktree remove "$worktree"
+}
+
+[ $# -eq 2 ] || { echo "usage: gh-dash-diff <owner/repo> <pr number>" >&2; exit 2; }
+repo="$1"
+number="$2"
+
+pr_facts=$(gh pr view "$number" -R "$repo" --json headRefName,headRefOid,isCrossRepository \
+    --jq '[.headRefOid, .isCrossRepository, .headRefName] | @tsv') || fail "could not read $repo#$number"
+IFS=$'\t' read -r pr_commit from_fork pr_branch <<<"$pr_facts"
+
+diff_file=$(mktemp "${TMPDIR:-/tmp}/gh-dash-diff.XXXXXX")
+throwaway=""
+throwaway_clone=""
+cleanup() {
+    rm -f "$diff_file"
+    if [ -n "$throwaway" ]; then
+        remove_unedited_throwaway "$throwaway_clone" "$throwaway" "$pr_commit"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+gh pr diff "$number" -R "$repo" --color never >"$diff_file" || fail "could not get the diff of $repo#$number"
+
+clones=$(clones_of "$repo")
+review_folder=""
+if [ "$from_fork" = false ]; then
+    while IFS= read -r clone; do
+        [ -n "$clone" ] || continue
+        candidate=$(worktree_on_branch "$clone" "$pr_branch")
+        if [ -n "$candidate" ] && [ -d "$candidate" ]; then
+            review_folder="$candidate"
+            break
+        fi
+    done <<<"$clones"
+fi
+
+if [ -n "$review_folder" ]; then
+    warn_when_behind "$review_folder" "$pr_commit"
+elif [ -n "$clones" ]; then
+    clone=$(head -n 1 <<<"$clones")
+    review_folder="${XDG_CACHE_HOME:-$HOME/.cache}/gh-dash-diff/${repo//\//-}-$number"
+    if [ -d "$review_folder" ]; then
+        warn_when_behind "$review_folder" "$pr_commit"
+    else
+        add_throwaway "$clone" "$review_folder" "$pr_commit" || fail "could not check out $repo#$number"
+    fi
+    throwaway="$review_folder"
+    throwaway_clone="$clone"
+else
+    say_and_wait "no local clone of $repo, so 'e' cannot open the PR's code"
+    review_folder="$PWD"
+fi
+
+"$script_lib/hunk_keybindings.py" || :
+cd "$review_folder"
+hunk_exit=0
+hunk pager --no-hunk-headers <"$diff_file" || hunk_exit=$?
+cd "$HOME"
+exit "$hunk_exit"

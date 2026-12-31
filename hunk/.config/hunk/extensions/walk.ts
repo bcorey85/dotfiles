@@ -1,7 +1,7 @@
 /**
  * walk — step through a review walk in its reading order, not in file order.
  *
- * `o` goes to the next stop and `O` to the previous one. A stop is a note that
+ * `h` (or `o`) goes to the next stop and `H` (or `O`) to the previous one. A stop is a note that
  * an agent posted with `hunk-notes`, or a numbered `NOTE: Review <n>` comment in
  * the diff, which agent-toolkit releases up to v2.23.0 write. Stops are read
  * again on every press, so a reload keeps the place.
@@ -100,6 +100,6 @@ export default function walk(hunk: HunkExtensionAPI): void {
     rememberPatches(changeset.files);
     ctx.statusLine.clear(STATUS_ID);
   });
-  hunk.registerCommand({ id: "next", title: "Next walk stop", key: "o" }, (ctx) => step(ctx, 1));
-  hunk.registerCommand({ id: "previous", title: "Previous walk stop", key: "O" }, (ctx) => step(ctx, -1));
+  hunk.registerCommand({ id: "next", title: "Next walk stop", key: ["h", "o"] }, (ctx) => step(ctx, 1));
+  hunk.registerCommand({ id: "previous", title: "Previous walk stop", key: ["H", "O"] }, (ctx) => step(ctx, -1));
 }

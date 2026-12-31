@@ -2,11 +2,11 @@
  * claude-review — GitHub-style "viewed" marks for hunk, plus the bridge into the
  * /cc skill.
  *
- * `h` (or `-`) marks the selected file viewed, collapses it in place to a single
- * summary row, and moves to the next unviewed file; `h` again reopens it (hunk owns `v`,
+ * `-` marks the selected file viewed, collapses it in place to a single
+ * summary row, and moves to the next unviewed file; `-` again reopens it (hunk owns `v`,
  * visual selection). `V` also drops
- * viewed files from the review entirely, `H` stages them (in a review that is not
- * the plain working tree, where staging cannot drop a committed file, `H` drops
+ * viewed files from the review entirely, `F` stages them (in a review that is not
+ * the plain working tree, where staging cannot drop a committed file, `F` drops
  * them like `V`), `U` clears the marks,
  * `A` marks and collapses every file behind a confirm,
  * `X` discards the selected file's working-tree changes behind a confirm.
@@ -185,7 +185,7 @@ const isViewed = (state: State, file: DiffFile) =>
   state.viewed[file.path] === patchHash(file);
 
 /**
- * Paths `h` collapsed since the last load. A mark read from disk opens raw, so
+ * Paths `-` collapsed since the last load. A mark read from disk opens raw, so
  * only a mark in this set is one the screen shows.
  */
 const collapsedSinceLoad = new Set<string>();
@@ -207,7 +207,7 @@ function nextUnviewed(state: State, fromPath: string): ReviewFile | null {
   return null;
 }
 
-/** Paths `h` marked in this process, per repo, newest last: what `p` walks back. */
+/** Paths `-` marked in this process, per repo, newest last: what `p` walks back. */
 const markHistory = new Map<string, string[]>();
 
 /**
@@ -322,7 +322,7 @@ export default function claudeReview(hunk: HunkApi): void {
     {
       id: "toggleViewed",
       title: "Toggle viewed on the selected file",
-      key: ["h", "-"],
+      key: "-",
     },
     (ctx) => {
       const file = ctx.selection.file;
@@ -388,7 +388,7 @@ export default function claudeReview(hunk: HunkApi): void {
       delete state.viewed[file.path];
       writeState(state, reviewsWorkingTree);
       // The target is rarely the selected file, which is all `select(null)`
-      // reaches. Jumping through the settle also cancels a jump `h` left pending.
+      // reaches. Jumping through the settle also cancels a jump `-` left pending.
       ctx.fileViews.refresh(VIEW_ID, { fileId: file.id });
       jumpAfterCollapse(ctx, file.id);
       ctx.notify(
@@ -427,7 +427,7 @@ export default function claudeReview(hunk: HunkApi): void {
     {
       id: "stageViewed",
       title: "Stage every viewed file (drop them outside the working tree)",
-      key: "H",
+      key: "F",
     },
     async (ctx) => {
       const state = withState(ctx);

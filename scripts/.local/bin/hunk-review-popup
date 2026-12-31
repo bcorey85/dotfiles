@@ -43,6 +43,8 @@ untracked_flag=()
 flag=$(hunk-untracked-flag)
 [ -z "$flag" ] || untracked_flag=("$flag")
 
+"$(dirname "$(readlink -f "$0")")/../lib/hunk_keybindings.py" || :
+
 # --sidebar first so it is the default, but a caller's --no-sidebar still wins.
 # The ${a[@]+...} form: macOS /bin/bash 3.2 treats an empty array as unbound under set -u.
 hunk diff --sidebar --no-hunk-headers ${untracked_flag[@]+"${untracked_flag[@]}"} "$@" || exit $?

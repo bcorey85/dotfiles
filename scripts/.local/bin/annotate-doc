@@ -1,0 +1,20 @@
+#!/bin/sh
+# Open a document or a folder in herdr's annotate view over a pane. One S sends the notes to that pane and closes.
+#
+# Usage: annotate-doc [file or folder]    (herdr prefix+alt+u: the focused pane's folder)
+set -eu
+pane="${HERDR_ACTIVE_PANE_ID:-${HERDR_PANE_ID:-}}"
+if [ -z "$pane" ]; then
+    echo "annotate-doc: herdr named no pane to send the notes to" >&2
+    exit 1
+fi
+document="$(realpath -- "${1:-${HERDR_ACTIVE_PANE_CWD:-$PWD}}")"
+folder="$document"
+[ -d "$document" ] || folder="$(dirname -- "$document")"
+
+exec herdr plugin pane open --plugin annotate --entrypoint doc --placement zoomed --focus \
+    --target-pane "$pane" --cwd "$folder" \
+    --env "PLANNOTATOR_TUI_FILE=$document" \
+    --env "PLANNOTATOR_TUI_DELIVER_TO=$pane" \
+    --env "PLANNOTATOR_TUI_GATE=1" \
+    --env "PLANNOTATOR_TUI_CONFIG=$HOME/.config/plannotator-tui/documents.toml"

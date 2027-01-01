@@ -177,8 +177,8 @@ description = "manage annotations"
 
 [[keys.command]]
 key = "prefix+alt+u"
-type = "plugin_action"
-command = "annotate.open"
+type = "shell"
+command = "PATH=\"$HOME/.local/bin:$PATH\" ~/.local/bin/annotate-doc"
 description = "review documents in this folder"
 
 [[keys.command]]

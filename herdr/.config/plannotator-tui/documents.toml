@@ -1,0 +1,5 @@
+# For documents, which annotate-doc opens: S sends and closes, as in hunk and on an agent's reply.
+# The viewer ignores send-and-close in a document, but annotate-doc opens one in the mode where send closes it.
+[keys]
+send = ["S"]
+send-and-close = []

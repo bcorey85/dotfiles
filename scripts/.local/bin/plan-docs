@@ -24,7 +24,6 @@ from toolkit_lib import toolkit_lib_dir
 sys.path.insert(1, str(toolkit_lib_dir()))
 import code_run_folder
 import plan_format
-from herdr_agents import PaneCallError, herdr_reply
 from plan_file_names import BREAKDOWN_FILE_NAME, PLANS_DIR, SPEC_FILE_NAME, TICKET_FILE_NAME
 from plan_sections import phase_status_entries
 from stop_file_names import CLOSE_REVIEW_STOP_FILE, EARLIER_STOPS_FOLDER, STOP_FILE
@@ -143,20 +142,9 @@ def show(checkout, plans, at, pages):
 
 
 def open_document(page):
-    pane = os.environ.get("HERDR_ACTIVE_PANE_ID")
-    if not pane:
-        stop_with(f"herdr did not name the pane this was opened from. The file: {page}")
-
-    settings = [f"PLANNOTATOR_TUI_FILE={page}", f"PLANNOTATOR_TUI_DELIVER_TO={pane}"]
-    if page.name == BREAKDOWN_FILE_NAME:
-        settings.append("PLANNOTATOR_TUI_GATE=1")
-    env_options = [word for setting in settings for word in ("--env", setting)]
-    view = ["--plugin", "annotate", "--entrypoint", "doc", "--placement", "zoomed", "--focus"]
-    place = ["--target-pane", pane, "--cwd", str(page.parent)]
-    try:
-        herdr_reply(["plugin", "pane", "open", *view, *place, *env_options])
-    except PaneCallError as error:
-        stop_with(f"herdr did not open it: {error}")
+    opened = subprocess.run(["annotate-doc", str(page)], capture_output=True, text=True)
+    if opened.returncode != 0:
+        stop_with(f"herdr did not open it: {opened.stderr.strip() or opened.stdout.strip()}")
 
 
 def main():

@@ -281,7 +281,7 @@ height = "100%"
 
 [[keys.command]]
 key = "prefix+j"                        # plan docs and phase stops of this pane's checkout
-command = "~/.local/bin/plan-docs"
+command = "PATH=\"$HOME/.local/bin:$PATH\" ~/.local/bin/plan-docs"
 type = "popup"
 width = "100%"
 height = "100%"

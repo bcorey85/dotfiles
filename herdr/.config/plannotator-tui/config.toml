@@ -1,0 +1,6 @@
+# S sends and closes, as in hunk. With unsent notes it asks first, and S again is the yes.
+# The viewer's own send-and-close does nothing in a document, so it gives up its key.
+[keys]
+quit = ["q", "S"]
+yes = ["y", "Y", "S"]
+send-and-close = []

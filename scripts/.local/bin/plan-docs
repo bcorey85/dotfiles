@@ -27,7 +27,7 @@ import plan_format
 from herdr_agents import PaneCallError, herdr_reply
 from plan_file_names import BREAKDOWN_FILE_NAME, PLANS_DIR, SPEC_FILE_NAME, TICKET_FILE_NAME
 from plan_sections import phase_status_entries
-from stop_file_names import EARLIER_STOPS_FOLDER, STOP_FILE
+from stop_file_names import CLOSE_REVIEW_STOP_FILE, EARLIER_STOPS_FOLDER, STOP_FILE
 
 PLAN_DOCUMENTS = {
     "b": (BREAKDOWN_FILE_NAME, "Breakdown page"),
@@ -105,12 +105,16 @@ def phase_lines(plan):
 
 
 def stop_pages(checkout):
-    """Key -> (page, label) of the last phase stop and the folder of earlier ones."""
+    """Key -> (page, label) of the newest phase stop or close page and the folder of earlier ones."""
     run_folder = code_run_folder.phase_dir_or_none(checkout)
     if not run_folder:
         return {}
+    last_stop = (run_folder / STOP_FILE, "Last phase stop")
+    close_page = run_folder / CLOSE_REVIEW_STOP_FILE
+    if close_page.exists() and (not last_stop[0].exists() or close_page.stat().st_mtime > last_stop[0].stat().st_mtime):
+        last_stop = (close_page, "Close page")
     return {
-        STOP_KEY: (run_folder / STOP_FILE, "Last phase stop"),
+        STOP_KEY: last_stop,
         EARLIER_STOPS_KEY: (run_folder / EARLIER_STOPS_FOLDER, "Earlier phase stops"),
     }
 

@@ -42,13 +42,18 @@ PATH="$mise_shims_dir:$PATH"
 command -v hunk >/dev/null || { echo "hunk not installed" >&2; exit 2; }
 
 root=$(git -C "$(dirname "$file")" rev-parse --show-toplevel 2>/dev/null) || { echo "$file is not in a git repo" >&2; exit 1; }
-if ! session=$(hunk session get --repo "$root" --json 2>/dev/null); then
+# Two windows can be open on one repo: the newest gets the notes.
+session=$(hunk session list --json 2>/dev/null | jq --arg root "$root" '
+    [.sessions[] | select(.repoRoot == $root)] | max_by(.launchedAt) // empty') || session=
+if [ -z "$session" ]; then
     echo "no hunk session owns $root (hunk session list)" >&2
     exit 1
 fi
 
+session_id=$(jq -r .sessionId <<<"$session")
+
 load_diff() {
-    if ! hunk session reload --repo "$root" -- "$@" >/dev/null 2>&1; then
+    if ! hunk session reload "$session_id" -- "$@" >/dev/null 2>&1; then
         echo "hunk could not load \`hunk $*\` in $root" >&2
         exit 1
     fi
@@ -59,9 +64,9 @@ if [ -n "$base" ]; then
     untracked_flag=$(cd "$root" && hunk-untracked-flag)
     load_diff diff --watch ${untracked_flag:+"$untracked_flag"} "$merge_base"
 else
-    shown=$(jq -r .session.title <<<"$session")
+    shown=$(jq -r .title <<<"$session")
     shown=${shown#"${root##*/} "}
-    opened_as=$(ps -ww -o args= -p "$(jq -r .session.pid <<<"$session")") || opened_as=
+    opened_as=$(ps -ww -o args= -p "$(jq -r .pid <<<"$session")") || opened_as=
     diff_command=' (diff( .*)?)$'
     # The commit on screen is not one the session was opened with: an earlier --base loaded it.
     if [[ $shown =~ ^[0-9a-f]{7,}$ && $opened_as != *"$shown"* && $opened_as =~ $diff_command ]]; then
@@ -70,7 +75,7 @@ else
     fi
 fi
 
-review=$(hunk session review --repo "$root" --json 2>/dev/null) || review='{"review": {"files": []}}'
+review=$(hunk session review "$session_id" --json 2>/dev/null) || review='{"review": {"files": []}}'
 for i in "${!files[@]}"; do
     firsts[i]=$(jq --arg rel "${files[$i]#"$root"/}" --argjson first "${firsts[$i]}" --argjson last "${lasts[$i]}" '
         [.review.files[] | select(.path == $rel) | .hunks[].newRange
@@ -79,8 +84,8 @@ for i in "${!files[@]}"; do
 done
 
 for i in "${!files[@]}"; do
-    if hunk session navigate --repo "$root" --file "${files[$i]#"$root"/}" --new-line "${firsts[$i]}" >/dev/null 2>&1; then
-        hunk session comment clear --repo "$root" --yes >/dev/null 2>&1 || true
+    if hunk session navigate "$session_id" --file "${files[$i]#"$root"/}" --new-line "${firsts[$i]}" >/dev/null 2>&1; then
+        hunk session comment clear "$session_id" --yes >/dev/null 2>&1 || true
         break
     fi
 done
@@ -92,7 +97,7 @@ for i in "${!files[@]}"; do
     [ -z "${notes[$i]}" ] || summary="Review $((i + 1)) - ${notes[$i]}"
     focus=
     [ "$added" -gt 0 ] || focus=--focus
-    if hunk session comment add --repo "$root" --file "$rel" --new-line "$first" \
+    if hunk session comment add "$session_id" --file "$rel" --new-line "$first" \
         --summary "$summary" --author claude $focus >/dev/null 2>&1; then
         added=$((added + 1))
     else
@@ -102,7 +107,7 @@ done
 
 if [ "$added" -eq 0 ]; then
     rel=${file#"$root"/}
-    if ! hunk session navigate --repo "$root" --file "$rel" --hunk 1 >/dev/null 2>&1; then
+    if ! hunk session navigate "$session_id" --file "$rel" --hunk 1 >/dev/null 2>&1; then
         echo "hunk could not show $rel in $root" >&2
         exit 1
     fi
